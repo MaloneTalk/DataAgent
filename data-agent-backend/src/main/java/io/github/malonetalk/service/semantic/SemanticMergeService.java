@@ -33,6 +33,7 @@ import io.github.malonetalk.mapper.LogicalTableRelationMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.csv.CsvAccessService;
+import io.github.malonetalk.service.semantic.relation.JoinRelationPolicy;
 import io.github.malonetalk.service.semantic.relation.LogicalTableRelationHelper;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.ArrayList;
@@ -56,6 +57,7 @@ public class SemanticMergeService {
     private final ColumnSemanticInfoMapper columnSemanticInfoMapper;
     private final LogicalTableRelationMapper logicalTableRelationMapper;
     private final LogicalTableRelationHelper logicalTableRelationHelper;
+    private final JoinRelationPolicy joinPolicy;
     private final CsvAccessService csvAccess;
 
     public List<TablePromptResponse> listVisibleTablesByDomains(
@@ -153,7 +155,8 @@ public class SemanticMergeService {
             Map<Integer, Set<String>> availableColumnsByTableId) {
         List<TableRelationPromptResponse> visibleRelations = new ArrayList<>();
         for (LogicalTableRelation relation : logicalRelations) {
-            if (!Boolean.TRUE.equals(relation.getIsEnabled())) {
+            if (!Boolean.TRUE.equals(relation.getIsEnabled())
+                    || joinPolicy.definitionProblem(relation).isPresent()) {
                 continue;
             }
             if (isUnavailableTable(tablesById.get(relation.getSourceTableId()))

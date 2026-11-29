@@ -19,6 +19,7 @@ package io.github.malonetalk.agent.tools.impls;
 
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
+import io.agentscope.core.util.JsonUtils;
 import io.github.malonetalk.agent.ToolCallContext;
 import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.RestTool;
@@ -33,6 +34,7 @@ import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.DataPermissionService;
 import io.github.malonetalk.service.PermissionService;
 import io.github.malonetalk.service.semantic.column.ColumnSemanticService;
+import io.github.malonetalk.service.semantic.relation.JoinPathService;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +50,7 @@ public class GetTableSchemaTool implements DataAgentTool {
     private final ToolDatasourceResolver datasourceResolver;
     private final DataPermissionService dataPermissions;
     private final ColumnSemanticService columnSemanticService;
+    private final JoinPathService joinPaths;
     private final ToolExceptionMapper toolExceptionMapper;
 
     @RestTool
@@ -58,7 +61,12 @@ public class GetTableSchemaTool implements DataAgentTool {
                     """
                     Get synced semantic-layer schema information for the specified table, \
                     including column name, physical data type, semantic type, primary key flag, \
-                    index hints and column descriptions. Call this tool before generating SQL.\
+                    index hints and column descriptions. Call this tool before generating SQL. \
+                    For multi-table SQL, use the metric's base table as table_name and supply target_tables \
+                    to also find candidate JOIN plans, including intermediate tables, paired keys, cardinality and warnings. \
+                    ALLOWED only means the declared keys satisfy the current JOIN policy; BLOCKED plans must not be executed. \
+                    Paths are bounded to 3 hops per target and 3 candidates; truncated means alternatives may be omitted. \
+                    Read the other participating tables' schemas and resolve business ambiguity before generating SQL.\
                     """)
     public ToolResultBo getTableSchema(
             @ToolParam(
@@ -70,6 +78,14 @@ public class GetTableSchemaTool implements DataAgentTool {
                     Integer datasourceId,
             @ToolParam(name = "table_name", description = "The table name to query schema for")
                     String tableName,
+            @ToolParam(
+                            name = "target_tables",
+                            description =
+                                    "Optional 1 to 5 target tables in the same datasource. When"
+                                        + " nonempty, also returns JOIN plans rooted at table_name."
+                                        + " Omit or use an empty list for schema only.",
+                            required = false)
+                    List<String> targetTables,
             ToolCallContext ctx) {
         return toolExceptionMapper.runResult(
                 () -> {
@@ -84,9 +100,15 @@ public class GetTableSchemaTool implements DataAgentTool {
                                     .stream()
                                     .filter(c -> scope.canColumn(authorizedTable, c.name()))
                                     .toList();
+                    String schema = SemanticUtils.formatTableSchema(authorizedTable, columns);
+                    if (targetTables != null && !targetTables.isEmpty()) {
+                        var plans =
+                                joinPaths.findPaths(
+                                        datasource, authorizedTable, targetTables, scope);
+                        schema += "\nJOIN plans:\n" + JsonUtils.getJsonCodec().toJson(plans);
+                    }
                     return new ToolResultBo(
-                            SemanticUtils.formatTableSchema(authorizedTable, columns)
-                                    + ToolCallConstants.METRIC_CALIBER_REMINDER,
+                            schema + ToolCallConstants.METRIC_CALIBER_REMINDER,
                             Map.of(
                                     "datasourceId", datasource.getId(),
                                     "datasourceName", datasource.getName()));

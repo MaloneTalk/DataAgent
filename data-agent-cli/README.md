@@ -61,7 +61,7 @@ printf '{"datasource_id":1}' | data-agent-cli tools call get_domains --input -
 
 `execute_sql` 只支持 SELECT。查询结果最多返回 200 行，需要更多数据时使用 `LIMIT/OFFSET` 分页。
 
-当前 REST 工具为 `get_datasources`、`get_domains`、`get_tables`、`get_table_schema`、`get_metric_caliber` 和 `execute_sql`。多数据源时显式传 `datasource_id`；表与普通视图共用语义和授权。`generate_chart` 等内置聊天工具不对 CLI 暴露。
+当前 REST 工具为 `get_datasources`、`get_domains`、`get_tables`、`get_table_schema`、`get_metric_caliber` 和 `execute_sql`。多数据源时显式传 `datasource_id`；表与普通视图共用语义和授权。多表查询按指标粒度确定主表，通过 `get_table_schema` 的可选 `target_tables` 同时获取主表字段和候选路径，再读取其他参与表结构。`generate_chart` 等内置聊天工具不对 CLI 暴露。
 
 创建 PAT 需要 `access:pat:manage`，工具执行仍要求所属用户具备 schema、SQL 或指标权限及目标表列授权。完整权限及直接 REST 调用说明见[外部接入指南](../docs/external-agent.md)。
 

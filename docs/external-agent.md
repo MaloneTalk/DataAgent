@@ -173,6 +173,15 @@ curl -X POST http://localhost:8080/agent/tools/get_tables \
 
 当前没有 `GET /agent/tools/{name}` 详情接口；CLI 的 `tools describe` 从 `GET /agent/tools` 的目录中筛选工具和参数定义。
 
+多表查询按指标口径确定主表，复用 schema 工具同时查询字段和关联路径：
+
+```bash
+data-agent-cli tools call get_table_schema \
+  --input '{"datasource_id":1,"table_name":"orders","target_tables":["regions"]}'
+```
+
+返回主表字段，并追加候选路径、中间表、字段配对、基数和 JOIN 阻断原因；选定方案后需读取其他参与表结构。参数、权限、搜索限制与 `joinPolicyStatus` 含义见 [语义层文档](semantic-layer.md#4-agent-使用方式)。
+
 ## 6. 安装 Skill
 
 `data-agent-skill/` 是可直接复制到外部 Agent Skill 存储目录的文件夹，其中 `SKILL.md` 包含：

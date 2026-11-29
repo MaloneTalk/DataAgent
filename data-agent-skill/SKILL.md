@@ -87,7 +87,10 @@ data-agent-cli tools call get_tables \
   --input '{"datasource_id":1,"domains":["sales"]}'
 
 data-agent-cli tools call get_table_schema \
-  --input '{"datasource_id":1,"table_name":"orders"}'
+  --input '{"datasource_id":1,"table_name":"orders","target_tables":["regions"]}'
+
+data-agent-cli tools call get_table_schema \
+  --input '{"datasource_id":1,"table_name":"customers"}'
 
 data-agent-cli tools call execute_sql \
   --input '{"datasource_id":1,"sql":"SELECT ..."}'
@@ -98,10 +101,13 @@ data-agent-cli tools call execute_sql \
 1. `get_datasources`
 2. `get_domains`
 3. `get_tables`
-4. `get_table_schema`
-5. 指标场景先调用 `get_metric_caliber`
-6. `execute_sql`
-7. 根据结果总结答案
+4. 指标场景先调用 `get_metric_caliber`，按口径和数据粒度确定主表
+5. 调用 `get_table_schema`；多表场景传 `target_tables`，同时获取主表字段与候选路径
+6. `get_table_schema`，读取选定方案的其他参与表，包括中间表
+7. `execute_sql`
+8. 根据结果总结答案
+
+`get_table_schema` 返回的关联候选仅在 `joinPolicyStatus=ALLOWED` 时符合当前 JOIN 规则；`BLOCKED` 方案不能直接执行。结合关系备注与指标口径选择路径，业务含义不明确时先询问用户。`truncated=true` 或 `NOT_FOUND_WITHIN_LIMITS` 不代表全局不存在其他关联。按完整配对字段连接，依据指标口径选择 INNER/LEFT JOIN，不用 `SUM(DISTINCT 金额)` 掩盖重复计数；实际 SQL 仍会重新授权和校验。
 
 ## 获取更详细的说明
 

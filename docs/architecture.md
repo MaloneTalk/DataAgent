@@ -48,7 +48,7 @@
 - 工具执行 SQL 时，连接到用户在「数据源管理」中配置的目标库，而非元数据库。
 - 语义层（域/表/列/关系/指标口径）在需要时从元数据库按需读取，用于把自然语言映射到物理表与字段，并校正指标口径。
 - 指标的计算方式、结果类型、单位、倍率和币种随 `get_metric_caliber` 一起提供给 Agent。后端在保存时校验并归一化这些属性，由 Agent 按口径生成 SQL 和解释结果；SQL 执行器不自动应用倍率、换汇或改写快照与比率计算。
-- Agent 工具链按 `get_domains` → `get_tables` → `get_table_schema` 递进取数：领域返回名称与描述，表返回领域、说明与已启用关系，字段返回同步后的类型、主键、索引提示与业务描述。
+- Agent 工具链按 `get_domains` → `get_tables` → `get_table_schema`（多表场景同时查询关联路径） 递进取数：领域返回名称与描述，表返回领域、说明与已启用关系，字段返回同步后的类型、主键、索引提示与业务描述；传入 `target_tables` 时同时补齐候选路径、中间表和字段配对，并检查 JOIN 规则。
 - 权限由 HTTP 入口和敏感工具分别检查。普通用户的 SQL 在执行前按表白名单、隐藏列黑名单改写；查询和导出共用 SELECT 解析与授权路径。详细规则见 [permissions.md](permissions.md)。
 
 ### 会话与数据源协议
@@ -170,7 +170,7 @@ HTTP server span
 | 工具 | 用途与边界 |
 | --- | --- |
 | `get_datasources` | 列出本会话允许使用的数据源；多数据源时先调用它 |
-| `get_domains` / `get_tables` / `get_table_schema` | 读取指定数据源的领域、表与字段语义，按当前用户的数据范围过滤；多数据源时必须传 `datasource_id` |
+| `get_domains` / `get_tables` / `get_table_schema` | 读取指定数据源的领域、表与字段语义，按当前用户的数据范围过滤；`get_table_schema` 可传 `target_tables` 同时查询关联路径；多数据源时必须传 `datasource_id` |
 | `get_metric_caliber` | 检索指定数据源的指标口径与业务属性；多数据源时必须传 `datasource_id` |
 | `execute_sql` | 仅执行通过校验与授权的 SELECT；最多返回 200 行，超时 30 秒；无 LIMIT/FETCH 时包装查询探测第 201 行，判断截断；多数据源时必须传 `datasource_id` |
 | `generate_chart` | 用本会话 SQL 结果生成柱状图、折线图、饼图或散点图；重新检查 SQL 与数据权限，结果非空且未截断，最多 20 条系列；见 [charts.md](charts.md) |

@@ -56,6 +56,7 @@ public class RelationWorkspaceService {
     private final LogicalTableRelationMapper logicalTableRelationMapper;
     private final LogicalTableRelationHelper logicalTableRelationHelper;
     private final SemanticConverter semanticConverter;
+    private final JoinRelationPolicy joinPolicy;
 
     public RelationWorkspaceResponse getRelationWorkspace(RelationWorkspacePageQuery query) {
         RequestAssert.requireNonNull(query.datasourceId(), "datasourceId cannot be null.");
@@ -86,10 +87,11 @@ public class RelationWorkspaceService {
         Set<Integer> currentPageTableIds =
                 page.getRecords().stream().map(TableInfo::getId).collect(Collectors.toSet());
         var scope = dataPermissions.loadScope(user, query.datasourceId());
+        var metadata =
+                columnSemanticInfoMapper.selectByDatasourceIdAndTableIds(
+                        query.datasourceId(), currentPageTableIds);
         Map<Integer, List<ColumnInfo>> columnsByTableId =
-                columnSemanticInfoMapper
-                        .selectByDatasourceIdAndTableIds(query.datasourceId(), currentPageTableIds)
-                        .stream()
+                metadata.stream()
                         .filter(c -> scope.canColumn(c.getTableName(), c.getColumnName()))
                         .collect(Collectors.groupingBy(ColumnInfo::getTableId));
         List<RelationWorkspaceTableResponse> nodes =
@@ -101,6 +103,9 @@ public class RelationWorkspaceService {
                                                 columnsByTableId.getOrDefault(
                                                         table.getId(), List.of())))
                         .toList();
+        var tablesById =
+                page.getRecords().stream()
+                        .collect(Collectors.toMap(TableInfo::getId, table -> table));
         // Both endpoints must belong to the current page and be visible to the same permission
         // scope.
         List<LogicalTableRelationResponse> relations =
@@ -112,7 +117,10 @@ public class RelationWorkspaceService {
                                 relation ->
                                         currentPageTableIds.contains(relation.getTargetTableId()))
                         .filter(relation -> logicalTableRelationHelper.isVisible(scope, relation))
-                        .map(semanticConverter::toResponse)
+                        .map(
+                                relation ->
+                                        semanticConverter.toResponse(
+                                                relation, tablesById, metadata, joinPolicy))
                         .toList();
         return new RelationWorkspaceResponse(
                 PageResponse.of(nodes, page.getTotal(), pageNumber, pageSize), relations);

@@ -106,6 +106,8 @@ export interface LogicalTableRelationResponse {
   description: string | null;
   enabled: boolean;
   invalidReason: string | null;
+  forwardJoinWarnings: string[];
+  reverseJoinWarnings: string[];
   createTime: string | null;
   updateTime: string | null;
 }

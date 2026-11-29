@@ -32,6 +32,7 @@
     labelY: number;
     labelWidth: number;
     enabled: boolean;
+    invalidReason: string | null;
   }
 
   const props = defineProps<{
@@ -100,8 +101,9 @@
       if (!geometry) return [];
 
       const relationTypeLabel = formatLogicalRelationType(relation.relationType);
-      const label =
+      const typeLabel =
         relation.sourceColumnNames.length > 1 ? '多列' + relationTypeLabel : relationTypeLabel;
+      const label = relation.invalidReason ? `失效 · ${typeLabel}` : typeLabel;
       return [
         {
           relationId: relation.id,
@@ -109,6 +111,7 @@
           label,
           labelWidth: Math.max(96, label.length * 18 + 22),
           enabled: relation.enabled,
+          invalidReason: relation.invalidReason,
         },
       ];
     }),
@@ -164,6 +167,7 @@
             </defs>
 
             <g v-for="edge in relationEdges" :key="edge.relationId">
+              <title>{{ edge.invalidReason || edge.label }}</title>
               <path
                 class="relation-edge-hit"
                 :d="edge.path"
@@ -175,13 +179,16 @@
               <path
                 :d="edge.path"
                 :stroke="
-                  isSelected(edge.relationId)
-                    ? 'var(--app-text-primary)'
-                    : edge.enabled
-                      ? 'var(--app-text-secondary)'
-                      : 'var(--app-border)'
+                  edge.invalidReason
+                    ? 'var(--el-color-danger)'
+                    : isSelected(edge.relationId)
+                      ? 'var(--app-text-primary)'
+                      : edge.enabled
+                        ? 'var(--app-text-secondary)'
+                        : 'var(--app-border)'
                 "
                 :stroke-width="isSelected(edge.relationId) ? 3 : 2"
+                :stroke-dasharray="edge.invalidReason || !edge.enabled ? '6 4' : undefined"
                 fill="none"
                 marker-end="url(#relation-arrow)"
                 stroke-linecap="round"
@@ -318,8 +325,9 @@
                 <strong>{{ relation.targetTableName }}</strong>
               </div>
               <el-tag :type="relation.enabled ? 'success' : 'info'">
-                {{ !relation.enabled ? '已禁用' : '生效中' }}
+                {{ relation.enabled ? '已启用' : '已禁用' }}
               </el-tag>
+              <el-tag v-if="relation.invalidReason" type="danger">已失效</el-tag>
             </div>
             <div class="relation-columns-line">
               {{ relation.sourceColumnNames.join(', ') }} ->
@@ -332,6 +340,16 @@
             <div v-if="relation.invalidReason" class="relation-invalid">
               {{ relation.invalidReason }}
             </div>
+            <template v-else-if="relation.enabled">
+              <div class="relation-type-line">
+                以 {{ relation.sourceTableName }} 为主表：
+                {{ relation.forwardJoinWarnings.join(' ') || '可直接连接' }}
+              </div>
+              <div class="relation-type-line">
+                以 {{ relation.targetTableName }} 为主表：
+                {{ relation.reverseJoinWarnings.join(' ') || '可直接连接' }}
+              </div>
+            </template>
             <div class="relation-list-actions">
               <el-switch
                 :model-value="relation.enabled"

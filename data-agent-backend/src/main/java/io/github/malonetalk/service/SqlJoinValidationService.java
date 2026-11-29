@@ -25,14 +25,12 @@ import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.LogicalTableRelationMapper;
-import io.github.malonetalk.service.semantic.SemanticAvailabilityHelper;
-import io.github.malonetalk.service.semantic.relation.LogicalTableRelationHelper;
+import io.github.malonetalk.service.semantic.relation.JoinRelationPolicy;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.operators.conditional.AndExpression;
@@ -55,7 +53,7 @@ import org.springframework.stereotype.Service;
 public class SqlJoinValidationService {
     private final LogicalTableRelationMapper relations;
     private final ColumnSemanticInfoMapper columns;
-    private final LogicalTableRelationHelper relationHelper;
+    private final JoinRelationPolicy joinPolicy;
 
     public void validate(Integer datasourceId, Select select) {
         if (select.getWithItemsList() != null && !select.getWithItemsList().isEmpty()) {
@@ -202,40 +200,19 @@ public class SqlJoinValidationService {
         boolean reverse =
                 normalizeIdentifier(relation.getTargetTableName()).equals(source)
                         && normalizeIdentifier(relation.getSourceTableName()).equals(target);
-        String type = relation.getRelationType();
-        if (!(forward && ("many_to_one".equals(type) || "one_to_one".equals(type))
-                || reverse && ("one_to_many".equals(type) || "one_to_one".equals(type))))
-            return false;
-        var sourceKeys =
-                relationHelper.fromJson(
-                        forward
-                                ? relation.getSourceColumnNamesJson()
-                                : relation.getTargetColumnNamesJson(),
-                        "sourceColumnNames");
-        var targetKeys =
-                relationHelper.fromJson(
-                        forward
-                                ? relation.getTargetColumnNamesJson()
-                                : relation.getSourceColumnNamesJson(),
-                        "targetColumnNames");
-        if (sourceKeys.size() != targetKeys.size()) return false;
-        for (int i = 0; i < sourceKeys.size(); i++) {
-            if (!keys.contains(
-                    Set.of(
-                            sourceAlias + "." + normalizeIdentifier(sourceKeys.get(i)),
-                            targetAlias + "." + normalizeIdentifier(targetKeys.get(i)))))
-                return false;
+        if (!forward && !reverse) return false;
+        var step = joinPolicy.describe(relation, forward).filter(joinPolicy::preservesRows);
+        if (step.isEmpty()) return false;
+        for (var pair : step.get().columnPairs()) {
+            String left = sourceAlias + "." + normalizeIdentifier(pair.from());
+            String right = targetAlias + "." + normalizeIdentifier(pair.to());
+            if (!keys.contains(Set.of(left, right))) return false;
         }
         return true;
     }
 
     private void requirePrimaryKey(
             String table, String targetAlias, Set<Set<String>> keys, List<ColumnInfo> metadata) {
-        var primary =
-                metadata.stream()
-                        .filter(column -> normalizeIdentifier(column.getTableName()).equals(table))
-                        .filter(column -> Boolean.TRUE.equals(column.getPrimaryKey()))
-                        .toList();
         var joinedKeys =
                 keys.stream()
                         .filter(pair -> pair.size() == 2)
@@ -245,22 +222,15 @@ public class SqlJoinValidationService {
                                                 .anyMatch(
                                                         key -> !key.startsWith(targetAlias + ".")))
                         .flatMap(Set::stream)
-                        .collect(Collectors.toSet());
-        if (primary.isEmpty()
-                || primary.stream()
-                        .anyMatch(
-                                column ->
-                                        !SemanticAvailabilityHelper.hasPhysicalColumn(column)
-                                                || !joinedKeys.contains(
-                                                        targetAlias
-                                                                + "."
-                                                                + normalizeIdentifier(
-                                                                        column.getColumnName())))) {
-            throw blocked(
-                    "JOIN target uniqueness is unproven for " + table + ".",
-                    "This version requires all target primary-key columns in the JOIN. Synchronize"
-                            + " schema and join the complete primary key.");
-        }
+                        .filter(key -> key.startsWith(targetAlias + "."))
+                        .map(key -> key.substring(targetAlias.length() + 1))
+                        .toList();
+        joinPolicy
+                .targetKeyProblem(table, joinedKeys, metadata)
+                .ifPresent(
+                        problem -> {
+                            throw blocked(problem, "Use the complete target primary key.");
+                        });
     }
 
     private Table requireTable(FromItem item) {
