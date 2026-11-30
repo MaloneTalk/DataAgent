@@ -17,32 +17,20 @@
  */
 package io.github.malonetalk.convertor;
 
-import io.github.malonetalk.common.SemanticConstants;
 import io.github.malonetalk.dto.semantic.ColumnSemanticResponse;
-import io.github.malonetalk.dto.semantic.LogicalTableRelationResponse;
 import io.github.malonetalk.dto.semantic.RelationWorkspaceColumnResponse;
 import io.github.malonetalk.dto.semantic.RelationWorkspaceTableResponse;
 import io.github.malonetalk.dto.semantic.TableSemanticResponse;
 import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.LogicalTableRelation;
 import io.github.malonetalk.entity.TableInfo;
-import io.github.malonetalk.enums.LogicalTableRelationType;
-import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.service.semantic.SemanticAvailabilityHelper;
-import io.github.malonetalk.service.semantic.relation.JoinRelationPolicy;
-import io.github.malonetalk.service.semantic.relation.LogicalTableRelationHelper;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
-@RequiredArgsConstructor
 public class SemanticConverter {
-
-    private final LogicalTableRelationHelper logicalTableRelationHelper;
 
     public TableSemanticResponse toResponse(
             TableInfo tableInfo, Set<String> physicalColumnNames, boolean canReadKey) {
@@ -89,55 +77,6 @@ public class SemanticConverter {
                 .invalidReason(SemanticAvailabilityHelper.columnInvalidReason(columnInfo))
                 .updateTime(columnInfo.getUpdateTime())
                 .build();
-    }
-
-    public LogicalTableRelationResponse toResponse(
-            LogicalTableRelation relation,
-            Map<Integer, TableInfo> tables,
-            List<ColumnInfo> columns,
-            JoinRelationPolicy joinPolicy) {
-        var invalidReason = joinPolicy.invalidReason(relation, tables, columns);
-        return LogicalTableRelationResponse.builder()
-                .id(relation.getId())
-                .datasourceId(relation.getDatasourceId())
-                .source(SemanticConstants.RELATION_SOURCE_LOGICAL)
-                .sourceTableName(relation.getSourceTableName())
-                .sourceColumnNames(
-                        relationColumns(relation.getSourceColumnNamesJson(), "sourceColumnNames"))
-                .targetTableName(relation.getTargetTableName())
-                .targetColumnNames(
-                        relationColumns(relation.getTargetColumnNamesJson(), "targetColumnNames"))
-                .relationType(relationType(relation))
-                .description(relation.getDescription())
-                .enabled(relation.getIsEnabled())
-                .invalidReason(invalidReason.orElse(null))
-                .forwardJoinWarnings(
-                        invalidReason
-                                .map(List::of)
-                                .orElseGet(() -> joinPolicy.problems(relation, true, columns)))
-                .reverseJoinWarnings(
-                        invalidReason
-                                .map(List::of)
-                                .orElseGet(() -> joinPolicy.problems(relation, false, columns)))
-                .createTime(relation.getCreateTime())
-                .updateTime(relation.getUpdateTime())
-                .build();
-    }
-
-    private List<String> relationColumns(String json, String field) {
-        try {
-            return logicalTableRelationHelper.fromJson(json, field);
-        } catch (BusinessException e) {
-            return List.of();
-        }
-    }
-
-    private LogicalTableRelationType relationType(LogicalTableRelation relation) {
-        try {
-            return LogicalTableRelationType.fromCode(relation.getRelationType());
-        } catch (BusinessException e) {
-            return LogicalTableRelationType.FOREIGN_KEY;
-        }
     }
 
     public RelationWorkspaceTableResponse toWorkspaceTable(

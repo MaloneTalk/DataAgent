@@ -19,7 +19,6 @@ package io.github.malonetalk.service.semantic.relation;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import io.github.malonetalk.convertor.SemanticConverter;
 import io.github.malonetalk.dto.pagination.PageResponse;
 import io.github.malonetalk.dto.semantic.BindLogicalTableRelationRequest;
 import io.github.malonetalk.dto.semantic.LogicalTableRelationResponse;
@@ -62,7 +61,6 @@ public class RelationSemanticServiceImpl implements RelationSemanticService {
     private final ColumnSemanticInfoMapper columnSemanticInfoMapper;
     private final LogicalTableRelationMapper logicalTableRelationMapper;
     private final LogicalTableRelationHelper logicalTableRelationHelper;
-    private final SemanticConverter semanticConverter;
     private final LogicalRelationConverter relationConverter;
     private final DatasourceWriteLockService datasourceLocks;
     private final RelationValidationService validation;
@@ -221,7 +219,7 @@ public class RelationSemanticServiceImpl implements RelationSemanticService {
         return relations.stream()
                 .map(
                         relation ->
-                                semanticConverter.toResponse(relation, tables, columns, joinPolicy))
+                                relationConverter.toResponse(relation, tables, columns, joinPolicy))
                 .toList();
     }
 
