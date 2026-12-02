@@ -340,16 +340,6 @@
             <div v-if="relation.invalidReason" class="relation-invalid">
               {{ relation.invalidReason }}
             </div>
-            <template v-else-if="relation.enabled">
-              <div class="relation-type-line">
-                以 {{ relation.sourceTableName }} 为主表：
-                {{ relation.forwardJoinWarnings.join(' ') || '可直接连接' }}
-              </div>
-              <div class="relation-type-line">
-                以 {{ relation.targetTableName }} 为主表：
-                {{ relation.reverseJoinWarnings.join(' ') || '可直接连接' }}
-              </div>
-            </template>
             <div class="relation-list-actions">
               <el-switch
                 :model-value="relation.enabled"
