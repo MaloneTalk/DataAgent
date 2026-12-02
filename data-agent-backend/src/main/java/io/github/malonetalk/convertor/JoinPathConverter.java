@@ -1,0 +1,102 @@
+/*
+ * Copyright (C) 2026 github.com/MaloneTalk
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * limitations under the License.
+ */
+package io.github.malonetalk.convertor;
+
+import io.github.malonetalk.entity.ColumnInfo;
+import io.github.malonetalk.entity.TableInfo;
+import io.github.malonetalk.model.bo.JoinPathResultBo;
+import io.github.malonetalk.model.bo.JoinPathResultBo.Candidate;
+import io.github.malonetalk.model.bo.JoinPathResultBo.JoinPolicyStatus;
+import io.github.malonetalk.model.bo.JoinPathResultBo.JoinStep;
+import io.github.malonetalk.model.bo.JoinPathResultBo.LookupStatus;
+import io.github.malonetalk.model.bo.JoinPathResultBo.SearchResult;
+import io.github.malonetalk.model.bo.JoinPathResultBo.TableContext;
+import io.github.malonetalk.service.semantic.relation.JoinPathService;
+import io.github.malonetalk.service.semantic.relation.JoinRelationPolicy;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+@Component
+@RequiredArgsConstructor
+public class JoinPathConverter {
+    private final JoinRelationPolicy policy;
+
+    public JoinPathResultBo toResult(
+            TableInfo base,
+            Set<Integer> targets,
+            Map<Integer, TableInfo> tables,
+            List<ColumnInfo> columns,
+            SearchResult result) {
+        return JoinPathResultBo.builder()
+                .status(
+                        result.plans().isEmpty()
+                                ? LookupStatus.NOT_FOUND_WITHIN_LIMITS
+                                : LookupStatus.FOUND)
+                .baseTable(base.getTableName())
+                .targetTables(targets.stream().map(id -> tables.get(id).getTableName()).toList())
+                .candidates(
+                        result.plans().stream()
+                                .map(plan -> toCandidate(base, targets, tables, columns, plan))
+                                .toList())
+                .maxHops(JoinPathService.MAX_HOPS)
+                .truncated(result.truncated())
+                .build();
+    }
+
+    private Candidate toCandidate(
+            TableInfo base,
+            Set<Integer> targets,
+            Map<Integer, TableInfo> tables,
+            List<ColumnInfo> columns,
+            List<JoinStep> plan) {
+        Set<Integer> ids = new LinkedHashSet<>();
+        ids.add(base.getId());
+        plan.forEach(step -> ids.add(step.toTableId()));
+        var warnings =
+                plan.stream()
+                        .flatMap(step -> policy.problems(step, columns).stream())
+                        .distinct()
+                        .toList();
+        return Candidate.builder()
+                .tables(ids.stream().map(tables::get).map(this::toTable).toList())
+                .intermediateTables(
+                        ids.stream()
+                                .filter(id -> !id.equals(base.getId()) && !targets.contains(id))
+                                .map(id -> tables.get(id).getTableName())
+                                .toList())
+                .joins(plan)
+                .joinPolicyStatus(
+                        warnings.isEmpty() ? JoinPolicyStatus.ALLOWED : JoinPolicyStatus.BLOCKED)
+                .warnings(warnings)
+                .build();
+    }
+
+    private TableContext toTable(TableInfo table) {
+        return TableContext.builder()
+                .id(table.getId())
+                .name(table.getTableName())
+                .objectType(table.getObjectType())
+                .description(table.getTableDescription())
+                .dataGranularity(table.getDataGranularity())
+                .build();
+    }
+}

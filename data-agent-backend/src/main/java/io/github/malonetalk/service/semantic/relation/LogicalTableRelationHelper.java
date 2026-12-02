@@ -24,24 +24,24 @@ import io.github.malonetalk.entity.LogicalTableRelation;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
+import io.github.malonetalk.model.bo.JoinPathResultBo.ColumnPair;
 import io.github.malonetalk.utils.RequestAssert;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.stream.IntStream;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor
 public class LogicalTableRelationHelper {
 
     private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() {};
 
     private final ObjectMapper objectMapper;
-
-    public LogicalTableRelationHelper(ObjectMapper objectMapper) {
-        this.objectMapper = objectMapper;
-    }
 
     public List<String> normalizeColumnNames(List<String> columnNames, String fieldName) {
         RequestAssert.requireNotEmpty(columnNames, fieldName + " cannot be empty.");
@@ -64,12 +64,34 @@ public class LogicalTableRelationHelper {
     }
 
     public boolean isVisible(DataPermissionScopeBo scope, LogicalTableRelation relation) {
-        return scope.canColumns(
-                        relation.getSourceTableName(),
-                        fromJson(relation.getSourceColumnNamesJson(), "sourceColumnNames"))
-                && scope.canColumns(
-                        relation.getTargetTableName(),
-                        fromJson(relation.getTargetColumnNamesJson(), "targetColumnNames"));
+        if (!scope.canTable(relation.getSourceTableName())
+                || !scope.canTable(relation.getTargetTableName())) return false;
+        try {
+            return scope.canColumns(
+                            relation.getSourceTableName(),
+                            fromJson(relation.getSourceColumnNamesJson(), "sourceColumnNames"))
+                    && scope.canColumns(
+                            relation.getTargetTableName(),
+                            fromJson(relation.getTargetColumnNamesJson(), "targetColumnNames"));
+        } catch (BusinessException e) {
+            // Unparseable columns cannot be checked against a restricted user's hidden columns.
+            return scope.unrestricted();
+        }
+    }
+
+    public List<ColumnPair> columnPairs(LogicalTableRelation relation, boolean forward) {
+        var source = fromJson(relation.getSourceColumnNamesJson(), "sourceColumnNames");
+        var target = fromJson(relation.getTargetColumnNamesJson(), "targetColumnNames");
+        if (source.size() != target.size()) {
+            throw BusinessException.of(ErrorCode.BAD_REQUEST, "源列与目标列数量必须一致。");
+        }
+        return IntStream.range(0, source.size())
+                .mapToObj(
+                        i ->
+                                forward
+                                        ? new ColumnPair(source.get(i), target.get(i))
+                                        : new ColumnPair(target.get(i), source.get(i)))
+                .toList();
     }
 
     public String toJson(List<String> columnNames, String fieldName) {

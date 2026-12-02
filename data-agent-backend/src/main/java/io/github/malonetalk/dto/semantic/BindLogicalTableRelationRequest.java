@@ -26,9 +26,11 @@ import java.util.List;
 
 public record BindLogicalTableRelationRequest(
         @NotNull(message = "datasourceId 不能为空") Integer datasourceId,
-        @NotEmpty(message = "sourceColumnNames 不能为空") List<String> sourceColumnNames,
+        @NotEmpty(message = "sourceColumnNames 不能为空")
+                List<@NotBlank(message = "sourceColumnNames 不能包含空列名") String> sourceColumnNames,
         @NotBlank(message = "targetTableName 不能为空") String targetTableName,
-        @NotEmpty(message = "targetColumnNames 不能为空") List<String> targetColumnNames,
-        LogicalTableRelationType relationType,
+        @NotEmpty(message = "targetColumnNames 不能为空")
+                List<@NotBlank(message = "targetColumnNames 不能包含空列名") String> targetColumnNames,
+        @NotNull(message = "relationType 不能为空") LogicalTableRelationType relationType,
         @Size(max = 1000, message = "description 长度不能超过 1000") String description,
         @NotNull(message = "enabled 不能为空") Boolean enabled) {}

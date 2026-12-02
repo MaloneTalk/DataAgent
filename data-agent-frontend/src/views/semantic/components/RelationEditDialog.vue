@@ -56,6 +56,17 @@
   };
 
   const title = computed(() => (props.relation ? '编辑逻辑外键' : '新增逻辑外键'));
+  const columnPairs = computed(() =>
+    Array.from(
+      {
+        length: Math.max(props.form.sourceColumnNames.length, props.form.targetColumnNames.length),
+      },
+      (_, index) => ({
+        source: props.form.sourceColumnNames[index],
+        target: props.form.targetColumnNames[index],
+      }),
+    ),
+  );
 
   function updateForm<K extends keyof RelationForm>(field: K, value: RelationForm[K]) {
     emit('update:form', { ...props.form, [field]: value });
@@ -159,6 +170,18 @@
         </el-select>
       </el-form-item>
 
+      <el-form-item v-if="columnPairs.length" label="字段配对预览">
+        <div class="column-pair-preview">
+          <div v-for="(pair, index) in columnPairs" :key="index">
+            <code>
+              {{ form.sourceTableName || '源表' }}.{{ pair.source || '待选字段' }} =
+              {{ form.targetTableName || '目标表' }}.{{ pair.target || '待选字段' }}
+            </code>
+          </div>
+          <div class="column-pair-hint">字段按以上顺序配对，保存前请确认连接含义。</div>
+        </div>
+      </el-form-item>
+
       <el-form-item label="关系方式" prop="relationType" :error="fieldErrors.relationType">
         <el-select
           :model-value="form.relationType"
@@ -200,3 +223,14 @@
     </template>
   </el-dialog>
 </template>
+
+<style scoped>
+  .column-pair-preview {
+    overflow-wrap: anywhere;
+  }
+
+  .column-pair-hint {
+    color: var(--app-text-muted);
+    font-size: 12px;
+  }
+</style>

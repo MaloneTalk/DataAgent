@@ -22,7 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -42,7 +41,6 @@ import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.DataPermissionService;
 import io.github.malonetalk.service.DatasourceService;
 import io.github.malonetalk.service.DatasourceWriteLockService;
-import io.github.malonetalk.service.semantic.relation.LogicalTableRelationHelper;
 import io.github.malonetalk.service.semantic.table.TableSemanticServiceImpl;
 import java.util.List;
 import java.util.Locale;
@@ -72,9 +70,7 @@ class BusinessKeyColumnNameTest {
     @Mock private DatasourceWriteLockService datasourceLocks;
     @Mock private SemanticMergeService semanticMergeService;
 
-    @Spy
-    private SemanticConverter converter =
-            new SemanticConverter(mock(LogicalTableRelationHelper.class));
+    @Spy private SemanticConverter converter = new SemanticConverter();
 
     @InjectMocks private TableSemanticServiceImpl service;
 

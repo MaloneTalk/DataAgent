@@ -27,12 +27,14 @@ import io.github.malonetalk.dto.semantic.RelationWorkspaceResponse;
 import io.github.malonetalk.dto.semantic.RelationWorkspaceTableResponse;
 import io.github.malonetalk.dto.semantic.TableSemanticPageQuery;
 import io.github.malonetalk.entity.ColumnInfo;
+import io.github.malonetalk.entity.LogicalTableRelation;
 import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.LogicalTableRelationMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
+import io.github.malonetalk.model.converter.LogicalRelationConverter;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.service.DataPermissionService;
 import io.github.malonetalk.service.DatasourceService;
@@ -56,6 +58,8 @@ public class RelationWorkspaceService {
     private final LogicalTableRelationMapper logicalTableRelationMapper;
     private final LogicalTableRelationHelper logicalTableRelationHelper;
     private final SemanticConverter semanticConverter;
+    private final LogicalRelationConverter relationConverter;
+    private final JoinRelationPolicy joinPolicy;
 
     public RelationWorkspaceResponse getRelationWorkspace(RelationWorkspacePageQuery query) {
         RequestAssert.requireNonNull(query.datasourceId(), "datasourceId cannot be null.");
@@ -86,24 +90,16 @@ public class RelationWorkspaceService {
         Set<Integer> currentPageTableIds =
                 page.getRecords().stream().map(TableInfo::getId).collect(Collectors.toSet());
         var scope = dataPermissions.loadScope(user, query.datasourceId());
+        var metadata =
+                columnSemanticInfoMapper.selectByDatasourceIdAndTableIds(
+                        query.datasourceId(), currentPageTableIds);
         Map<Integer, List<ColumnInfo>> columnsByTableId =
-                columnSemanticInfoMapper
-                        .selectByDatasourceIdAndTableIds(query.datasourceId(), currentPageTableIds)
-                        .stream()
+                metadata.stream()
                         .filter(c -> scope.canColumn(c.getTableName(), c.getColumnName()))
                         .collect(Collectors.groupingBy(ColumnInfo::getTableId));
-        List<RelationWorkspaceTableResponse> nodes =
-                page.getRecords().stream()
-                        .map(
-                                table ->
-                                        semanticConverter.toWorkspaceTable(
-                                                table,
-                                                columnsByTableId.getOrDefault(
-                                                        table.getId(), List.of())))
-                        .toList();
         // Both endpoints must belong to the current page and be visible to the same permission
         // scope.
-        List<LogicalTableRelationResponse> relations =
+        List<LogicalTableRelation> relations =
                 logicalTableRelationMapper
                         .selectByDatasourceIdAndSourceTableIds(
                                 query.datasourceId(), currentPageTableIds)
@@ -112,9 +108,38 @@ public class RelationWorkspaceService {
                                 relation ->
                                         currentPageTableIds.contains(relation.getTargetTableId()))
                         .filter(relation -> logicalTableRelationHelper.isVisible(scope, relation))
-                        .map(semanticConverter::toResponse)
                         .toList();
         return new RelationWorkspaceResponse(
-                PageResponse.of(nodes, page.getTotal(), pageNumber, pageSize), relations);
+                PageResponse.of(
+                        toNodes(page.getRecords(), columnsByTableId),
+                        page.getTotal(),
+                        pageNumber,
+                        pageSize),
+                toRelations(relations, page.getRecords(), metadata));
+    }
+
+    private List<RelationWorkspaceTableResponse> toNodes(
+            List<TableInfo> tables, Map<Integer, List<ColumnInfo>> columnsByTableId) {
+        return tables.stream()
+                .map(
+                        table ->
+                                semanticConverter.toWorkspaceTable(
+                                        table,
+                                        columnsByTableId.getOrDefault(table.getId(), List.of())))
+                .toList();
+    }
+
+    private List<LogicalTableRelationResponse> toRelations(
+            List<LogicalTableRelation> relations,
+            List<TableInfo> tables,
+            List<ColumnInfo> metadata) {
+        var tablesById =
+                tables.stream().collect(Collectors.toMap(TableInfo::getId, table -> table));
+        return relations.stream()
+                .map(
+                        relation ->
+                                relationConverter.toResponse(
+                                        relation, tablesById, metadata, joinPolicy))
+                .toList();
     }
 }

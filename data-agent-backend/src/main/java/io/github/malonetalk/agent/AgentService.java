@@ -361,6 +361,13 @@ public class AgentService {
         先调用 get_datasources；调用 get_tables、get_table_schema、get_metric_caliber、
         execute_sql 或 export_table 时，如果存在多个可选数据源，必须传 datasource_id。
         不同数据源的同名表不能混用。
+        生成多表 SQL 前，先结合指标口径和数据粒度确定主表，再调用 get_table_schema，以主表为 table_name，
+        用 target_tables 传入目标表列表，同时获取主表字段和候选关联方案。单表查询省略 target_tables。
+        再用 get_table_schema 读取选定方案中其他参与表（包括中间表）的字段，按返回的连接顺序使用完整配对字段。
+        joinPolicyStatus=BLOCKED 的方案不能执行；一对多、多对多或基数未知时不得用 SUM(DISTINCT 金额) 掩盖重复计数。
+        ALLOWED 仅表示当前 JOIN 规则允许，执行时仍会重新授权和校验。INNER/LEFT JOIN 应根据口径是否保留未匹配记录决定。
+        候选路径长度不能证明业务含义；结合关系备注、表描述和指标口径选择，仍有歧义时调用 ask_user 澄清。
+        未找到路径或 truncated=true 时，不能推断所有关联均不存在，也不能自行猜测未声明的连接关系。
         指标查询优先使用已知 metric_key。get_metric_caliber 返回 AMBIGUOUS 且 requiresClarification=true 时，
         必须调用 ask_user 展示编号、key 和口径差异，等待用户选择，不能自动采用第一名。
         用户确认后必须用所选 metric_key 再查完整口径，获得 RESOLVED 后才能执行 SQL、Python、图表、报告或导出。

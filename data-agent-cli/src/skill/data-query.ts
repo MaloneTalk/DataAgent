@@ -64,25 +64,34 @@ data-agent-cli tools describe <tool-name>
    data-agent-cli tools call get_tables --input '{"datasource_id":1,"domains":["sales"]}'
    ~~~
 
-4. 查看相关表结构：
-
-   ~~~bash
-   data-agent-cli tools call get_table_schema --input '{"datasource_id":1,"table_name":"orders"}'
-   ~~~
-
-5. 指标场景先查口径：
+4. 指标场景先查口径，明确指标所在主表与粒度：
 
    ~~~bash
    data-agent-cli tools call get_metric_caliber --input '{"datasource_id":1,"hint":"上个月GMV"}'
    ~~~
 
-6. 执行 SELECT：
+5. 获取主表字段；多表场景传 target_tables，同时查询关联路径，单表场景省略该参数：
+
+   ~~~bash
+   data-agent-cli tools call get_table_schema --input '{"datasource_id":1,"table_name":"orders","target_tables":["regions"]}'
+   ~~~
+
+   仅使用 joinPolicyStatus=ALLOWED 的方案，结合关系备注和指标口径选择；有歧义时先询问用户。
+   truncated=true 表示可能省略其他路径，NOT_FOUND_WITHIN_LIMITS 不代表全局不存在关联。
+
+6. 查看选定方案中其他参与表的结构，包括中间表（以下以 customers 为例）：
+
+   ~~~bash
+   data-agent-cli tools call get_table_schema --input '{"datasource_id":1,"table_name":"customers"}'
+   ~~~
+
+7. 执行 SELECT，使用完整配对字段，按指标口径选择 INNER/LEFT JOIN：
 
    ~~~bash
    data-agent-cli tools call execute_sql --input '{"datasource_id":1,"sql":"SELECT ..."}'
    ~~~
 
-7. 根据查询结果总结答案。不要伪造数据。
+8. 根据查询结果总结答案。不要伪造数据，不用 SUM(DISTINCT 金额) 掩盖重复计数。
 
 ## 参数规则
 

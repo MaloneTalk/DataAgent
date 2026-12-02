@@ -35,5 +35,7 @@ public record LogicalTableRelationResponse(
         String description,
         Boolean enabled,
         String invalidReason,
+        List<String> forwardJoinWarnings,
+        List<String> reverseJoinWarnings,
         LocalDateTime createTime,
         LocalDateTime updateTime) {}
