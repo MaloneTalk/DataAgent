@@ -23,6 +23,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import io.github.malonetalk.enums.MetricCalculationType;
+import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.enums.MetricValueType;
 import java.math.BigDecimal;
 import lombok.Data;
@@ -41,9 +42,19 @@ public class MetricInfoPo extends BasePo {
     private String metricKey;
     private String name;
     private String aliases;
+    private MetricDefinitionType definitionType;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private Integer sourceTableId;
+
     private String measureExpr;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String filters;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String timeField;
+
     private MetricCalculationType calculationType;
     private MetricValueType valueType;
 

@@ -29,6 +29,7 @@
   } from '@/api/metric';
   import { formatDateTime } from '@/utils/dateTime';
   import MetricEditDialog from './components/MetricEditDialog.vue';
+  import MetricDependenciesDrawer from './components/MetricDependenciesDrawer.vue';
 
   const metricLoading = ref(false);
   const metricError = ref('');
@@ -49,6 +50,8 @@
 
   const metricDialogVisible = ref(false);
   const selectedMetric = ref<MetricInfo | null>(null);
+  const dependenciesVisible = ref(false);
+  const dependencyMetric = ref<MetricInfo | null>(null);
   let metricRequestId = 0;
 
   const filteredRows = computed(() => {
@@ -95,6 +98,8 @@
 
   const handleDatasourceChange = () => {
     metricDialogVisible.value = false;
+    dependenciesVisible.value = false;
+    dependencyMetric.value = null;
     selectedMetric.value = null;
     keyword.value = '';
     page.value = 1;
@@ -230,6 +235,11 @@
         <el-table v-loading="metricLoading" :data="filteredRows" class="semantic-table">
           <el-table-column prop="metricKey" label="指标 Key" min-width="160" />
           <el-table-column prop="name" label="指标名称" min-width="160" />
+          <el-table-column label="定义模式" width="100">
+            <template #default="{ row }">
+              {{ row.definitionType === 'FORMULA' ? '派生指标' : '基础口径' }}
+            </template>
+          </el-table-column>
           <el-table-column prop="calculationType" label="计算方式" min-width="140">
             <template #default="{ row }: { row: MetricInfo }">
               {{ metricCalculationTypeLabels[row.calculationType] || '-' }}
@@ -282,8 +292,19 @@
               {{ formatDateTime(row.updateTime) }}
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="160" fixed="right">
+          <el-table-column label="操作" width="200" fixed="right">
             <template #default="{ row }">
+              <el-button
+                v-permission="'semantic:metric:read'"
+                link
+                type="primary"
+                @click="
+                  dependencyMetric = row;
+                  dependenciesVisible = true;
+                "
+              >
+                拆解
+              </el-button>
               <el-button
                 v-permission="'semantic:metric:update'"
                 link
@@ -327,6 +348,7 @@
       :datasource-id="selectedDatasourceId"
       @saved="loadMetrics"
     />
+    <MetricDependenciesDrawer v-model="dependenciesVisible" :metric="dependencyMetric" />
   </div>
 </template>
 

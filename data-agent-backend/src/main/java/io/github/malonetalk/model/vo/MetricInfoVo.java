@@ -19,6 +19,7 @@ package io.github.malonetalk.model.vo;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import io.github.malonetalk.enums.MetricCalculationType;
+import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.enums.MetricValueType;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -30,6 +31,8 @@ public record MetricInfoVo(
         String metricKey,
         String name,
         String aliases,
+        MetricDefinitionType definitionType,
+        Integer sourceTableId,
         String measureExpr,
         String filters,
         String timeField,

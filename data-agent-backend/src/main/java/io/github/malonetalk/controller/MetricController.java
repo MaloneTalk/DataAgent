@@ -27,7 +27,9 @@ import io.github.malonetalk.model.dto.MetricQueryDto;
 import io.github.malonetalk.model.dto.MetricUpdateDto;
 import io.github.malonetalk.model.vo.BatchQueryVo;
 import io.github.malonetalk.model.vo.BooleanVo;
+import io.github.malonetalk.model.vo.MetricDependencyGraphVo;
 import io.github.malonetalk.model.vo.MetricInfoVo;
+import io.github.malonetalk.service.MetricDefinitionService;
 import io.github.malonetalk.service.MetricService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
@@ -50,6 +52,7 @@ public class MetricController {
 
     private final MetricService metricService;
     private final MetricConverter metricConverter;
+    private final MetricDefinitionService definitions;
 
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_CREATE)
@@ -70,6 +73,12 @@ public class MetricController {
     public BooleanVo delete(@PathVariable @Positive(message = "id 必须为正数") Integer id) {
         metricService.delete(id);
         return BooleanVo.TRUE;
+    }
+
+    @GetMapping("/{id}/dependencies")
+    @RequirePermission(PermissionEnum.SEMANTIC_METRIC_READ)
+    public MetricDependencyGraphVo dependencies(@PathVariable @Positive Integer id) {
+        return definitions.graph(id);
     }
 
     @GetMapping("/{id}")

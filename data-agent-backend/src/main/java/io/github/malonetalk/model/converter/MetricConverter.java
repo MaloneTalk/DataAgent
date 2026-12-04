@@ -28,8 +28,11 @@ import io.github.malonetalk.model.dto.MetricUpdateDto;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.MetricInfoPo;
 import io.github.malonetalk.model.vo.AnswerProvenanceVo.MetricUse;
+import io.github.malonetalk.model.vo.MetricDependencyGraphVo.Node;
 import io.github.malonetalk.model.vo.MetricInfoVo;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.mapstruct.BeanMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -42,6 +45,18 @@ public interface MetricConverter {
 
     MetricInfoBo toBo(MetricInfoPo po);
 
+    default Optional<Integer> toOptional(Integer value) {
+        return Optional.ofNullable(value);
+    }
+
+    default Integer toNullable(Optional<Integer> value) {
+        return value.orElse(null);
+    }
+
+    @Mapping(target = "createTime", ignore = true)
+    @Mapping(target = "updateTime", ignore = true)
+    MetricInfoVo toDefinitionSnapshot(MetricInfoBo metric);
+
     MetricInfoVo toVo(MetricInfoBo bo);
 
     MetricCandidateBo toCandidate(MetricInfoBo bo);
@@ -49,12 +64,27 @@ public interface MetricConverter {
     @Mapping(target = "key", source = "metricKey")
     MetricUse toMetricUse(MetricInfoBo bo);
 
+    @Mapping(target = "id", expression = "java(\"METRIC:\" + metric.getId())")
+    @Mapping(target = "type", source = "definitionType", defaultValue = "SQL")
+    @Mapping(target = "key", source = "metricKey")
+    @Mapping(target = "expression", source = "measureExpr")
+    Node toDependencyNode(MetricInfoPo metric);
+
     default ToolResultBo toToolResult(MetricLookupBo lookup, DatasourcePo datasource) {
+        return toToolResult(
+                lookup, datasource, lookup.text(), lookup.resolvedMetric().stream().toList());
+    }
+
+    default ToolResultBo toToolResult(
+            MetricLookupBo lookup,
+            DatasourcePo datasource,
+            String text,
+            List<MetricInfoBo> definitions) {
         return new ToolResultBo(
-                lookup.text(),
+                text,
                 Map.of(
                         "metrics",
-                        lookup.resolvedMetric().stream().map(this::toMetricUse).toList(),
+                        definitions.stream().map(this::toMetricUse).toList(),
                         "lookupStatus",
                         lookup.status().name(),
                         "requiresClarification",

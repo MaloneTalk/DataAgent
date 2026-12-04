@@ -21,12 +21,14 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.github.malonetalk.enums.MetricCalculationType;
+import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.enums.MetricValueType;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.mapper.MetricInfoMapper;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
+import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.converter.MetricConverter;
 import io.github.malonetalk.model.converter.MetricPromptConverter;
 import io.github.malonetalk.model.dto.MetricCreateDto;
@@ -62,6 +64,7 @@ public class MetricServiceImpl implements MetricService {
     private final DatasourceWriteLockService datasourceLocks;
     private final CsvAccessService csvAccess;
     private final MetricTableReferenceService metricReferences;
+    private final MetricDefinitionService definitions;
 
     @Override
     public MetricLookupBo lookupCaliber(
@@ -146,7 +149,9 @@ public class MetricServiceImpl implements MetricService {
         po.setMetricKey(key);
         po.setAliases(MetricAliasUtils.canonicalize(po.getAliases()));
         normalizeBusinessProperties(po);
-        requireReadyCsvReferences(po, datasource);
+        normalizeDefinition(po);
+        var resolution = definitions.validateMetric(po);
+        requireReadyCsvReferences(po, datasource, resolution);
         metricInfoMapper.insert(po);
         return metricConverter.toBo(po);
     }
@@ -167,21 +172,31 @@ public class MetricServiceImpl implements MetricService {
                                                 .last("FOR UPDATE")))
                         .orElseThrow(() -> new IllegalArgumentException("指标不存在: id=" + id));
         metricConverter.toPoForUpdate(dto, po);
+        if (dto.definitionType() == MetricDefinitionType.SQL) {
+            // Explicit SQL editing can clear the source; older clients omit definitionType.
+            po.setSourceTableId(dto.sourceTableId());
+        }
         po.setAliases(MetricAliasUtils.canonicalize(po.getAliases()));
         normalizeBusinessProperties(po);
         if (!StringUtils.hasText(dto.name())) {
             po.setName(null);
         }
-        requireReadyCsvReferences(po, datasource);
+        normalizeDefinition(po);
+        var resolution = definitions.validateMetric(po);
+        requireReadyCsvReferences(po, datasource, resolution);
         metricInfoMapper.updateById(po);
         return metricConverter.toBo(po);
     }
 
     @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(Integer id) {
         if (id == null) {
             throw new IllegalArgumentException("id 不能为空");
         }
+        datasourceLocks.lock(requireById(id).getDatasourceId());
+        var metric = requireById(id);
+        definitions.requireUnreferenced(metric.getDatasourceId(), id);
         if (metricInfoMapper.deleteById(id) == 0) {
             throw new IllegalArgumentException("指标不存在: id=" + id);
         }
@@ -208,8 +223,13 @@ public class MetricServiceImpl implements MetricService {
         return page.convert(metricConverter::toBo);
     }
 
-    private void requireReadyCsvReferences(MetricInfoPo metric, DatasourcePo datasource) {
+    private void requireReadyCsvReferences(
+            MetricInfoPo metric, DatasourcePo datasource, MetricResolutionBo resolution) {
         if (!csvAccess.managed(datasource)) return;
+        if (resolution.tableName().isPresent()) {
+            csvAccess.requireReady(datasource, resolution.tableName().orElseThrow());
+            return;
+        }
         var readyTables =
                 csvAccess.ready(datasource).stream()
                         .map(task -> SemanticUtils.normalizeIdentifier(task.getPhysicalTableName()))
@@ -227,6 +247,16 @@ public class MetricServiceImpl implements MetricService {
 
     private List<MetricInfoBo> toBoList(List<MetricInfoPo> pos) {
         return pos.stream().map(metricConverter::toBo).toList();
+    }
+
+    private void normalizeDefinition(MetricInfoPo po) {
+        po.setDefinitionType(
+                Optional.ofNullable(po.getDefinitionType()).orElse(MetricDefinitionType.SQL));
+        if (po.getDefinitionType() == MetricDefinitionType.FORMULA) {
+            po.setSourceTableId(null);
+            po.setFilters(null);
+            po.setTimeField(null);
+        }
     }
 
     private void normalizeBusinessProperties(MetricInfoPo po) {

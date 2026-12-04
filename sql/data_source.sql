@@ -170,6 +170,8 @@ CREATE TABLE IF NOT EXISTS `metric_info` (
     `name` VARCHAR(255) NOT NULL COMMENT '指标显示名,如 销售额',
     `aliases` TEXT DEFAULT NULL COMMENT '同义词,逗号分隔,如 GMV,营收,流水',
     `measure_expr` VARCHAR(500) DEFAULT NULL COMMENT '度量表达式,如 SUM(paid_amount)',
+    `definition_type` VARCHAR(16) NOT NULL DEFAULT 'SQL' COMMENT 'SQL口径或FORMULA指标引用',
+    `source_table_id` INT DEFAULT NULL COMMENT '依赖解析的来源表，旧SQL口径可不配置',
     `filters` TEXT DEFAULT NULL COMMENT '过滤条件,如 status=''paid'' AND is_test=0',
     `time_field` VARCHAR(255) DEFAULT NULL COMMENT '时间维度字段,如 settle_time',
     `calculation_type` VARCHAR(32) NOT NULL DEFAULT 'EXPRESSION' COMMENT '计算方式:EXPRESSION/DISTINCT_COUNT/RATIO/SNAPSHOT',

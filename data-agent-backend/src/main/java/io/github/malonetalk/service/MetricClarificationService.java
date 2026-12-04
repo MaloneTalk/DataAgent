@@ -47,6 +47,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class MetricClarificationService {
     private final MetricClarificationMapper mapper;
     private final MetricService metrics;
+    private final MetricDefinitionService definitions;
     private final MetricChoiceConverter converter;
     private final MetricPromptConverter prompts;
     private final PermissionService permissions;
@@ -100,11 +101,14 @@ public class MetricClarificationService {
         }
         var lookup = metrics.lookupCaliber(datasourceId, metricKey, hint);
         if (lookup.requiresClarification()) {
+            var choices = choices(lookup.candidates());
+            var candidates = availableCandidates(lookup.candidates(), choices);
             state.setDatasourceId(datasourceId);
-            state.setCandidatesJson(converter.write(converter.choices(lookup.candidates())));
+            state.setCandidatesJson(converter.write(choices));
             state.setConfirmedMetricKey("");
             state.setQuestionToolCallId("");
             save(state);
+            return candidates.isEmpty() ? noCandidates() : ambiguous(candidates);
         }
         return lookup;
     }
@@ -119,7 +123,7 @@ public class MetricClarificationService {
                         state -> {
                             requireAccess(context, state);
                             List<MetricInfoBo> pending = refreshPending(state);
-                            if (pending.isEmpty()) return Optional.empty();
+                            if (pending.isEmpty()) return Optional.of(noCandidates().text());
                             state.setQuestionToolCallId(toolCallId);
                             save(state);
                             return Optional.of(prompts.formatChoiceQuestion(pending));
@@ -148,7 +152,7 @@ public class MetricClarificationService {
                                     ? "用户已明确选择 metricKey="
                                             + selected.get().metricKey()
                                             + "。请使用此 metric_key 重新读取完整口径，获得 RESOLVED 后再继续。"
-                                    : "指标候选已变化或删除，本次选择未确认。请重新查询指标并调用 ask_user。";
+                                    : "指标候选已变化、删除或定义失效，本次选择未确认。请重新查询指标并调用 ask_user。";
                         });
     }
 
@@ -199,7 +203,8 @@ public class MetricClarificationService {
         List<MetricChoiceBo> offered = converter.read(state.getCandidatesJson());
         List<MetricInfoBo> pending = refreshPending(state);
         // Persist the new version and let the client ask again; throwing would roll it back.
-        if (pending.isEmpty() || !offered.equals(converter.choices(pending))) return false;
+        if (pending.isEmpty() || !offered.equals(converter.read(state.getCandidatesJson())))
+            return false;
         state.setConfirmedMetricKey(metricKey.strip());
         state.setQuestionToolCallId("");
         save(state);
@@ -234,14 +239,35 @@ public class MetricClarificationService {
                                                                                         .metricKey())))
                         .flatMap(Optional::stream)
                         .toList();
-        var choices = converter.choices(refreshed);
+        var choices = choices(refreshed);
         if (!choices.equals(stored)) {
             state.setCandidatesJson(converter.write(choices));
             state.setConfirmedMetricKey("");
             state.setQuestionToolCallId("");
             save(state);
         }
-        return refreshed;
+        return availableCandidates(refreshed, choices);
+    }
+
+    private List<MetricChoiceBo> choices(List<MetricInfoBo> candidates) {
+        return candidates.stream().map(this::choice).flatMap(Optional::stream).toList();
+    }
+
+    private Optional<MetricChoiceBo> choice(MetricInfoBo metric) {
+        return definitions
+                .resolveAvailable(metric.getDatasourceId(), metric.getMetricKey())
+                .map(
+                        resolution ->
+                                new MetricChoiceBo(
+                                        metric.getId(),
+                                        metric.getMetricKey(),
+                                        resolution.graph().definitionHash()));
+    }
+
+    private List<MetricInfoBo> availableCandidates(
+            List<MetricInfoBo> candidates, List<MetricChoiceBo> choices) {
+        var availableIds = choices.stream().map(MetricChoiceBo::id).collect(Collectors.toSet());
+        return candidates.stream().filter(metric -> availableIds.contains(metric.getId())).toList();
     }
 
     private MetricLookupBo ambiguous(List<MetricInfoBo> candidates) {
@@ -255,7 +281,7 @@ public class MetricClarificationService {
     private MetricLookupBo noCandidates() {
         return new MetricLookupBo(
                 MetricLookupBo.Status.NOT_FOUND,
-                "原待选指标均已删除，澄清状态已清空。请补充指标名称或 metric_key 重新查询。",
+                "匹配的指标均已删除或定义失效，澄清状态已清空。请补充其他指标名称或 metric_key 重新查询。",
                 List.of(),
                 false);
     }

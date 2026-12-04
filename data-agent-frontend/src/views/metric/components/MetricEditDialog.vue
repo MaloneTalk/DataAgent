@@ -24,9 +24,11 @@
     metricCalculationTypeLabels,
     metricValueTypeLabels,
     type MetricCalculationType,
+    type MetricDefinitionType,
     type MetricInfo,
     type MetricValueType,
   } from '@/api/metric';
+  import MetricSourceTableSelect from './MetricSourceTableSelect.vue';
 
   const visible = defineModel<boolean>({ required: true });
   const props = defineProps<{ metric: MetricInfo | null; datasourceId: number | undefined }>();
@@ -38,6 +40,8 @@
     metricKey: '',
     name: '',
     aliases: '',
+    definitionType: 'SQL' as MetricDefinitionType,
+    sourceTableId: undefined as number | undefined,
     measureExpr: '',
     filters: '',
     timeField: '',
@@ -55,6 +59,14 @@
     ],
     name: [{ required: true, whitespace: true, message: '指标名称不能为空', trigger: 'blur' }],
     calculationType: [{ required: true, message: '请选择计算方式', trigger: 'change' }],
+    measureExpr: [
+      {
+        required: form.definitionType === 'FORMULA',
+        whitespace: form.definitionType === 'FORMULA',
+        message: '请填写引用公式',
+        trigger: 'blur',
+      },
+    ],
     unit: [
       {
         required: !!form.valueType,
@@ -98,6 +110,8 @@
       metricKey: metric?.metricKey ?? '',
       name: metric?.name ?? '',
       aliases: metric?.aliases ?? '',
+      definitionType: metric?.definitionType ?? 'SQL',
+      sourceTableId: metric?.sourceTableId ?? undefined,
       measureExpr: metric?.measureExpr ?? '',
       filters: metric?.filters ?? '',
       timeField: metric?.timeField ?? '',
@@ -134,9 +148,11 @@
       const fields = {
         name: form.name.trim(),
         aliases: form.aliases.trim(),
+        definitionType: form.definitionType,
+        sourceTableId: form.definitionType === 'SQL' ? (form.sourceTableId ?? null) : null,
         measureExpr: form.measureExpr.trim(),
-        filters: form.filters.trim(),
-        timeField: form.timeField.trim(),
+        filters: form.definitionType === 'SQL' ? form.filters.trim() : '',
+        timeField: form.definitionType === 'SQL' ? form.timeField.trim() : '',
         calculationType: form.calculationType,
         valueType: form.valueType,
         unit: form.unit.trim(),
@@ -185,6 +201,44 @@
       <el-form-item label="同义词">
         <el-input v-model="form.aliases" placeholder="逗号分隔,如 GMV,营收,流水" />
       </el-form-item>
+      <el-form-item label="定义模式">
+        <el-radio-group
+          v-model="form.definitionType"
+          @change="formRef?.clearValidate('measureExpr')"
+        >
+          <el-radio-button value="SQL">基础口径</el-radio-button>
+          <el-radio-button value="FORMULA">引用公式</el-radio-button>
+        </el-radio-group>
+      </el-form-item>
+      <el-form-item v-if="form.definitionType === 'SQL'" label="来源表">
+        <MetricSourceTableSelect
+          v-if="visible"
+          v-model="form.sourceTableId"
+          :datasource-id="datasourceId"
+        />
+        <div class="form-hint">绑定来源表后可拆解物理字段依赖。</div>
+      </el-form-item>
+      <el-form-item
+        :label="form.definitionType === 'FORMULA' ? '引用公式' : '度量'"
+        prop="measureExpr"
+      >
+        <el-input
+          v-model="form.measureExpr"
+          type="textarea"
+          :rows="2"
+          :placeholder="
+            form.definitionType === 'FORMULA'
+              ? '如 metric.sales_amount / metric.order_count'
+              : '如 SUM(orders.amount_cent / 100)'
+          "
+        />
+        <div v-if="form.definitionType === 'FORMULA'" class="form-hint">
+          支持四则运算和括号；引用同一来源表的指标，各依赖保留自身的过滤条件和时间口径。
+        </div>
+        <div v-else class="form-hint">
+          支持聚合函数及行级运算，例如 SUM(orders.amount_cent / 100)。
+        </div>
+      </el-form-item>
       <el-form-item label="计算方式" prop="calculationType">
         <el-select v-model="form.calculationType">
           <el-option
@@ -195,9 +249,6 @@
           />
         </el-select>
         <div class="form-hint">用于说明计算方式，仍须填写完整度量表达式及业务规则。</div>
-      </el-form-item>
-      <el-form-item label="度量">
-        <el-input v-model="form.measureExpr" placeholder="如 SUM(paid_amount)" />
       </el-form-item>
       <el-form-item label="结果类型" prop="valueType">
         <el-select
@@ -239,10 +290,10 @@
         <el-input v-model="form.currencyCode" maxlength="3" placeholder="如 CNY、USD" />
         <div class="form-hint">指定结果币种；混合币种须在表达式或过滤条件中处理。</div>
       </el-form-item>
-      <el-form-item label="过滤条件">
+      <el-form-item v-if="form.definitionType === 'SQL'" label="过滤条件">
         <el-input v-model="form.filters" placeholder="如 status='paid' AND is_test=0" />
       </el-form-item>
-      <el-form-item label="时间字段">
+      <el-form-item v-if="form.definitionType === 'SQL'" label="时间字段">
         <el-input v-model="form.timeField" placeholder="如 settle_time" />
       </el-form-item>
       <el-form-item label="说明">

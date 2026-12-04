@@ -34,6 +34,7 @@ export const metricValueTypeLabels = {
 
 export type MetricCalculationType = keyof typeof metricCalculationTypeLabels;
 export type MetricValueType = keyof typeof metricValueTypeLabels;
+export type MetricDefinitionType = 'SQL' | 'FORMULA';
 
 export interface MetricInfo {
   id: number;
@@ -41,6 +42,8 @@ export interface MetricInfo {
   metricKey: string;
   name: string;
   aliases: string | null;
+  definitionType: MetricDefinitionType;
+  sourceTableId: number | null;
   measureExpr: string | null;
   filters: string | null;
   timeField: string | null;
@@ -63,6 +66,8 @@ export interface MetricCreateRequest extends MetricUpdateRequest {
 /** 更新不允许修改 metricKey。 */
 export interface MetricUpdateRequest {
   name: string;
+  definitionType?: MetricDefinitionType;
+  sourceTableId?: number | null;
   aliases?: string;
   measureExpr?: string;
   filters?: string;
@@ -99,4 +104,26 @@ export function updateMetric(id: number, data: MetricUpdateRequest) {
 
 export function deleteMetric(id: number) {
   return request.delete<ApiResponse<BooleanVo>>(`/metric/${id}`).then(res => res.data.data);
+}
+
+export interface MetricDependencyNode {
+  id: string;
+  type: 'SQL' | 'FORMULA' | 'COLUMN';
+  key: string;
+  name: string;
+  expression: string | null;
+}
+
+export interface MetricDependencyGraph {
+  rootId: string;
+  nodes: MetricDependencyNode[];
+  edges: { source: string; target: string }[];
+  usedBy: MetricDependencyNode[];
+  definitionHash: string;
+}
+
+export function getMetricDependencies(id: number) {
+  return request
+    .get<ApiResponse<MetricDependencyGraph>>(`/metric/${id}/dependencies`)
+    .then(res => res.data.data);
 }
