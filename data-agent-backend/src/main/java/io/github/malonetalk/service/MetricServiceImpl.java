@@ -196,7 +196,7 @@ public class MetricServiceImpl implements MetricService {
         }
         datasourceLocks.lock(requireById(id).getDatasourceId());
         var metric = requireById(id);
-        definitions.requireUnreferenced(metric.getDatasourceId(), id);
+        definitions.requireUnreferenced(metric);
         if (metricInfoMapper.deleteById(id) == 0) {
             throw new IllegalArgumentException("指标不存在: id=" + id);
         }

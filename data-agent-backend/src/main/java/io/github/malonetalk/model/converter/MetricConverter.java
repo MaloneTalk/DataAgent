@@ -45,6 +45,8 @@ public interface MetricConverter {
 
     MetricInfoBo toBo(MetricInfoPo po);
 
+    MetricInfoPo toPo(MetricInfoBo bo);
+
     default Optional<Integer> toOptional(Integer value) {
         return Optional.ofNullable(value);
     }

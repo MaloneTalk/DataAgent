@@ -32,23 +32,28 @@
   const labels = { SQL: '基础指标', FORMULA: '派生指标', COLUMN: '物理字段' };
   interface TreeNode extends MetricDependencyNode {
     children: TreeNode[];
+    shared: boolean;
   }
   const tree = computed(() => {
     if (!graph.value) return [];
     const { rootId, nodes, edges } = graph.value;
-    const expand = (id: string, ancestors: string[]): TreeNode[] => {
+    const expanded = new Set<string>();
+    const expand = (id: string): TreeNode[] => {
       const node = nodes.find(item => item.id === id);
-      if (!node || ancestors.includes(id)) return [];
+      if (!node) return [];
+      const shared = expanded.has(id);
+      expanded.add(id);
       return [
         {
           ...node,
-          children: edges
-            .filter(edge => edge.source === id)
-            .flatMap(edge => expand(edge.target, [...ancestors, id])),
+          shared,
+          children: shared
+            ? []
+            : edges.filter(edge => edge.source === id).flatMap(edge => expand(edge.target)),
         },
       ];
     };
-    return expand(rootId, []);
+    return expand(rootId);
   });
 
   watch([visible, () => props.metric?.id], async ([open, id], _, onCleanup) => {
@@ -58,6 +63,7 @@
     });
     graph.value = undefined;
     error.value = '';
+    loading.value = false;
     if (!open || id === undefined) return;
     loading.value = true;
     try {
@@ -87,15 +93,15 @@
               <div>
                 <el-tag size="small" effect="plain">{{ labels[data.type] }}</el-tag>
                 {{ data.name }}（{{ data.key }}）
+                <span v-if="data.shared">（共享依赖，见上方）</span>
               </div>
-              <code v-if="data.expression">{{ data.expression }}</code>
+              <code v-if="data.expression && !data.shared">{{ data.expression }}</code>
             </div>
           </template>
         </el-tree>
         <h4>被哪些指标引用</h4>
         <p v-if="!graph.usedBy.length">暂无直接引用</p>
         <p v-for="node in graph.usedBy" :key="node.id">{{ node.name }}（{{ node.key }}）</p>
-        <p class="version">口径版本：{{ graph.definitionHash }}</p>
       </template>
     </div>
   </el-drawer>
@@ -120,10 +126,5 @@
     display: block;
     margin-top: 4px;
     color: var(--el-text-color-secondary);
-  }
-  .version {
-    color: var(--el-text-color-secondary);
-    overflow-wrap: anywhere;
-    font-size: 12px;
   }
 </style>

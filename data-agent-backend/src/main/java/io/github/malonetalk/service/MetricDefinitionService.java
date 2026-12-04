@@ -18,6 +18,7 @@
 package io.github.malonetalk.service;
 
 import static io.github.malonetalk.service.MetricExpressionParser.invalid;
+import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 
 import io.github.malonetalk.entity.ColumnInfo;
 import io.github.malonetalk.entity.TableInfo;
@@ -28,6 +29,8 @@ import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.MetricInfoMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
+import io.github.malonetalk.model.bo.MetricChoiceBo;
+import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.MetricConverter;
@@ -36,7 +39,6 @@ import io.github.malonetalk.model.po.MetricInfoPo;
 import io.github.malonetalk.model.vo.MetricDependencyGraphVo;
 import io.github.malonetalk.model.vo.MetricDependencyGraphVo.Node;
 import io.github.malonetalk.utils.JsonUtil;
-import io.github.malonetalk.utils.SemanticUtils;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -46,6 +48,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -71,16 +74,28 @@ public class MetricDefinitionService {
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public Optional<MetricResolutionBo> resolveAvailable(Integer datasourceId, String metricKey) {
-        var resolver = resolver(snapshot(datasourceId, Optional.empty()));
-        try {
-            return Optional.of(resolver.resolve(metricKey));
-        } catch (BusinessException exception) {
-            // Catch invalid definitions before the transaction proxy marks pending-state writes for
-            // rollback.
-            if (exception.getErrorCode() != ErrorCode.BAD_REQUEST) throw exception;
-            return Optional.empty();
+    public List<MetricChoiceBo> availableChoices(
+            Integer datasourceId, List<MetricInfoBo> candidates) {
+        var snapshot = snapshot(datasourceId, Optional.empty());
+        // Version the root definitions actually shown, even if an edit committed after lookup.
+        var offeredIds = candidates.stream().map(MetricInfoBo::getId).collect(Collectors.toSet());
+        snapshot.metrics().removeIf(metric -> offeredIds.contains(metric.getId()));
+        candidates.stream().map(converter::toPo).forEach(snapshot.metrics()::add);
+        List<MetricChoiceBo> choices = new ArrayList<>();
+        for (var candidate : candidates) {
+            try {
+                var resolution = resolver(snapshot).resolve(candidate.getMetricKey());
+                choices.add(
+                        new MetricChoiceBo(
+                                candidate.getId(),
+                                candidate.getMetricKey(),
+                                resolution.graph().definitionHash()));
+            } catch (BusinessException exception) {
+                // Keep invalid candidates out without rolling back the pending-choice update.
+                if (exception.getErrorCode() != ErrorCode.BAD_REQUEST) throw exception;
+            }
         }
+        return choices;
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -93,10 +108,15 @@ public class MetricDefinitionService {
         var scope = permissions.loadGrantedScope(users.checkAndGet(), metric.getDatasourceId());
         requireReadable(resolution, scope);
         var graph = resolution.graph();
-        var directUsers = references(snapshot.metrics()).getOrDefault(metricId, Set.of());
+        var directUsers =
+                references(snapshot.metrics())
+                        .getOrDefault(normalizeIdentifier(metric.getMetricKey()), Set.of());
         List<Node> usedBy =
                 snapshot.metrics().stream()
-                        .filter(owner -> directUsers.contains(owner.getId()))
+                        .filter(
+                                owner ->
+                                        directUsers.contains(
+                                                normalizeIdentifier(owner.getMetricKey())))
                         .filter(owner -> readable(owner, scope, snapshot))
                         .map(converter::toDependencyNode)
                         .distinct()
@@ -113,7 +133,8 @@ public class MetricDefinitionService {
                     resolution,
                     permissions.loadGrantedScope(users.checkAndGet(), candidate.getDatasourceId()));
         }
-        Optional.ofNullable(candidate.getId()).ifPresent(id -> validateAffected(snapshot, id));
+        Optional.ofNullable(candidate.getId())
+                .ifPresent(ignored -> validateAffected(snapshot, candidate.getMetricKey()));
         return resolution;
     }
 
@@ -140,50 +161,41 @@ public class MetricDefinitionService {
         }
     }
 
-    public void requireUnreferenced(Integer datasourceId, Integer metricId) {
-        if (!references(metrics.selectByDatasource(datasourceId))
-                .getOrDefault(metricId, Set.of())
+    public void requireUnreferenced(MetricInfoPo metric) {
+        if (!references(metrics.selectByDatasource(metric.getDatasourceId()))
+                .getOrDefault(normalizeIdentifier(metric.getMetricKey()), Set.of())
                 .isEmpty()) {
             throw invalid("该定义仍被指标引用，请先解除依赖后再删除");
         }
     }
 
-    private void validateAffected(Snapshot snapshot, Integer id) {
+    private void validateAffected(Snapshot snapshot, String key) {
         var references = references(snapshot.metrics());
-        Set<Integer> affected = new HashSet<>();
-        var pending = new ArrayDeque<>(references.getOrDefault(id, Set.of()));
+        Set<String> affected = new HashSet<>();
+        var pending = new ArrayDeque<>(references.getOrDefault(normalizeIdentifier(key), Set.of()));
         while (!pending.isEmpty()) {
-            Integer owner = pending.removeFirst();
+            String owner = pending.removeFirst();
             if (affected.add(owner)) {
                 pending.addAll(references.getOrDefault(owner, Set.of()));
             }
         }
         snapshot.metrics().stream()
-                .filter(metric -> affected.contains(metric.getId()))
+                .filter(metric -> affected.contains(normalizeIdentifier(metric.getMetricKey())))
                 .forEach(metric -> resolver(snapshot).resolve(metric.getMetricKey()));
     }
 
-    private Map<Integer, Set<Integer>> references(List<MetricInfoPo> definitions) {
-        Map<Integer, Set<Integer>> references = new LinkedHashMap<>();
-        Map<String, Set<Integer>> targets = new LinkedHashMap<>();
-        for (var metric : definitions) {
-            targets.computeIfAbsent(
-                            SemanticUtils.normalizeIdentifier(metric.getMetricKey()),
-                            ignored -> new HashSet<>())
-                    .add(metric.getId());
-        }
+    private Map<String, Set<String>> references(List<MetricInfoPo> definitions) {
+        Map<String, Set<String>> references = new LinkedHashMap<>();
         for (var metric : definitions) {
             if (metric.getDefinitionType() != MetricDefinitionType.FORMULA) continue;
             MetricExpressionParser.formula(
                     metric.getMeasureExpr(),
-                    column -> {
-                        String key = SemanticUtils.normalizeIdentifier(column.getColumnName());
-                        for (Integer id : targets.getOrDefault(key, Set.of())) {
+                    column ->
                             references
-                                    .computeIfAbsent(id, ignored -> new HashSet<>())
-                                    .add(metric.getId());
-                        }
-                    });
+                                    .computeIfAbsent(
+                                            normalizeIdentifier(column.getColumnName()),
+                                            ignored -> new HashSet<>())
+                                    .add(normalizeIdentifier(metric.getMetricKey())));
         }
         return references;
     }

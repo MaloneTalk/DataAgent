@@ -137,6 +137,11 @@
     formRef.value?.clearValidate(['unit', 'resultMultiplier', 'currencyCode']);
   };
 
+  const handleDefinitionTypeChange = () => {
+    if (form.definitionType === 'FORMULA') form.resultMultiplier = '1';
+    formRef.value?.clearValidate(['measureExpr', 'resultMultiplier']);
+  };
+
   const handleSubmit = async () => {
     if (!formRef.value || !(await formRef.value.validate().catch(() => false))) return;
     if (!props.metric && props.datasourceId === undefined) {
@@ -202,10 +207,7 @@
         <el-input v-model="form.aliases" placeholder="逗号分隔,如 GMV,营收,流水" />
       </el-form-item>
       <el-form-item label="定义模式">
-        <el-radio-group
-          v-model="form.definitionType"
-          @change="formRef?.clearValidate('measureExpr')"
-        >
+        <el-radio-group v-model="form.definitionType" @change="handleDefinitionTypeChange">
           <el-radio-button value="SQL">基础口径</el-radio-button>
           <el-radio-button value="FORMULA">引用公式</el-radio-button>
         </el-radio-group>
@@ -278,10 +280,13 @@
       <el-form-item label="结果倍率" prop="resultMultiplier">
         <el-input
           v-model="form.resultMultiplier"
-          :disabled="form.valueType === 'PERCENT'"
+          :disabled="form.valueType === 'PERCENT' || form.definitionType === 'FORMULA'"
           placeholder="如 1 或 0.01"
         />
-        <div class="form-hint">
+        <div v-if="form.definitionType === 'FORMULA'" class="form-hint">
+          引用各指标的标准结果，派生指标倍率固定为1。
+        </div>
+        <div v-else class="form-hint">
           标准结果 = 度量表达式原始结果 × 倍率。分转元填
           0.01；表达式已除以100则填1。最多12位整数和12位小数。
         </div>

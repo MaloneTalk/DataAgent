@@ -101,7 +101,7 @@ public class MetricClarificationService {
         }
         var lookup = metrics.lookupCaliber(datasourceId, metricKey, hint);
         if (lookup.requiresClarification()) {
-            var choices = choices(lookup.candidates());
+            var choices = definitions.availableChoices(datasourceId, lookup.candidates());
             var candidates = availableCandidates(lookup.candidates(), choices);
             state.setDatasourceId(datasourceId);
             state.setCandidatesJson(converter.write(choices));
@@ -239,7 +239,7 @@ public class MetricClarificationService {
                                                                                         .metricKey())))
                         .flatMap(Optional::stream)
                         .toList();
-        var choices = choices(refreshed);
+        var choices = definitions.availableChoices(state.getDatasourceId(), refreshed);
         if (!choices.equals(stored)) {
             state.setCandidatesJson(converter.write(choices));
             state.setConfirmedMetricKey("");
@@ -247,21 +247,6 @@ public class MetricClarificationService {
             save(state);
         }
         return availableCandidates(refreshed, choices);
-    }
-
-    private List<MetricChoiceBo> choices(List<MetricInfoBo> candidates) {
-        return candidates.stream().map(this::choice).flatMap(Optional::stream).toList();
-    }
-
-    private Optional<MetricChoiceBo> choice(MetricInfoBo metric) {
-        return definitions
-                .resolveAvailable(metric.getDatasourceId(), metric.getMetricKey())
-                .map(
-                        resolution ->
-                                new MetricChoiceBo(
-                                        metric.getId(),
-                                        metric.getMetricKey(),
-                                        resolution.graph().definitionHash()));
     }
 
     private List<MetricInfoBo> availableCandidates(

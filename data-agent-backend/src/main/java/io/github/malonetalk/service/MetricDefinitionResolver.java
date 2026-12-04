@@ -75,13 +75,7 @@ final class MetricDefinitionResolver {
                                 metrics.values().stream()
                                         .map(converter::toDefinitionSnapshot)
                                         .toList(),
-                                source.map(
-                                                table ->
-                                                        Arrays.asList(
-                                                                table.getTableName(),
-                                                                table.getDataGranularity(),
-                                                                table.getBusinessKeyColumns()))
-                                        .orElse(null)));
+                                source.map(TableInfo::getTableName).orElse(null)));
         var graph =
                 MetricDependencyGraphVo.builder()
                         .rootId(metricId(root))
