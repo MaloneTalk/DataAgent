@@ -18,9 +18,11 @@
 package io.github.malonetalk.model.bo;
 
 import io.github.malonetalk.enums.MetricCalculationType;
+import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.enums.MetricValueType;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Optional;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -38,6 +40,10 @@ public class MetricInfoBo {
     private String metricKey;
     private String name;
     private String aliases;
+    private MetricDefinitionType definitionType;
+
+    @Builder.Default private Optional<Integer> sourceTableId = Optional.empty();
+
     private String measureExpr;
     private String filters;
     private String timeField;

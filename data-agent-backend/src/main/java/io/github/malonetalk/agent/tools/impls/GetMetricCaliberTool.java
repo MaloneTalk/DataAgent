@@ -27,7 +27,6 @@ import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.ToolResultBo;
-import io.github.malonetalk.model.converter.MetricConverter;
 import io.github.malonetalk.service.MetricClarificationService;
 import io.github.malonetalk.service.PermissionService;
 import java.util.Optional;
@@ -41,7 +40,6 @@ public class GetMetricCaliberTool implements DataAgentTool {
     private final PermissionService permissions;
 
     private final MetricClarificationService clarification;
-    private final MetricConverter metricConverter;
     private final ToolDatasourceResolver datasourceResolver;
     private final ToolExceptionMapper toolExceptionMapper;
 
@@ -64,7 +62,11 @@ public class GetMetricCaliberTool implements DataAgentTool {
                     AMBIGUOUS results never choose a definition: if requiresClarification is true, \
                     call ask_user with the candidate choices and wait for the user. Then query \
                     again using the confirmed metric_key. For multiple independent metrics, \
-                    query each name separately. Never select the first candidate automatically.\
+                    query each name separately. Never select the first candidate automatically. \
+                    For configured source-table and formula metrics, also returns the source table \
+                    and full definitions of referenced metrics. \
+                    Definitions are not executed results. Expand metric \
+                    references according to these definitions, then generate SQL for execute_sql.\
                     """)
     public ToolResultBo getMetricCaliber(
             @ToolParam(
@@ -91,15 +93,15 @@ public class GetMetricCaliberTool implements DataAgentTool {
             ToolCallContext ctx) {
         return toolExceptionMapper.runResult(
                 () -> {
-                    permissions.require(ctx.userId(), PermissionEnum.SEMANTIC_METRIC_READ);
+                    var user =
+                            permissions.require(ctx.userId(), PermissionEnum.SEMANTIC_METRIC_READ);
                     var datasource = datasourceResolver.resolve(ctx, datasourceId);
-                    var lookup =
-                            clarification.lookup(
-                                    ctx,
-                                    datasource.getId(),
-                                    Optional.ofNullable(metricKey),
-                                    Optional.ofNullable(hint));
-                    return metricConverter.toToolResult(lookup, datasource);
+                    return clarification.lookup(
+                            ctx,
+                            datasource,
+                            user,
+                            Optional.ofNullable(metricKey),
+                            Optional.ofNullable(hint));
                 });
     }
 }

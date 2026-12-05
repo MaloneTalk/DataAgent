@@ -21,6 +21,7 @@ import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_DIS
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.agent.ToolCallContext;
+import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
@@ -28,8 +29,12 @@ import io.github.malonetalk.mapper.MetricClarificationMapper;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
+import io.github.malonetalk.model.bo.ToolResultBo;
+import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.MetricChoiceConverter;
+import io.github.malonetalk.model.converter.MetricConverter;
 import io.github.malonetalk.model.converter.MetricPromptConverter;
+import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.MetricClarificationPo;
 import io.github.malonetalk.utils.MetricAliasUtils;
 import java.util.List;
@@ -47,7 +52,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class MetricClarificationService {
     private final MetricClarificationMapper mapper;
     private final MetricService metrics;
+    private final MetricDefinitionService definitions;
     private final MetricChoiceConverter converter;
+    private final MetricConverter metricConverter;
     private final MetricPromptConverter prompts;
     private final PermissionService permissions;
     private final DataPermissionService dataPermissions;
@@ -62,10 +69,31 @@ public class MetricClarificationService {
                         .set(MetricClarificationPo::getQuestionToolCallId, ""));
     }
 
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public MetricLookupBo lookup(
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    public ToolResultBo lookup(
+            ToolCallContext context,
+            DatasourcePo datasource,
+            UserContextBo user,
+            Optional<String> metricKey,
+            Optional<String> hint) {
+        var lookup = lookup(context, datasource.getId(), user, metricKey, hint);
+        var metric = lookup.resolvedMetric();
+        if (metric.isEmpty()
+                || metric.get().getSourceTableId().isEmpty()
+                        && metric.get().getDefinitionType() != MetricDefinitionType.FORMULA) {
+            return metricConverter.toToolResult(lookup, datasource);
+        }
+        var resolution =
+                definitions.resolveAuthorized(
+                        datasource.getId(), metric.get().getMetricKey(), user);
+        return metricConverter.toToolResult(
+                lookup, datasource, prompts.formatDefinition(resolution), resolution.metrics());
+    }
+
+    private MetricLookupBo lookup(
             ToolCallContext context,
             Integer datasourceId,
+            UserContextBo user,
             Optional<String> metricKey,
             Optional<String> hint) {
         if (metricKey.filter(value -> !value.isBlank()).isEmpty()
@@ -75,7 +103,7 @@ public class MetricClarificationService {
         MetricClarificationPo state = lockState(context);
         if (!converter.read(state.getCandidatesJson()).isEmpty()) {
             if (!datasourceId.equals(state.getDatasourceId())) throw required();
-            List<MetricInfoBo> pending = refreshPending(state);
+            List<MetricInfoBo> pending = refreshPending(state, user);
             if (pending.isEmpty()) return noCandidates();
             if (metricKey
                     .filter(key -> key.strip().equalsIgnoreCase(state.getConfirmedMetricKey()))
@@ -100,26 +128,33 @@ public class MetricClarificationService {
         }
         var lookup = metrics.lookupCaliber(datasourceId, metricKey, hint);
         if (lookup.requiresClarification()) {
+            var available =
+                    definitions.availableChoices(
+                            datasourceId,
+                            lookup.candidates().stream().map(MetricInfoBo::getMetricKey).toList(),
+                            user);
+            var candidates = List.copyOf(available.values());
             state.setDatasourceId(datasourceId);
-            state.setCandidatesJson(converter.write(converter.choices(lookup.candidates())));
+            state.setCandidatesJson(converter.write(List.copyOf(available.keySet())));
             state.setConfirmedMetricKey("");
             state.setQuestionToolCallId("");
             save(state);
+            return candidates.isEmpty() ? noCandidates() : ambiguous(candidates);
         }
         return lookup;
     }
 
     /** Replaces a pending chat question with server-owned options before it reaches the client. */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
     public Optional<String> prepareQuestion(ToolCallContext context, String toolCallId) {
         return mapper.find(context.userId(), context.sessionId(), true)
                 .filter(state -> !converter.read(state.getCandidatesJson()).isEmpty())
                 .filter(state -> state.getConfirmedMetricKey().isEmpty())
                 .flatMap(
                         state -> {
-                            requireAccess(context, state);
-                            List<MetricInfoBo> pending = refreshPending(state);
-                            if (pending.isEmpty()) return Optional.empty();
+                            var user = requireAccess(context, state);
+                            List<MetricInfoBo> pending = refreshPending(state, user);
+                            if (pending.isEmpty()) return Optional.of(noCandidates().text());
                             state.setQuestionToolCallId(toolCallId);
                             save(state);
                             return Optional.of(prompts.formatChoiceQuestion(pending));
@@ -127,7 +162,7 @@ public class MetricClarificationService {
     }
 
     /** Only replies to the specific server-owned metric question can acknowledge a chat choice. */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
     public Optional<String> acceptUserReply(
             ToolCallContext context, String toolCallId, String reply) {
         return mapper.find(context.userId(), context.sessionId(), true)
@@ -148,12 +183,12 @@ public class MetricClarificationService {
                                     ? "用户已明确选择 metricKey="
                                             + selected.get().metricKey()
                                             + "。请使用此 metric_key 重新读取完整口径，获得 RESOLVED 后再继续。"
-                                    : "指标候选已变化或删除，本次选择未确认。请重新查询指标并调用 ask_user。";
+                                    : "指标候选已变化或不可用，本次选择未确认。请重新查询指标并调用 ask_user。";
                         });
     }
 
     /** Explicit external-client acknowledgment, deliberately not exposed as an Agent tool. */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
     public boolean confirmChoice(ToolCallContext context, String metricKey) {
         var state =
                 mapper.find(context.userId(), context.sessionId(), true)
@@ -195,53 +230,48 @@ public class MetricClarificationService {
 
     private boolean confirm(
             MetricClarificationPo state, String metricKey, ToolCallContext context) {
-        requireAccess(context, state);
+        var user = requireAccess(context, state);
         List<MetricChoiceBo> offered = converter.read(state.getCandidatesJson());
-        List<MetricInfoBo> pending = refreshPending(state);
+        List<MetricInfoBo> pending = refreshPending(state, user);
         // Persist the new version and let the client ask again; throwing would roll it back.
-        if (pending.isEmpty() || !offered.equals(converter.choices(pending))) return false;
+        if (pending.isEmpty() || !offered.equals(converter.read(state.getCandidatesJson())))
+            return false;
         state.setConfirmedMetricKey(metricKey.strip());
         state.setQuestionToolCallId("");
         save(state);
         return true;
     }
 
-    private void requireAccess(ToolCallContext context, MetricClarificationPo state) {
+    private UserContextBo requireAccess(ToolCallContext context, MetricClarificationPo state) {
         var user = permissions.require(context.userId(), PermissionEnum.SEMANTIC_METRIC_READ);
         dataPermissions.requireActiveDatasource(
                 user, state.getDatasourceId(), context.datasourceIds());
+        return user;
     }
 
-    private List<MetricInfoBo> refreshPending(MetricClarificationPo state) {
+    private List<MetricInfoBo> refreshPending(MetricClarificationPo state, UserContextBo user) {
         List<MetricChoiceBo> stored = converter.read(state.getCandidatesJson());
-        var currentById =
-                metrics
-                        .findByKeys(
-                                state.getDatasourceId(),
-                                stored.stream().map(MetricChoiceBo::metricKey).toList())
-                        .stream()
-                        .collect(Collectors.toMap(MetricInfoBo::getId, metric -> metric));
-        List<MetricInfoBo> refreshed =
+        var storedKeys =
                 stored.stream()
-                        .map(
-                                candidate ->
-                                        Optional.ofNullable(currentById.get(candidate.id()))
-                                                .filter(
-                                                        metric ->
-                                                                metric.getMetricKey()
-                                                                        .equalsIgnoreCase(
-                                                                                candidate
-                                                                                        .metricKey())))
-                        .flatMap(Optional::stream)
-                        .toList();
-        var choices = converter.choices(refreshed);
+                        .collect(Collectors.toMap(MetricChoiceBo::id, MetricChoiceBo::metricKey));
+        var available =
+                definitions.availableChoices(
+                        state.getDatasourceId(),
+                        stored.stream().map(MetricChoiceBo::metricKey).toList(),
+                        user);
+        available
+                .keySet()
+                .removeIf(
+                        choice ->
+                                !choice.metricKey().equalsIgnoreCase(storedKeys.get(choice.id())));
+        var choices = List.copyOf(available.keySet());
         if (!choices.equals(stored)) {
             state.setCandidatesJson(converter.write(choices));
             state.setConfirmedMetricKey("");
             state.setQuestionToolCallId("");
             save(state);
         }
-        return refreshed;
+        return List.copyOf(available.values());
     }
 
     private MetricLookupBo ambiguous(List<MetricInfoBo> candidates) {
@@ -255,7 +285,7 @@ public class MetricClarificationService {
     private MetricLookupBo noCandidates() {
         return new MetricLookupBo(
                 MetricLookupBo.Status.NOT_FOUND,
-                "原待选指标均已删除，澄清状态已清空。请补充指标名称或 metric_key 重新查询。",
+                "匹配的指标均已不可用，澄清状态已清空。请补充其他指标名称或 metric_key 重新查询。",
                 List.of(),
                 false);
     }
@@ -273,9 +303,7 @@ public class MetricClarificationService {
                 || context.sessionId().length() > 255) {
             throw BusinessException.of(ErrorCode.BAD_REQUEST, "指标查询需要有效的用户和会话");
         }
-        var existing = mapper.find(context.userId(), context.sessionId(), true);
-        if (existing.isPresent()) return existing.get();
-        // A duplicate INSERT retains shared locks; an upsert avoids lock-upgrade deadlocks.
+        // Upsert before the locking read avoids gap-lock upgrades when a session is first created.
         mapper.insertIfAbsent(context.userId(), context.sessionId());
         return mapper.find(context.userId(), context.sessionId(), true)
                 .orElseThrow(

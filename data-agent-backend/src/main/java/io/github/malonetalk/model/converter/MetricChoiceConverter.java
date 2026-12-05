@@ -21,9 +21,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
-import io.github.malonetalk.model.bo.MetricInfoBo;
-import io.github.malonetalk.utils.Sha256Utils;
-import java.util.Arrays;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -32,33 +29,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class MetricChoiceConverter {
     private final ObjectMapper objectMapper;
-
-    public List<MetricChoiceBo> choices(List<MetricInfoBo> candidates) {
-        return candidates.stream().map(this::choice).toList();
-    }
-
-    private MetricChoiceBo choice(MetricInfoBo metric) {
-        try {
-            byte[] definition =
-                    objectMapper.writeValueAsBytes(
-                            Arrays.asList(
-                                    metric.getName(),
-                                    metric.getAliases(),
-                                    metric.getMeasureExpr(),
-                                    metric.getFilters(),
-                                    metric.getTimeField(),
-                                    metric.getCalculationType(),
-                                    metric.getValueType(),
-                                    metric.getUnit(),
-                                    metric.getResultMultiplier(),
-                                    metric.getCurrencyCode(),
-                                    metric.getDescription()));
-            return new MetricChoiceBo(
-                    metric.getId(), metric.getMetricKey(), Sha256Utils.sha256Hex(definition));
-        } catch (JsonProcessingException exception) {
-            throw new IllegalStateException("Cannot version metric definition", exception);
-        }
-    }
 
     public String write(List<MetricChoiceBo> candidates) {
         try {

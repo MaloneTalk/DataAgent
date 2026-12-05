@@ -20,8 +20,10 @@ package io.github.malonetalk.model.converter;
 import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_DISPLAY_LIMIT;
 
 import io.github.malonetalk.enums.MetricCalculationType;
+import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.enums.MetricValueType;
 import io.github.malonetalk.model.bo.MetricInfoBo;
+import io.github.malonetalk.model.bo.MetricResolutionBo;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
@@ -31,6 +33,13 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class MetricPromptConverter {
+    public String formatDefinition(MetricResolutionBo resolution) {
+        return resolution.metrics().stream().map(this::convert).collect(Collectors.joining("\n"))
+                + "\n来源表: "
+                + resolution.tableName().orElse("未配置")
+                + "\n以上为指标定义，尚未执行计算。metric.key 引用指标标准结果。"
+                + "请展开依赖定义后生成 SQL，通过 execute_sql 执行；不能把定义当作查询结果。\n";
+    }
 
     public String convert(MetricInfoBo metric) {
         StringBuilder sb = new StringBuilder();
@@ -39,7 +48,9 @@ public class MetricPromptConverter {
             sb.append(String.format("同义词: %s%n", metric.getAliases()));
         }
         if (metric.getMeasureExpr() != null) {
-            sb.append(String.format("度量: %s%n", metric.getMeasureExpr()));
+            boolean formula = metric.getDefinitionType() == MetricDefinitionType.FORMULA;
+            sb.append(String.format("%s: %s%n", formula ? "派生公式" : "度量", metric.getMeasureExpr()));
+            if (formula) sb.append("引用依赖指标的标准结果；生成 SQL 时仅应用一次各指标的结果倍率。\n");
         }
         if (metric.getFilters() != null) {
             sb.append(String.format("过滤: %s%n", metric.getFilters()));

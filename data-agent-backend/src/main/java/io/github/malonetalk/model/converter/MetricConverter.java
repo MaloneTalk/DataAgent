@@ -19,6 +19,8 @@ package io.github.malonetalk.model.converter;
 
 import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_DISPLAY_LIMIT;
 
+import io.github.malonetalk.entity.ColumnInfo;
+import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.model.bo.MetricCandidateBo;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
@@ -28,8 +30,11 @@ import io.github.malonetalk.model.dto.MetricUpdateDto;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.MetricInfoPo;
 import io.github.malonetalk.model.vo.AnswerProvenanceVo.MetricUse;
+import io.github.malonetalk.model.vo.MetricDependencyGraphVo.Node;
 import io.github.malonetalk.model.vo.MetricInfoVo;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.mapstruct.BeanMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -42,6 +47,18 @@ public interface MetricConverter {
 
     MetricInfoBo toBo(MetricInfoPo po);
 
+    default Optional<Integer> toOptional(Integer value) {
+        return Optional.ofNullable(value);
+    }
+
+    default Integer toNullable(Optional<Integer> value) {
+        return value.orElse(null);
+    }
+
+    @Mapping(target = "createTime", ignore = true)
+    @Mapping(target = "updateTime", ignore = true)
+    MetricInfoVo toDefinitionSnapshot(MetricInfoBo metric);
+
     MetricInfoVo toVo(MetricInfoBo bo);
 
     MetricCandidateBo toCandidate(MetricInfoBo bo);
@@ -49,12 +66,37 @@ public interface MetricConverter {
     @Mapping(target = "key", source = "metricKey")
     MetricUse toMetricUse(MetricInfoBo bo);
 
+    @Mapping(target = "id", expression = "java(\"METRIC:\" + metric.getId())")
+    @Mapping(target = "type", source = "definitionType", defaultValue = "SQL")
+    @Mapping(target = "key", source = "metricKey")
+    @Mapping(target = "expression", source = "measureExpr")
+    Node toDependencyNode(MetricInfoPo metric);
+
+    default Node toDependencyNode(TableInfo table, ColumnInfo column) {
+        String key = table.getTableName() + "." + column.getColumnName();
+        return Node.builder()
+                .id("COLUMN:" + column.getId())
+                .type("COLUMN")
+                .key(key)
+                .name(Optional.ofNullable(column.getColumnDescription()).orElse(key))
+                .build();
+    }
+
     default ToolResultBo toToolResult(MetricLookupBo lookup, DatasourcePo datasource) {
+        return toToolResult(
+                lookup, datasource, lookup.text(), lookup.resolvedMetric().stream().toList());
+    }
+
+    default ToolResultBo toToolResult(
+            MetricLookupBo lookup,
+            DatasourcePo datasource,
+            String text,
+            List<MetricInfoBo> definitions) {
         return new ToolResultBo(
-                lookup.text(),
+                text,
                 Map.of(
                         "metrics",
-                        lookup.resolvedMetric().stream().map(this::toMetricUse).toList(),
+                        definitions.stream().map(this::toMetricUse).toList(),
                         "lookupStatus",
                         lookup.status().name(),
                         "requiresClarification",

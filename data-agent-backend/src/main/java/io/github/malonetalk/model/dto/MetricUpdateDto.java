@@ -18,6 +18,7 @@
 package io.github.malonetalk.model.dto;
 
 import io.github.malonetalk.enums.MetricCalculationType;
+import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.enums.MetricValueType;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
@@ -32,7 +33,9 @@ import lombok.Builder;
 public record MetricUpdateDto(
         @NotBlank(message = "name 不能为空") String name,
         String aliases,
-        String measureExpr,
+        MetricDefinitionType definitionType,
+        Integer sourceTableId,
+        @Size(max = 500, message = "measureExpr 最多500个字符") String measureExpr,
         String filters,
         String timeField,
         MetricCalculationType calculationType,

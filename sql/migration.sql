@@ -919,3 +919,31 @@ CREATE TABLE IF NOT EXISTS `metric_clarification` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_metric_choice_user_session` (`user_id`, `session_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Pending metric choices';
+
+-- Metric dependency definitions; existing SQL definitions are preserved.
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'metric_info'
+          AND COLUMN_NAME = 'definition_type'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `metric_info` ADD COLUMN `definition_type` VARCHAR(16) NOT NULL DEFAULT ''SQL'''
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'metric_info'
+          AND COLUMN_NAME = 'source_table_id'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `metric_info` ADD COLUMN `source_table_id` INT DEFAULT NULL'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;

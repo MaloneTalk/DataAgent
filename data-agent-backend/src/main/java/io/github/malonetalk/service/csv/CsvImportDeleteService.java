@@ -24,6 +24,7 @@ import static io.github.malonetalk.enums.CsvImportStatus.QUEUED;
 import static io.github.malonetalk.enums.CsvImportStatus.SYNCING;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.mapper.CsvImportMapper;
@@ -112,8 +113,17 @@ public class CsvImportDeleteService {
                 metrics.selectByDatasource(task.getDatasourceId()).stream()
                         .anyMatch(
                                 metric ->
-                                        metricReferences.mayReference(
-                                                metric, task.getPhysicalTableName(), knownTables));
+                                        metric.getSourceTableId() != null
+                                                ? metric.getSourceTableId()
+                                                        .equals(table.get().getId())
+                                                // Formula leaves are already in this datasource's
+                                                // metric list.
+                                                : metric.getDefinitionType()
+                                                                != MetricDefinitionType.FORMULA
+                                                        && metricReferences.mayReference(
+                                                                metric,
+                                                                task.getPhysicalTableName(),
+                                                                knownTables));
         if (referenced)
             throw BusinessException.of(
                     ErrorCode.CSV_TABLE_REFERENCED, "该表存在指标引用，或数据源含无法确定归属的指标，请先调整指标口径。");
