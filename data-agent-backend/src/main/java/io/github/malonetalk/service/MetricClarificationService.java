@@ -21,6 +21,7 @@ import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_DIS
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.agent.ToolCallContext;
+import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
@@ -28,8 +29,12 @@ import io.github.malonetalk.mapper.MetricClarificationMapper;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
+import io.github.malonetalk.model.bo.ToolResultBo;
+import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.MetricChoiceConverter;
+import io.github.malonetalk.model.converter.MetricConverter;
 import io.github.malonetalk.model.converter.MetricPromptConverter;
+import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.MetricClarificationPo;
 import io.github.malonetalk.utils.MetricAliasUtils;
 import java.util.List;
@@ -49,6 +54,7 @@ public class MetricClarificationService {
     private final MetricService metrics;
     private final MetricDefinitionService definitions;
     private final MetricChoiceConverter converter;
+    private final MetricConverter metricConverter;
     private final MetricPromptConverter prompts;
     private final PermissionService permissions;
     private final DataPermissionService dataPermissions;
@@ -63,8 +69,28 @@ public class MetricClarificationService {
                         .set(MetricClarificationPo::getQuestionToolCallId, ""));
     }
 
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public MetricLookupBo lookup(
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
+    public ToolResultBo lookup(
+            ToolCallContext context,
+            DatasourcePo datasource,
+            UserContextBo user,
+            Optional<String> metricKey,
+            Optional<String> hint) {
+        var lookup = lookup(context, datasource.getId(), metricKey, hint);
+        var metric = lookup.resolvedMetric();
+        if (metric.isEmpty()
+                || metric.get().getSourceTableId().isEmpty()
+                        && metric.get().getDefinitionType() != MetricDefinitionType.FORMULA) {
+            return metricConverter.toToolResult(lookup, datasource);
+        }
+        var resolution =
+                definitions.resolveAuthorized(
+                        datasource.getId(), metric.get().getMetricKey(), user);
+        return metricConverter.toToolResult(
+                lookup, datasource, prompts.formatDefinition(resolution), resolution.metrics());
+    }
+
+    private MetricLookupBo lookup(
             ToolCallContext context,
             Integer datasourceId,
             Optional<String> metricKey,
@@ -114,7 +140,7 @@ public class MetricClarificationService {
     }
 
     /** Replaces a pending chat question with server-owned options before it reaches the client. */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
     public Optional<String> prepareQuestion(ToolCallContext context, String toolCallId) {
         return mapper.find(context.userId(), context.sessionId(), true)
                 .filter(state -> !converter.read(state.getCandidatesJson()).isEmpty())
@@ -131,7 +157,7 @@ public class MetricClarificationService {
     }
 
     /** Only replies to the specific server-owned metric question can acknowledge a chat choice. */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
     public Optional<String> acceptUserReply(
             ToolCallContext context, String toolCallId, String reply) {
         return mapper.find(context.userId(), context.sessionId(), true)
@@ -157,7 +183,7 @@ public class MetricClarificationService {
     }
 
     /** Explicit external-client acknowledgment, deliberately not exposed as an Agent tool. */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @Transactional(isolation = Isolation.REPEATABLE_READ)
     public boolean confirmChoice(ToolCallContext context, String metricKey) {
         var state =
                 mapper.find(context.userId(), context.sessionId(), true)
@@ -284,9 +310,7 @@ public class MetricClarificationService {
                 || context.sessionId().length() > 255) {
             throw BusinessException.of(ErrorCode.BAD_REQUEST, "指标查询需要有效的用户和会话");
         }
-        var existing = mapper.find(context.userId(), context.sessionId(), true);
-        if (existing.isPresent()) return existing.get();
-        // A duplicate INSERT retains shared locks; an upsert avoids lock-upgrade deadlocks.
+        // Upsert before the locking read avoids gap-lock upgrades when a session is first created.
         mapper.insertIfAbsent(context.userId(), context.sessionId());
         return mapper.find(context.userId(), context.sessionId(), true)
                 .orElseThrow(

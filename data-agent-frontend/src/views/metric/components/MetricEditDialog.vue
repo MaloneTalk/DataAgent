@@ -60,6 +60,7 @@
     name: [{ required: true, whitespace: true, message: '指标名称不能为空', trigger: 'blur' }],
     calculationType: [{ required: true, message: '请选择计算方式', trigger: 'change' }],
     measureExpr: [
+      { max: 500, message: '表达式最多500个字符', trigger: 'blur' },
       {
         required: form.definitionType === 'FORMULA',
         whitespace: form.definitionType === 'FORMULA',

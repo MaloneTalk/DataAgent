@@ -25,13 +25,9 @@ import io.github.malonetalk.agent.tools.RestTool;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
-import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.ToolResultBo;
-import io.github.malonetalk.model.converter.MetricConverter;
-import io.github.malonetalk.model.converter.MetricPromptConverter;
 import io.github.malonetalk.service.MetricClarificationService;
-import io.github.malonetalk.service.MetricDefinitionService;
 import io.github.malonetalk.service.PermissionService;
 import java.util.Optional;
 import lombok.AllArgsConstructor;
@@ -44,9 +40,6 @@ public class GetMetricCaliberTool implements DataAgentTool {
     private final PermissionService permissions;
 
     private final MetricClarificationService clarification;
-    private final MetricConverter metricConverter;
-    private final MetricDefinitionService definitions;
-    private final MetricPromptConverter prompts;
     private final ToolDatasourceResolver datasourceResolver;
     private final ToolExceptionMapper toolExceptionMapper;
 
@@ -103,28 +96,12 @@ public class GetMetricCaliberTool implements DataAgentTool {
                     var user =
                             permissions.require(ctx.userId(), PermissionEnum.SEMANTIC_METRIC_READ);
                     var datasource = datasourceResolver.resolve(ctx, datasourceId);
-                    var lookup =
-                            clarification.lookup(
-                                    ctx,
-                                    datasource.getId(),
-                                    Optional.ofNullable(metricKey),
-                                    Optional.ofNullable(hint));
-                    if (lookup.resolvedMetric().isEmpty()) {
-                        return metricConverter.toToolResult(lookup, datasource);
-                    }
-                    var metric = lookup.resolvedMetric().orElseThrow();
-                    if (metric.getSourceTableId().isEmpty()
-                            && metric.getDefinitionType() != MetricDefinitionType.FORMULA) {
-                        return metricConverter.toToolResult(lookup, datasource);
-                    }
-                    var resolution =
-                            definitions.resolveAuthorized(
-                                    datasource.getId(), metric.getMetricKey(), user);
-                    return metricConverter.toToolResult(
-                            lookup,
+                    return clarification.lookup(
+                            ctx,
                             datasource,
-                            prompts.formatDefinition(resolution),
-                            resolution.metrics());
+                            user,
+                            Optional.ofNullable(metricKey),
+                            Optional.ofNullable(hint));
                 });
     }
 }

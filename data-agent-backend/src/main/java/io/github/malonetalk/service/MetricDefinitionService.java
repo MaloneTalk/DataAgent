@@ -18,7 +18,6 @@
 package io.github.malonetalk.service;
 
 import static io.github.malonetalk.service.MetricExpressionParser.invalid;
-import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 
 import io.github.malonetalk.entity.ColumnInfo;
 import io.github.malonetalk.entity.TableInfo;
@@ -41,14 +40,13 @@ import io.github.malonetalk.model.vo.MetricDependencyGraphVo.Node;
 import io.github.malonetalk.utils.JsonUtil;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -77,10 +75,6 @@ public class MetricDefinitionService {
     public List<MetricChoiceBo> availableChoices(
             Integer datasourceId, List<MetricInfoBo> candidates) {
         var snapshot = snapshot(datasourceId, Optional.empty());
-        // Version the root definitions actually shown, even if an edit committed after lookup.
-        var offeredIds = candidates.stream().map(MetricInfoBo::getId).collect(Collectors.toSet());
-        snapshot.metrics().removeIf(metric -> offeredIds.contains(metric.getId()));
-        candidates.stream().map(converter::toPo).forEach(snapshot.metrics()::add);
         List<MetricChoiceBo> choices = new ArrayList<>();
         for (var candidate : candidates) {
             try {
@@ -109,14 +103,10 @@ public class MetricDefinitionService {
         requireReadable(resolution, scope);
         var graph = resolution.graph();
         var directUsers =
-                references(snapshot.metrics())
-                        .getOrDefault(normalizeIdentifier(metric.getMetricKey()), Set.of());
+                references(snapshot.metrics()).getOrDefault(metric.getMetricKey(), Set.of());
         List<Node> usedBy =
                 snapshot.metrics().stream()
-                        .filter(
-                                owner ->
-                                        directUsers.contains(
-                                                normalizeIdentifier(owner.getMetricKey())))
+                        .filter(owner -> directUsers.contains(owner.getMetricKey()))
                         .filter(owner -> readable(owner, scope, snapshot))
                         .map(converter::toDependencyNode)
                         .distinct()
@@ -163,7 +153,7 @@ public class MetricDefinitionService {
 
     public void requireUnreferenced(MetricInfoPo metric) {
         if (!references(metrics.selectByDatasource(metric.getDatasourceId()))
-                .getOrDefault(normalizeIdentifier(metric.getMetricKey()), Set.of())
+                .getOrDefault(metric.getMetricKey(), Set.of())
                 .isEmpty()) {
             throw invalid("该定义仍被指标引用，请先解除依赖后再删除");
         }
@@ -171,8 +161,8 @@ public class MetricDefinitionService {
 
     private void validateAffected(Snapshot snapshot, String key) {
         var references = references(snapshot.metrics());
-        Set<String> affected = new HashSet<>();
-        var pending = new ArrayDeque<>(references.getOrDefault(normalizeIdentifier(key), Set.of()));
+        Set<String> affected = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        var pending = new ArrayDeque<>(references.getOrDefault(key, Set.of()));
         while (!pending.isEmpty()) {
             String owner = pending.removeFirst();
             if (affected.add(owner)) {
@@ -180,12 +170,12 @@ public class MetricDefinitionService {
             }
         }
         snapshot.metrics().stream()
-                .filter(metric -> affected.contains(normalizeIdentifier(metric.getMetricKey())))
+                .filter(metric -> affected.contains(metric.getMetricKey()))
                 .forEach(metric -> resolver(snapshot).resolve(metric.getMetricKey()));
     }
 
     private Map<String, Set<String>> references(List<MetricInfoPo> definitions) {
-        Map<String, Set<String>> references = new LinkedHashMap<>();
+        Map<String, Set<String>> references = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (var metric : definitions) {
             if (metric.getDefinitionType() != MetricDefinitionType.FORMULA) continue;
             MetricExpressionParser.formula(
@@ -193,9 +183,9 @@ public class MetricDefinitionService {
                     column ->
                             references
                                     .computeIfAbsent(
-                                            normalizeIdentifier(column.getColumnName()),
-                                            ignored -> new HashSet<>())
-                                    .add(normalizeIdentifier(metric.getMetricKey())));
+                                            column.getUnquotedColumnName(),
+                                            ignored -> new TreeSet<>(String.CASE_INSENSITIVE_ORDER))
+                                    .add(metric.getMetricKey()));
         }
         return references;
     }
@@ -206,11 +196,7 @@ public class MetricDefinitionService {
         var metricRows = new ArrayList<>(metrics.selectByDatasource(datasourceId));
         metricOverride.ifPresent(
                 candidate -> {
-                    metricRows.removeIf(
-                            row ->
-                                    Objects.equals(row.getId(), candidate.getId())
-                                            || row.getMetricKey()
-                                                    .equalsIgnoreCase(candidate.getMetricKey()));
+                    metricRows.removeIf(row -> Objects.equals(row.getId(), candidate.getId()));
                     metricRows.add(candidate);
                 });
         return new Snapshot(

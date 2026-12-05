@@ -38,7 +38,6 @@ import io.github.malonetalk.utils.JsonUtil;
 import io.github.malonetalk.utils.Sha256Utils;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -61,14 +60,15 @@ final class MetricDefinitionResolver {
     private final Map<String, MetricInfoBo> metrics = new LinkedHashMap<>();
     private final Map<String, Node> nodes = new LinkedHashMap<>();
     private final Set<Edge> edges = new LinkedHashSet<>();
-    private final Map<String, TableInfo> sources = new LinkedHashMap<>();
+    private final Set<TableInfo> sources = new LinkedHashSet<>();
     private final Set<String> referencedColumns = new LinkedHashSet<>();
     private final Set<String> visiting = new LinkedHashSet<>();
 
     MetricResolutionBo resolve(String key) {
         MetricInfoPo root = findMetric(key);
         metric(root);
-        var source = Optional.ofNullable(sources.get(root.getMetricKey()));
+        if (sources.size() > 1) throw invalid("派生指标依赖必须使用同一来源表");
+        var source = sources.stream().findFirst();
         String hash =
                 hash(
                         Arrays.asList(
@@ -111,7 +111,7 @@ final class MetricDefinitionResolver {
                         .orElse(BigDecimal.ONE)
                         .compareTo(BigDecimal.ONE)
                 != 0) throw invalid("派生指标结果倍率必须为1");
-        List<TableInfo> children = new ArrayList<>();
+        Set<String> dependencies = new LinkedHashSet<>();
         Set<String> currencies = new LinkedHashSet<>();
         if (parent.getValueType() == MetricValueType.MONEY) {
             Optional.ofNullable(parent.getCurrencyCode()).ifPresent(currencies::add);
@@ -119,24 +119,20 @@ final class MetricDefinitionResolver {
         MetricExpressionParser.formula(
                 parent.getMeasureExpr(),
                 column -> {
-                    MetricInfoPo dependency = findMetric(column.getColumnName());
+                    MetricInfoPo dependency = findMetric(column.getUnquotedColumnName());
                     edges.add(new Edge(metricId(parent), metricId(dependency)));
                     metric(dependency);
-                    if (!sources.containsKey(dependency.getMetricKey()))
+                    if (dependency.getDefinitionType() != MetricDefinitionType.FORMULA
+                            && dependency.getSourceTableId() == null)
                         throw invalid("被引用指标须配置来源表: " + dependency.getMetricKey());
-                    children.add(sources.get(dependency.getMetricKey()));
+                    dependencies.add(dependency.getMetricKey());
                     if (dependency.getValueType() == MetricValueType.MONEY) {
                         Optional.ofNullable(dependency.getCurrencyCode())
                                 .ifPresent(currencies::add);
                     }
                 });
-        if (children.isEmpty()) throw invalid("派生公式至少引用一个指标");
+        if (dependencies.isEmpty()) throw invalid("派生公式至少引用一个指标");
         if (currencies.size() > 1) throw invalid("派生指标不允许混合不同币种");
-        TableInfo source = children.get(0);
-        if (children.stream().anyMatch(child -> !child.getId().equals(source.getId()))) {
-            throw invalid("派生指标依赖必须使用同一来源表");
-        }
-        sources.put(parent.getMetricKey(), source);
     }
 
     private void sql(MetricInfoPo metric) {
@@ -163,7 +159,7 @@ final class MetricDefinitionResolver {
         Optional.ofNullable(metric.getTimeField())
                 .filter(value -> hasText(value))
                 .ifPresent(value -> requireTimeField(value, metric, table));
-        sources.put(metric.getMetricKey(), table);
+        sources.add(table);
     }
 
     private void requireTimeField(String value, MetricInfoPo metric, TableInfo table) {
@@ -210,10 +206,7 @@ final class MetricDefinitionResolver {
     private MetricInfoPo findMetric(String key) {
         var found =
                 definitions.stream()
-                        .filter(
-                                metric ->
-                                        normalizeIdentifier(metric.getMetricKey())
-                                                .equals(normalizeIdentifier(key)))
+                        .filter(metric -> metric.getMetricKey().equalsIgnoreCase(key))
                         .toList();
         if (found.size() != 1) throw invalid("指标不存在或 key 重复: " + key);
         return found.get(0);
