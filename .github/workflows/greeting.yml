@@ -15,5 +15,9 @@ jobs:
     steps:
       - uses: actions/first-interaction@v3
         with:
+          # The action requires both inputs, but only `pull_request` is wired in
+          # `on`, so issue_message is never posted.
+          issue_message: |
+            Thank you for your first issue! We will get back to you as soon as possible.
           pr_message: |
             Thank you for your contribution! We will review your request as soon as possible. Please review the code yourself using ponytail https://github.com/DietrichGebert/ponytail.
