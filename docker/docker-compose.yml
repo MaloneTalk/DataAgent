@@ -86,11 +86,16 @@ services:
       OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: ${OTEL_EXPORTER_OTLP_LOGS_ENDPOINT:-http://otel-lgtm:4318/v1/logs}
 
       TZ: Asia/Shanghai
+
+      # 远程调试：用 IDEA Remote JVM Debug 连接 localhost:5005。
+      # 生产环境请删除该项和下面的 5005 端口映射。
+      JAVA_TOOL_OPTIONS: "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005"
     volumes:
       - data-agent-csv-imports:/app/csv-imports
     ports:
       # 可通过 .env.example 覆盖：BACKEND_PORT=8081
       - "${BACKEND_PORT:-8080}:8080"
+      - "5005:5005"
     depends_on:
       mysql:
         condition: service_healthy
