@@ -82,7 +82,7 @@ public final class MetricExpressionParser {
         }
     }
 
-    static BusinessException invalid(String message) {
+    private static BusinessException invalid(String message) {
         return BusinessException.of(ErrorCode.BAD_REQUEST, message);
     }
 }

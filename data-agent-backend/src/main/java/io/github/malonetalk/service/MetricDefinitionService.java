@@ -17,8 +17,6 @@
  */
 package io.github.malonetalk.service;
 
-import static io.github.malonetalk.service.MetricExpressionParser.invalid;
-
 import io.github.malonetalk.entity.ColumnInfo;
 import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.enums.MetricDefinitionType;
@@ -103,7 +101,10 @@ public class MetricDefinitionService {
     public MetricDependencyGraphVo graph(Integer metricId) {
         MetricInfoPo metric =
                 Optional.ofNullable(metrics.selectById(metricId))
-                        .orElseThrow(() -> invalid("指标不存在: " + metricId));
+                        .orElseThrow(
+                                () ->
+                                        BusinessException.of(
+                                                ErrorCode.BAD_REQUEST, "指标不存在: " + metricId));
         var snapshot = snapshot(metric.getDatasourceId(), Optional.empty());
         var resolution = resolver(snapshot).resolve(metric.getMetricKey());
         var scope = permissions.loadGrantedScope(users.checkAndGet(), metric.getDatasourceId());
@@ -139,6 +140,8 @@ public class MetricDefinitionService {
             requireReadable(resolver(snapshot).resolve(metric.getMetricKey()), scope);
             return true;
         } catch (BusinessException exception) {
+            if (exception.getErrorCode() != ErrorCode.BAD_REQUEST
+                    && exception.getErrorCode() != ErrorCode.FORBIDDEN) throw exception;
             return false;
         }
     }
@@ -161,7 +164,7 @@ public class MetricDefinitionService {
         if (!references(metrics.selectByDatasource(metric.getDatasourceId()))
                 .getOrDefault(metric.getMetricKey(), Set.of())
                 .isEmpty()) {
-            throw invalid("该定义仍被指标引用，请先解除依赖后再删除");
+            throw BusinessException.of(ErrorCode.BAD_REQUEST, "该定义仍被指标引用，请先解除依赖后再删除");
         }
     }
 

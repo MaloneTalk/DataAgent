@@ -17,7 +17,6 @@
  */
 package io.github.malonetalk.service;
 
-import static io.github.malonetalk.service.MetricExpressionParser.invalid;
 import static io.github.malonetalk.service.SqlExpressionInspector.hasDatabaseQualifier;
 import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 import static org.springframework.util.StringUtils.hasText;
@@ -69,14 +68,15 @@ final class MetricDefinitionResolver {
     MetricResolutionBo resolve(String key) {
         MetricInfoPo root = findMetric(key);
         metric(root);
-        if (sources.size() > 1) throw invalid("派生指标依赖必须使用同一来源表");
+        if (sources.size() > 1)
+            throw BusinessException.of(ErrorCode.BAD_REQUEST, "派生指标依赖必须使用同一来源表");
         if (metrics.values().stream()
                         .filter(value -> value.getValueType() == MetricValueType.MONEY)
                         .map(MetricInfoBo::getCurrencyCode)
                         .filter(Objects::nonNull)
                         .distinct()
                         .count()
-                > 1) throw invalid("派生指标不允许混合不同币种");
+                > 1) throw BusinessException.of(ErrorCode.BAD_REQUEST, "派生指标不允许混合不同币种");
         var source = sources.stream().findFirst();
         String hash =
                 hash(
@@ -104,9 +104,12 @@ final class MetricDefinitionResolver {
     private void metric(MetricInfoPo metric) {
         String key = metric.getMetricKey();
         if (visiting.contains(key))
-            throw invalid("指标存在循环依赖: " + String.join(" → ", visiting) + " → " + key);
+            throw BusinessException.of(
+                    ErrorCode.BAD_REQUEST,
+                    "指标存在循环依赖: " + String.join(" → ", visiting) + " → " + key);
         if (metrics.containsKey(key)) return;
-        if (visiting.size() >= 32 || metrics.size() >= 128) throw invalid("指标依赖超过允许的深度或节点数");
+        if (visiting.size() >= 32 || metrics.size() >= 128)
+            throw BusinessException.of(ErrorCode.BAD_REQUEST, "指标依赖超过允许的深度或节点数");
         visiting.add(key);
         metrics.put(key, converter.toBo(metric));
         nodes.put(metricId(metric), converter.toDependencyNode(metric));
@@ -119,7 +122,7 @@ final class MetricDefinitionResolver {
         if (Optional.ofNullable(parent.getResultMultiplier())
                         .orElse(BigDecimal.ONE)
                         .compareTo(BigDecimal.ONE)
-                != 0) throw invalid("派生指标结果倍率必须为1");
+                != 0) throw BusinessException.of(ErrorCode.BAD_REQUEST, "派生指标结果倍率必须为1");
         Set<String> dependencies = new LinkedHashSet<>();
         MetricExpressionParser.formula(
                 parent.getMeasureExpr(),
@@ -129,10 +132,12 @@ final class MetricDefinitionResolver {
                     metric(dependency);
                     if (dependency.getDefinitionType() != MetricDefinitionType.FORMULA
                             && dependency.getSourceTableId() == null)
-                        throw invalid("被引用指标须配置来源表: " + dependency.getMetricKey());
+                        throw BusinessException.of(
+                                ErrorCode.BAD_REQUEST, "被引用指标须配置来源表: " + dependency.getMetricKey());
                     dependencies.add(dependency.getMetricKey());
                 });
-        if (dependencies.isEmpty()) throw invalid("派生公式至少引用一个指标");
+        if (dependencies.isEmpty())
+            throw BusinessException.of(ErrorCode.BAD_REQUEST, "派生公式至少引用一个指标");
     }
 
     private void sql(MetricInfoPo metric) {
@@ -142,11 +147,12 @@ final class MetricDefinitionResolver {
                 new SqlExpressionInspector(
                         column -> physicalColumn(metricId(metric), table, column),
                         select -> {
-                            throw invalid("指标表达式不支持子查询");
+                            throw BusinessException.of(ErrorCode.BAD_REQUEST, "指标表达式不支持子查询");
                         },
                         all -> {
                             if (all.getClass() != AllColumns.class)
-                                throw invalid("指标表达式不支持带表名的通配符");
+                                throw BusinessException.of(
+                                        ErrorCode.BAD_REQUEST, "指标表达式不支持带表名的通配符");
                         });
         try {
             inspector.inspect(MetricExpressionParser.parse(metric.getMeasureExpr()));
@@ -154,7 +160,7 @@ final class MetricDefinitionResolver {
                 inspector.inspect(MetricExpressionParser.parse(metric.getFilters()));
         } catch (BusinessException exception) {
             if (exception.getErrorCode() != ErrorCode.SQL_SYNTAX_UNSUPPORTED) throw exception;
-            throw invalid("不支持的指标 SQL 表达式");
+            throw BusinessException.of(ErrorCode.BAD_REQUEST, "不支持的指标 SQL 表达式");
         }
         Optional.ofNullable(metric.getTimeField())
                 .filter(value -> hasText(value))
@@ -164,17 +170,19 @@ final class MetricDefinitionResolver {
 
     private void requireTimeField(String value, MetricInfoPo metric, TableInfo table) {
         if (!(MetricExpressionParser.parse(value) instanceof Column column)) {
-            throw invalid("时间字段必须是来源表的物理列");
+            throw BusinessException.of(ErrorCode.BAD_REQUEST, "时间字段必须是来源表的物理列");
         }
         physicalColumn(metricId(metric), table, column);
     }
 
     private void physicalColumn(String owner, TableInfo table, Column column) {
         if (column.getTable() != null) {
-            if (hasDatabaseQualifier(column.getTable())) throw invalid("不允许跨库引用");
+            if (hasDatabaseQualifier(column.getTable()))
+                throw BusinessException.of(ErrorCode.BAD_REQUEST, "不允许跨库引用");
             if (!normalizeIdentifier(table.getTableName())
                     .equals(normalizeIdentifier(column.getTable().getName()))) {
-                throw invalid("字段必须属于来源表 " + table.getTableName() + ": " + column);
+                throw BusinessException.of(
+                        ErrorCode.BAD_REQUEST, "字段必须属于来源表 " + table.getTableName() + ": " + column);
             }
         }
         ColumnInfo physical =
@@ -188,7 +196,10 @@ final class MetricDefinitionResolver {
                                                                         column.getColumnName())))
                         .findFirst()
                         .filter(value -> !Boolean.FALSE.equals(value.getPhysicalStatus()))
-                        .orElseThrow(() -> invalid("物理字段不存在: " + column));
+                        .orElseThrow(
+                                () ->
+                                        BusinessException.of(
+                                                ErrorCode.BAD_REQUEST, "物理字段不存在: " + column));
         var node = converter.toDependencyNode(table, physical);
         nodes.put(node.id(), node);
         edges.add(new Edge(owner, node.id()));
@@ -200,7 +211,8 @@ final class MetricDefinitionResolver {
                 definitions.stream()
                         .filter(metric -> metric.getMetricKey().equalsIgnoreCase(key))
                         .toList();
-        if (found.size() != 1) throw invalid("指标不存在或 key 重复: " + key);
+        if (found.size() != 1)
+            throw BusinessException.of(ErrorCode.BAD_REQUEST, "指标不存在或 key 重复: " + key);
         return found.get(0);
     }
 
@@ -209,7 +221,10 @@ final class MetricDefinitionResolver {
                 .filter(table -> table.getId().equals(id))
                 .filter(table -> !Boolean.FALSE.equals(table.getPhysicalStatus()))
                 .findFirst()
-                .orElseThrow(() -> invalid("来源表不存在或不属于当前数据源: " + id));
+                .orElseThrow(
+                        () ->
+                                BusinessException.of(
+                                        ErrorCode.BAD_REQUEST, "来源表不存在或不属于当前数据源: " + id));
     }
 
     private String hash(Object definition) {
