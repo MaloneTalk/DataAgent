@@ -8,8 +8,11 @@ on:
     types:
       - opened
 
+# Commenting on a pull request goes through the issues API but requires the
+# `pull-requests` write permission; `issues` write alone returns 403.
 permissions:
   issues: write
+  pull-requests: write
 
 jobs:
   greeting:
