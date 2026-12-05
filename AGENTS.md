@@ -43,4 +43,4 @@
 
 **Do not modify the `data-agent-cli` source code unless necessary**, because merging updates to that folder into `main` triggers a pipeline that publishes a dev package to npmjs.
 
-Any modification to the CLI source code requires updating the CLI version number, since npm packages cannot have version conflicts. The current version format is `1.x.y`: increment `y` for minor changes and `x` for major changes.
+If you do need to modify the CLI source code and are sure this change requires a release package, update the CLI version number. The current version format is `1.x.y`: increment `y` for minor changes and `x` for major changes. If you judge that this change is unlikely to warrant a release package (i.e., you must modify the CLI source code but a release is genuinely not needed), you may leave the version number unchanged.
