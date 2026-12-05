@@ -1,6 +1,6 @@
 {
   "name": "@malone-talk/data-agent-cli",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "CLI for calling DataAgent agent tools over REST with a personal access token.",
   "type": "module",
   "bin": {
