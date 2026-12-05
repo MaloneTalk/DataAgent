@@ -43,6 +43,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -68,6 +69,13 @@ final class MetricDefinitionResolver {
         MetricInfoPo root = findMetric(key);
         metric(root);
         if (sources.size() > 1) throw invalid("派生指标依赖必须使用同一来源表");
+        if (metrics.values().stream()
+                        .filter(value -> value.getValueType() == MetricValueType.MONEY)
+                        .map(MetricInfoBo::getCurrencyCode)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .count()
+                > 1) throw invalid("派生指标不允许混合不同币种");
         var source = sources.stream().findFirst();
         String hash =
                 hash(
@@ -112,10 +120,6 @@ final class MetricDefinitionResolver {
                         .compareTo(BigDecimal.ONE)
                 != 0) throw invalid("派生指标结果倍率必须为1");
         Set<String> dependencies = new LinkedHashSet<>();
-        Set<String> currencies = new LinkedHashSet<>();
-        if (parent.getValueType() == MetricValueType.MONEY) {
-            Optional.ofNullable(parent.getCurrencyCode()).ifPresent(currencies::add);
-        }
         MetricExpressionParser.formula(
                 parent.getMeasureExpr(),
                 column -> {
@@ -126,13 +130,8 @@ final class MetricDefinitionResolver {
                             && dependency.getSourceTableId() == null)
                         throw invalid("被引用指标须配置来源表: " + dependency.getMetricKey());
                     dependencies.add(dependency.getMetricKey());
-                    if (dependency.getValueType() == MetricValueType.MONEY) {
-                        Optional.ofNullable(dependency.getCurrencyCode())
-                                .ifPresent(currencies::add);
-                    }
                 });
         if (dependencies.isEmpty()) throw invalid("派生公式至少引用一个指标");
-        if (currencies.size() > 1) throw invalid("派生指标不允许混合不同币种");
     }
 
     private void sql(MetricInfoPo metric) {

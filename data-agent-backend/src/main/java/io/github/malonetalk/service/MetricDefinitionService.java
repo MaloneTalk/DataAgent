@@ -40,6 +40,7 @@ import io.github.malonetalk.model.vo.MetricDependencyGraphVo.Node;
 import io.github.malonetalk.utils.JsonUtil;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -71,22 +72,28 @@ public class MetricDefinitionService {
         return resolution;
     }
 
+    /** Pairs versioned choices with current definitions in the requested key order. */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public List<MetricChoiceBo> availableChoices(
-            Integer datasourceId, List<MetricInfoBo> candidates) {
+    public Map<MetricChoiceBo, MetricInfoBo> availableChoices(
+            Integer datasourceId, List<String> metricKeys, UserContextBo user) {
         var snapshot = snapshot(datasourceId, Optional.empty());
-        List<MetricChoiceBo> choices = new ArrayList<>();
-        for (var candidate : candidates) {
+        var scope = permissions.loadScope(user, datasourceId);
+        Map<MetricChoiceBo, MetricInfoBo> choices = new LinkedHashMap<>();
+        for (String metricKey : metricKeys) {
             try {
-                var resolution = resolver(snapshot).resolve(candidate.getMetricKey());
-                choices.add(
+                var resolution = resolver(snapshot).resolve(metricKey);
+                if (resolution.tableName().isPresent()) requireReadable(resolution, scope);
+                var root = resolution.metrics().get(0);
+                choices.put(
                         new MetricChoiceBo(
-                                candidate.getId(),
-                                candidate.getMetricKey(),
-                                resolution.graph().definitionHash()));
+                                root.getId(),
+                                root.getMetricKey(),
+                                resolution.graph().definitionHash()),
+                        root);
             } catch (BusinessException exception) {
-                // Keep invalid candidates out without rolling back the pending-choice update.
-                if (exception.getErrorCode() != ErrorCode.BAD_REQUEST) throw exception;
+                // Keep unavailable candidates out without rolling back the pending-choice update.
+                if (exception.getErrorCode() != ErrorCode.BAD_REQUEST
+                        && exception.getErrorCode() != ErrorCode.FORBIDDEN) throw exception;
             }
         }
         return choices;
@@ -109,7 +116,6 @@ public class MetricDefinitionService {
                         .filter(owner -> directUsers.contains(owner.getMetricKey()))
                         .filter(owner -> readable(owner, scope, snapshot))
                         .map(converter::toDependencyNode)
-                        .distinct()
                         .toList();
         return graph.toBuilder().usedBy(usedBy).build();
     }

@@ -76,7 +76,7 @@ public class MetricClarificationService {
             UserContextBo user,
             Optional<String> metricKey,
             Optional<String> hint) {
-        var lookup = lookup(context, datasource.getId(), metricKey, hint);
+        var lookup = lookup(context, datasource.getId(), user, metricKey, hint);
         var metric = lookup.resolvedMetric();
         if (metric.isEmpty()
                 || metric.get().getSourceTableId().isEmpty()
@@ -93,6 +93,7 @@ public class MetricClarificationService {
     private MetricLookupBo lookup(
             ToolCallContext context,
             Integer datasourceId,
+            UserContextBo user,
             Optional<String> metricKey,
             Optional<String> hint) {
         if (metricKey.filter(value -> !value.isBlank()).isEmpty()
@@ -102,7 +103,7 @@ public class MetricClarificationService {
         MetricClarificationPo state = lockState(context);
         if (!converter.read(state.getCandidatesJson()).isEmpty()) {
             if (!datasourceId.equals(state.getDatasourceId())) throw required();
-            List<MetricInfoBo> pending = refreshPending(state);
+            List<MetricInfoBo> pending = refreshPending(state, user);
             if (pending.isEmpty()) return noCandidates();
             if (metricKey
                     .filter(key -> key.strip().equalsIgnoreCase(state.getConfirmedMetricKey()))
@@ -127,10 +128,14 @@ public class MetricClarificationService {
         }
         var lookup = metrics.lookupCaliber(datasourceId, metricKey, hint);
         if (lookup.requiresClarification()) {
-            var choices = definitions.availableChoices(datasourceId, lookup.candidates());
-            var candidates = availableCandidates(lookup.candidates(), choices);
+            var available =
+                    definitions.availableChoices(
+                            datasourceId,
+                            lookup.candidates().stream().map(MetricInfoBo::getMetricKey).toList(),
+                            user);
+            var candidates = List.copyOf(available.values());
             state.setDatasourceId(datasourceId);
-            state.setCandidatesJson(converter.write(choices));
+            state.setCandidatesJson(converter.write(List.copyOf(available.keySet())));
             state.setConfirmedMetricKey("");
             state.setQuestionToolCallId("");
             save(state);
@@ -147,8 +152,8 @@ public class MetricClarificationService {
                 .filter(state -> state.getConfirmedMetricKey().isEmpty())
                 .flatMap(
                         state -> {
-                            requireAccess(context, state);
-                            List<MetricInfoBo> pending = refreshPending(state);
+                            var user = requireAccess(context, state);
+                            List<MetricInfoBo> pending = refreshPending(state, user);
                             if (pending.isEmpty()) return Optional.of(noCandidates().text());
                             state.setQuestionToolCallId(toolCallId);
                             save(state);
@@ -178,7 +183,7 @@ public class MetricClarificationService {
                                     ? "用户已明确选择 metricKey="
                                             + selected.get().metricKey()
                                             + "。请使用此 metric_key 重新读取完整口径，获得 RESOLVED 后再继续。"
-                                    : "指标候选已变化、删除或定义失效，本次选择未确认。请重新查询指标并调用 ask_user。";
+                                    : "指标候选已变化或不可用，本次选择未确认。请重新查询指标并调用 ask_user。";
                         });
     }
 
@@ -225,9 +230,9 @@ public class MetricClarificationService {
 
     private boolean confirm(
             MetricClarificationPo state, String metricKey, ToolCallContext context) {
-        requireAccess(context, state);
+        var user = requireAccess(context, state);
         List<MetricChoiceBo> offered = converter.read(state.getCandidatesJson());
-        List<MetricInfoBo> pending = refreshPending(state);
+        List<MetricInfoBo> pending = refreshPending(state, user);
         // Persist the new version and let the client ask again; throwing would roll it back.
         if (pending.isEmpty() || !offered.equals(converter.read(state.getCandidatesJson())))
             return false;
@@ -237,48 +242,36 @@ public class MetricClarificationService {
         return true;
     }
 
-    private void requireAccess(ToolCallContext context, MetricClarificationPo state) {
+    private UserContextBo requireAccess(ToolCallContext context, MetricClarificationPo state) {
         var user = permissions.require(context.userId(), PermissionEnum.SEMANTIC_METRIC_READ);
         dataPermissions.requireActiveDatasource(
                 user, state.getDatasourceId(), context.datasourceIds());
+        return user;
     }
 
-    private List<MetricInfoBo> refreshPending(MetricClarificationPo state) {
+    private List<MetricInfoBo> refreshPending(MetricClarificationPo state, UserContextBo user) {
         List<MetricChoiceBo> stored = converter.read(state.getCandidatesJson());
-        var currentById =
-                metrics
-                        .findByKeys(
-                                state.getDatasourceId(),
-                                stored.stream().map(MetricChoiceBo::metricKey).toList())
-                        .stream()
-                        .collect(Collectors.toMap(MetricInfoBo::getId, metric -> metric));
-        List<MetricInfoBo> refreshed =
+        var storedKeys =
                 stored.stream()
-                        .map(
-                                candidate ->
-                                        Optional.ofNullable(currentById.get(candidate.id()))
-                                                .filter(
-                                                        metric ->
-                                                                metric.getMetricKey()
-                                                                        .equalsIgnoreCase(
-                                                                                candidate
-                                                                                        .metricKey())))
-                        .flatMap(Optional::stream)
-                        .toList();
-        var choices = definitions.availableChoices(state.getDatasourceId(), refreshed);
+                        .collect(Collectors.toMap(MetricChoiceBo::id, MetricChoiceBo::metricKey));
+        var available =
+                definitions.availableChoices(
+                        state.getDatasourceId(),
+                        stored.stream().map(MetricChoiceBo::metricKey).toList(),
+                        user);
+        available
+                .keySet()
+                .removeIf(
+                        choice ->
+                                !choice.metricKey().equalsIgnoreCase(storedKeys.get(choice.id())));
+        var choices = List.copyOf(available.keySet());
         if (!choices.equals(stored)) {
             state.setCandidatesJson(converter.write(choices));
             state.setConfirmedMetricKey("");
             state.setQuestionToolCallId("");
             save(state);
         }
-        return availableCandidates(refreshed, choices);
-    }
-
-    private List<MetricInfoBo> availableCandidates(
-            List<MetricInfoBo> candidates, List<MetricChoiceBo> choices) {
-        var availableIds = choices.stream().map(MetricChoiceBo::id).collect(Collectors.toSet());
-        return candidates.stream().filter(metric -> availableIds.contains(metric.getId())).toList();
+        return List.copyOf(available.values());
     }
 
     private MetricLookupBo ambiguous(List<MetricInfoBo> candidates) {
@@ -292,7 +285,7 @@ public class MetricClarificationService {
     private MetricLookupBo noCandidates() {
         return new MetricLookupBo(
                 MetricLookupBo.Status.NOT_FOUND,
-                "匹配的指标均已删除或定义失效，澄清状态已清空。请补充其他指标名称或 metric_key 重新查询。",
+                "匹配的指标均已不可用，澄清状态已清空。请补充其他指标名称或 metric_key 重新查询。",
                 List.of(),
                 false);
     }
