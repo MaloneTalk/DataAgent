@@ -1,0 +1,49 @@
+# NOTE: Do not rename this workflow file. Its filename must exactly match the
+# "Workflow filename" configured in the package's npmjs Trusted Publisher
+# settings, otherwise OIDC authentication and publishing will fail.
+
+name: cli dev publish
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "data-agent-cli/**"
+      - ".github/workflows/cli-dev-publish.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: cli-dev-publish
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: data-agent-cli
+
+jobs:
+  publish-dev:
+    name: Publish dev package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - run: npm ci
+      - run: npm run lint:check
+      - run: npm run format:check
+      - run: npm run build
+      - run: npm test
+
+      - name: Set dev version from commit hash
+        run: |
+          BASE=$(node -p "require('./package.json').version.split('-')[0]")
+          npm pkg set version="${BASE}-dev.${GITHUB_SHA::7}.${GITHUB_RUN_ATTEMPT}"
+
+      - run: npm publish --tag dev --access public
