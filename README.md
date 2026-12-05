@@ -6,6 +6,8 @@
 
 [![Backend CI](https://github.com/MaloneTalk/DataAgent/actions/workflows/backend.yml/badge.svg)](https://github.com/MaloneTalk/DataAgent/actions/workflows/backend.yml)
 [![Frontend CI](https://github.com/MaloneTalk/DataAgent/actions/workflows/frontend.yml/badge.svg)](https://github.com/MaloneTalk/DataAgent/actions/workflows/frontend.yml)
+[![CLI CI](https://github.com/MaloneTalk/DataAgent/actions/workflows/cli.yml/badge.svg)](https://github.com/MaloneTalk/DataAgent/actions/workflows/cli.yml)
+[![CLI Dev Publish](https://github.com/MaloneTalk/DataAgent/actions/workflows/cli-dev-publish.yml/badge.svg)](https://github.com/MaloneTalk/DataAgent/actions/workflows/cli-dev-publish.yml)
 [![License: AGPL v3](https://img.shields.io/github/license/MaloneTalk/DataAgent)](LICENSE)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/MaloneTalk/DataAgent)
 
