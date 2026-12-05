@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.service;
 
+import static io.github.malonetalk.service.SqlExpressionInspector.hasDatabaseQualifier;
 import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 
 import io.github.malonetalk.exception.BusinessException;
@@ -106,9 +107,7 @@ final class SqlQueryScope {
     }
 
     private String tableName(Table table) {
-        if (table.getSchemaName() != null
-                || table.getDatabase() != null && table.getDatabase().getDatabaseName() != null)
-            throw denied();
+        if (hasDatabaseQualifier(table)) throw denied();
         return normalizeIdentifier(table.getName());
     }
 

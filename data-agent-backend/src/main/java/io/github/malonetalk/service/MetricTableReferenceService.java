@@ -17,6 +17,8 @@
  */
 package io.github.malonetalk.service;
 
+import static io.github.malonetalk.service.SqlExpressionInspector.hasDatabaseQualifier;
+
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.model.po.MetricInfoPo;
@@ -55,12 +57,7 @@ public class MetricTableReferenceService {
                 source -> {
                     String name =
                             Optional.ofNullable(source)
-                                    .filter(table -> table.getSchemaName() == null)
-                                    .filter(
-                                            table ->
-                                                    table.getDatabase() == null
-                                                            || table.getDatabase().getDatabaseName()
-                                                                    == null)
+                                    .filter(table -> !hasDatabaseQualifier(table))
                                     .map(Table::getName)
                                     .map(SemanticUtils::normalizeIdentifier)
                                     .filter(knownTables::contains)

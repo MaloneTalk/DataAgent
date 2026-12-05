@@ -18,6 +18,7 @@
 package io.github.malonetalk.service;
 
 import static io.github.malonetalk.service.MetricExpressionParser.invalid;
+import static io.github.malonetalk.service.SqlExpressionInspector.hasDatabaseQualifier;
 import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 import static org.springframework.util.StringUtils.hasText;
 
@@ -170,7 +171,7 @@ final class MetricDefinitionResolver {
 
     private void physicalColumn(String owner, TableInfo table, Column column) {
         if (column.getTable() != null) {
-            requireSimpleTable(column);
+            if (hasDatabaseQualifier(column.getTable())) throw invalid("不允许跨库引用");
             if (!normalizeIdentifier(table.getTableName())
                     .equals(normalizeIdentifier(column.getTable().getName()))) {
                 throw invalid("字段必须属于来源表 " + table.getTableName() + ": " + column);
@@ -188,17 +189,9 @@ final class MetricDefinitionResolver {
                         .findFirst()
                         .filter(value -> !Boolean.FALSE.equals(value.getPhysicalStatus()))
                         .orElseThrow(() -> invalid("物理字段不存在: " + column));
-        String id = "COLUMN:" + physical.getId();
-        String name = table.getTableName() + "." + physical.getColumnName();
-        nodes.put(
-                id,
-                Node.builder()
-                        .id(id)
-                        .type("COLUMN")
-                        .key(name)
-                        .name(Optional.ofNullable(physical.getColumnDescription()).orElse(name))
-                        .build());
-        edges.add(new Edge(owner, id));
+        var node = converter.toDependencyNode(table, physical);
+        nodes.put(node.id(), node);
+        edges.add(new Edge(owner, node.id()));
         referencedColumns.add(physical.getColumnName());
     }
 
@@ -217,15 +210,6 @@ final class MetricDefinitionResolver {
                 .filter(table -> !Boolean.FALSE.equals(table.getPhysicalStatus()))
                 .findFirst()
                 .orElseThrow(() -> invalid("来源表不存在或不属于当前数据源: " + id));
-    }
-
-    private void requireSimpleTable(Column column) {
-        if (column.getTable() != null
-                && (column.getTable().getSchemaName() != null
-                        || column.getTable().getDatabase() != null
-                                && column.getTable().getDatabase().getDatabaseName() != null)) {
-            throw invalid("不允许跨库引用");
-        }
     }
 
     private String hash(Object definition) {

@@ -19,6 +19,8 @@ package io.github.malonetalk.model.converter;
 
 import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_DISPLAY_LIMIT;
 
+import io.github.malonetalk.entity.ColumnInfo;
+import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.model.bo.MetricCandidateBo;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
@@ -69,6 +71,16 @@ public interface MetricConverter {
     @Mapping(target = "key", source = "metricKey")
     @Mapping(target = "expression", source = "measureExpr")
     Node toDependencyNode(MetricInfoPo metric);
+
+    default Node toDependencyNode(TableInfo table, ColumnInfo column) {
+        String key = table.getTableName() + "." + column.getColumnName();
+        return Node.builder()
+                .id("COLUMN:" + column.getId())
+                .type("COLUMN")
+                .key(key)
+                .name(Optional.ofNullable(column.getColumnDescription()).orElse(key))
+                .build();
+    }
 
     default ToolResultBo toToolResult(MetricLookupBo lookup, DatasourcePo datasource) {
         return toToolResult(

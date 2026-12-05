@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.service;
 
+import static io.github.malonetalk.service.SqlExpressionInspector.hasDatabaseQualifier;
 import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 
 import io.github.malonetalk.entity.ColumnInfo;
@@ -234,10 +235,7 @@ public class SqlJoinValidationService {
     }
 
     private Table requireTable(FromItem item) {
-        if (item instanceof Table table
-                && table.getSchemaName() == null
-                && (table.getDatabase() == null || table.getDatabase().getDatabaseName() == null))
-            return table;
+        if (item instanceof Table table && !hasDatabaseQualifier(table)) return table;
         throw blocked(
                 "Unsupported JOIN source.",
                 "Use direct table sources in the current schema; derived-table joins are"

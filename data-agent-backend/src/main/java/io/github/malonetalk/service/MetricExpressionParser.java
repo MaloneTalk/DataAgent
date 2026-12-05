@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.service;
 
+import static io.github.malonetalk.service.SqlExpressionInspector.hasDatabaseQualifier;
 import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 
 import io.github.malonetalk.exception.BusinessException;
@@ -60,9 +61,7 @@ public final class MetricExpressionParser {
             var table = column.getTable();
             if (table == null
                     || !"metric".equals(normalizeIdentifier(table.getName()))
-                    || table.getSchemaName() != null
-                    || table.getDatabase() != null
-                            && table.getDatabase().getDatabaseName() != null) {
+                    || hasDatabaseQualifier(table)) {
                 throw invalid("派生公式请使用 metric.key 引用指标，不允许跨库引用");
             }
             references.accept(column);

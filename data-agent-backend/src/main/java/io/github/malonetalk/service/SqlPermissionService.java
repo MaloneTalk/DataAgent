@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.service;
 
+import static io.github.malonetalk.service.SqlExpressionInspector.hasDatabaseQualifier;
 import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 
 import io.github.malonetalk.agent.datasource.DataSourceType;
@@ -225,9 +226,7 @@ public class SqlPermissionService {
                 return source;
             }
             if (!(source instanceof Table table)) throw unsupported();
-            if (table.getSchemaName() != null
-                    || table.getDatabase() != null && table.getDatabase().getDatabaseName() != null)
-                throw denied();
+            if (hasDatabaseQualifier(table)) throw denied();
             String name = scope.requireTable(table.getName());
             var columns =
                     visibleColumns.computeIfAbsent(

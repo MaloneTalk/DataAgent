@@ -79,6 +79,7 @@ import net.sf.jsqlparser.expression.operators.relational.MinorThanEquals;
 import net.sf.jsqlparser.expression.operators.relational.NotEqualsTo;
 import net.sf.jsqlparser.expression.operators.relational.RegExpMatchOperator;
 import net.sf.jsqlparser.schema.Column;
+import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.AllTableColumns;
 import net.sf.jsqlparser.statement.select.Select;
@@ -136,6 +137,12 @@ public final class SqlExpressionInspector {
         this(columns, selects, all -> {});
     }
 
+    /** Whether a non-null table name includes a schema or database qualifier. */
+    public static boolean hasDatabaseQualifier(Table table) {
+        return table.getSchemaName() != null
+                || table.getDatabase() != null && table.getDatabase().getDatabaseName() != null;
+    }
+
     public void inspect(Expression expression) {
         if (expression == null || LITERALS.contains(expression.getClass())) return;
         if (expression instanceof Column column) {
@@ -164,10 +171,7 @@ public final class SqlExpressionInspector {
             if (all.getExceptColumns() != null || all.getReplaceExpressions() != null)
                 throw denied();
             if (all instanceof AllTableColumns qualified
-                    && (qualified.getTable().getSchemaName() != null
-                            || qualified.getTable().getDatabase() != null
-                                    && qualified.getTable().getDatabase().getDatabaseName()
-                                            != null)) throw denied();
+                    && hasDatabaseQualifier(qualified.getTable())) throw denied();
             allColumns.accept(all);
         } else if (expression instanceof TimeKeyExpression time) {
             if (!Set.of(
