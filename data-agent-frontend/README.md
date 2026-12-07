@@ -32,9 +32,9 @@ src/
 ├── utils/            # 下载、日期、报告模板与交互工具
 ├── views/
 │   ├── chat/         # 流式对话、会话历史、交互图表
-│   ├── data-source/  # 数据源管理、CSV 上传与任务面板
+│   ├── data-source/  # 连接测试、物理对象查看、CSV 上传与任务面板
 │   ├── semantic/     # 领域、表/视图与列语义、逻辑关系与画布
-│   ├── metric/       # 指标口径
+│   ├── metric/       # SQL/公式指标口径、来源表选择与依赖拆解
 │   ├── report/       # 报告资产
 │   ├── table-export/ # CSV 导出资产
 │   ├── evidence/     # 数据证据
@@ -93,11 +93,17 @@ npm run build
 
 `stores/user.ts` 从 `/api/auth/me` 获取当前权限，路由 `meta.permission` 与 `v-permission` 控制入口和按钮。路由权限数组满足任一项即可；例如只有 `analysis:session:read` 也能查看聊天历史，输入与新建仍要求 `analysis:chat:use`。后端负责最终授权。
 
-`useAgentChat` 先通过 `POST /api/agent/session` 获取服务端 ID，再用原生 `fetch` 消费 SSE；不在浏览器生成会话 ID。当前聊天页没有数据源选择控件，发送消息和反问续接均不传 `datasourceIds`，每条请求使用当前用户全部可访问的启用数据源。后端和 `ChatRequest` 类型已支持显式范围，自定义调用见[会话协议](../docs/architecture.md#会话与数据源协议)。流式事件或历史回放中的 `ask_user` 由前端收集回复，再通过 `toolResults` 继续请求。
+`useAgentChat` 先通过 `POST /api/agent/session` 获取服务端 ID，再用原生 `fetch` 消费 SSE；不在浏览器生成会话 ID。当前聊天页没有数据源选择控件，发送消息和反问续接均不传 `datasourceIds`：普通提问默认使用当前用户全部可访问的启用数据源，反问续接沿用会话已绑定范围并重新校验权限。后端和 `ChatRequest` 类型支持显式范围，自定义调用见[会话协议](../docs/architecture.md#会话与数据源协议)。流式事件或历史回放中的 `ask_user` 由前端收集回复，再通过 `toolResults` 继续请求。
+
+每次执行生成独立的 `executionId`。点击「停止」时，先请求服务端取消并等待确认，再结束前端流；「已取消」和「取消未确认」分别展示成功与未确认状态。取消协议见[架构说明](../docs/architecture.md#会话与数据源协议)。
 
 `ChatMessage.vue` 从 `generate_chart` 的工具结果读取 `chart`，通过 `ChatChart.vue` 和 `utils/chartOption.ts` 渲染 ECharts，支持流式结果和历史回放；当前没有独立图表事件或资产页面。类型、参数和数据限制见[图表指南](../docs/charts.md)。
 
 `CsvUploadDialog.vue` 与 `CsvImportPanel.vue` 提供预览、字段配置、异步任务状态及恢复入口；后端托管库配置见[CSV 导入](../docs/csv-import.md)。语义列表、同步候选、关系画布及角色授权展示 `TABLE` / `VIEW` 对象类型；视图授权独立于底表。`settings/PatView.vue` 管理本人令牌，受 `access:pat:manage` 控制。
+
+数据源新增使用「测试并保存」，编辑后可在列表复测。「查看表」通过 `DatasourceTablesDrawer.vue` 实时查看物理表与视图，「表语义」进入所选数据源的语义配置；操作与权限见[连接检查](../docs/configuration.md#测试连接与查看物理对象)。
+
+指标表单可选择 SQL「基础口径」或「引用公式」，通过 `MetricSourceTableSelect.vue` 绑定基础指标来源表；`MetricDependenciesDrawer.vue` 展示指标、物理字段及直接使用方。表关系画布与 JOIN 路径、公式示例见[语义层指南](../docs/semantic-layer.md)。
 
 ## 开发规范
 

@@ -50,7 +50,7 @@ HTTP POST /api/agent/chat/stream
 
 - 日志 pattern 已包含 `%X{traceId}`（见 `logback-spring.xml`）。
 - 响应头 `X-Trace-Id` 会回显当前 traceId（32 位十六进制）。
-- 入站 `X-Trace-Id` 不再复用；跨服务统一使用 W3C `traceparent`。
+- 跨服务传播使用 W3C `traceparent`；`X-Trace-Id` 用于响应和日志中的链路定位。
 
 ## 3. 接入任意 OTLP 后端（Grafana 只是示例）
 

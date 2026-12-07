@@ -1,6 +1,6 @@
 # Skill 使用指南
 
-Skill 是 Data Agent 的可复用流程模块——告诉 Agent 按什么步骤、用哪些工具完成任务。每个 Skill 是 `skills/<skill-name>/SKILL.md` 目录下的一个 Markdown 文件。
+Skill 是 Data Agent 的可复用流程模块，告诉 Agent 按什么步骤、用哪些工具完成任务。每个 Skill 由 `skills/<skill-name>/SKILL.md` 文件描述。
 
 ## SKILL.md 格式
 
@@ -16,9 +16,10 @@ description: 一句话描述这个 Skill 做什么。
 
 1. 使用 `get_datasources` 确认目标数据源
 2. 使用 `get_domains`、`get_tables` 选择数据域和表或普通视图
-3. 指标场景先用 `get_metric_caliber` 核对口径，再使用 `get_table_schema` 获取字段；多表场景传 `target_tables` 同时查询候选路径，再读取其他参与表的字段
-4. 多数据源时在上述语义工具及 `execute_sql` 中显式传入 `datasource_id`
-5. 执行 SELECT 并汇总；需要图表时，用返回的 Result ID 调用 `generate_chart`
+3. 指标场景先用 `get_metric_caliber` 核对口径，已知标识时传 `metric_key`，名称或别名查找用 `hint`。若返回 `requiresClarification=true`，调用 `ask_user` 请用户选择，再按选定 key 重读到 `RESOLVED`
+4. 使用 `get_table_schema` 获取字段；多表场景传 `target_tables` 同时查询候选路径，只采用 `ALLOWED` 方案，再读取其他参与表和中间表的字段
+5. 多数据源时在上述语义工具及 `execute_sql` 中显式传入 `datasource_id`
+6. 执行 SELECT 并汇总；需要图表时，用返回的 Result ID 调用 `generate_chart`
 
 ## 注意事项
 

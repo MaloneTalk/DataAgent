@@ -2,15 +2,16 @@
 
 ## 提交代码前
 
-```bash
-# npm
-npm run lint && npm run format
+在前端目录执行检查：
 
-# pnpm
-pnpm run lint && pnpm run format
+```bash
+npm run lint:check
+npm run format:check
+npm test
+npm run build
 ```
 
-这一条命令会自动修复代码规范问题并格式化代码。执行通过即可提交。
+`build` 包含 TypeScript 类型检查。需要自动修复和格式化时，运行 `npm run lint`、`npm run format`，检查生成的改动后再执行上述命令。
 
 ## 其他命令
 

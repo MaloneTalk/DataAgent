@@ -12,7 +12,6 @@ Data Agent 支持外部 Agent 通过 PAT 调用一组只读数据工具，由调
 | 工具 REST 暴露 | 通过 `@RestTool` 把指定 `@Tool` 方法暴露为 REST 工具 |
 | `data-agent-cli` | npm CLI，负责登录、工具发现、工具调用、session 和 trace |
 | `data-agent-skill` | 可直接复制到外部 Agent Skill 目录的问数指南 |
-| CLI CI | 独立的 lint、format、build、test 工作流 |
 
 当前暴露的只读工具：
 
@@ -47,21 +46,13 @@ execute_sql
 | --- | --- |
 | `user_pat` / `/api/auth/pats` | PAT 创建、列表和吊销，仅保存哈希 |
 | `AgentAuthInterceptor` | 校验 `/agent/**` 的 PAT，加载用户并检查启用状态 |
-| `AgentToolController` | 提供 `/agent/health`、`/agent/tools`、`/agent/tools/{name}` |
+| `AgentToolController` | 提供 `/agent/health`、`/agent/tools`、`/agent/tools/{name}`、`/agent/metric-choice` |
 | `DataAgentTool.restToolMethods()` + `@RestTool` | 声明哪些 `@Tool` 方法同时暴露为 REST 工具 |
 | `AgentToolInvoker` | 直接反射调用 Tool Bean，返回 `ToolResultBo` |
-| `data-agent-cli` | 登录、工具发现、工具调用、session 和 trace 管理 |
-| `data-agent-skill` | 可复制到外部 Agent Skill 目录的问数指南 |
 
-## 3. 数据库与权限准备
+## 3. 权限准备
 
-已有数据库需要执行迁移：
-
-```bash
-mysql -u root -p data_agent < sql/migration.sql
-```
-
-执行后在「系统管理 → 角色管理」中给需要自助创建 PAT 的角色授予：
+在「系统管理 → 角色管理」中给需要自助创建 PAT 的角色授予：
 
 ```text
 access:pat:manage 访问令牌：管理
@@ -87,7 +78,7 @@ access:pat:manage 访问令牌：管理
 
 CLI 需要 Node.js 20 或更高版本。
 
-发布后全局安装：
+全局安装：
 
 ```bash
 npm install -g @malone-talk/data-agent-cli
@@ -171,16 +162,47 @@ curl -X POST http://localhost:8080/agent/tools/get_tables \
 
 接口返回统一 JSON 外层，工具调用的 `data` 包含 `text`、`metadata` 和 `traceId`。工具内部失败可能仍以 HTTP 200 返回，此时 `data.metadata.errorCode` 和 `message` 表示失败，不能只检查 HTTP 状态或外层 `code`。CLI 会识别该类结果并以退出码 `5` 结束。
 
-当前没有 `GET /agent/tools/{name}` 详情接口；CLI 的 `tools describe` 从 `GET /agent/tools` 的目录中筛选工具和参数定义。
+`tools describe` 从 `GET /agent/tools` 的目录中筛选工具和参数定义。
 
-多表查询按指标口径确定主表，复用 schema 工具同时查询字段和关联路径：
+### 查询指标口径与关联路径
+
+使用 `tools call` 命令，在 JSON 中传入指标 key、名称提示或目标表：
 
 ```bash
-data-agent-cli tools call get_table_schema \
-  --input '{"datasource_id":1,"table_name":"orders","target_tables":["regions"]}'
+data-agent-cli tools call get_metric_caliber --session-id analysis-1 --json \
+  --input '{"datasource_id":1,"hint":"上个月的客单价"}'
+
+data-agent-cli tools call get_metric_caliber --session-id analysis-1 --json \
+  --input '{"datasource_id":1,"metric_key":"average_order_value"}'
+
+data-agent-cli tools call get_table_schema --session-id analysis-1 --json \
+  --input '{"datasource_id":1,"table_name":"orders","target_tables":["customers","regions"]}'
 ```
 
-返回主表字段，并追加候选路径、中间表、字段配对、基数和 JOIN 阻断原因；选定方案后需读取其他参与表结构。参数、权限、搜索限制与 `joinPolicyStatus` 含义见 [语义层文档](semantic-layer.md#4-agent-使用方式)。
+`metric_key` 精确查询稳定 key，`hint` 按名称、别名或整句问题查找；同时传入时 key 优先。检查 `metadata.lookupStatus`：
+
+- `RESOLVED`：可以使用口径。结果 `text` 包含业务属性、已配置的来源表、公式及展开的依赖定义；`metadata.metrics` 只是指标引用简表。
+- `AMBIGUOUS` 且 `requiresClarification=true`：展示候选 key 与口径差异，等待用户明确选择，不能默认采用第一名。服务端在澄清完成前阻止当前会话执行数据操作。
+- `AMBIGUOUS` 且 `requiresClarification=false`：问题包含多个独立指标，按各自名称分别查询，不要求用户二选一。
+- `NOT_FOUND`：请用户补充名称或 key，不能自动套用建议项。
+
+用户选择后，沿用首次查询的 session 确认并重读：
+
+```bash
+data-agent-cli tools confirm-metric average_order_value --session-id analysis-1
+data-agent-cli tools call get_metric_caliber --session-id analysis-1 --json \
+  --input '{"datasource_id":1,"metric_key":"average_order_value"}'
+```
+
+REST 确认入口为 `POST /agent/metric-choice`，请求体 `{"metricKey":"average_order_value"}`，使用同一 `X-Session-Id`。返回的 `data.value=false` 表示候选或其依赖定义已变化，需重新查询并请用户再次选择；`data.value=true` 后仍须按所选 key 重读到 `RESOLVED`，才能继续执行 SQL。确认入口供外部客户端记录实际用户选择，不是模型工具。
+
+根据完整定义，按各基础指标自己的过滤、时间字段、目标区间和分组重新聚合；各子指标倍率只应用一次，再组合公式并通过 `execute_sql` 计算。定义不等于查询结果，去重计数、比率和快照不能直接累加每日值；零分母与缺失值按口径处理。百分比以比值计算，展示时再乘 100。
+
+多表查询以指标来源表为 `table_name`，表和普通视图均可。省略 `target_tables` 或传空数组只返回结构；指定目标时，JOIN 候选 JSON 嵌在结果 `text` 的 `JOIN plans:` 后，包含中间表、完整字段配对、基数和阻断原因。最多传 5 个目标，每目标最多 3 跳，最终最多返回 3 个候选。仅采用 `joinPolicyStatus=ALLOWED` 的方案，继续读取中间表及其他参与表结构，结合业务口径选择路径。`truncated=true` 或 `NOT_FOUND_WITHIN_LIMITS` 不代表全局没有其他关联；实际 SQL 仍会重新授权和校验。详细规则见 [语义层文档](semantic-layer.md#4-agent-使用方式)。
+
+`tools call` 支持 `--session-id`、`--json`、`--base-url`、`--token`、`--timeout` 和 `--verbose`；多数据源时须在 `--input` 的 JSON 中传 `datasource_id`。
+
+数据源「检查」、表关系图及指标「拆解」属于 Web 管理功能，操作见[语义层文档](semantic-layer.md)。指标图接口 `GET /api/metric/{id}/dependencies` 使用 Web JWT，返回图节点、边、直接使用方及定义版本；受限用户读取该图时，须配置可验证的来源表并具备全部依赖字段授权。PAT 不提供这些管理接口的访问权限。
 
 ## 6. 安装 Skill
 
@@ -217,6 +239,8 @@ data-agent-cli tools call get_tables \
 
 CLI 将该值放入 `X-Session-Id`，后端生成 `CLIENT_<userId>_<外部ID>` 命名空间用于工具调用上下文。该标识用于外部调用分组，不创建 Web 聊天历史、不运行内置 ReAct 循环，也不与 `AGENTSCOPE_` 会话互通。调用方自行保存上下文和编排工具；多数据源时显式传 `datasource_id`。
 
+指标查询、用户确认、重读及后续 SQL 须保持同一 session；不同分析使用不同 session。
+
 ## 8. 配置
 
 配置路径：
@@ -248,18 +272,5 @@ Base URL 的解析顺序为 `--base-url` > 配置文件 > `DATAAGENT_BASE_URL` >
 - 工具内部仍会重新检查功能权限、数据源权限、表白名单和隐藏列。
 - CLI 不保存明文 Token 到日志或错误信息。
 - 配置文件以 0600 权限创建；Windows 的权限语义不同，应通过用户目录的访问控制保护本地配置。
-- 当前不提供 MCP、Python 执行、图表生成、表格导出和报告生成；内置聊天工具不等于 REST 暴露工具。
+- 外部接入范围为本文列出的 6 个只读工具；Python、图表、导出与报告在 Web 聊天中使用。
 - `execute_sql` 只允许 SELECT，不替代数据库自身的只读账号约束。
-
-## 指标精确查询与澄清
-
-已知稳定 key 时调用 `get_metric_caliber`，输入例如 `{"datasource_id":1,"metric_key":"paid_sales"}`；未知时用 `hint` 搜索名称或别名。检查返回元数据 `lookupStatus`，只有 `RESOLVED` 才能使用完整口径。
-
-`AMBIGUOUS` 且 `requiresClarification=true` 时先展示候选的 key 与口径差异，请用户选择，不能默认采用第一名。确认前服务端阻止该会话继续执行数据操作。外部应用获得用户明确选择后，使用同一会话调用：
-
-```bash
-data-agent-cli tools confirm-metric paid_sales --session-id analysis-1
-data-agent-cli tools call get_metric_caliber --session-id analysis-1 --input '{"datasource_id":1,"metric_key":"paid_sales"}'
-```
-
-REST 确认入口为 `POST /agent/metric-choice`，请求体 `{"metricKey":"paid_sales"}`，必须沿用同一 `X-Session-Id`。返回 `{"value":false}` 表示候选已变化或删除，需重新查询并请用户再次选择；返回 `{"value":true}` 后再按所选 key 读取完整口径。确认不是模型工具；不能把模型自行选择视为用户确认。`requiresClarification=false` 表示多个独立指标，应拆分查找，不要求用户二选一。`NOT_FOUND` 时请用户补充名称或 key，不能自动采用建议项。

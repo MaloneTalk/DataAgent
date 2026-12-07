@@ -35,6 +35,7 @@
 - `data-agent-cli/` 是独立 npm 包，运行要求 Node.js 20+；本地开发可统一使用前端的 Node 22 环境。
 - 使用 `npm ci` 安装，`npm run build` 编译，`npm link` 链接本地命令；发布包名为 `@malone-talk/data-agent-cli`。
 - `npm run typecheck` 只检查类型，`npm test` 使用 Vitest；认证与调用步骤见 [external-agent.md](external-agent.md)。
+- 修改 `data-agent-cli/` 会在合并到 `main` 后触发 dev 包发布，应只在确有需要时改动。需要发布的改动按 `1.x.y` 递增版本：小改动增加 `y`，大改动增加 `x`，并同步 `package.json` 与 `package-lock.json`。
 
 ## 2. 代码规范（要点）
 
@@ -47,8 +48,8 @@
 - **转换放在转换层**：机械字段映射优先 MapStruct，多步组装使用已有专用转换器；Service 专注业务行为，简单赋值不必额外抽象。
 - **不写样板**：用 Lombok（`@Data`/`@Builder`）、MapStruct 生成机械代码；多字段用 `@Builder` 而非长构造器。
 - **为下一个读者写**：命名揭示意图，复杂逻辑拆小步。
-- **新模型使用 `model.*`**：PO / DTO / VO / BO 放入对应子包；PO 继承 `BasePo`，VO 实现 `BaseVo`。存量 `entity` / `dto` 包仍在迁移，不再新增类型。
-- **复用持久层与响应机制**：新 Mapper 继承 `AuditableMapper<T>` 并优先使用 MyBatis-Plus，复杂 SQL 才新增 XML；Controller 直接返回 `BaseVo` 实现，由 `BaseVoResponseAdvice` 统一包装，不再使用旧 `Result` 包装新接口。
+- **模型使用 `model.*`**：PO / DTO / VO / BO 放入对应子包；PO 继承 `BasePo`，VO 实现 `BaseVo`。
+- **复用持久层与响应机制**：Mapper 继承 `AuditableMapper<T>` 并优先使用 MyBatis-Plus，复杂 SQL 才新增 XML；Controller 直接返回 `BaseVo` 实现，由 `BaseVoResponseAdvice` 统一包装。
 - **内部可空值显式化**：Java 内部层间使用 `Optional` 表达可空值；JDK / 框架类优先 import，存在项目同名类时按 `AGENTS.md` 使用全限定名。
 - **SQL 兼容 MySQL 5.7**：元数据库 SQL 不使用 CTE、窗口函数或其他 MySQL 8 专有语法。普通分析用户的 SQL 还须符合当前授权解析器支持范围。
 - **新增入口必须声明权限**：业务接口声明 `@RequirePermission`，本人基础接口使用 `@LoginRequired`；权限码统一定义在 `PermissionEnum`，敏感 Agent 工具使用可信用户上下文检查权限。
@@ -74,14 +75,12 @@
 <type>(<scope>): <subject>
 ```
 
-- `type`：`feat`（新功能）/`fix`（修复）/`refactor`（重构）/`style`（格式）/`docs`（文档）/`test`（测试）/`chore`（构建/杂项）
+- `type`：`feat`（新功能）/`fix`（修复）/`refactor`（重构）/`style`（格式）/`docs`（文档）/`test`（测试）/`ci`（流水线）/`chore`（构建/杂项）
 - `scope`：可选，模块名，如 `agent`、`semantic`、`frontend`
 - 示例：
   - `feat(agent): add ask_user tool for clarification`
   - `fix(semantic): correct join path for order table`
   - `docs: split README into docs/`
-
-> 仓库历史中曾混用 `feature:` 与 `feat:`，新提交请统一使用 `feat:`。
 
 ## 4. 分支与 PR 流程
 
@@ -98,6 +97,8 @@
 - `backend.yml`：JDK 17，执行 `mvn verify --file data-agent-backend/pom.xml`，包含测试、Checkstyle 与 Spotless。
 - `frontend.yml`：Node 22，执行 `npm ci`，分别检查 `npm run lint:check`、`npm run format:check` 与 `npm run build`。
 - `cli.yml`：Node 20，执行 `npm ci`、`npm run lint:check`、`npm run format:check`、`npm run build` 和 `npm test`。
+
+此外，`cli-dev-publish.yml` 在主仓库 `main` 上的 CLI 目录或发布工作流变更时运行，也支持手动触发：使用 Node 24，检查通过后以 `1.x.y-dev.<提交短哈希>.<运行次数>` 发布到 npm 的 `dev` 标签；Fork 仓库跳过发布。`greeting.yml` 用于首次贡献者的 PR 欢迎消息。
 
 从仓库根目录检查后端：
 

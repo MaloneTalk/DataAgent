@@ -13,14 +13,7 @@
 | `spring.datasource.password` | `root` | 支持 `${DB_PASSWORD:...}` |
 | `spring.datasource.driver-class-name` | `com.mysql.cj.jdbc.Driver` | MySQL 驱动 |
 
-新库建表脚本见 `sql/data_source.sql`。已有数据库升级时，需备份数据库并在启动新版后端前
-执行统一迁移文件 `sql/migration.sql`，其中包含旧库兼容、主键关联升级、指标业务属性扩展、回答溯源表、角色功能权限、会话归属唯一约束及会话数据源范围。迁移前按[权限升级说明](permissions.md#升级现有数据库)检查会话归属冲突。
-已经完成主键关联升级的旧库也需执行，以补齐计算方式、结果类型、单位、倍率、币种及回答溯源表；新增字段逐列检查是否存在，回答溯源表按需创建，可重复执行。
-数据源升级还会补齐 `updater_id` 和 `is_deleted`。删除数据源改为逻辑删除，保留原记录及关联元数据；列表和会话数据源解析会排除已删除的数据源。`session_datasource` 升级为多数据源范围并补齐审计字段，工具调用会重新校验数据源权限。
-
-最新迁移还包含 CSV 托管数据源与 `csv_import`、个人访问令牌表 `user_pat`，以及 `table_info.object_type`（`TABLE` / `VIEW`）和 `table_info.business_key_columns_json`（业务唯一键字段列表）。停止旧后端写入后执行；迁移不会自动创建 CSV 物理库、账号或授予角色新权限。历史对象类型需再次完整同步，见 [表与普通视图](semantic-layer.md#表与普通视图)。业务唯一键默认为未配置，配置及同步保留规则见 [业务唯一键](semantic-layer.md#业务唯一键)。
-
-指标属性的配置规则与接口示例见 [语义层](semantic-layer.md#5-指标业务属性)。
+建库使用 `sql/data_source.sql`，数据库更新使用 `sql/migration.sql`，操作步骤集中在[准备元数据库](getting-started.md#2-准备元数据库)。CSV 物理库和账号需另行配置，见 [CSV 导入](csv-import.md)；表、视图与指标配置见[语义层](semantic-layer.md)。
 
 ## 2. LLM 提供商
 
@@ -102,14 +95,26 @@ CSV 按 JDBC 类型转换：布尔、数值、字符和日期时间类型使用�
 
 ### 数据源接口与会话范围
 
-- 创建的数据源默认 `INACTIVE`，需通过页面或 `PUT /api/datasource/{id}/activate` 激活后用于分析。后端聊天接口支持 `datasourceIds` 限定范围；当前聊天页没有选择控件，每条消息使用全部可访问的启用数据源，工具通过 `datasource_id` 指定实际查询目标。
-- 更新时 `name`、`type` 必填；可选字段未传或为 `null` 时保留原值，可选字符串可用 `""` 清空，密码传空字符串仍保留原密码。更新、删除会清理该源的连接池缓存。
+- 新增数据源时点击「测试并保存」，后端先测试连接，成功后才保存，`testStatus` 为 `SUCCESS`；失败不会创建记录。创建的数据源默认 `INACTIVE`，需通过页面或 `PUT /api/datasource/{id}/activate` 激活后用于分析。聊天普通提问可用 `datasourceIds` 限定范围；当前聊天页没有选择控件，默认使用全部可访问的启用数据源。反问续接沿用已绑定范围并重新校验权限，工具通过 `datasource_id` 指定实际查询目标。
+- 更新时 `name`、`type` 必填；可选字段未传或为 `null` 时保留原值，可选字符串可用 `""` 清空，密码传空字符串仍保留原密码。编辑保存不自动测试连接，会将 `testStatus` 清为未测试；请保存后点击「测试连接」。更新、删除会清理该源的连接池缓存。
 - 删除为逻辑删除，保留语义及会话数据源范围。已选择的数据源被删除或撤权后，后续工具调用会拒绝；可在下一条消息中调整数据源选择。
 - 数据源创建、更新、删除与启停接口返回 `data: { "value": true }`；列表与摘要选项的 `data` 仍是数组，字段查询仍是表名到列名数组的映射。读取接口不返回密码。
 - `GET /api/datasource/options` 供聊天、表语义、逻辑外键与指标页面共享，按表授权过滤，只含 `id`、`name`、`type`、`status`。
-- `GET /api/datasource/{id}/objects` 返回已同步对象的 `tableName` 与 `objectType`，用于表/视图授权；`/{id}/tables` 保留名称数组的兼容格式。这两个接口和 `/{id}/columns` 都要求 `sys:role:grant`，不面向普通分析用户。
+- `GET /api/datasource/{id}/objects` 返回已同步对象的 `tableName` 与 `objectType`，`/{id}/columns` 返回列信息，均用于角色数据范围配置，要求 `sys:role:grant`。
 
 普通视图和表共用语义同步及表列授权，但底表授权不自动继承到视图。CSV 托管数据源不能通过普通数据源接口修改连接或删除，启用方式见下文。
+
+### 测试连接与查看物理对象
+
+在「数据源管理」列表中点击「测试连接」可验证已保存配置，列表显示最近测试状态（`SUCCESS` / `FAILED`，`null` 表示未测试）；该状态不是持续健康监控，也不会自动激活或禁用数据源。点击「查看表」可实时读取当前连接可见的表、普通视图、对象类型和备注；读取失败可在抽屉中「重新加载」。点击「表语义」可直接跳到该数据源的语义列表，再执行同步。
+
+| 接口 | 请求与返回 | 所需权限 |
+| --- | --- | --- |
+| `POST /api/datasource/test` | 请求体与创建数据源相同；返回 `data: { "success": true, "message": "连接成功" }`，不保存配置或测试状态 | `data:datasource:create` |
+| `POST /api/datasource/{id}/test` | 使用已保存凭据测试并更新 `testStatus`；返回 `success` 和 `message` | `data:datasource:update` |
+| `GET /api/datasource/{id}/physical-tables` | 实时对象数组，如 `[{ "tableName": "orders", "objectType": "TABLE", "remarks": "订单" }]`，按名称排序 | `data:datasource:update` |
+
+物理对象读取不写入语义层，不能替代「同步表或视图」。它与 `/{id}/objects` 不同：后者只读已同步对象且用于角色授权。连接测试使用临时连接池，结束后关闭，不替换正在使用的查询连接池；驱动缺失仍返回明确的依赖安装提示。普通连接失败时检查响应内的 `success`，不能仅凭 HTTP 成功判断连接可用。
 
 普通查询最多返回 200 行、超时 30 秒；导出最多 10000 行、超时 120 秒。JDBC 驱动解决连接问题，实际 SQL 还需符合目标库方言及当前授权解析器支持范围，详见 [架构说明](architecture.md#7-agent-内置工具) 和 [权限规则](permissions.md#后端执行规则)。
 
@@ -180,21 +185,12 @@ export ADMIN_INIT_PASSWORD="你的管理员密码"
 ### 工作原理
 
 - 后端启动时，`AdminBootstrapRunner` 检查 `sys_user` 表是否为空；若为空，用 `admin.init-password` 创建首个超级管理员（用户名固定为 `admin`，`displayName` 为「超级管理员」，`role_id=0`，`is_super_admin=1`）。
+- 用户密码使用 BCrypt 存储，可在本人设置中修改密码，由有权管理员重置其他用户密码。
 - 登录接口 `POST /api/auth/login` 接受 `{ username, password }`，返回 `{ token, user }`。前端将 token 存入 `localStorage`，后续请求通过 `Authorization: Bearer <token>` 携带。
 - `AuthInterceptor` 拦截除 `/api/auth/login` 外的所有接口（含 SSE 流式端点），校验 token 签名与时效。
 - 本人资料、修改本人密码等基础接口使用 `@LoginRequired`；业务接口使用 `@RequirePermission`，按当前角色的权限点检查，未声明策略的接口默认拒绝。超级管理员由 `is_super_admin=1` 标记，角色 ID 不代表管理员身份。
 - 外部 Agent 使用 PAT 访问 `/agent/**`，由 `AgentAuthInterceptor` 校验令牌及用户状态；Web JWT 与 PAT 的访问范围隔离。PAT 管理接口 `/api/auth/pats` 仍使用 JWT 和 `access:pat:manage` 权限。有效期、CLI 与 REST 调用见 [external-agent.md](external-agent.md)。
 - 「系统管理」中可配置角色功能权限、表白名单与隐藏列黑名单，再为用户分配一个角色。Agent 语义工具、SQL 查询、导出与相关管理操作均执行后端权限校验；权限变更在后续请求和敏感工具调用时重新读取，不写入 JWT。`GET /api/auth/me` 返回当前用户、角色、超级管理员标记与有效权限编码，前端据此控制路由和按钮。完整授权规则见 [permissions.md](permissions.md)。
-
-### 密码哈希与旧数据迁移
-
-- 若从更早的 PBKDF2 版本升级、库里仍是 `pbkdf2$...` 旧哈希，这些用户无法登录（BCrypt 校验不识别旧格式），需要逐个重置密码。
-- 迁移使用内置自检工具 `SysUserPasswordMigration`（`src/test/java/io/github/malonetalk/`）：分页列出全部用户，逐个提示重置**非 BCrypt** 的密码，已是 BCrypt 的自动跳过。
-
-```bash
-# 元数据库连接沿用 DB_URL / DB_USERNAME / DB_PASSWORD
-SELF_CHECK=true mvn -f data-agent-backend/pom.xml clean test -Dtest=SysUserPasswordMigration -DforkCount=0
-```
 
 ## 8. 安全提示
 

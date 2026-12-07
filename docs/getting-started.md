@@ -90,7 +90,7 @@ Grafana：http://localhost:3001（`admin` / `admin`），在 Explore 中分别�
 
 适合开发调试或不想用 Docker 的场景。
 
-#### 1. 前置依赖
+### 1. 前置依赖
 
 | 依赖 | 版本要求 | 说明 |
 | --- | --- | --- |
@@ -115,17 +115,13 @@ mysql -u root -p -e "CREATE DATABASE data_agent CHARACTER SET utf8mb4;"
 mysql -u root -p data_agent < sql/data_source.sql
 ```
 
-> SQL 只保留两份：主文件 `sql/data_source.sql` 包含全部元数据库初始化表结构，新库导入这一份即可；迁移文件 `sql/migration.sql` 用于已有数据库升级。
-
-已有数据库升级时，不要重复初始化；请先备份数据库并停止旧版后端写入，再执行最新迁移脚本。已经完成主键关联升级的旧库也需执行，以补齐指标业务属性、回答溯源、权限、数据源审计、CSV 任务、PAT 及表/视图类型字段：
+`sql/data_source.sql` 包含完整的初始化表结构。已有数据库更新时，先备份数据库并停止后端，再执行：
 
 ```bash
 mysql -u root -p data_agent < sql/migration.sql
 ```
 
-迁移必须在启动新版后端前完成。该脚本会补齐旧库缺少的字段、索引、回答溯源表、`csv_import` 和 `user_pat`，并增加 `table_info.object_type`；历史对象默认 `TABLE`，重新完整同步后更新实际类型。脚本还将列和逻辑关系中的表名引用转换为
-`table_info.id` 主键引用；脚本会在改表前检查无法匹配的引用、同一数据源内重复的表名，
-以及同一表内重复的列名。脚本还会补齐指标的计算方式、结果类型、单位、倍率及币种，保留旧表达式；新增字段逐列检查是否存在，并创建角色功能权限表和会话归属唯一约束，补齐 `datasource.updater_id` 与 `datasource.is_deleted`。执行前按[权限升级说明](permissions.md#升级现有数据库)检查会话归属冲突。若检查失败，修复数据后重新执行整份脚本即可。
+脚本执行成功后再启动后端；若脚本报告数据冲突，按报错修复后重新执行。
 
 ### 3. 配置并启动后端
 
@@ -154,7 +150,7 @@ export IO_GITHUB_MALONETALK_MODEL_API_KEY="sk-你的密钥"
 export IO_GITHUB_MALONETALK_MODEL_THINKING_ENABLED="true"
 ```
 
-> ⚠️ **不要把 API Key 写进 `application.properties` 并提交到仓库。** 密钥现已改为从环境变量 `IO_GITHUB_MALONETALK_MODEL_API_KEY` 注入。详见 [configuration.md](configuration.md#8-安全提示) 。
+模型密钥通过环境变量 `IO_GITHUB_MALONETALK_MODEL_API_KEY` 注入，勿写入仓库。详见 [configuration.md](configuration.md#8-安全提示)。
 
 ### 3.3 认证配置（JWT + 管理员）
 
@@ -174,8 +170,6 @@ export ADMIN_INIT_PASSWORD="你的管理员密码"
 > **空用户库首次启动时必须设置 `ADMIN_INIT_PASSWORD`**（fail-closed），已有用户后不会再用它创建账号或重置密码。`JWT_SECRET` 留空会导致重启后所有 JWT 失效，生产环境必须设置稳定密钥。
 
 > 各配置键的完整说明见 [configuration.md](configuration.md#7-认证配置jwt--管理员)。Docker Compose 默认注入 `ADMIN_INIT_PASSWORD=admin`，手动启动没有该默认值。CSV 导入为可选功能；手动运行且不使用时可显式设置 `CSV_DATASOURCE_ID=0`，启用时按 [CSV 指南](csv-import.md) 配置独立托管库、读写账号和持久目录。
-
-> 密码以 BCrypt 存储；若从旧版 PBKDF2 升级，存量用户的旧哈希无法登录，按 [configuration.md 的「密码哈希与旧数据迁移」](configuration.md#密码哈希与旧数据迁移) 重置。
 
 ### 3.4 启动
 
@@ -205,7 +199,7 @@ npm run dev
 > **先分清两类数据库**：「数据源管理」里配置的是 **Agent 要连接、执行 SQL 数据分析的目标数据库**（你的业务库），不是第 2 步准备的元数据库 `data_agent`（后端存放语义层/数据源配置/会话的库）。元数据库在后端启动时通过环境变量 `DB_URL` 指定，不在页面上配置。
 
 1. 打开 http://localhost:3000 。
-2. 在「数据源管理」中新增业务库并激活；新建数据源默认禁用。支持 MySQL / PostgreSQL / Oracle / ClickHouse / SQL Server / 达梦 / OceanBase / SQLite，非 MySQL 类型须先添加驱动（见 [常见问题](#常见问题) 第一条）。要分析本地文件，先按 [CSV 导入](csv-import.md) 配置并导入，等待任务 READY。
+2. 在「数据源管理」中新增业务库，点击「测试并保存」；仅连接通过后才创建，随后点击「激活」。列表中的「测试连接」可复测，「查看表」可确认数据库可见的表与视图，「表语义」可直达该源的语义配置。新建数据源默认禁用，查看物理表不会自动同步语义。支持 MySQL / PostgreSQL / Oracle / ClickHouse / SQL Server / 达梦 / OceanBase / SQLite，非 MySQL 类型须先添加驱动（见 [常见问题](#常见问题) 第一条）。要分析本地文件，先按 [CSV 导入](csv-import.md) 配置并导入，等待任务 READY。
 3. 在「语义管理 → 表语义 → 同步表或视图」选择物理表或普通视图，再把相关表/列映射成业务语言；指标口径也在这里维护。可按业务配置计算方式、结果类型、单位、倍率和币种，例如分转元的倍率为 `0.01`，百分比的倍率为 `1`，只在展示时乘以100。完整规则见 [指标业务属性](semantic-layer.md#5-指标业务属性)。CSV 就绪表已自动同步，可直接完善语义。
 4. 进入聊天界面，输入类似：*"上个月各区域销售额是多少？请用柱状图展示。"*，观察流式回答、SQL 与图表。当前聊天页没有数据源选择控件，默认使用全部可访问的启用数据源；多源时在提问中说明目标名称。自定义客户端可用 `datasourceIds` 限定范围，见 [会话协议](architecture.md#会话与数据源协议)。新会话 ID 由服务端分配。
 5. 在「资产管理 → 数据证据」查看回答涉及的 SQL 执行、指标、Python 和表列来源；报告与 CSV 导出也可在资产管理中查看。
@@ -216,6 +210,19 @@ npm run dev
 
 图表的类型、数据限制与常见错误见 [charts.md](charts.md)。需要从外部 Agent 使用数据时，在「API 访问令牌」创建 PAT，再按 [外部接入指南](external-agent.md) 配置 CLI 或直接调用 REST 工具。
 
+分析过程中可点击输入区的「停止」，按钮显示「正在取消」。成功后消息显示「已取消，数据库任务已结束」；若显示「取消未确认」，表示后端未能确认任务已结束，可先查看执行日志。一个会话同一时间只允许一次执行，任务未结束时再次发送会被拒绝。
+
+## 配置多表分析与派生指标
+
+数据源连接成功后，可按下面的顺序配置多表查询和派生指标：
+
+1. 在「表语义」同步参与分析的所有表列；确认一行代表什么，以及物理主键是否已读到。
+2. 在「语义管理 → 逻辑外键」配置并启用关系，明确一对一、一对多、多对一或多对多，按顺序配对复合键字段。例如订单指向客户通常是多对一；反向查询会改变基数。关系画布用于检查当前页的连线，Agent 可跨页寻找路径。
+3. 在「指标口径」先创建 SQL 基础指标，绑定已同步的「来源表」，填写度量、过滤和时间字段；再创建「引用公式」，用 `metric.sales_amount / metric.order_count` 等表达式组合基础指标。公式依赖必须属于同一来源表，倍率为 `1`。列表「拆解」可检查指标到基础指标、物理字段的依赖和直接使用方，详见 [配置示例](semantic-layer.md#配置示例)。
+4. 提问时明确指标、时间和分组，例如「按客户区域统计上个月销售额与客单价」。Agent 会先查指标口径，再以指标来源表查关联路径；若出现同名指标候选，按本次反问中的编号或完整 key 选择后继续。
+
+JOIN 仅允许保持主表行粒度的多对一或一对一方向，且必须覆盖目标表的完整物理主键；一对多关系登记后仍不能直接用于该方向的查询。详细限制与被拒绝时的处理见 [多表查询操作与排障](semantic-layer.md#多表查询操作与排障)。
+
 ## 常见问题
 
 - **新增数据源连接失败，提示「未找到数据库驱动」**：后端默认仅内置 MySQL 驱动。请在 `data-agent-backend/pom.xml` 中添加你所用数据库的 JDBC 驱动依赖（坐标见 [configuration.md](configuration.md#4-查询数据源)），重新构建并启动后端后再试。
@@ -224,3 +231,5 @@ npm run dev
 - **LLM 调用报错 401**：检查 `io.github.malonetalk.model.api-key` / `base-url` 是否与所选 `provider` 匹配。
 - **找不到内置 Skill**：检查启动日志中 `FileSystemSkillRepository path` 的绝对路径；从后端目录启动时应指向 `../skills`，新增或修改后重启后端。
 - **普通用户看不到数据源或查询被拒绝**：检查角色的功能权限、目标表白名单、隐藏列配置，以及表结构是否已同步。
+- **编辑数据源后显示「未测试」**：保存会清除旧测试结果，点击列表中的「测试连接」重新验证；测试不改变原有激活状态。
+- **指标「拆解」提示来源表未配置，或查口径提示字段未授权**：为 SQL 指标绑定来源表，确认依赖涉及的表、度量列、过滤列和时间列均已同步并授权。
