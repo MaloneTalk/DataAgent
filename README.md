@@ -24,6 +24,9 @@
   > **默认仅内置 MySQL 驱动**。使用其他数据库前，需先在 `data-agent-backend/pom.xml` 中添加对应 JDBC 驱动依赖并重新构建后端，否则新增数据源时会提示「未找到数据库驱动」。类型列表与 Maven 坐标见 [docs/configuration.md](docs/configuration.md#4-查询数据源)。
 - **语义层（无向量召回）**：以"域（Domain）"组织表，由 LLM 在工具调用时**推理出业务问题所属域、主动选表**，而非向量相似度召回——更精准、更稳定，也无需维护任何 embedding 索引。维度包括领域描述、逻辑表 / 逻辑列 / 表关系 / 指标口径的业务映射。
 - **普通视图分析**：表与普通视图统一同步和维护语义，展示 `TABLE` / `VIEW` 类型，并按对象及输出列分别授权。
+- **数据源连接检查**：新增时测试通过后保存，支持复测已保存连接、实时查看表与视图，并直接进入该源的表语义配置，见 [数据源配置](docs/configuration.md#测试连接与查看物理对象)。
+- **多表关联路径**：按已配置关系寻找带中间表、字段配对与基数的候选路径，执行前校验连接方向和目标主键，返回具体阻断原因与修改提示，见 [多表查询](docs/semantic-layer.md#多表查询操作与排障)。
+- **指标公式与依赖拆解**：SQL 基础指标可绑定来源表，派生指标用 `metric.key` 组合计算；可查看指标到字段的依赖和直接使用方，同名指标需明确选择，见 [指标依赖](docs/semantic-layer.md#7-指标依赖拆解)。
 - **CSV 导入分析**：将 CSV 导入独立 MySQL 托管库，自动同步语义，提供任务进度、失败恢复与删除；需先配置专用读写连接，见 [CSV 导入](docs/csv-import.md)。
 - **交互图表**：根据本会话 SQL 结果生成柱状图、折线图、饼图和散点图，支持历史回放；图表数据来自查询快照，见 [图表使用指南](docs/charts.md)。
 - **会话式分析**：SSE 流式回答，会话历史可追溯、可调试。
@@ -137,19 +140,11 @@ npm ci
 npm run dev
 ```
 
-SQL 只保留两份：`sql/data_source.sql` 用于新库初始化，`sql/migration.sql` 用于已有数据库升级。
-
-已有数据库升级时，先备份数据库并在启动新版后端前执行最新迁移脚本。已完成主键关联升级的旧库也需执行，以补齐指标业务属性、回答溯源表、角色功能权限、会话归属唯一约束、会话数据源范围，以及数据源审计与逻辑删除字段。迁移前的会话归属冲突检查见[权限升级说明](docs/permissions.md#升级现有数据库)：
-
-```bash
-mysql -u root -p data_agent < sql/migration.sql
-```
-
-五个指标属性的默认值、校验与配置示例见[指标业务属性](docs/semantic-layer.md#5-指标业务属性)。
+数据库初始化与更新步骤见[准备元数据库](docs/getting-started.md#2-准备元数据库)，指标配置示例见[语义层指南](docs/semantic-layer.md)。
 
 浏览器打开 http://localhost:3000 ，使用 `admin` / `ADMIN_INIT_PASSWORD` 登录后，先在「数据源管理」接入并激活业务库（新建数据源默认禁用），在「语义管理」同步表或普通视图并维护表/列/指标口径，再到聊天框用自然语言提问，例如：*"上个月各区域销售额是多少？请用柱状图展示。"* 用户与角色入口在「系统管理」。
 
-新会话由后端 `POST /api/agent/session` 创建，再用返回的会话 ID 发起 SSE 请求。当前聊天页不传 `datasourceIds`，每次消息默认使用全部可访问的启用数据源；自定义客户端可按消息指定范围，见[会话协议](docs/architecture.md#会话与数据源协议)。普通用户需先获得功能权限和目标表或视图授权，配置步骤见[权限说明](docs/permissions.md)。
+新会话由后端 `POST /api/agent/session` 创建，再用返回的会话 ID 发起 SSE 请求。当前聊天页的普通提问默认使用全部可访问的启用数据源；自定义客户端可通过 `datasourceIds` 指定范围，反问续接沿用已绑定范围，见[会话协议](docs/architecture.md#会话与数据源协议)。普通用户需先获得功能权限和目标表或视图授权，配置步骤见[权限说明](docs/permissions.md)。
 
 ## 📚 文档
 
@@ -158,17 +153,15 @@ mysql -u root -p data_agent < sql/migration.sql
 | [docs/README.md](docs/README.md) | 文档导航索引 |
 | [docs/architecture.md](docs/architecture.md) | 整体架构与请求流转 |
 | [docs/getting-started.md](docs/getting-started.md) | 详细安装与启动 |
-| [docs/configuration.md](docs/configuration.md) | LLM、数据源、Skill、MCP 配置 |
-| [docs/semantic-layer.md](docs/semantic-layer.md) | 语义层概念与管理 |
-| [docs/permissions.md](docs/permissions.md) | 功能权限、表列数据范围与升级 |
+| [docs/configuration.md](docs/configuration.md) | LLM、数据源连接检查、物理对象查看、Skill、MCP 配置 |
+| [docs/semantic-layer.md](docs/semantic-layer.md) | 语义同步、关联路径、指标公式与依赖拆解 |
+| [docs/permissions.md](docs/permissions.md) | 角色功能权限、表列数据范围与资产归属 |
 | [docs/csv-import.md](docs/csv-import.md) | CSV 托管库配置、导入、恢复与删除 |
 | [docs/charts.md](docs/charts.md) | SQL 结果绘图、字段映射与限制 |
 | [docs/skills.md](docs/skills.md) | Skill 编写、加载路径与生效方式 |
 | [docs/external-agent.md](docs/external-agent.md) | PAT、REST 工具、CLI 与外部 Skill |
 | [docs/observability.md](docs/observability.md) | OpenTelemetry 链路、指标与日志 |
 | [docs/contributing.md](docs/contributing.md) | 开发环境与贡献流程 |
-
-> 从旧版本升级时密码哈希已由 PBKDF2 改为 BCrypt，存量用户需按 [configuration.md](docs/configuration.md#密码哈希与旧数据迁移) 的指引重置密码。
 
 ## 🤝 贡献
 

@@ -48,8 +48,10 @@
 - 工具执行 SQL 时，连接到用户在「数据源管理」中配置的目标库，而非元数据库。
 - 语义层（域/表/列/关系/指标口径）在需要时从元数据库按需读取，用于把自然语言映射到物理表与字段，并校正指标口径。
 - 指标的计算方式、结果类型、单位、倍率和币种随 `get_metric_caliber` 一起提供给 Agent。后端在保存时校验并归一化这些属性，由 Agent 按口径生成 SQL 和解释结果；SQL 执行器不自动应用倍率、换汇或改写快照与比率计算。
+- 指标可配置 SQL 基础口径或 `metric.key` 派生公式；`MetricDefinitionService` 解析依赖闭包并检查来源表、循环、币种和字段权限。指标「拆解」返回定义依赖，实际计算仍由 Agent 展开口径后通过 `execute_sql` 执行，见 [指标依赖拆解](semantic-layer.md#7-指标依赖拆解)。
 - Agent 工具链按 `get_domains` → `get_tables` → `get_table_schema`（多表场景同时查询关联路径） 递进取数：领域返回名称与描述，表返回领域、说明与已启用关系，字段返回同步后的类型、主键、索引提示与业务描述；传入 `target_tables` 时同时补齐候选路径、中间表和字段配对，并检查 JOIN 规则。
 - 权限由 HTTP 入口和敏感工具分别检查。普通用户的 SQL 在执行前按表白名单、隐藏列黑名单改写；查询和导出共用 SELECT 解析与授权路径。详细规则见 [permissions.md](permissions.md)。
+- `SqlJoinValidationService` 在授权后校验原始 JOIN 的启用关系、基数方向、完整配对及目标物理主键；不满足时返回原因与 `Hint`，查询和导出均不会执行。
 
 ### 会话与数据源协议
 
@@ -58,20 +60,29 @@
 ```json
 {
   "sessionId": "AGENTSCOPE_1_<服务端返回的UUID>",
+  "executionId": "request-7b1a92d4",
   "message": "上个月各区域销售额是多少？",
   "datasourceIds": [1, 2]
 }
 ```
 
-`datasourceIds` 为本会话允许使用的数据源列表；省略或传空数组表示当前用户所有可访问的启用数据源。服务端会按用户当前表授权过滤，并把解析后的列表保存到 `session_datasource`（逻辑删除旧范围，一行一个数据源）。每次请求都可以更新该列表。
+`datasourceIds` 为本会话允许使用的数据源列表；普通提问省略或传空数组时，使用当前用户所有可访问的启用数据源。服务端按当前表授权解析并保存到 `session_datasource`，一行一个数据源；每次普通提问可以更新该范围。提交 `toolResults` 续接反问时，服务端使用该会话已保存的范围并重新检查权限，不使用续接请求中的 `datasourceIds` 切换数据源。
 
-当前 Web 聊天页没有数据源选择控件，`useAgentChat` 也不传 `datasourceIds`，因此每条消息都使用上述默认范围；管理页切换数据源不会改变聊天范围。自定义客户端可以传入该字段限定范围，后续消息及反问续接也应携带所需范围，省略时不会沿用上一次显式选择。
+Web 聊天页没有数据源选择控件，普通提问使用默认范围；管理页切换数据源不会改变聊天范围。自定义客户端可在普通提问中传入 `datasourceIds` 限定范围，后续普通提问需要继续限定时应再次传入。
 
 工具调用采用显式数据源：存在多个可选数据源时，`get_domains`、`get_tables`、`get_table_schema`、`get_metric_caliber`、`execute_sql` 和 `export_table` 必须传 `datasource_id`；只有一个数据源时可以省略。`get_datasources` 用于列出本会话可用的数据源。不同数据源的同名表不能混用。数据源权限在每次工具调用时重新检查，撤权或删除后会拒绝后续操作。多数据源表示按工具调用分别查询，不会自动建立跨数据库 JOIN。
 
-会话列表仅展示 `AGENTSCOPE_` 命名空间且已有会话内容的记录。无此前缀的旧会话不会出现在列表中；创建接口登记归属后，空会话也不会立即出现在历史列表。历史、调试与删除接口使用数据库中的归属记录检查访问，不通过解析 ID 推断权限。
+会话列表仅展示 `AGENTSCOPE_` 命名空间且已有会话内容的记录；创建接口登记归属后，空会话不会立即出现在列表。历史、调试与删除接口使用数据库中的归属记录检查访问，不通过解析 ID 推断权限。
 
-`ask_user` 的回复通过同一 SSE 接口的 `toolResults` 提交，每项包含 `toolCallId`、`toolName`、`output`；仅接受属于该会话的 `ask_user` 调用。流事件包括 `thinking`、`text`、`tool_call`、`tool_result`、`question`、`report`、`summary` 和 `error`，错误事件包含 `errorCode`。
+`ask_user` 的回复通过同一 SSE 接口的 `toolResults` 提交，每项包含 `toolCallId`、`toolName`、`output`；仅接受属于该会话的 `ask_user` 调用。流事件包括 `thinking`、`text`、`tool_call`、`tool_result`、`question`、`report`、`summary`、`error` 和 `done`。错误事件包含 `errorCode`；`done` 标记流结束，业务失败时也会在错误事件后发送。前端在未收到 `done` 且非主动取消时断流，会标记为 `STREAM_INTERRUPTED`，不会将部分输出当作已完成结果。
+
+### 停止与取消
+
+`executionId` 标识单次聊天执行。支持取消的客户端应为每次普通提问和反问续接生成新的非空 ID，长度不超过 64 字符；省略时由服务端生成。同一 session 同时只允许一个执行，尚未结束时再次提交会返回 `DATA_CONFLICT`。
+
+Web 聊天生成期间显示「停止」按钮。点击后先请求 `POST /api/agent/session/{sessionId}/cancel?executionId=<本次ID>`，显示「正在取消」；等待响应后断开本地 SSE，并显示取消已确认或未确认的结果。取消接口使用 Web JWT，要求 `analysis:chat:use` 并校验会话属于当前用户。
+
+`ChatExecutionService` 取消上游流并对受跟踪的 JDBC 语句调用取消，最多等待 10 秒确认执行及数据库任务清理结束。确认成功返回 `data: { "value": true }`；执行 ID 不匹配、等待超时或清理结果无法确认时，返回 `SQL_TERMINATION_UNCONFIRMED`。此时不能推断 SQL 已停止，后台清理可能仍在进行，会话在实际执行退出前仍拒绝并发请求。关闭 SSE 本身不等于收到取消成功确认。
 
 ### 图表生成
 
@@ -81,7 +92,7 @@
 
 `agent.provenance` 从服务端工具事件构建证据，并按 `(sessionId, answerId)` 保存到 `answer_provenance`。调用 `execute_sql`、`export_table`、`get_metric_caliber` 或 `execute_python` 时会生成记录；正常结束标记 `COMPLETE`，中断或异常标记 `PARTIAL`，只进行纯文本回答时不一定有证据。
 
-证据包含原始 SQL、实际执行 SQL、返回行数与截断标志、指标引用、Python 执行状态，以及可解析的表列来源。表列解析使用执行时的授权列快照，缺少快照的旧结果仅保留执行记录并写入警告；Python 内联数据与 SQL 结果尚未逐值核对。证据展示入口为「资产管理 → 数据证据」，分页接口为 `GET /api/agent/evidence`，可按 `sessionId`、`answerId` 过滤。
+证据包含原始 SQL、实际执行 SQL、返回行数与截断标志、指标引用、Python 执行状态，以及可解析的表列来源。表列解析使用执行时的授权列快照；Python 内联数据与 SQL 结果尚未逐值核对。证据展示入口为「资产管理 → 数据证据」，分页接口为 `GET /api/agent/evidence`，可按 `sessionId`、`answerId` 过滤。
 
 ## 3. 后端模块划分（按职责）
 
@@ -93,15 +104,13 @@
 | `agent.skill` | Skill 多源加载（文件/Git/Nacos/classpath） |
 | `agent.provenance` | 回答证据构建与合并（`AnswerProvenanceBuilder`）、存储与查询、SQL 表列来源解析 |
 | `controller` | HTTP 接口：Agent、数据源、域、语义层、报表、MCP Server、用户管理、角色权限 |
-| `service` | 数据源、用户角色、功能与数据权限、SQL 授权、资产服务；`SqlQueryScope` 与 `SqlExpressionInspector` 检查 SQL 作用域和表达式 |
-| `service.semantic` | 语义层 CRUD、同步、关系、合并；`SemanticSyncDiffService` 计算差异，`SemanticSyncApplyService` 事务写入，`RelationWorkspaceService` 组装关系画布 |
+| `service` | 数据源连接检查、用户角色、功能与数据权限、SQL 授权与 JOIN 校验、指标定义依赖与澄清、资产服务；`SqlQueryScope` 与 `SqlExpressionInspector` 检查 SQL 作用域和表达式 |
+| `service.semantic` | 语义层 CRUD、同步、关系、合并；`SemanticSyncDiffService` 计算差异，`SemanticSyncApplyService` 事务写入，`RelationWorkspaceService` 组装关系画布，`JoinPathService` 寻找有界候选路径 |
 | `service.csv` | CSV 预览、异步导入、语义发布、恢复、删除与补偿清理；持久队列在元数据库，物理数据在独立托管库 |
 | `interceptor` / `model.holder` | JWT 与权限拦截、审计填充、当前用户上下文 |
-| `model.po` / `model.dto` / `model.vo` / `model.bo` | 新持久化、请求、响应与内部业务模型；新 PO 继承 `BasePo`，对外 VO 实现 `BaseVo` |
+| `model.po` / `model.dto` / `model.vo` / `model.bo` | 持久化、请求、响应与内部业务模型；PO 继承 `BasePo`，对外 VO 实现 `BaseVo` |
 | `model.converter` / `convertor` | MapStruct 与专用转换：数据源、指标提示、JDBC 元数据和 CSV、会话历史、证据等 |
-| `mapper` / `resources/mapper` | MyBatis-Plus 持久层；新 Mapper 继承 `AuditableMapper<T>`，复杂 SQL 按需使用 XML |
-
-旧 `entity`、`dto` 和 `convertor` 仍被存量模块使用，迁移尚未全部完成；新增数据模型使用 `model.*` 目录。
+| `mapper` / `resources/mapper` | MyBatis-Plus 持久层与审计填充；复杂 SQL 按需使用 XML |
 
 ## 4. MCP 配置管理
 
@@ -123,6 +132,7 @@
 | GET/POST/DELETE | `/api/auth/pats[/...]` | 本人 PAT 列表、创建与吊销，需要访问令牌管理权限 |
 | POST | `/api/agent/session` | 创建本人会话，返回服务端分配的 ID |
 | POST | `/api/agent/chat/stream` | 发起一次流式对话（SSE） |
+| POST | `/api/agent/session/{sessionId}/cancel?executionId=...` | 取消本人的指定聊天执行，等待任务清理确认 |
 | GET | `/api/agent/sessions` | 列出会话 |
 | GET | `/api/agent/session/{id}/history` | 会话历史 |
 | DELETE | `/api/agent/session/{id}` | 清除会话 |
@@ -136,13 +146,17 @@
 | REST | `/api/csv-imports[/...]` | CSV 预览、确认、状态、同步重试与删除，见 [csv-import.md](csv-import.md) |
 | GET | `/agent/health`、`/agent/tools` | PAT 鉴权检查与只读工具目录；不使用 Web JWT |
 | POST | `/agent/tools/{name}` | PAT 调用指定只读工具，见 [external-agent.md](external-agent.md) |
+| POST | `/agent/metric-choice` | 确认用户选择的指标，同一 session 按 key 重读口径后继续查询 |
+| POST | `/api/datasource/test`、`/api/datasource/{id}/test` | 分别测试临时配置与已保存配置，见 [连接检查](configuration.md#测试连接与查看物理对象) |
+| GET | `/api/datasource/{id}/physical-tables` | 实时查看数据库表和普通视图，不写入语义缓存 |
+| GET | `/api/metric/{id}/dependencies` | 指标定义依赖节点、边、直接使用方与闭包版本 |
 | REST | `/api/datasource`、`/api/domains`、`/api/semantic/*`、`/api/metric`、`/api/reports`、`/api/table-exports` | 数据源、域、语义层、指标口径、报表与表格导出 |
 
-> 前端导航当前收敛为「AI 智能分析」「数据源管理」「语义管理」「资产管理」「系统管理」。「语义管理」包含数据领域、表语义、指标口径与逻辑外键；「资产管理」包含报告管理、表格导出与数据证据（`/asset/evidence`）；「系统管理」包含用户管理与角色管理。入口和按钮按权限显示。旧路由 `/metric`、`/report`、`/table-export`、`/sys-user`、`/sys-role` 会重定向到对应新入口。
+> 前端导航包含「AI 智能分析」「数据源管理」「语义管理」「资产管理」「系统管理」。「语义管理」包含数据领域、表语义、指标口径与逻辑外键；「资产管理」包含报告管理、表格导出与数据证据（`/asset/evidence`）；「系统管理」包含用户管理与角色管理。入口和按钮按权限显示。
 
-普通 JSON 响应外层使用 `code`、`errorCode`、`message`、`data`。新接口直接返回 `BaseVo` 实现，由 `BaseVoResponseAdvice` 包装为 `ResultVo`；存量接口仍有 `Result<T>`。`ListVo` 通过 `@JsonValue` 保持 `data` 为数组；`BooleanVo` 的 `data` 为 `{ "value": true }`，不能一律当作布尔值解析。分页数据包含 `page`、`pageSize`、`total`、`totalPages`、`hasPrevious`、`hasNext`、`items`；SSE 与文件下载按各自协议处理。
+普通 JSON 响应外层使用 `code`、`errorCode`、`message`、`data`。`BaseVo` 实现由 `BaseVoResponseAdvice` 统一包装为 `ResultVo`。`ListVo` 的 `data` 为数组；`BooleanVo` 的 `data` 为 `{ "value": true }`。分页数据包含 `page`、`pageSize`、`total`、`totalPages`、`hasPrevious`、`hasNext`、`items`；SSE 与文件下载按各自协议处理。
 
-更完整的字段与请求/响应结构见后端 `controller`、`model.dto`、`model.vo` 及存量 `dto` 包源码。
+更完整的字段与请求/响应结构见后端 `controller`、`model.dto` 和 `model.vo` 包源码。
 
 ## 6. 可观测性（OpenTelemetry）
 
@@ -171,8 +185,8 @@ HTTP server span
 | --- | --- |
 | `get_datasources` | 列出本会话允许使用的数据源；多数据源时先调用它 |
 | `get_domains` / `get_tables` / `get_table_schema` | 读取指定数据源的领域、表与字段语义，按当前用户的数据范围过滤；`get_table_schema` 可传 `target_tables` 同时查询关联路径；多数据源时必须传 `datasource_id` |
-| `get_metric_caliber` | 检索指定数据源的指标口径与业务属性；多数据源时必须传 `datasource_id` |
-| `execute_sql` | 仅执行通过校验与授权的 SELECT；最多返回 200 行，超时 30 秒；无 LIMIT/FETCH 时包装查询探测第 201 行，判断截断；多数据源时必须传 `datasource_id` |
+| `get_metric_caliber` | 按 `metric_key` 精确查询或 `hint` 名称 / 别名检索指标，返回业务属性和完整依赖口径；歧义需澄清；多数据源时必须传 `datasource_id` |
+| `execute_sql` | 仅执行通过表列授权、指标澄清检查与 JOIN 校验的 SELECT；最多返回 200 行，超时 30 秒；无 LIMIT/FETCH 时包装查询探测第 201 行，判断截断；多数据源时必须传 `datasource_id` |
 | `generate_chart` | 用本会话 SQL 结果生成柱状图、折线图、饼图或散点图；重新检查 SQL 与数据权限，结果非空且未截断，最多 20 条系列；见 [charts.md](charts.md) |
 | `execute_python` | 调用后端环境的 `python3 -I`，代码内联数据并打印结果；30 秒超时，单实例最多 5 个并发执行 |
 | `export_table` | 授权后导出 CSV；最多 10000 行，超限报错，查询超时 120 秒；多数据源时必须传 `datasource_id` |
