@@ -1,0 +1,116 @@
+/*
+ * Copyright (C) 2026 github.com/MaloneTalk
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * limitations under the License.
+ */
+package io.github.malonetalk.model.converter;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.malonetalk.agent.datasource.QueryResult;
+import io.github.malonetalk.exception.BusinessException;
+import io.github.malonetalk.exception.ErrorCode;
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/** Shared SQL/Python preview: bounded text, statistics over the stored rows. */
+@Component
+@RequiredArgsConstructor
+public class ResultPreviewConverter {
+    private static final int MAX_ROWS = 50;
+    private static final int MAX_CHARS = 16_000;
+    private final ObjectMapper objectMapper;
+
+    public String format(QueryResult result) {
+        StringBuilder text = new StringBuilder("Stored rows: ").append(result.totalRows());
+        text.append("\nTotal query rows: ")
+                .append(
+                        result.truncated()
+                                ? "unknown (snapshot limit reached)"
+                                : result.totalRows())
+                .append("\nSnapshot truncated: ")
+                .append(result.truncated())
+                .append(
+                        "\n"
+                                + "Preview: at most 50 rows; statistics cover stored rows only.\n"
+                                + "Columns:\n");
+        try {
+            for (String column : result.columns()) {
+                int nulls = 0;
+                String type = "unknown";
+                BigDecimal min = null;
+                BigDecimal max = null;
+                for (var row : result.rows()) {
+                    Object value = row.get(column);
+                    if (value == null) {
+                        nulls++;
+                    } else {
+                        type =
+                                value instanceof Number
+                                        ? "number"
+                                        : value instanceof Boolean ? "boolean" : "string";
+                        if (value instanceof Number) {
+                            try {
+                                BigDecimal number = new BigDecimal(value.toString());
+                                min = min == null ? number : min.min(number);
+                                max = max == null ? number : max.max(number);
+                            } catch (NumberFormatException ignored) {
+                                // Nonfinite database values are not numeric statistics.
+                            }
+                        }
+                    }
+                }
+                Map<String, Object> stats = new LinkedHashMap<>();
+                stats.put("name", column);
+                stats.put("type", type);
+                stats.put("null_count", nulls);
+                if (min != null) {
+                    stats.put("min", min);
+                    stats.put("max", max);
+                }
+                text.append(objectMapper.writeValueAsString(stats)).append('\n');
+                if (text.length() > MAX_CHARS) return bounded(text);
+            }
+            text.append("Rows:\n");
+            for (var row : result.rows().stream().limit(MAX_ROWS).toList()) {
+                Map<String, Object> preview = new LinkedHashMap<>();
+                row.forEach(
+                        (key, value) ->
+                                preview.put(
+                                        key,
+                                        value instanceof String string && string.length() > 256
+                                                ? string.substring(0, 256) + "…"
+                                                : value));
+                text.append(objectMapper.writeValueAsString(preview)).append('\n');
+                if (text.length() > MAX_CHARS) return bounded(text);
+            }
+            return text.toString();
+        } catch (JsonProcessingException exception) {
+            throw BusinessException.of(
+                    ErrorCode.OPERATION_FAILED, "Failed to format result preview.", exception);
+        }
+    }
+
+    private String bounded(StringBuilder text) {
+        String notice =
+                "\n"
+                    + "Preview text limit reached. Use execute_python with the Result ID for all"
+                    + " stored rows.";
+        return text.substring(0, MAX_CHARS - notice.length()) + notice;
+    }
+}

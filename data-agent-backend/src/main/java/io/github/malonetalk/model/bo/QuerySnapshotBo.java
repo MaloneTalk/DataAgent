@@ -18,8 +18,18 @@
 package io.github.malonetalk.model.bo;
 
 import io.github.malonetalk.agent.datasource.QueryResult;
+import lombok.Builder;
 
-/** Query data retained in tool metadata and restored with the conversation. */
-public record QuerySnapshotBo(String resultId, String originalSql, QueryResult result) {
+/** Internal query data. New conversation metadata contains only its external result reference. */
+@Builder(toBuilder = true)
+public record QuerySnapshotBo(
+        String resultId,
+        String originalSql,
+        QueryResult result,
+        SqlToolMetadataBo source,
+        String queriedAt,
+        String sourceResultId,
+        String code,
+        String expiresAt) {
     public static final String METADATA_KEY = "querySnapshot";
 }

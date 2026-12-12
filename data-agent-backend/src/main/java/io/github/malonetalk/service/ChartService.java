@@ -18,24 +18,21 @@
 package io.github.malonetalk.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.agentscope.core.message.ContentBlock;
 import io.agentscope.core.message.Msg;
-import io.agentscope.core.message.MsgRole;
-import io.agentscope.core.message.ToolResultBlock;
 import io.github.malonetalk.agent.ToolCallContext;
 import io.github.malonetalk.agent.datasource.QueryResult;
-import io.github.malonetalk.agent.datasource.SqlExecutor;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.model.bo.ChartPayloadBo;
 import io.github.malonetalk.model.bo.ChartSpecBo;
-import io.github.malonetalk.model.bo.QuerySnapshotBo;
-import io.github.malonetalk.model.bo.SqlToolMetadataBo;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -46,52 +43,44 @@ import org.springframework.util.StringUtils;
 public class ChartService {
     private static final Set<String> CHART_TYPES = Set.of("bar", "line", "pie", "scatter");
     private static final int MAX_SERIES = 20;
-    private final PermissionService permissions;
-    private final DataPermissionService dataPermissions;
-    private final SqlExecutor sqlExecutor;
+    private final QueryResultService results;
     private final ObjectMapper objectMapper;
 
     public ChartPayloadBo generate(
             String resultId, ChartSpecBo spec, List<Msg> messages, ToolCallContext context) {
         validateSpec(resultId, spec);
-        ToolResultBlock source = findResult(resultId, messages);
-        var snapshot =
-                objectMapper.convertValue(
-                        source.getMetadata().get(QuerySnapshotBo.METADATA_KEY),
-                        QuerySnapshotBo.class);
-        var metadata = objectMapper.convertValue(source.getMetadata(), SqlToolMetadataBo.class);
-        var datasource =
-                dataPermissions.requireActiveDatasource(
-                        permissions.user(context.userId()),
-                        metadata.datasourceId(),
-                        context.datasourceIds());
-        sqlExecutor.authorizeSelect(
-                datasource,
-                snapshot.originalSql(),
-                context.userId(),
-                Optional.ofNullable(metadata.authorizedColumns())
-                        .orElseThrow(() -> BusinessException.of(ErrorCode.FORBIDDEN)));
+        var snapshot = results.resolve(resultId, messages, context);
         validateData(spec, snapshot.result());
-        return new ChartPayloadBo(spec, snapshot.result().rows());
+        Set<String> fields = new LinkedHashSet<>();
+        fields.add(spec.xField());
+        fields.addAll(spec.yFields());
+        if (StringUtils.hasText(spec.seriesField())) fields.add(spec.seriesField());
+        var rows =
+                snapshot.result().rows().stream()
+                        .map(
+                                row -> {
+                                    Map<String, Object> values = new LinkedHashMap<>();
+                                    fields.forEach(field -> values.put(field, row.get(field)));
+                                    return values;
+                                })
+                        .toList();
+        return ChartPayloadBo.builder()
+                .resultId(UUID.randomUUID().toString())
+                .sourceResultId(resultId)
+                .spec(spec)
+                .rows(rows)
+                .build();
     }
 
-    private ToolResultBlock findResult(String resultId, List<Msg> messages) {
-        for (Msg message : messages) {
-            if (message.getRole() != MsgRole.TOOL) continue;
-            for (ContentBlock block : message.getContent()) {
-                if (block instanceof ToolResultBlock result
-                        && "execute_sql".equals(result.getName())
-                        && result.getMetadata().get(QuerySnapshotBo.METADATA_KEY)
-                                instanceof Map<?, ?> snapshot
-                        && resultId.equals(snapshot.get("resultId"))) {
-                    return result;
-                }
-            }
-        }
-        throw BusinessException.of(
-                ErrorCode.BAD_REQUEST,
-                "Query result not found in this conversation. Execute the SQL first and use its"
-                        + " Result ID.");
+    public ChartPayloadBo resolve(String resultId, List<Msg> messages, ToolCallContext context) {
+        var block = results.find(resultId, ChartPayloadBo.METADATA_KEY, messages);
+        var chart =
+                objectMapper.convertValue(
+                        block.getMetadata().get(ChartPayloadBo.METADATA_KEY), ChartPayloadBo.class);
+        // Revalidate the source and current permissions before reusing a saved chart.
+        return generate(chart.sourceResultId(), chart.spec(), messages, context).toBuilder()
+                .resultId(chart.resultId())
+                .build();
     }
 
     private void validateSpec(String resultId, ChartSpecBo spec) {
@@ -116,8 +105,11 @@ public class ChartService {
     }
 
     private void validateData(ChartSpecBo spec, QueryResult result) {
-        if (result.truncated())
-            throw invalid("Query result is truncated. Aggregate or filter the SQL first.");
+        if (result.rows().size() > 2_000) {
+            throw invalid(
+                    "Charts support at most 2000 rows. Aggregate the data in SQL or Python; export"
+                            + " detailed data instead.");
+        }
         if (result.rows().isEmpty()) throw invalid("Query result is empty.");
         var fields = new HashSet<>(spec.yFields());
         fields.add(spec.xField());

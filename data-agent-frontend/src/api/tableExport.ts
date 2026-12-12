@@ -47,8 +47,32 @@ export function deleteTableExport(id: string) {
 }
 
 export async function downloadTableExport(id: string) {
-  const response = await request.get<Blob>(`/table-exports/${id}/download`, {
+  return downloadFile(`/table-exports/${id}/download`, id);
+}
+
+export async function downloadResultFile(id: string) {
+  return downloadFile(`/results/${id}/download`, id);
+}
+
+async function downloadFile(url: string, id: string) {
+  const response = await request.get<Blob>(url, {
     responseType: 'blob',
   });
-  downloadBlob(`${id}.csv`, response.data);
+  const type = response.data.type;
+  const extension = type.includes('spreadsheetml')
+    ? 'xlsx'
+    : type.includes('json')
+      ? 'json'
+      : 'csv';
+  const disposition = String(response.headers['content-disposition'] || '');
+  const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  let filename = disposition.match(/filename="([^"]+)"/i)?.[1] || `${id}.${extension}`;
+  if (encoded) {
+    try {
+      filename = decodeURIComponent(encoded);
+    } catch {
+      // Keep the fallback filename when the response header is malformed.
+    }
+  }
+  downloadBlob(filename, response.data);
 }

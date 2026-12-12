@@ -29,6 +29,7 @@ import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.MetricToolMetadataBo;
 import io.github.malonetalk.model.bo.PythonToolMetadataBo;
+import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.SqlToolMetadataBo;
 import io.github.malonetalk.model.vo.AnswerProvenanceVo;
 import io.github.malonetalk.model.vo.AnswerProvenanceVo.DatasourceUse;
@@ -81,8 +82,16 @@ public class AnswerProvenanceBuilder {
                         metadata(result, MetricToolMetadataBo.class)
                                 .map(MetricToolMetadataBo::metrics)
                                 .ifPresent(evidence.metrics::addAll);
-                case "execute_python" ->
-                        evidence.pythonExecutions.add(pythonExecution(call, result));
+                case "execute_python" -> {
+                    evidence.pythonExecutions.add(pythonExecution(call, result));
+                    result.map(ToolResultInfo::metadata)
+                            .filter(
+                                    value ->
+                                            Boolean.TRUE.equals(value.get("success"))
+                                                    && !value.containsKey(
+                                                            QuerySnapshotBo.METADATA_KEY))
+                            .ifPresent(ignored -> evidence.warnings.add("历史 Python 执行未记录查询结果引用"));
+                }
                 default -> {}
             }
         }
@@ -187,7 +196,6 @@ public class AnswerProvenanceBuilder {
         }
 
         private AnswerProvenanceVo toResponse(String status) {
-            if (!pythonExecutions.isEmpty()) warnings.add("Python 内联数据与 SQL 结果未做逐值校验");
             return AnswerProvenanceVo.builder()
                     .status(status)
                     .datasources(distinct(datasources))

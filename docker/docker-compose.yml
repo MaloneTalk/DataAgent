@@ -77,6 +77,9 @@ services:
       CSV_WRITER_USERNAME: ${CSV_WRITER_USERNAME:-}
       CSV_WRITER_PASSWORD: ${CSV_WRITER_PASSWORD:-}
 
+      ANALYSIS_RESULTS_DIRECTORY: /app/analysis-results
+      ANALYSIS_RESULTS_MAX_ROWS: ${ANALYSIS_RESULTS_MAX_ROWS:-10000}
+
       # OpenTelemetry（可选）：配合 docker/observability 的 Grafana LGTM 栈查看 trace/metrics/logs
       TRACING_OTLP_EXPORT_ENABLED: ${TRACING_OTLP_EXPORT_ENABLED:-false}
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://otel-lgtm:4318/v1/traces}
@@ -92,6 +95,7 @@ services:
       JAVA_TOOL_OPTIONS: "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005"
     volumes:
       - data-agent-csv-imports:/app/csv-imports
+      - data-agent-analysis-results:/app/analysis-results
     ports:
       # 可通过 .env.example 覆盖：BACKEND_PORT=8081
       - "${BACKEND_PORT:-8080}:8080"
@@ -120,6 +124,7 @@ services:
 
 volumes:
   data-agent-csv-imports:
+  data-agent-analysis-results:
   data-agent-mysql:
     name: data-agent-mysql
 

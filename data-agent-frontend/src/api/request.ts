@@ -85,9 +85,17 @@ service.interceptors.response.use(
     }
     return response;
   },
-  error => {
+  async error => {
+    let body = error.response?.data;
+    if (body instanceof Blob) {
+      try {
+        body = JSON.parse(await body.text());
+      } catch {
+        body = undefined;
+      }
+    }
     return Promise.reject(
-      handleApiError(error.response?.data, error.message || '网络错误', error.response?.status),
+      handleApiError(body, error.message || '网络错误', error.response?.status),
     );
   },
 );

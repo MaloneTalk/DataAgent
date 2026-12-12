@@ -134,6 +134,12 @@ public class DynamicDataSourceManager {
         config.setConnectionTimeout(CONNECTION_TIMEOUT);
         config.setMaxLifetime(MAX_LIFETIME);
 
+        if (!inspection && type == DataSourceType.MYSQL) {
+            // Positive fetchSize alone still buffers the entire result in Connector/J.
+            config.addDataSourceProperty("useCursorFetch", "true");
+            config.addDataSourceProperty("useServerPrepStmts", "true");
+        }
+
         if (inspection) {
             // Pool acquisition/isValid timeouts do not bound the driver's initial handshake.
             config.setJdbcUrl(type.inspectionJdbcUrl(jdbcUrl));

@@ -17,17 +17,18 @@
 
 <script setup lang="ts">
   import { ref } from 'vue';
-  import { downloadTableExport } from '@/api/tableExport';
+  import { downloadResultFile, downloadTableExport } from '@/api/tableExport';
 
   const props = defineProps<{
     id: string;
+    result?: boolean;
   }>();
 
   const loading = ref(false);
   async function download() {
     loading.value = true;
     try {
-      await downloadTableExport(props.id);
+      await (props.result ? downloadResultFile(props.id) : downloadTableExport(props.id));
     } catch {
       // request interceptor shows the error message.
     } finally {
@@ -38,9 +39,9 @@
 
 <template>
   <button type="button" class="chat-file-download" :disabled="loading" @click="download">
-    <span class="chat-file-download__icon">CSV</span>
+    <span class="chat-file-download__icon">{{ result ? '文件' : 'CSV' }}</span>
     <span class="chat-file-download__body">
-      <span class="chat-file-download__name">{{ id }}.csv</span>
+      <span class="chat-file-download__name">{{ result ? '分析结果文件' : `${id}.csv` }}</span>
       <span class="chat-file-download__hint">{{ loading ? '下载中' : '点击下载' }}</span>
     </span>
   </button>

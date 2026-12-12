@@ -30,6 +30,7 @@ import io.github.malonetalk.service.ChatExecutionService.QueryTask;
 import io.github.malonetalk.service.SqlJoinValidationService;
 import io.github.malonetalk.service.SqlPermissionService;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -37,6 +38,7 @@ import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,23 +63,24 @@ import org.springframework.stereotype.Component;
 public class SqlExecutor {
 
     static final int MAX_ROWS = 200;
-    private static final int MAX_PROBE_ROWS = MAX_ROWS + 1;
+    private static final int FETCH_BATCH_ROWS = 128;
     private static final int QUERY_TIMEOUT_SECONDS = 30;
 
     private final DynamicDataSourceManager dynamicDataSourceManager;
     private final SqlPermissionService sqlPermissions;
     private final SqlJoinValidationService joinValidation;
 
-    public SqlExecution executeDetailed(DatasourcePo datasource, String sql, ToolCallContext ctx) {
+    public SqlExecution executeDetailed(
+            DatasourcePo datasource, String sql, ToolCallContext ctx, int maxRows, long maxBytes) {
         var authorized = authorizeSelect(datasource, sql, ctx.userId());
-        String validatedSql = applyRowLimit(authorized.select());
+        String validatedSql = applyRowLimit(authorized.select(), maxRows);
 
         javax.sql.DataSource ds = dynamicDataSourceManager.getOrCreateDataSource(datasource);
 
         try (Connection conn = ds.getConnection()) {
             return new SqlExecution(
                     validatedSql,
-                    doExecute(conn, validatedSql, datasource, ctx.execution()),
+                    doExecute(conn, validatedSql, datasource, ctx.execution(), maxRows, maxBytes),
                     authorized.authorizedColumns());
         } catch (SQLException e) {
             log.error("SQL execution failed: {}", e.getMessage(), e);
@@ -128,11 +131,15 @@ public class SqlExecutor {
     }
 
     private String applyRowLimit(Select select) {
+        return applyRowLimit(select, MAX_ROWS);
+    }
+
+    private String applyRowLimit(Select select, int maxRows) {
         String safeSql = select.toString();
 
         // 多取一行判断是否截断；保留查询原有的 LIMIT/FETCH 语义。
         if (!hasLimit(select)) {
-            return "SELECT * FROM (" + safeSql + ") AS _sandbox LIMIT " + MAX_PROBE_ROWS;
+            return "SELECT * FROM (" + safeSql + ") AS _sandbox LIMIT " + (maxRows + 1);
         }
         return safeSql;
     }
@@ -216,15 +223,20 @@ public class SqlExecutor {
     }
 
     private QueryResult doExecute(
-            Connection conn, String sql, DatasourcePo datasource, Optional<Execution> execution)
+            Connection conn,
+            String sql,
+            DatasourcePo datasource,
+            Optional<Execution> execution,
+            int maxRows,
+            long maxBytes)
             throws SQLException, IOException {
         try (PreparedStatement stmt =
                 conn.prepareStatement(
                         sql, ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY)) {
 
             stmt.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
-            stmt.setMaxRows(MAX_PROBE_ROWS);
-            stmt.setFetchSize(MAX_PROBE_ROWS);
+            stmt.setMaxRows(maxRows + 1);
+            stmt.setFetchSize(FETCH_BATCH_ROWS);
 
             return executeStatement(
                     datasource,
@@ -232,7 +244,7 @@ public class SqlExecutor {
                     execution,
                     task -> {
                         try (ResultSet rs = stmt.executeQuery()) {
-                            return mapResultSet(rs, task);
+                            return mapResultSet(rs, task, maxRows, maxBytes);
                         }
                     });
         }
@@ -294,27 +306,50 @@ public class SqlExecutor {
         T run(QueryTask task) throws SQLException, IOException;
     }
 
-    private QueryResult mapResultSet(ResultSet rs, QueryTask task) throws SQLException {
+    private QueryResult mapResultSet(ResultSet rs, QueryTask task, int maxRows, long maxBytes)
+            throws SQLException {
         ResultSetMetaData metaData = rs.getMetaData();
         int columnCount = metaData.getColumnCount();
 
         QueryResult.Builder builder = QueryResult.builder();
+        Set<String> labels = new HashSet<>();
         for (int i = 1; i <= columnCount; i++) {
-            builder.addColumn(metaData.getColumnLabel(i));
+            String label = metaData.getColumnLabel(i);
+            if (!labels.add(label)) {
+                throw BusinessException.of(
+                        ErrorCode.BAD_REQUEST,
+                        "Query columns must have unique names. Use SQL aliases.");
+            }
+            builder.addColumn(label);
         }
 
         int rowCount = 0;
         boolean truncated = false;
+        long estimatedBytes = 0;
 
         while (rs.next()) {
             task.checkCancelled();
-            if (rowCount == MAX_ROWS) {
+            if (rowCount == maxRows) {
                 truncated = true;
                 break;
             }
             Map<String, Object> row = new LinkedHashMap<>();
             for (int i = 1; i <= columnCount; i++) {
                 row.put(metaData.getColumnLabel(i), rs.getObject(i));
+            }
+            for (var entry : row.entrySet()) {
+                estimatedBytes +=
+                        entry.getKey().getBytes(StandardCharsets.UTF_8).length
+                                + String.valueOf(entry.getValue())
+                                        .getBytes(StandardCharsets.UTF_8)
+                                        .length
+                                + 8L;
+            }
+            if (estimatedBytes > maxBytes) {
+                throw BusinessException.of(
+                        ErrorCode.BAD_REQUEST,
+                        "Query result exceeds the configured size limit. Select fewer columns or"
+                                + " filter the SQL.");
             }
             builder.addRow(row);
             rowCount++;
