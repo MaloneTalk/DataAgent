@@ -947,3 +947,85 @@ SET @migration_sql = IF(
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
+
+-- Bounded analysis data and exports live in local files, never in conversation messages.
+CREATE TABLE IF NOT EXISTS `result_snapshot` (
+    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    `user_id` INT NOT NULL,
+    `session_id` VARCHAR(255) NOT NULL,
+    `metadata_json` MEDIUMTEXT NOT NULL COMMENT 'Source, schema and row count; no row data',
+    `output_format` VARCHAR(8) DEFAULT NULL,
+    `byte_size` BIGINT NOT NULL,
+    `expires_at` DATETIME NOT NULL,
+    `creator_id` BIGINT DEFAULT NULL,
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updater_id` BIGINT DEFAULT NULL,
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `is_deleted` TINYINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_result_expiry` (`expires_at`),
+    KEY `idx_result_owner_session` (`user_id`, `session_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Expiring SQL and Python result references';
+
+-- Lightweight session index: never derive list titles from conversation payloads at request time.
+
+SET @migration_sql = IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_session' AND COLUMN_NAME = 'title'), 'SELECT 1', 'ALTER TABLE user_session ADD COLUMN title VARCHAR(30) DEFAULT NULL COMMENT ''First user message title''');
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_session' AND COLUMN_NAME = 'last_active_at'), 'SELECT 1', 'ALTER TABLE user_session ADD COLUMN last_active_at DATETIME DEFAULT NULL COMMENT ''Last persisted message time''');
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(EXISTS(SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_session' AND INDEX_NAME = 'idx_user_session_activity'), 'SELECT 1', 'ALTER TABLE user_session ADD KEY idx_user_session_activity (user_id, last_active_at, session_id)');
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(EXISTS(SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_session' AND INDEX_NAME = 'idx_session_activity'), 'SELECT 1', 'ALTER TABLE user_session ADD KEY idx_session_activity (last_active_at, session_id)');
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- Backfill activity using row timestamps only. The AgentScope table may not exist on a fresh installation.
+
+SET @migration_sql = IF(EXISTS(SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'agentscope_sessions'), 'UPDATE user_session u
+JOIN (
+    SELECT session_id, MAX(updated_at) AS last_active_at
+    FROM agentscope_sessions
+    WHERE state_key = ''memory_messages''
+      AND session_id LIKE ''AGENTSCOPE!_%'' ESCAPE ''!''
+    GROUP BY session_id
+) s ON s.session_id = u.session_id
+SET u.last_active_at = s.last_active_at
+WHERE u.last_active_at IS NULL', 'SELECT 1');
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- One-time legacy title backfill. JSON is inspected only during migration, never by listSessions.
+
+SET @migration_sql = IF(EXISTS(SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'agentscope_sessions'), 'UPDATE user_session u
+JOIN (
+    SELECT session_id, MIN(item_index) AS first_user_index
+    FROM agentscope_sessions
+    WHERE state_key = ''memory_messages''
+      AND session_id LIKE ''AGENTSCOPE!_%'' ESCAPE ''!''
+      AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(
+          IF(JSON_VALID(state_data), state_data, ''{}''), ''$.role''))) = ''user''
+    GROUP BY session_id
+) first_user ON first_user.session_id = u.session_id
+JOIN agentscope_sessions m
+  ON m.session_id = first_user.session_id
+ AND m.state_key = ''memory_messages''
+ AND m.item_index = first_user.first_user_index
+SET u.title = LEFT(TRIM(JSON_UNQUOTE(JSON_EXTRACT(
+    IF(JSON_VALID(m.state_data), m.state_data, ''{}''), ''$.content[0].text''))), 30)
+WHERE (u.title IS NULL OR u.title = '''')
+  AND JSON_TYPE(JSON_EXTRACT(IF(JSON_VALID(m.state_data), m.state_data, ''{}''),
+                            ''$.content[0].text'')) = ''STRING''', 'SELECT 1');
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;

@@ -88,13 +88,15 @@ public class SessionDatasourceService
                         .eq(SessionDatasourcePo::getSessionId, sessionId));
     }
 
-    public List<SessionDatasourceBinding> listBindingsWithDatasourceName() {
+    public List<SessionDatasourceBinding> listBindingsWithDatasourceName(List<String> sessionIds) {
+        if (sessionIds.isEmpty()) return List.of();
         Map<Integer, String> names = new HashMap<>();
         for (DatasourcePo datasource : datasourceService.findAll()) {
             names.put(datasource.getId(), datasource.getName());
         }
         return list(
                         Wrappers.<SessionDatasourcePo>lambdaQuery()
+                                .in(SessionDatasourcePo::getSessionId, sessionIds)
                                 .select(
                                         SessionDatasourcePo::getSessionId,
                                         SessionDatasourcePo::getDatasourceId))

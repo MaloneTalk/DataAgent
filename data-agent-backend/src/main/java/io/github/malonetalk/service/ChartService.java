@@ -26,6 +26,8 @@ import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.model.bo.ChartPayloadBo;
 import io.github.malonetalk.model.bo.ChartSpecBo;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -49,11 +51,24 @@ public class ChartService {
         validateSpec(resultId, spec);
         var snapshot = results.resolve(resultId, messages, context);
         validateData(spec, snapshot.result());
+        Set<String> fields = new LinkedHashSet<>();
+        fields.add(spec.xField());
+        fields.addAll(spec.yFields());
+        if (StringUtils.hasText(spec.seriesField())) fields.add(spec.seriesField());
+        var rows =
+                snapshot.result().rows().stream()
+                        .map(
+                                row -> {
+                                    Map<String, Object> values = new LinkedHashMap<>();
+                                    fields.forEach(field -> values.put(field, row.get(field)));
+                                    return values;
+                                })
+                        .toList();
         return ChartPayloadBo.builder()
                 .resultId(UUID.randomUUID().toString())
                 .sourceResultId(resultId)
                 .spec(spec)
-                .rows(snapshot.result().rows())
+                .rows(rows)
                 .build();
     }
 
@@ -90,6 +105,11 @@ public class ChartService {
     }
 
     private void validateData(ChartSpecBo spec, QueryResult result) {
+        if (result.rows().size() > 2_000) {
+            throw invalid(
+                    "Charts support at most 2000 rows. Aggregate the data in SQL or Python; export"
+                            + " detailed data instead.");
+        }
         if (result.rows().isEmpty()) throw invalid("Query result is empty.");
         var fields = new HashSet<>(spec.yFields());
         fields.add(spec.xField());

@@ -19,8 +19,6 @@ package io.github.malonetalk.agent;
 
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
-import io.agentscope.core.message.TextBlock;
-import io.agentscope.core.message.ThinkingBlock;
 import io.agentscope.core.session.Session;
 import io.agentscope.core.session.mysql.MysqlSession;
 import io.agentscope.core.state.SessionKey;
@@ -36,26 +34,21 @@ import io.github.malonetalk.model.converter.SessionHistoryConverter;
 import io.github.malonetalk.service.MetricClarificationService;
 import io.github.malonetalk.service.SessionDatasourceService;
 import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.stream.Collectors;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class SessionService {
@@ -133,6 +126,13 @@ public class SessionService {
         return Optional.empty();
     }
 
+    public void recordActivity(String sessionId, Optional<String> userInput) {
+        String title = userInput.filter(StringUtils::hasText).map(String::strip).orElse("");
+        int end =
+                title.offsetByCodePoints(0, Math.min(30, title.codePointCount(0, title.length())));
+        userSessionMapper.updateActivity(sessionId, title.substring(0, end));
+    }
+
     @Transactional
     public void clearSession(String sessionId, Integer userId) {
         requireOwnership(userId, sessionId);
@@ -165,103 +165,34 @@ public class SessionService {
      * @param userId null 表示 admin（全量），非 null 表示只查该用户的会话
      */
     public List<SessionInfo> listSessions(Integer userId) {
-        MysqlSession session = getSession();
-        Set<SessionKey> keys = session.listSessionKeys();
-
-        if (keys == null || keys.isEmpty()) {
-            return Collections.emptyList();
-        }
-
-        Set<String> visibleIds;
-        if (userId == null) {
-            visibleIds = keys.stream().map(SessionKey::toIdentifier).collect(Collectors.toSet());
-        } else {
-            visibleIds = new HashSet<>(userSessionMapper.selectSessionIdsByUserId(userId));
-        }
-
-        Map<String, String[]> timestamps = new HashMap<>();
-        try (Connection conn = dataSource.getConnection();
-                PreparedStatement ps =
-                        conn.prepareStatement(
-                                "SELECT session_id, MIN(created_at), MAX(updated_at)"
-                                        + " FROM agentscope_sessions GROUP BY session_id");
-                ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                timestamps.put(rs.getString(1), new String[] {rs.getString(2), rs.getString(3)});
-            }
-        } catch (Exception e) {
-            log.error("Error listing session timestamps", e);
-        }
+        var summaries = userSessionMapper.selectSummaries(userId);
+        if (summaries.isEmpty()) return List.of();
 
         Map<String, List<SessionInfo.Datasource>> bindings = new HashMap<>();
         for (SessionDatasourceBinding row :
-                sessionDatasourceService.listBindingsWithDatasourceName()) {
+                sessionDatasourceService.listBindingsWithDatasourceName(
+                        summaries.stream().map(summary -> summary.sessionId()).toList())) {
             bindings.computeIfAbsent(row.getSessionId(), key -> new ArrayList<>())
                     .add(
                             new SessionInfo.Datasource(
                                     row.getDatasourceId(), row.getDatasourceName()));
         }
 
-        List<SessionInfo> result = new ArrayList<>();
-        for (SessionKey key : keys) {
-            String sid = key.toIdentifier();
-            if (!SessionIdFactory.isAgent(sid, SessionIdFactory.AGENT_SCOPE)
-                    || !visibleIds.contains(sid)) {
-                continue;
-            }
-            List<Msg> messages = session.getList(key, "memory_messages", Msg.class);
-
-            String title = "";
-            if (messages != null) {
-                for (Msg msg : messages) {
-                    if (msg.getRole() == MsgRole.USER) {
-                        title = getTextContent(msg);
-                        if (title.length() > 30) {
-                            title = title.substring(0, 30);
-                        }
-                        break;
-                    }
-                }
-            }
-            if (title.isEmpty()) {
-                title = sid.length() > 20 ? sid.substring(0, 20) : sid;
-            }
-
-            String[] times = timestamps.getOrDefault(sid, new String[] {"", ""});
-            result.add(
-                    new SessionInfo(
-                            sid, title, times[0], times[1], bindings.getOrDefault(sid, List.of())));
-        }
-
-        result.sort((a, b) -> b.lastActiveAt().compareTo(a.lastActiveAt()));
-        return result;
-    }
-
-    /**
-     * Extract text content from a message. Concatenates text from all
-     * text-containing blocks (TextBlock and ThinkingBlock).
-     */
-    private static String getTextContent(Msg msg) {
-        String thinking =
-                msg.getContent().stream()
-                        .filter(block -> block instanceof ThinkingBlock)
-                        .map(block -> ((ThinkingBlock) block).getThinking())
-                        .collect(Collectors.joining("\n"));
-
-        String text =
-                msg.getContent().stream()
-                        .filter(block -> block instanceof TextBlock)
-                        .map(block -> ((TextBlock) block).getText())
-                        .collect(Collectors.joining("\n"));
-
-        if (!thinking.isEmpty() && !text.isEmpty()) {
-            return thinking + "\n\n" + text;
-        } else if (!thinking.isEmpty()) {
-            return thinking;
-        } else if (!text.isEmpty()) {
-            return text;
-        } else {
-            return "[No response]";
-        }
+        return summaries.stream()
+                .map(
+                        summary -> {
+                            String sid = summary.sessionId();
+                            String title =
+                                    Optional.ofNullable(summary.title())
+                                            .filter(StringUtils::hasText)
+                                            .orElse(sid.substring(0, Math.min(sid.length(), 20)));
+                            return new SessionInfo(
+                                    sid,
+                                    title,
+                                    summary.createdAt(),
+                                    summary.lastActiveAt(),
+                                    bindings.getOrDefault(sid, List.of()));
+                        })
+                .toList();
     }
 }

@@ -20,7 +20,6 @@ package io.github.malonetalk.agent.tools.impls;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.agent.ToolCallContext;
-import io.github.malonetalk.agent.datasource.QueryResult;
 import io.github.malonetalk.agent.datasource.SqlExecutor;
 import io.github.malonetalk.agent.datasource.SqlExecutor.SqlExecution;
 import io.github.malonetalk.agent.tools.DataAgentTool;
@@ -28,12 +27,15 @@ import io.github.malonetalk.agent.tools.RestTool;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
+import io.github.malonetalk.config.ResultSnapshotProperties;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.SqlToolMetadataBo;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.converter.ChartConverter;
+import io.github.malonetalk.model.converter.ResultPreviewConverter;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.MetricClarificationService;
+import io.github.malonetalk.service.ResultSnapshotService;
 import java.util.Map;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -48,15 +50,22 @@ public class ExecuteSqlTool implements DataAgentTool {
     private final SqlExecutor sqlExecutor;
     private final ToolExceptionMapper toolExceptionMapper;
     private final ChartConverter chartConverter;
+    private final ResultSnapshotService snapshots;
+    private final ResultSnapshotProperties properties;
+    private final ResultPreviewConverter preview;
 
     @RestTool
     @Tool(
             name = "execute_sql",
             converter = ToolResultBoConverter.class,
             description =
-                    "Execute SELECT SQL query on the target datasource and return the query result."
-                        + " Only supports SELECT queries, does not support INSERT/UPDATE/DELETE or"
-                        + " other modification operations.")
+                    "Execute an authorized SELECT once and store its complete bounded result."
+                        + " Returns a Result ID, at most 50 preview rows, stored row count and"
+                        + " column statistics. Use execute_python with that Result ID to process"
+                        + " all stored rows and optionally export CSV/XLSX/JSON. If snapshot"
+                        + " truncated is true, filter or aggregate the SQL before analysis."
+                        + " INSERT/UPDATE/DELETE and other modification operations are not"
+                        + " supported.")
     public ToolResultBo executeSql(
             @ToolParam(
                             name = "datasource_id",
@@ -72,7 +81,13 @@ public class ExecuteSqlTool implements DataAgentTool {
                 () -> {
                     clarification.requireResolved(ctx);
                     DatasourcePo datasource = datasourceResolver.resolve(ctx, datasourceId);
-                    SqlExecution execution = sqlExecutor.executeDetailed(datasource, sql, ctx);
+                    SqlExecution execution =
+                            sqlExecutor.executeDetailed(
+                                    datasource,
+                                    sql,
+                                    ctx,
+                                    properties.getMaxRows(),
+                                    properties.getMaxBytes());
                     var metadata =
                             SqlToolMetadataBo.builder()
                                     .datasourceId(datasource.getId())
@@ -84,37 +99,18 @@ public class ExecuteSqlTool implements DataAgentTool {
                                     .truncated(execution.result().truncated())
                                     .build();
                     Map<String, Object> resultMetadata = chartConverter.toMetadata(metadata);
-                    var snapshot = chartConverter.snapshot(sql, execution.result());
-                    snapshot.ifPresent(
-                            value -> resultMetadata.put(QuerySnapshotBo.METADATA_KEY, value));
-                    String reference =
-                            snapshot.map(value -> "Result ID: " + value.get("resultId") + "\n")
-                                    .orElse(
-                                            "Result snapshot exceeds size limit. Select fewer"
-                                                    + " columns or aggregate the SQL.\n");
+                    resultMetadata.remove("authorizedColumns");
+                    var snapshot =
+                            chartConverter.querySnapshot(sql, execution.result()).toBuilder()
+                                    .source(metadata)
+                                    .build();
+                    resultMetadata.put(QuerySnapshotBo.METADATA_KEY, snapshots.save(snapshot, ctx));
                     return new ToolResultBo(
-                            reference + formatResult(execution.result()), resultMetadata);
+                            "Result ID: "
+                                    + snapshot.resultId()
+                                    + "\n"
+                                    + preview.format(snapshot.result()),
+                            resultMetadata);
                 });
-    }
-
-    private String formatResult(QueryResult result) {
-        if (result.rows().isEmpty()) {
-            return "Query result is empty.";
-        }
-
-        StringBuilder sb = new StringBuilder();
-        sb.append("Query result (total ").append(result.totalRows()).append(" rows)");
-        if (result.truncated()) {
-            sb.append(", truncated to show first ").append(result.rows().size()).append(" rows");
-        }
-        sb.append(":\n");
-
-        sb.append("Columns: ").append(result.columns()).append("\n");
-
-        for (int i = 0; i < result.rows().size(); i++) {
-            sb.append("Row ").append(i + 1).append(": ").append(result.rows().get(i)).append("\n");
-        }
-
-        return sb.toString();
     }
 }

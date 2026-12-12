@@ -59,6 +59,12 @@ public class ReportContentConverter {
 
     public String table(QuerySnapshotBo snapshot) {
         var result = snapshot.result();
+        if (result.rows().size() > 200) {
+            throw BusinessException.of(
+                    ErrorCode.BAD_REQUEST,
+                    "Report tables support at most 200 rows. Aggregate the result in Python or"
+                            + " export the complete data to a file.");
+        }
         StringBuilder table = new StringBuilder("\n\n");
         if (result.rows().isEmpty()) {
             table.append("（无数据）\n");

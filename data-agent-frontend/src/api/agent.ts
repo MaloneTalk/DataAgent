@@ -40,6 +40,7 @@ export interface ToolResultInfo {
   name: string;
   output: string;
   chart?: ChartPayload | null;
+  downloadUrl?: string | null;
 }
 
 export interface ChartPayload {

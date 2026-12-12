@@ -151,6 +151,7 @@ public class AgentService {
         // Verify unique ownership before loading memory or binding a datasource.
         sessionService.requireOwnership(userId, sessionId);
         boolean resuming = toolResults != null && !toolResults.isEmpty();
+        Optional<String> userText = resuming ? Optional.empty() : Optional.ofNullable(userInput);
         List<Integer> requestedDatasourceIds =
                 resuming ? sessionDatasourceService.findDatasourceIds(sessionId) : datasourceIds;
         if (resuming && requestedDatasourceIds.isEmpty())
@@ -217,7 +218,7 @@ public class AgentService {
                 .doFinally(
                         signalType -> {
                             try {
-                                agent.saveTo(session, sessionId);
+                                saveSession(agent, session, sessionId, userText);
                             } finally {
                                 if (signalType != SignalType.ON_COMPLETE) {
                                     saveProvenance(
@@ -225,6 +226,12 @@ public class AgentService {
                                 }
                             }
                         });
+    }
+
+    private void saveSession(
+            ReActAgent agent, Session session, String sessionId, Optional<String> userInput) {
+        agent.saveTo(session, sessionId);
+        sessionService.recordActivity(sessionId, userInput);
     }
 
     private List<Integer> resolveDatasourceIds(
@@ -375,8 +382,12 @@ public class AgentService {
         指标口径和依赖定义不代表已完成计算。生成 SQL 时按登记的基础指标和派生公式展开依赖，
         遵守各指标的过滤条件、时间字段和结果倍率；比率应按目标区间重新计算，不能平均每日比率。
         NULL 可能表示零分母或缺失数据，不能解释成0；结果截断时不能汇总展示行作为完整总体。
+        execute_sql 只展示最多50行预览和存储结果统计；预览并非完整数据，完整结果通过返回的 Result ID 引用。
+        大样本筛选、统计、回归、相关性和异常检测使用 execute_python 处理完整注入数据。
         Python 只能通过 result_id 使用服务端注入的 data、columns，禁止在代码中重抄查询数据。
         将计算结果赋给 result（字典行列表），返回的新 Result ID 可继续计算、绘图或用于报告。
+        用户需要数据文件或Excel时，execute_python 指定 output_format=csv、xlsx 或 json，直接提供工具返回的下载链接。
+        图表最多2000行，报告表格最多200行；大结果先聚合为小结果，完整明细通过文件下载。
         用户需要图表时，用 execute_sql 或 execute_python 的 Result ID 调用 generate_chart。
         SQL 负责聚合与排序；绘图只指定字段映射。修改图表类型时可复用本会话已有的 Result ID。
         报告图表用 {{chart:图表Result ID}}，数据与计算表用 {{result:Result ID}} 引用，禁止手写图表数值。

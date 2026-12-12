@@ -114,3 +114,4 @@ agents
 
 # Local CSV uploaded source files
 /data-agent-backend/.local/
+/.local/analysis-results/

@@ -28,6 +28,9 @@ FROM eclipse-temurin:17-jre-alpine
 
 WORKDIR /app
 
+RUN apk add --no-cache python3 py3-pandas py3-numpy py3-scipy py3-openpyxl && \
+    python3 -I -c "import pandas, numpy, scipy, openpyxl"
+
 # Skills 目录（skill.properties 的 filesystem 源）
 COPY skills/ /app/skills/
 
@@ -39,7 +42,7 @@ RUN addgroup -g 1001 appgroup && \
 COPY --from=builder /app/target/*.jar app.jar
 
 # Create log directory
-RUN mkdir -p /app/logs && chown -R appuser:appgroup /app
+RUN mkdir -p /app/logs /app/analysis-results && chown -R appuser:appgroup /app
 
 USER appuser
 

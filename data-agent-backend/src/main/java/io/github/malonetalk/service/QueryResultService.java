@@ -21,6 +21,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.ToolResultBlock;
+import io.github.malonetalk.agent.SessionService;
 import io.github.malonetalk.agent.ToolCallContext;
 import io.github.malonetalk.agent.datasource.SqlExecutor;
 import io.github.malonetalk.exception.BusinessException;
@@ -28,6 +29,8 @@ import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.model.bo.ChartPayloadBo;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.SqlToolMetadataBo;
+import io.github.malonetalk.model.bo.UserContextBo;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,9 +47,22 @@ public class QueryResultService {
     private final DataPermissionService dataPermissions;
     private final SqlExecutor sqlExecutor;
     private final ObjectMapper objectMapper;
+    private final ResultSnapshotService snapshots;
+    private final SessionService sessions;
 
     public QuerySnapshotBo resolve(String resultId, List<Msg> messages, ToolCallContext context) {
+        var stored = snapshots.findMetadata(resultId, context);
+        if (stored.isPresent()) {
+            return snapshots.loadRows(authorize(stored.get(), context));
+        }
         var block = find(resultId, QuerySnapshotBo.METADATA_KEY, messages);
+        if (block.getMetadata().get(QuerySnapshotBo.METADATA_KEY) instanceof Map<?, ?> reference
+                && Boolean.TRUE.equals(reference.get("storedExternally"))) {
+            throw BusinessException.of(
+                    ErrorCode.BAD_REQUEST,
+                    "Result has expired or is unavailable. Execute the source query again for a new"
+                            + " Result ID.");
+        }
         var snapshot =
                 objectMapper.convertValue(
                         block.getMetadata().get(QuerySnapshotBo.METADATA_KEY),
@@ -57,6 +73,26 @@ public class QueryResultService {
                                 () ->
                                         objectMapper.convertValue(
                                                 block.getMetadata(), SqlToolMetadataBo.class));
+        return authorize(snapshot.toBuilder().source(source).build(), context);
+    }
+
+    /** Authorizes the file using one metadata lookup without loading its rows. */
+    public Path resolveDownload(String resultId, UserContextBo user) {
+        var record = snapshots.requireOwned(resultId, user.userId());
+        sessions.requireOwnership(user.userId(), record.getSessionId());
+        var context =
+                ToolCallContext.builder()
+                        .sessionId(record.getSessionId())
+                        .userId(user.userId())
+                        .datasourceIds(
+                                dataPermissions.accessibleDatasourceIds(user).stream().toList())
+                        .build();
+        authorize(snapshots.describe(record), context);
+        return snapshots.exportPath(record);
+    }
+
+    private QuerySnapshotBo authorize(QuerySnapshotBo snapshot, ToolCallContext context) {
+        var source = snapshot.source();
         var datasource =
                 dataPermissions.requireActiveDatasource(
                         permissions.user(context.userId()),
@@ -73,7 +109,7 @@ public class QueryResultService {
                     ErrorCode.BAD_REQUEST,
                     "Query result is truncated. Aggregate or filter the SQL first.");
         }
-        return snapshot.toBuilder().source(source).build();
+        return snapshot;
     }
 
     public ToolResultBlock find(String resultId, String metadataKey, List<Msg> messages) {

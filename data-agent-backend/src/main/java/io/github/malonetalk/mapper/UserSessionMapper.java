@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.mapper;
 
+import io.github.malonetalk.model.bo.SessionSummaryBo;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -30,8 +31,14 @@ public interface UserSessionMapper {
     /** 查询指定用户是否拥有该会话，用于归属校验。 */
     boolean exists(@Param("userId") int userId, @Param("sessionId") String sessionId);
 
-    /** 查询用户的所有会话 ID，用于 listSessions 过滤。 */
+    /** 查询用户全部会话 ID，供证据等归属过滤使用。 */
     List<String> selectSessionIdsByUserId(@Param("userId") int userId);
+
+    /** 查询有消息的聊天会话摘要；null 用户表示管理员全量可见。 */
+    List<SessionSummaryBo> selectSummaries(@Param("userId") Integer userId);
+
+    /** 保存首条用户消息标题，并更新最近活跃时间。 */
+    int updateActivity(@Param("sessionId") String sessionId, @Param("title") String title);
 
     /** 删除指定会话的归属记录。 */
     int deleteBySessionId(@Param("sessionId") String sessionId);

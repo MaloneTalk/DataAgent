@@ -54,5 +54,11 @@ public record ChatStreamEvent(
         public Object chart() {
             return metadata.get(ChartPayloadBo.METADATA_KEY);
         }
+
+        @JsonProperty("downloadUrl")
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        public String downloadUrl() {
+            return metadata.get("downloadUrl") instanceof String url ? url : null;
+        }
     }
 }

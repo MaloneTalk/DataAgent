@@ -17,6 +17,24 @@
         SELECT session_id FROM user_session WHERE user_id = #{userId}
     </select>
 
+    <select id="selectSummaries" resultType="io.github.malonetalk.model.bo.SessionSummaryBo">
+        SELECT session_id, title, create_time AS created_at, last_active_at
+        FROM user_session
+        WHERE session_id LIKE 'AGENTSCOPE!_%' ESCAPE '!'
+          AND last_active_at IS NOT NULL
+        <if test="userId != null">
+            AND user_id = #{userId}
+        </if>
+        ORDER BY last_active_at DESC, session_id DESC
+    </select>
+
+    <update id="updateActivity">
+        UPDATE user_session
+        SET title = CASE WHEN title IS NULL OR title = '' THEN #{title} ELSE title END,
+            last_active_at = CURRENT_TIMESTAMP
+        WHERE session_id = #{sessionId}
+    </update>
+
     <delete id="deleteBySessionId">
         DELETE FROM user_session WHERE session_id = #{sessionId}
     </delete>

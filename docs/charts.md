@@ -50,17 +50,37 @@ Agent 先在 SQL 中完成聚合、筛选与排序，再使用返回的 `Result 
 
 所有类型都要求横轴字段非 NULL；启用分组时分组字段也不能为 NULL。分组数量乘以指标数量最多为 20 条系列；无分组时按一个分组计算。
 
-查询结果必须非空且未截断。`execute_sql` 最多返回 200 行；需要展示更多原始记录时，应先在 SQL 中按业务维度聚合或筛选。不要只截取部分记录来绘制声称覆盖全量数据的图表。
+绘图结果必须非空且未截断，最多 2000 行。更大的结果先在 SQL 或 Python 中按业务维度聚合、筛选，再绘图；完整明细通过文件导出。不要只截取部分记录来绘制声称覆盖全量数据的图表。
 
-结果快照序列化后最多为 256 KiB。超限时 SQL 查询仍返回文本结果，但不保存快照，并提示 `Result snapshot exceeds size limit`；减少查询列或聚合后重查。Python 结果超限时执行失败，不返回可引用的 Result ID。
+`execute_sql` 执行一次查询并保存完整结果，返回给模型的只是最多 50 行、16000 字符的预览，以及列类型、空值数和数值范围等基础统计。统计仅覆盖已保存的行；未截断时总行数准确，触及快照上限时总行数未知。预览省略后续行不代表快照被截断，Python 会读取完整快照。
+
+新快照使用本地 JSONL 文件和 `result_snapshot` 元数据表，工具 metadata 不再保存完整行数据。默认目录为 `.local/analysis-results`，默认 TTL 为 24 小时。配置项如下：
+
+| 配置 | 默认值 | 说明 |
+| --- | --- | --- |
+| `analysis-results.directory` | `.local/analysis-results` | 托管快照与导出文件目录 |
+| `analysis-results.max-rows` | `10000` | SQL 和 Python 的结果行数上限，最多可设为 `50000` |
+| `analysis-results.max-bytes` | `67108864` | 结果文件大小限制，默认 64 MiB |
+| `analysis-results.ttl-hours` | `24` | 快照及导出文件的保留时间 |
+| `analysis-results.python-command` | `python3` | 本机 Python 可执行命令 |
+
+启动前执行 `sql/migration.sql`。容器部署需持久化托管目录；多实例部署必须让各实例访问同一目录。过期或文件丢失后需重新查询，旧引用不会自动重跑 SQL。历史消息中已有的内联快照仍可读取。
+
+外置派生结果继承来源的到期时间，计算不会延长原数据的保留期。图表只携带实际使用的字段，绘图数据同时受 2000 行和 256 KiB 限制，避免大明细再次进入会话。
 
 ## Python 与报告复用
 
-`execute_python` 必须传 `result_id` 和 `code`，服务端将对应快照注入为 `data`、`columns`。例如 `result = [{"total": sum(row["sales"] for row in data)}]`。禁止在代码中重抄查询数据；返回的 `result` 必须是字段一致、值为 JSON 标量的字典行列表，非有限数值会报错。新 Result ID 可继续传给 Python、图表或报告；截断结果不能进入这些步骤。
+`execute_python` 必须传单个 `result_id` 和 `code`，服务端将对应快照完整注入为 `data`、`columns`。例如 `result = [{"total": sum(row["sales"] for row in data)}]`。禁止在代码中重抄查询数据；返回的 `result` 必须是字段一致、值为 JSON 标量的字典行列表，非有限数值会报错。计算结果保存为新的 Result ID，只向模型返回精简预览；新 ID 可继续计算、绘图或用于报告。截断的快照不能进入这些步骤。
 
-`generate_chart` 返回图表自己的 Result ID。报告正文用 `{{chart:图表Result ID}}` 插入已有图表，`{{result:SQL或Python的Result ID}}` 插入结果表；服务端重新授权并展开引用，不接受模型手写的 ECharts 配置。每份引用保留数据源、原始及实际执行 SQL（含筛选条件）、查询时间、截断状态，Python 结果另保留上游引用与计算代码；报告来源附录沿引用收录全部上游步骤。查询时间表示快照获取时间，不代表源表的最新更新时间；更新数据需重新执行 SQL。
+小数输入使用 Python `Decimal`，结果 JSON、CSV 和 Java 读回保留小数精度。回归、相关性等需要浮点近似的计算须显式转换，例如 `df[fields].astype(float)`；Decimal 运算的舍入策略由计算代码设置。Excel 对超出安全精度的小数使用文本单元格，避免导出时静默改变数值。
+
+可选 `output_format` 为 `csv`、`xlsx` 或 `json`，服务端直接从经过验证的 `result` 生成文件，返回 `/api/results/{resultId}/download`。导出需要 `asset:export:create`，下载需要 `asset:export:download`，同时检查归属和当前数据权限。文件存放在托管目录，前端可下载到用户电脑，不随 Python 临时工作目录删除。原有 `export_table` 仍是独立的 10000 行 CSV 导出，不改变其 SQL 查询和数据库存储方式。
+
+`generate_chart` 返回图表自己的 Result ID。报告正文用 `{{chart:图表Result ID}}` 插入已有图表，`{{result:SQL或Python的Result ID}}` 插入最多 200 行的结果表；更大明细先聚合或导出文件。服务端重新授权并展开引用，不接受模型手写的 ECharts 配置。每份引用保留数据源、原始及实际执行 SQL（含筛选条件）、查询时间、截断状态，Python 结果另保留上游引用与计算代码；报告来源附录沿引用收录全部上游步骤。查询时间表示快照获取时间，不代表源表的最新更新时间；更新数据需重新执行 SQL。
 
 服务端校验数据引用、权限、执行状态和结果结构；Python 公式与报告文字结论仍需按业务口径审阅，保留的代码用于追溯计算过程。
+
+Excel 将超过 15 位的整数和公式样式字符串作为文本写入；CSV 保留原始文本表示。下载卡片读取服务端的 `toolResult.downloadUrl`，不把 Python 预览中的普通 URL 当作导出文件。Python 执行权限只应授予可信用户：子进程使用后端的系统账号，`-I` 不提供文件系统沙箱。
 
 ## 流式传输与历史
 
@@ -72,7 +92,7 @@ Agent 先在 SQL 中完成聚合、筛选与排序，再使用返回的 `Result 
 
 | 现象 | 处理方式 |
 | --- | --- |
-| 找不到 Result ID | 确认引用来自当前会话；结果无快照或快照超限时重新查询 |
+| 找不到或已过期的 Result ID | 确认引用来自当前会话且托管文件仍可访问；过期、缺失或超限时重新查询 |
 | 结果被截断 | 缩小范围或在 SQL 中聚合后重新绘图 |
 | 维度重复 | 在 SQL 中按 `x_field` 和可选的 `series_field` 聚合 |
 | 指标不是数值 | 先在 SQL 中转换为数值；金额和百分号等展示文本不适合作为指标列 |

@@ -9,7 +9,8 @@
 | 前端 | Vue 3 + TypeScript + Vite + Element Plus + ECharts | 流式聊天与图表、数据源与 CSV 导入、语义管理、资产与数据证据、系统管理、PAT 设置 |
 | 后端 | Spring Boot 4.0.3（Java 17+）、AgentScope 1.0.11、MyBatis-Plus | Agent 推理、工具执行、语义层、CSV 任务、会话、权限、PAT 与外部 REST 工具、MCP 配置管理 |
 | Skill 系统 | 多源加载（文件系统 / Git / Nacos / classpath） | 加载"已验证查询模式"作为可复用流程 |
-| 元数据库 | MySQL | 存语义层、数据源、会话、CSV 任务、PAT 哈希、MCP 配置、报表、用户、角色与权限等 |
+| 元数据库 | MySQL | 存语义层、数据源、会话、结果快照元数据、CSV 任务、PAT 哈希、MCP 配置、报表、用户、角色与权限等 |
+| 本地结果目录 | JSONL 与 CSV / XLSX / JSON | 保存完整查询与 Python 结果及导出文件；由元数据表关联归属、来源和 TTL |
 | 查询数据源 | JDBC 关系型数据库 | 用户真正要查的业务库，由 Agent 动态连接；默认内置 MySQL 驱动，其他类型需添加驱动并验证 SQL 方言 |
 | CSV 托管库（可选） | 独立 MySQL 数据库 | 保存 CSV 导入表，分析使用只读连接，导入使用专用写连接；不复用元数据库 |
 | 外部 CLI / Skill | `data-agent-cli` / `data-agent-skill` | 外部 Agent 用 PAT 调用只读 REST 工具，自行推理和编排 |
@@ -72,7 +73,7 @@ Web 聊天页没有数据源选择控件，普通提问使用默认范围；管�
 
 工具调用采用显式数据源：存在多个可选数据源时，`get_domains`、`get_tables`、`get_table_schema`、`get_metric_caliber`、`execute_sql` 和 `export_table` 必须传 `datasource_id`；只有一个数据源时可以省略。`get_datasources` 用于列出本会话可用的数据源。不同数据源的同名表不能混用。数据源权限在每次工具调用时重新检查，撤权或删除后会拒绝后续操作。多数据源表示按工具调用分别查询，不会自动建立跨数据库 JOIN。
 
-会话列表仅展示 `AGENTSCOPE_` 命名空间且已有会话内容的记录；创建接口登记归属后，空会话不会立即出现在列表。历史、调试与删除接口使用数据库中的归属记录检查访问，不通过解析 ID 推断权限。
+会话列表仅展示 `AGENTSCOPE_` 命名空间且已有会话内容的记录；创建接口登记归属后，空会话不会立即出现在列表。`user_session` 的标题和活跃时间在消息保存时维护，列表读取轻量索引及数据源绑定，不再逐会话反序列化 `memory_messages` 来取标题。历史、调试与删除接口使用数据库中的归属记录检查访问，不通过解析 ID 推断权限。
 
 `ask_user` 的回复通过同一 SSE 接口的 `toolResults` 提交，每项包含 `toolCallId`、`toolName`、`output`；仅接受属于该会话的 `ask_user` 调用。流事件包括 `thinking`、`text`、`tool_call`、`tool_result`、`question`、`report`、`summary`、`error` 和 `done`。错误事件包含 `errorCode`；`done` 标记流结束，业务失败时也会在错误事件后发送。前端在未收到 `done` 且非主动取消时断流，会标记为 `STREAM_INTERRUPTED`，不会将部分输出当作已完成结果。
 
@@ -84,9 +85,15 @@ Web 聊天生成期间显示「停止」按钮。点击后先请求 `POST /api/a
 
 `ChatExecutionService` 取消上游流并对受跟踪的 JDBC 语句调用取消，最多等待 10 秒确认执行及数据库任务清理结束。确认成功返回 `data: { "value": true }`；执行 ID 不匹配、等待超时或清理结果无法确认时，返回 `SQL_TERMINATION_UNCONFIRMED`。此时不能推断 SQL 已停止，后台清理可能仍在进行，会话在实际执行退出前仍拒绝并发请求。关闭 SSE 本身不等于收到取消成功确认。
 
-### 图表生成
+### 查询、Python 分析与文件导出
 
-`execute_sql` 在工具结果 metadata 中保存查询快照并返回 `Result ID`。`generate_chart` 只接收结果引用、图表类型和字段映射，从本会话记忆读取真实数据，重新授权后生成图表。图表通过 `tool_result.toolResult.chart` 传输，由前端 ECharts 展示，并随会话支持历史回放；没有独立图表 SSE 事件。类型、参数和限制见 [charts.md](charts.md)。
+`execute_sql` 在服务端执行一次查询，将完整结果保存为 JSONL 文件，并向模型返回 `result_id`、最多 50 行且不超过 16000 字符的预览及基础列统计。默认最多保存 10000 行，可通过 `analysis-results.max-rows` 调整，硬上限为 50000；统计范围是已保存行，触及上限时总查询行数标为未知。省略预览行不影响 Python 读取完整结果，实际被截断的快照不能当成全量结果继续分析。
+
+`ResultSnapshotService` 用 `result_snapshot` 保存引用归属、来源、文件信息与 TTL，默认文件目录为 `.local/analysis-results`、保留 24 小时。SQL/Python 工具 metadata 只保存轻量引用和必要摘要；`QueryResultService` 统一读取并重新授权，兼容历史消息里的内联快照。启动前需执行 `sql/migration.sql`，创建结果元数据表并补齐 `user_session` 的标题、活跃时间及索引。容器需持久化结果目录，多实例需共享该目录；过期引用返回错误，重新查询生成新 ID。
+
+`execute_python(result_id, code, output_format?)` 读取单个结果的完整 `data` 与 `columns`，将 `result` 保存为新的外置结果，同样只返回有限预览。`output_format` 可选 `csv`、`xlsx`、`json`，由服务端从真实计算结果生成文件并提供 `GET /api/results/{resultId}/download`；文件下载检查归属、导出权限及当前数据权限。导出文件不随 Python 临时目录清除，前端复用带鉴权的下载操作。`export_table` 保留原有按 SQL 导出 10000 行 CSV 并存入数据库的行为。
+
+`generate_chart` 仍只接收结果引用、图表类型和字段映射，重新授权后读取真实数据。图表最多 2000 行，报告中的结果表最多 200 行；更大的明细先用 SQL/Python 聚合或导出文件。图表通过 `tool_result.toolResult.chart` 传输，由前端 ECharts 展示，并随会话支持历史回放；没有独立图表 SSE 事件。类型、参数和限制见 [charts.md](charts.md)。
 
 ### 数据证据
 
@@ -139,6 +146,7 @@ Web 聊天生成期间显示「停止」按钮。点击后先请求 `POST /api/a
 | DELETE | `/api/agent/session` | 清空全部会话，要求独立权限 |
 | GET | `/api/agent/session/{id}/debug` | 原始会话消息，要求调试权限 |
 | GET | `/api/agent/evidence` | 按会话 / 回答筛选数据证据，支持分页 |
+| GET | `/api/results/{resultId}/download` | 下载本人 Python 结果导出的 CSV / XLSX / JSON 文件，重新检查数据权限 |
 | GET | `/api/sys/permissions` | 权限点目录 |
 | GET/POST/PUT/DELETE | `/api/sys/user[/...]` | 用户增删改查、重置密码 |
 | GET/POST/PUT/DELETE | `/api/sys/role[/...]` | 角色增删改查、表级白名单、列级黑名单 |
@@ -186,12 +194,14 @@ HTTP server span
 | `get_datasources` | 列出本会话允许使用的数据源；多数据源时先调用它 |
 | `get_domains` / `get_tables` / `get_table_schema` | 读取指定数据源的领域、表与字段语义，按当前用户的数据范围过滤；`get_table_schema` 可传 `target_tables` 同时查询关联路径；多数据源时必须传 `datasource_id` |
 | `get_metric_caliber` | 按 `metric_key` 精确查询或 `hint` 名称 / 别名检索指标，返回业务属性和完整依赖口径；歧义需澄清；多数据源时必须传 `datasource_id` |
-| `execute_sql` | 仅执行通过表列授权、指标澄清检查与 JOIN 校验的 SELECT；最多返回 200 行，超时 30 秒；无 LIMIT/FETCH 时包装查询探测第 201 行，判断截断；多数据源时必须传 `datasource_id` |
+| `execute_sql` | 执行通过表列授权、指标澄清检查与 JOIN 校验的 SELECT；保存默认最多 10000 行的外置结果（可配置至 50000），仅向模型返回最多 50 行预览和基础统计；超时 30 秒；多数据源时必须传 `datasource_id` |
 | `generate_chart` | 用本会话 SQL 或 Python 结果引用生成柱状图、折线图、饼图或散点图；重新检查 SQL 与数据权限，结果非空且未截断，最多 20 条系列；见 [charts.md](charts.md) |
-| `execute_python` | 接收 `result_id`，服务端注入 `data`（字典行列表）和 `columns`；代码将计算结果赋给 `result`（字典行列表），成功后返回可继续计算、绘图或生成报告的新 Result ID；`python3 -I`，30 秒超时，最多 5 个并发 |
+| `execute_python` | 接收单个 `result_id`，服务端完整注入 `data`（字典行列表）和 `columns`；代码将计算结果赋给 `result`（字典行列表），返回新 Result ID 和精简预览；可选 `output_format` 导出 CSV / XLSX / JSON；`python3 -I`，30 秒超时，最多 5 个并发 |
 | `export_table` | 授权后导出 CSV；最多 10000 行，超限报错，查询超时 120 秒；多数据源时必须传 `datasource_id` |
 | `generate_report` | 保存 Markdown 报告；`{{chart:Result ID}}` 复用图表，`{{result:Result ID}}` 插入查询或计算表，服务端解析并附来源信息，拒绝手写图表配置 |
 | `ask_user` | 挂起并等待用户澄清，前端以 `toolResults` 继续会话 |
 | `get_date_info` | 日期、星期、节假日、调休与日期差查询 |
 
-JDBC 连接与元数据读取使用标准接口，但 SQL 仍受解析器、授权支持范围和目标数据库方言约束；自动追加的 LIMIT 也需要目标库支持。Python 直接运行在后端主机的子进程中，当前 Docker 镜像未安装该运行环境，按需配置后使用。
+JDBC 连接与元数据读取使用标准接口，但 SQL 仍受解析器、授权支持范围和目标数据库方言约束；自动追加的 LIMIT 也需要目标库支持。Python 直接运行在后端主机的子进程中，Docker 镜像安装 Python、pandas、numpy、scipy 和 openpyxl；本机运行需配置相同环境。当前结果分析使用单个 `result_id`，未引入多输入计算、对象存储或独立上下文引擎。
+
+MySQL 查询连接启用服务端游标，SQL 使用 128 行 fetch 批次，避免驱动先缓存整个结果再检查字节上限；其他数据库的读取行为由各自驱动决定。下载的归属和来源授权统一由 `QueryResultService` 编排，Controller 仅负责文件响应。

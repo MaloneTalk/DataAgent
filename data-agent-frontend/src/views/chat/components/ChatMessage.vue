@@ -55,22 +55,44 @@
     };
   });
 
-  const TABLE_EXPORT_RE = /\/api\/table-exports\/([0-9a-f-]{36})\/download/i;
+  const DOWNLOAD_RE = /\/api\/(table-exports|results)\/([0-9a-f-]{36})\/download/gi;
 
   function extractDownloads(text: string) {
-    const fileIds: string[] = [];
+    const files: { id: string; result: boolean }[] = [];
     const lines = text.split('\n').filter(line => {
-      const match = line.match(TABLE_EXPORT_RE);
-      if (!match) {
+      const matches = [...line.matchAll(DOWNLOAD_RE)].filter(
+        match =>
+          match[1].toLowerCase() === 'table-exports' ||
+          props.message.traceSteps.some(step => step.toolResult?.downloadUrl === match[0]),
+      );
+      if (matches.length === 0) {
         return true;
       }
-      fileIds.push(match[1]);
+      files.push(
+        ...matches.map(match => ({ id: match[2], result: match[1].toLowerCase() === 'results' })),
+      );
       return false;
     });
-    return { text: lines.join('\n').trim(), fileIds };
+    return { text: lines.join('\n').trim(), files };
   }
 
   const textContent = computed(() => extractDownloads(contentParts.value.text));
+  const downloads = computed(() => {
+    const files = new Map<string, { id: string; result: boolean }>();
+    const downloadUrls = props.message.traceSteps.map(step => {
+      const result = step.toolResult;
+      return (
+        result?.downloadUrl ??
+        (result?.name === 'export_table'
+          ? result.output.split('\n').find(line => line.startsWith('Download URL: ')) || ''
+          : '')
+      );
+    });
+    for (const text of [contentParts.value.text, ...downloadUrls]) {
+      for (const file of extractDownloads(text).files) files.set(`${file.result}:${file.id}`, file);
+    }
+    return [...files.values()];
+  });
   const renderedText = computed(() =>
     marked.parse(textContent.value.text, { gfm: true, breaks: true, async: false }),
   );
@@ -116,15 +138,20 @@
       />
       <div v-if="textContent.text" class="chat-message__content" v-html="renderedText"></div>
       <ChatChart v-for="item in charts" :key="item.id" :chart="item.chart" />
-      <div v-if="textContent.fileIds.length > 0" class="chat-message__downloads">
-        <ChatFileDownload v-for="id in textContent.fileIds" :key="id" :id="id" />
+      <div v-if="downloads.length > 0" class="chat-message__downloads">
+        <ChatFileDownload
+          v-for="file in downloads"
+          :key="`${file.result}:${file.id}`"
+          :id="file.id"
+          :result="file.result"
+        />
       </div>
       <div v-if="contentParts.summary" class="chat-message__summary" v-html="renderedSummary"></div>
       <div
         v-if="
           message.isStreaming &&
           !textContent.text &&
-          textContent.fileIds.length === 0 &&
+          downloads.length === 0 &&
           !contentParts.summary &&
           message.traceSteps.length === 0
         "
@@ -135,8 +162,7 @@
       </div>
       <span
         v-if="
-          message.isStreaming &&
-          (textContent.text || textContent.fileIds.length > 0 || contentParts.summary)
+          message.isStreaming && (textContent.text || downloads.length > 0 || contentParts.summary)
         "
         class="chat-message__cursor"
       >
