@@ -33,6 +33,19 @@ public interface AnswerProvenanceService {
     /** 按指定访问范围和筛选条件分页读取数据证据。 */
     IPage<DataEvidenceBo> getPage(DataEvidencePageQuery query, AccessScope scope);
 
-    /** 锁定当前回答证据后合并本次工具事件并保存，避免覆盖已有证据。 */
-    void save(String sessionId, String answerId, List<ChatStreamEvent> events, String status);
+    /**
+     * 锁定当前回答证据后合并本次工具事件并保存，私有 SQL 来源只从当前用户的会话快照读取。
+     *
+     * @param sessionId 已校验归属的当前会话 ID
+     * @param userId 当前执行用户 ID，用于限制结果快照归属
+     * @param answerId 当前回答 ID
+     * @param events 当前回答已发生的工具调用与结果事件
+     * @param status 回答完成状态，中断时仍保存已完成工具的证据
+     */
+    void save(
+            String sessionId,
+            int userId,
+            String answerId,
+            List<ChatStreamEvent> events,
+            String status);
 }

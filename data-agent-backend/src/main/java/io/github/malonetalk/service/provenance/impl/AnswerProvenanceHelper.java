@@ -21,7 +21,10 @@ import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.malonetalk.common.ToolCallConstants;
+import io.github.malonetalk.exception.BusinessException;
+import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.helper.provenance.SqlLineageHelper;
+import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.DatasourceUse;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
@@ -37,6 +40,7 @@ import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.SqlToolMetadataBo;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.TableInfo;
+import io.github.malonetalk.service.asset.ResultSnapshotService;
 import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -63,10 +67,15 @@ public class AnswerProvenanceHelper {
                     "execute_python");
     private final ObjectMapper objectMapper;
     private final SqlLineageHelper lineageExtractor;
+    private final ResultSnapshotService snapshots;
 
     /** 按调用 ID 关联工具输入与结果并合并已有证据；没有数据工具调用且无旧证据时返回 empty。 */
     public Optional<AnswerProvenanceBo> build(
-            List<ChatStreamEvent> events, String status, Optional<AnswerProvenanceBo> previous) {
+            String sessionId,
+            int userId,
+            List<ChatStreamEvent> events,
+            String status,
+            Optional<AnswerProvenanceBo> previous) {
         Map<String, ToolCallInfo> calls = new LinkedHashMap<>();
         Map<String, ToolResultInfo> results = new LinkedHashMap<>();
         for (ChatStreamEvent event : events) {
@@ -83,9 +92,11 @@ public class AnswerProvenanceHelper {
             var result = Optional.ofNullable(results.get(call.id()));
             switch (call.name()) {
                 case ToolCallConstants.PREVIEW_DATA, ToolCallConstants.LEGACY_EXECUTE_SQL ->
-                        evidence.addSql(call, metadata(result, SqlToolMetadataBo.class));
+                        evidence.addSql(
+                                call, sqlMetadata(result, sessionId, userId, evidence.warnings));
                 case "export_table" ->
-                        evidence.addExport(call, metadata(result, SqlToolMetadataBo.class));
+                        evidence.addExport(
+                                call, sqlMetadata(result, sessionId, userId, evidence.warnings));
                 case "get_metric_caliber" ->
                         metadata(result, MetricToolMetadataBo.class)
                                 .map(MetricToolMetadataBo::metrics)
@@ -105,6 +116,42 @@ public class AnswerProvenanceHelper {
         }
         var current = evidence.toResponse(status);
         return Optional.of(previous.map(old -> merge(old, current)).orElse(current));
+    }
+
+    /**
+     * 新结果只从同会话、同用户的私有描述还原 SQL 和执行时列授权，不把它们回填工具事件。
+     * 中断后仍可保存已发布证据，因此不继承本轮取消信号；缺失或不可访问的引用降级为未确认。
+     */
+    private Optional<SqlToolMetadataBo> sqlMetadata(
+            Optional<ToolResultInfo> result, String sessionId, int userId, List<String> warnings) {
+        var completed =
+                result.filter(value -> !value.suspended())
+                        .filter(value -> !Boolean.FALSE.equals(value.metadata().get("success")));
+        var resultId =
+                completed
+                        .map(ToolResultInfo::metadata)
+                        .map(
+                                value ->
+                                        value.get(QuerySnapshotBo.METADATA_KEY)
+                                                        instanceof Map<?, ?> reference
+                                                ? reference.get("resultId")
+                                                : value.get("resultId"))
+                        .filter(String.class::isInstance)
+                        .map(String.class::cast)
+                        .filter(value -> !value.isBlank());
+        // 无结果引用的历史事件沿用旧协议；已有引用读取失败时绝不回退到事件携带的 SQL。
+        if (resultId.isEmpty()) return metadata(completed, SqlToolMetadataBo.class);
+        try {
+            var stored =
+                    snapshots.requireAccessible(
+                            sessionId, resultId.orElseThrow(), AccessScope.ownedBy(userId));
+            return Optional.ofNullable(snapshots.describe(stored).source());
+        } catch (BusinessException exception) {
+            if (exception.getErrorCode() != ErrorCode.RESOURCE_NOT_FOUND
+                    && exception.getErrorCode() != ErrorCode.FORBIDDEN) throw exception;
+            warnings.add("查询结果快照不可访问，未确认执行证据");
+            return Optional.empty();
+        }
     }
 
     private <T> Optional<T> metadata(Optional<ToolResultInfo> result, Class<T> type) {

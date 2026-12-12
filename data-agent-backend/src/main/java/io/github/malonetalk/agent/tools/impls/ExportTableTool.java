@@ -61,7 +61,7 @@ public class ExportTableTool implements DataAgentTool {
                     需要先计算时调用 execute_python(result_id)，再将其返回的新 Result ID 传给本工具。
                     若计算时就需要 XLSX 或 JSON，可使用 execute_python 的 output_format；已有结果直接下载 CSV 使用本工具。
                     CSV 附件保存在同一快照目录，返回原 Result ID 和下载链接，不新建导出 ID、不展开完整文件内容。
-                    继续分析仍使用这个 Result ID；附件与快照同时到期，删除附件不删除快照数据。traceId 不是 Result ID。
+                    继续分析仍使用这个 Result ID；附件与快照不自动到期，删除附件不删除快照数据。traceId 不是 Result ID。
                     """)
     public ToolResultBo exportTable(
             @ToolParam(

@@ -24,6 +24,8 @@ import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.exception.ExceptionResponseMapper;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.utils.DateTimeUtils;
@@ -34,6 +36,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -113,14 +116,30 @@ public class DateInfoTool implements DataAgentTool {
     }
 
     DateInfo resolve(String startDateText, String endDateText, String timezoneText) {
-        ZoneId zoneId =
-                StringUtils.hasText(timezoneText)
-                        ? ZoneId.of(timezoneText)
-                        : DateTimeUtils.DEFAULT_ZONE;
-        LocalDate startDate =
-                StringUtils.hasText(startDateText)
-                        ? DateTimeUtils.parseDate(startDateText)
-                        : LocalDate.now(clock.withZone(zoneId));
+        LocalDate startDate;
+        Optional<LocalDate> endDate;
+        // 先验证所有日期和时区输入，避免无效结束日期仍触发外部请求；输入错误统一走 WARN 摘要。
+        try {
+            ZoneId zoneId =
+                    StringUtils.hasText(timezoneText)
+                            ? ZoneId.of(timezoneText)
+                            : DateTimeUtils.DEFAULT_ZONE;
+            startDate =
+                    StringUtils.hasText(startDateText)
+                            ? DateTimeUtils.parseDate(startDateText)
+                            : LocalDate.now(clock.withZone(zoneId));
+            endDate =
+                    Optional.ofNullable(endDateText)
+                            .filter(StringUtils::hasText)
+                            .map(DateTimeUtils::parseDate);
+        } catch (DateTimeException exception) {
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message(
+                            "Use valid yyyy-MM-dd dates and an IANA timezone such as"
+                                    + " Asia/Shanghai.")
+                    .cause(exception)
+                    .toException();
+        }
         Optional<HolidayApiResponse> holidayApiResponse = queryHolidayApi(startDate);
         HolidayDetail holiday = holidayApiResponse.map(HolidayApiResponse::holiday).orElse(null);
 
@@ -136,10 +155,7 @@ public class DateInfoTool implements DataAgentTool {
                 .holidayName(holiday != null ? holiday.name() : null)
                 .dayType(dayType(legalHoliday, adjustedWorkday, weekend))
                 .holidayDataAvailable(holidayApiResponse.isPresent())
-                .dateDiff(
-                        StringUtils.hasText(endDateText)
-                                ? resolveDateDiff(startDate, DateTimeUtils.parseDate(endDateText))
-                                : null)
+                .dateDiff(endDate.map(date -> resolveDateDiff(startDate, date)).orElse(null))
                 .build();
     }
 

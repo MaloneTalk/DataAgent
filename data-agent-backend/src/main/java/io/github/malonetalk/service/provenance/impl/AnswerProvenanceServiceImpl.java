@@ -91,13 +91,17 @@ public class AnswerProvenanceServiceImpl implements AnswerProvenanceService {
     @Transactional
     @Override
     public void save(
-            String sessionId, String answerId, List<ChatStreamEvent> events, String status) {
+            String sessionId,
+            int userId,
+            String answerId,
+            List<ChatStreamEvent> events,
+            String status) {
         var stored =
                 Optional.ofNullable(
                         provenanceMapper.selectForUpdateBySessionIdAndAnswerId(
                                 sessionId, answerId));
         evidenceBuilder
-                .build(events, status, stored.flatMap(provenanceConverter::toBo))
+                .build(sessionId, userId, events, status, stored.flatMap(provenanceConverter::toBo))
                 .ifPresent(evidence -> persist(sessionId, answerId, evidence, stored.isPresent()));
     }
 

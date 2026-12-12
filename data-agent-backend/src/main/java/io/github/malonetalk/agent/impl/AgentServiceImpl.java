@@ -185,7 +185,11 @@ public class AgentServiceImpl implements AgentService {
                 .doOnComplete(
                         () ->
                                 saveProvenance(
-                                        sessionId, turn.answerId(), provenanceEvents, "COMPLETE"))
+                                        sessionId,
+                                        turn.context().userId(),
+                                        turn.answerId(),
+                                        provenanceEvents,
+                                        "COMPLETE"))
                 .doFinally(signal -> finishTurn(agent, session, turn, provenanceEvents, signal));
     }
 
@@ -207,7 +211,8 @@ public class AgentServiceImpl implements AgentService {
                     "operation=chat.save_session sessionId=" + LogValueUtils.identifier(sessionId));
         } finally {
             if (signal != SignalType.ON_COMPLETE)
-                saveProvenance(sessionId, turn.answerId(), events, "PARTIAL");
+                saveProvenance(
+                        sessionId, turn.context().userId(), turn.answerId(), events, "PARTIAL");
         }
     }
 
@@ -218,9 +223,13 @@ public class AgentServiceImpl implements AgentService {
     }
 
     private void saveProvenance(
-            String sessionId, String answerId, List<ChatStreamEvent> events, String status) {
+            String sessionId,
+            int userId,
+            String answerId,
+            List<ChatStreamEvent> events,
+            String status) {
         try {
-            answerProvenanceService.save(sessionId, answerId, events, status);
+            answerProvenanceService.save(sessionId, userId, answerId, events, status);
         } catch (RuntimeException e) {
             exceptionResponseMapper.logMapped(
                     log,

@@ -84,9 +84,10 @@ public class ResultSnapshotConverter {
         return converted;
     }
 
-    /** Public tool metadata excludes column grants retained privately in snapshot provenance. */
+    /** 工具上下文只携带来源摘要；完整 SQL 和列授权保留在私有快照中，供后续追溯与权限重验。 */
     public Map<String, Object> toPublicMetadata(SqlToolMetadataBo metadata) {
         Map<String, Object> result = objectMapper.convertValue(metadata, new TypeReference<>() {});
+        result.remove("executedSql");
         result.remove("authorizedColumns");
         return result;
     }

@@ -82,14 +82,23 @@ def write_excel(result, columns):
     workbook.save('result.xlsx')
 
 
+def csv_cell(value):
+    """CSV 与 Java 快照导出使用相同公式防护；只修改附件文本，不改变结果数据。"""
+    if value is None:
+        return ''
+    text = str(value)
+    stripped = text.lstrip()
+    return "'" + text if stripped and stripped[0] in '=+-@' else text
+
+
 def export_result(result, columns, options):
     output_format = options['output_format']
     if output_format == 'csv':
         import csv
         with open('result.csv', 'w', encoding='utf-8-sig', newline='') as target:
-            writer = csv.DictWriter(target, fieldnames=columns)
-            writer.writeheader()
-            writer.writerows(result)
+            writer = csv.writer(target)
+            writer.writerow([csv_cell(column) for column in columns])
+            writer.writerows([csv_cell(row[column]) for column in columns] for row in result)
     elif output_format == 'xlsx':
         write_excel(result, columns)
     if output_format and os.path.getsize('result.' + output_format) > options['max_bytes']:
