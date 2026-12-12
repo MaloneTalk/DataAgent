@@ -17,9 +17,9 @@
  */
 package io.github.malonetalk.model.bo;
 
-import io.github.malonetalk.model.vo.BaseVo;
 import java.util.List;
 
+/** 语义同步后的业务计数与逐表处理结果。 */
 public record SyncTableSemanticsResponse(
         int addedTables,
         int reactivatedTables,
@@ -29,5 +29,4 @@ public record SyncTableSemanticsResponse(
         int reactivatedColumns,
         int updatedColumns,
         int missingColumnsMarked,
-        List<SyncTableResult> results)
-        implements BaseVo {}
+        List<SyncTableResult> results) {}

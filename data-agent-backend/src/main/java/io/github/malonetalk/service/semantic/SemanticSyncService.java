@@ -17,7 +17,7 @@
  */
 package io.github.malonetalk.service.semantic;
 
-import io.github.malonetalk.model.bo.PageResponse;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.malonetalk.model.bo.PhysicalTableCandidateResponse;
 import io.github.malonetalk.model.bo.SyncTableSemanticsResponse;
 import io.github.malonetalk.model.dto.PhysicalTableCandidatePageQuery;
@@ -28,7 +28,7 @@ import io.github.malonetalk.model.dto.SyncTableSemanticsRequest;
 public interface SemanticSyncService {
 
     /** 分页列出尚可纳入语义层的物理表和视图。 */
-    PageResponse<PhysicalTableCandidateResponse> getPhysicalTableCandidates(
+    IPage<PhysicalTableCandidateResponse> getPhysicalTableCandidates(
             PhysicalTableCandidatePageQuery query);
 
     /** 读取物理结构并协调差异计算和事务写入。 */

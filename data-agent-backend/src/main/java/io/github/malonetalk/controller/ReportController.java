@@ -19,10 +19,11 @@ package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.ReportResponse;
+import io.github.malonetalk.model.converter.BatchQueryConverter;
 import io.github.malonetalk.model.dto.ReportPageQuery;
 import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.vo.BatchQueryVo;
 import io.github.malonetalk.model.vo.ScalarVo;
 import io.github.malonetalk.service.asset.ReportQueryService;
 import io.github.malonetalk.service.asset.ReportService;
@@ -46,8 +47,8 @@ public class ReportController {
 
     @GetMapping
     @RequirePermission(PermissionEnum.ASSET_REPORT_READ)
-    public PageResponse<ReportResponse> findReports(@Valid ReportPageQuery query) {
-        return queries.getReportPage(query, users.requireAccessScope());
+    public BatchQueryVo<ReportResponse> findReports(@Valid ReportPageQuery query) {
+        return BatchQueryConverter.toVo(queries.getReportPage(query, users.requireAccessScope()));
     }
 
     @DeleteMapping("/{id}")

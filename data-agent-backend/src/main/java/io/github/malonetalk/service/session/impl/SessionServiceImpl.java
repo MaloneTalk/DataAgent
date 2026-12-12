@@ -35,6 +35,7 @@ import io.github.malonetalk.model.converter.SessionSummaryConverter;
 import io.github.malonetalk.service.metric.MetricClarificationService;
 import io.github.malonetalk.service.permission.SessionOwnershipService;
 import io.github.malonetalk.service.provenance.AnswerProvenanceService;
+import io.github.malonetalk.service.session.SessionChartService;
 import io.github.malonetalk.service.session.SessionDatasourceService;
 import io.github.malonetalk.service.session.SessionService;
 import java.sql.Connection;
@@ -62,7 +63,7 @@ public class SessionServiceImpl implements SessionService {
     private final AnswerProvenanceService answerProvenanceService;
     private final SessionHistoryConverter sessionHistoryConverter;
     private final SessionSummaryConverter sessionSummaryConverter;
-    private final SessionChartHelper charts;
+    private final SessionChartService charts;
 
     @Getter(lazy = true)
     private final MysqlSession session =

@@ -17,8 +17,8 @@
  */
 package io.github.malonetalk.service.semantic;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.malonetalk.model.bo.DomainPromptResponse;
-import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.dto.DomainCreateRequest;
 import io.github.malonetalk.model.dto.DomainPageQuery;
 import io.github.malonetalk.model.dto.DomainUpdateRequest;
@@ -29,10 +29,10 @@ import java.util.List;
 public interface DomainService {
 
     /** 按关键字和排序条件分页读取业务领域；返回领域条目及分页总数。 */
-    PageResponse<DomainInfo> getDomainPage(DomainPageQuery query);
+    IPage<DomainInfo> getDomainPage(DomainPageQuery query);
 
-    /** 读取指定业务领域；记录不存在时返回 null，由 HTTP 入口转换为资源不存在响应。 */
-    DomainInfo findById(Integer id);
+    /** 读取指定业务领域；记录不存在时抛出资源不存在异常，调用方无需处理空记录。 */
+    DomainInfo requireById(Integer id);
 
     /** 规范化领域名称并检查重名后创建领域，返回已保存的名称、描述和审计信息。 */
     DomainInfo create(DomainCreateRequest request);

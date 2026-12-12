@@ -38,8 +38,8 @@ import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.datasource.DatasourceInspectionService;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.DatasourceService;
+import io.github.malonetalk.service.datasource.TableAvailabilityService;
 import io.github.malonetalk.service.datasource.impl.DatasourceInspectionServiceImpl;
-import io.github.malonetalk.spi.TableAvailabilityPolicy;
 import java.sql.SQLException;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
@@ -55,7 +55,7 @@ class DatasourceInspectionServiceTest {
                     manager,
                     mock(SchemaReader.class),
                     Mappers.getMapper(DatasourceConverter.class),
-                    mock(TableAvailabilityPolicy.class));
+                    mock(TableAvailabilityService.class));
     private final DatasourcePo datasource = new DatasourcePo();
 
     @Test

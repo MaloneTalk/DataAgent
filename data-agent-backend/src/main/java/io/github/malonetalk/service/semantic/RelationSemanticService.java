@@ -17,8 +17,8 @@
  */
 package io.github.malonetalk.service.semantic;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.malonetalk.model.bo.LogicalTableRelationResponse;
-import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.dto.BindLogicalTableRelationRequest;
 import io.github.malonetalk.model.dto.RelationSemanticPageQuery;
@@ -29,7 +29,7 @@ import java.util.List;
 /** 当前用户的逻辑表关系读写能力；写操作由实现类持有事务边界。 */
 public interface RelationSemanticService {
     /** 按数据源、来源表及筛选条件分页查询当前用户可见关系；无匹配项返回空页。 */
-    PageResponse<LogicalTableRelationResponse> getRelationPage(
+    IPage<LogicalTableRelationResponse> getRelationPage(
             RelationSemanticPageQuery query, UserContextBo user);
 
     /** 在数据源锁内校验权限、表列和重复关系并创建；成功返回带可用状态的关系。 */

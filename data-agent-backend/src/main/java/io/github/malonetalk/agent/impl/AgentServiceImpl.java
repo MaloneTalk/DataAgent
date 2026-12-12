@@ -34,8 +34,8 @@ import io.github.malonetalk.model.bo.ChatStreamEvent;
 import io.github.malonetalk.model.bo.PreparedChatTurnBo;
 import io.github.malonetalk.service.permission.SessionOwnershipService;
 import io.github.malonetalk.service.provenance.AnswerProvenanceService;
+import io.github.malonetalk.service.session.SessionChartService;
 import io.github.malonetalk.service.session.SessionService;
-import io.github.malonetalk.service.session.impl.SessionChartHelper;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.instrumentation.reactor.v3_1.ContextPropagationOperator;
 import java.util.ArrayList;
@@ -62,7 +62,7 @@ public class AgentServiceImpl implements AgentService {
     private final ChatExecutionRegistry chatExecutions;
     private final ChatTurnPreparationService turnPreparation;
     private final AgentFactory agentFactory;
-    private final SessionChartHelper charts;
+    private final SessionChartService charts;
 
     @Override
     public void cancel(int userId, String sessionId, String executionId) {

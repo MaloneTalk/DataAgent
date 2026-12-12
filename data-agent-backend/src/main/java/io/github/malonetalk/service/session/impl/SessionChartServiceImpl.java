@@ -29,6 +29,7 @@ import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.TurnItem;
 import io.github.malonetalk.model.converter.ChartConverter;
 import io.github.malonetalk.service.asset.ChartService;
+import io.github.malonetalk.service.session.SessionChartService;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,17 +37,18 @@ import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
 /** 仅在发送响应时按当前权限填充图表数据；不修改 SDK 消息或持久会话中的轻量引用。 */
-@Component
+@Service
 @RequiredArgsConstructor
 @Slf4j
-public class SessionChartHelper {
+public class SessionChartServiceImpl implements SessionChartService {
     private final ChartService charts;
     private final ChartConverter converter;
 
     /** 为实时工具结果补齐展示数据，其他事件及原工具失败按原样透传。 */
+    @Override
     public ChatStreamEvent hydrate(
             ChatStreamEvent event, List<Msg> messages, ToolCallContext context) {
         return Optional.ofNullable(event.toolResult())
@@ -61,6 +63,7 @@ public class SessionChartHelper {
     }
 
     /** 对历史回放执行同样的授权加载；单个图表不可用时保留该轮其他文本和工具轨迹。 */
+    @Override
     public List<TurnItem> hydrate(
             List<TurnItem> turns, List<Msg> messages, ToolCallContext context) {
         return turns.stream()

@@ -69,8 +69,8 @@ import io.github.malonetalk.service.permission.SysRoleService;
 import io.github.malonetalk.service.permission.impl.PermissionServiceImpl;
 import io.github.malonetalk.service.permission.impl.SessionOwnershipServiceImpl;
 import io.github.malonetalk.service.provenance.AnswerProvenanceService;
+import io.github.malonetalk.service.session.SessionChartService;
 import io.github.malonetalk.service.session.SessionDatasourceService;
-import io.github.malonetalk.service.session.impl.SessionChartHelper;
 import io.github.malonetalk.service.session.impl.SessionServiceImpl;
 import io.github.malonetalk.utils.JwtUtils;
 import java.lang.reflect.Method;
@@ -127,7 +127,7 @@ class PermissionIntegrationTest {
                         provenance,
                         new SessionHistoryConverter(new SessionToolResultConverter()),
                         new SessionSummaryConverter(),
-                        mock(SessionChartHelper.class));
+                        mock(SessionChartService.class));
         var agent = mock(AgentServiceImpl.class, CALLS_REAL_METHODS);
         ReflectionTestUtils.setField(
                 agent, "ownership", new SessionOwnershipServiceImpl(ownership, permissions));

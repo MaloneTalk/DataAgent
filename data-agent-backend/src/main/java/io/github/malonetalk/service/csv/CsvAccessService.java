@@ -20,13 +20,13 @@ package io.github.malonetalk.service.csv;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.po.CsvImportPo;
 import io.github.malonetalk.model.po.DatasourcePo;
-import io.github.malonetalk.spi.TableAvailabilityPolicy;
+import io.github.malonetalk.service.datasource.TableAvailabilityService;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 
 /** CSV 表发布可见性，供权限和查询层通过接口读取就绪状态。 */
-public interface CsvAccessService extends TableAvailabilityPolicy {
+public interface CsvAccessService extends TableAvailabilityService {
 
     /** 判断数据源是否由 CSV 导入管理；普通外部数据源不受 CSV 就绪状态限制。 */
     boolean managed(DatasourcePo datasource);

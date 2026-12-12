@@ -28,7 +28,6 @@ import io.github.malonetalk.mapper.LogicalTableRelationMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.LogicalTableRelationResponse;
-import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.LogicalRelationConverter;
 import io.github.malonetalk.model.dto.BindLogicalTableRelationRequest;
@@ -42,6 +41,7 @@ import io.github.malonetalk.service.datasource.DatasourceWriteLockService;
 import io.github.malonetalk.service.permission.DataPermissionService;
 import io.github.malonetalk.service.semantic.RelationSemanticService;
 import io.github.malonetalk.service.semantic.RelationValidationService;
+import io.github.malonetalk.utils.PageQueryUtils;
 import io.github.malonetalk.utils.RequestAssertUtils;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.time.LocalDateTime;
@@ -70,13 +70,13 @@ public class RelationSemanticServiceImpl implements RelationSemanticService {
     private final JoinRelationHelper joinPolicy;
 
     @Override
-    public PageResponse<LogicalTableRelationResponse> getRelationPage(
+    public IPage<LogicalTableRelationResponse> getRelationPage(
             RelationSemanticPageQuery query, UserContextBo user) {
         requireDatasource(query.datasourceId());
         String normalizedTableName =
                 SemanticUtils.normalizeObjectName(query.tableName(), "tableName");
-        int pageNumber = PageResponse.resolvePage(query.page());
-        int pageSize = PageResponse.resolvePageSize(query.pageSize());
+        int pageNumber = PageQueryUtils.resolvePage(query.page());
+        int pageSize = PageQueryUtils.resolvePageSize(query.pageSize());
         boolean sortDescending = SemanticUtils.isDescendingSort(query.sortOrder());
         IPage<LogicalTableRelation> page =
                 logicalTableRelationMapper.selectPageByDatasourceIdAndSourceTable(
@@ -92,10 +92,11 @@ public class RelationSemanticServiceImpl implements RelationSemanticService {
                         sortDescending,
                         dataPermissions.roleScope(user).orElse(null));
         if (page.getTotal() == 0L) {
-            return PageResponse.empty(pageNumber, pageSize);
+            return new Page<>(pageNumber, pageSize);
         }
         List<LogicalTableRelationResponse> items = toResponses(page.getRecords());
-        return PageResponse.of(items, page.getTotal(), pageNumber, pageSize);
+        return new Page<LogicalTableRelationResponse>(pageNumber, pageSize, page.getTotal())
+                .setRecords(items);
     }
 
     @Transactional

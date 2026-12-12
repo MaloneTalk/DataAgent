@@ -24,7 +24,6 @@ import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.TableExportMapper;
 import io.github.malonetalk.model.bo.AccessScope;
-import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.QueryResult;
 import io.github.malonetalk.model.bo.TableExportCommandBo;
 import io.github.malonetalk.model.bo.TableExportResource;
@@ -37,6 +36,7 @@ import io.github.malonetalk.properties.ResultSnapshotProperties;
 import io.github.malonetalk.service.asset.ResultSnapshotService;
 import io.github.malonetalk.service.asset.TableExportService;
 import io.github.malonetalk.service.permission.SessionOwnershipService;
+import io.github.malonetalk.utils.PageQueryUtils;
 import io.github.malonetalk.utils.RequestAssertUtils;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.Comparator;
@@ -102,12 +102,11 @@ public class TableExportServiceImpl implements TableExportService {
     }
 
     @Override
-    public PageResponse<TableExportResponse> getExportPage(
-            TableExportPageQuery query, AccessScope scope) {
+    public IPage<TableExportResponse> getExportPage(TableExportPageQuery query, AccessScope scope) {
         String sessionId = SemanticUtils.trimToNull(query.sessionId());
         if (sessionId != null) ownership.requireOwnership(scope, sessionId);
-        int page = PageResponse.resolvePage(query.page());
-        int size = PageResponse.resolvePageSize(query.pageSize());
+        int page = PageQueryUtils.resolvePage(query.page());
+        int size = PageQueryUtils.resolvePageSize(query.pageSize());
         if (Boolean.TRUE.equals(query.legacy())) return legacyPage(sessionId, scope, page, size);
         List<TableExportResponse> attachments =
                 snapshots.listAvailable(scope, Optional.ofNullable(sessionId)).stream()
@@ -126,19 +125,15 @@ public class TableExportServiceImpl implements TableExportService {
                         .toList();
         List<TableExportResponse> items =
                 attachments.stream().skip((long) (page - 1) * size).limit(size).toList();
-        return PageResponse.of(items, attachments.size(), page, size);
+        return new Page<TableExportResponse>(page, size, attachments.size()).setRecords(items);
     }
 
-    private PageResponse<TableExportResponse> legacyPage(
+    private IPage<TableExportResponse> legacyPage(
             String sessionId, AccessScope scope, int page, int size) {
         IPage<TableExport> records =
                 legacyExports.selectPage(
                         new Page<>(page, size), sessionId, scope.userId().orElse(null));
-        return PageResponse.of(
-                records.getRecords().stream().map(converter::fromLegacy).toList(),
-                records.getTotal(),
-                page,
-                size);
+        return records.convert(converter::fromLegacy);
     }
 
     @Override

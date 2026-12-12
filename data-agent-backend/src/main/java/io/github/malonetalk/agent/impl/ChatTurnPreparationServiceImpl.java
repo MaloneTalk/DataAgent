@@ -25,7 +25,6 @@ import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
-import io.github.malonetalk.infrastructure.execution.ChatExecutionRegistry.Execution;
 import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.ChatCommandBo;
 import io.github.malonetalk.model.bo.PreparedChatTurnBo;
@@ -41,6 +40,7 @@ import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.permission.SessionOwnershipService;
 import io.github.malonetalk.service.session.SessionDatasourceService;
 import io.github.malonetalk.service.session.SessionService;
+import io.github.malonetalk.spi.ExecutionHandle;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -64,7 +64,7 @@ public class ChatTurnPreparationServiceImpl implements ChatTurnPreparationServic
 
     @Override
     @RequirePermission(value = PermissionEnum.ANALYSIS_CHAT_USE, userId = "#command.userId()")
-    public PreparedChatTurnBo prepare(ChatCommandBo command, Execution execution) {
+    public PreparedChatTurnBo prepare(ChatCommandBo command, ExecutionHandle execution) {
         var user = permissions.user(command.userId());
         ownership.requireOwnership(AccessScope.ownedBy(command.userId()), command.sessionId());
         List<ChatRequest.ToolResultInput> replies =

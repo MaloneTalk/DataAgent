@@ -23,45 +23,20 @@ import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
-import io.github.malonetalk.annotation.RequirePermission;
-import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.exception.BusinessErrorBuilder;
-import io.github.malonetalk.exception.ErrorCode;
-import io.github.malonetalk.exception.ErrorType;
-import io.github.malonetalk.infrastructure.python.PythonProcessRunner;
-import io.github.malonetalk.model.bo.PythonExecutionResultBo;
-import io.github.malonetalk.model.bo.QuerySnapshotBo;
-import io.github.malonetalk.model.bo.ResultExportFormat;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
-import io.github.malonetalk.model.converter.ResultPreviewConverter;
-import io.github.malonetalk.service.asset.QueryResultService;
-import io.github.malonetalk.service.asset.ResultSnapshotService;
-import io.github.malonetalk.service.metric.MetricClarificationService;
-import io.github.malonetalk.service.permission.PermissionService;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.LinkedHashMap;
-import java.util.Locale;
-import java.util.Map;
+import io.github.malonetalk.service.asset.PythonAnalysisService;
 import java.util.Optional;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** Python 工具入口只编排授权、可信输入解析和结果发布，进程资源由执行作用域管理。 */
+/** 将 Agent 参数和记忆适配到 Python 分析服务，并在工具边界转换业务错误。 */
 @RequiredArgsConstructor
 @Component
 public class ExecutePythonTool implements DataAgentTool {
-    private final MetricClarificationService clarification;
-    private final PermissionService permissions;
+    private final PythonAnalysisService analysis;
     private final ToolExceptionMapper toolExceptionMapper;
-    private final QueryResultService queryResults;
-    private final ResultSnapshotService snapshots;
-    private final ResultPreviewConverter preview;
-    private final PythonProcessRunner python;
 
-    @RequirePermission(value = PermissionEnum.ANALYSIS_PYTHON_EXECUTE, userId = "#ctx.userId()")
     @Tool(
             name = "execute_python",
             converter = ToolResultBoConverter.class,
@@ -103,109 +78,12 @@ public class ExecutePythonTool implements DataAgentTool {
             Memory memory,
             ToolCallContext ctx) {
         return toolExceptionMapper.runResult(
-                () -> executeAuthorized(resultId, code, outputFormat, memory, ctx));
-    }
-
-    private ToolResultBo executeAuthorized(
-            String resultId,
-            String code,
-            String outputFormat,
-            Memory memory,
-            ToolCallContext context) {
-        clarification.requireResolved(context);
-        Optional<String> format = authorizeExportFormat(outputFormat, context);
-        var started = python.tryStart();
-        if (started.isEmpty())
-            return failure(
-                    ErrorCode.PYTHON_CAPACITY_EXCEEDED, "Too many concurrent Python executions.");
-        try (var execution = started.orElseThrow()) {
-            QuerySnapshotBo source = queryResults.resolve(resultId, memory.getMessages(), context);
-            PythonExecutionResultBo result = execution.run(code, source.result(), format);
-            return result.failureCode()
-                    .map(errorCode -> failure(errorCode, result.output()))
-                    .orElseGet(() -> saveResult(code, source, result, format, context));
-        }
-    }
-
-    private Optional<String> authorizeExportFormat(String outputFormat, ToolCallContext context) {
-        Optional<String> format =
-                Optional.ofNullable(outputFormat)
-                        .map(String::trim)
-                        .filter(value -> !value.isEmpty())
-                        .map(value -> value.toLowerCase(Locale.ROOT));
-        if (format.isPresent()) {
-            if (!ResultExportFormat.SUPPORTED.contains(format.orElseThrow()))
-                throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
-                        .message("output_format must be csv, xlsx or json.")
-                        .toException();
-            permissions.require(context.userId(), PermissionEnum.ASSET_EXPORT_CREATE);
-        }
-        return format;
-    }
-
-    /** 根据进程提供的失败类型给出恢复步骤；诊断输出随统一错误协议保留，供 Agent 修正代码。 */
-    private ToolResultBo failure(ErrorCode errorCode, String output) {
-        ErrorType type =
-                switch (errorCode) {
-                    case REQUEST_TIMEOUT -> ErrorType.PYTHON_TIMEOUT;
-                    case REQUEST_CANCELLED -> ErrorType.PYTHON_CANCELLED;
-                    case PYTHON_CAPACITY_EXCEEDED -> ErrorType.PYTHON_BUSY;
-                    case PAYLOAD_TOO_LARGE -> ErrorType.PYTHON_RESULT_LIMIT;
-                    case PYTHON_EXECUTION_FAILED -> ErrorType.PYTHON_ANALYSIS_FAILED;
-                    default -> ErrorType.defaultFor(errorCode);
-                };
-        return toolExceptionMapper.failure(
-                BusinessErrorBuilder.forType(type).message(output).build());
-    }
-
-    /** 沿用源结果的授权信息，保存到当前会话，发布完成后才允许执行作用域清理导出临时文件。 */
-    private ToolResultBo saveResult(
-            String code,
-            QuerySnapshotBo source,
-            PythonExecutionResultBo result,
-            Optional<String> format,
-            ToolCallContext context) {
-        QuerySnapshotBo derived =
-                source.toBuilder()
-                        .resultId(UUID.randomUUID().toString())
-                        .result(result.result().orElseThrow())
-                        .sourceResultId(source.resultId())
-                        .code(code)
-                        .build();
-        Optional<String> completeDisplay = preview.formatComplete(derived.result());
-        boolean automaticExport = completeDisplay.isEmpty() && format.isEmpty();
-        if (automaticExport)
-            permissions.require(context.userId(), PermissionEnum.ASSET_EXPORT_CREATE);
-        var reference =
-                automaticExport
-                        ? snapshots.saveWithCsv(derived, context)
-                        : snapshots.save(derived, context, result.exportFile());
-        Optional<String> fileFormat = automaticExport ? Optional.of("csv") : format;
-        Map<String, Object> metadata = new LinkedHashMap<>();
-        metadata.put("success", true);
-        metadata.put(QuerySnapshotBo.METADATA_KEY, reference);
-        metadata.put("displayedCompletely", completeDisplay.isPresent());
-        String text =
-                "Result ID: "
-                        + derived.resultId()
-                        + "\n"
-                        + completeDisplay.orElseGet(
-                                () ->
-                                        "计算完成，共 "
-                                                + derived.result().totalRows()
-                                                + " 行。结果超出聊天展示范围，完整结果已保存为文件，请下载查看。");
-        if (fileFormat.isPresent()) {
-            String url =
-                    "/api/results/"
-                            + derived.resultId()
-                            + "/download?format="
-                            + fileFormat.orElseThrow()
-                            + "&sessionId="
-                            + URLEncoder.encode(context.sessionId(), StandardCharsets.UTF_8);
-            metadata.put("downloadUrl", url);
-            metadata.put("outputFormat", fileFormat.orElseThrow());
-            text += "\nDownload URL: " + url;
-        }
-        return new ToolResultBo(text, metadata);
+                () ->
+                        analysis.analyze(
+                                resultId,
+                                code,
+                                Optional.ofNullable(outputFormat),
+                                memory.getMessages(),
+                                ctx));
     }
 }

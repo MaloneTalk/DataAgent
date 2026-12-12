@@ -15,32 +15,20 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.model.bo;
+package io.github.malonetalk.utils;
 
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
-import io.github.malonetalk.model.vo.BaseVo;
-import java.util.Collections;
-import java.util.List;
 
-public record PageResponse<T>(
-        int page,
-        int pageSize,
-        long total,
-        int totalPages,
-        boolean hasPrevious,
-        boolean hasNext,
-        List<T> items)
-        implements BaseVo {
-
+/** 分页请求的默认值和大小限制，不承载业务记录或 HTTP 响应字段。 */
+public final class PageQueryUtils {
     private static final int DEFAULT_PAGE = 1;
     private static final int DEFAULT_PAGE_SIZE = 20;
     private static final int MAX_PAGE_SIZE = 100;
 
-    public PageResponse {
-        items = items == null ? Collections.emptyList() : List.copyOf(items);
-    }
+    private PageQueryUtils() {}
 
+    /** 未指定页码时使用第一页，并拒绝非正页码。 */
     public static int resolvePage(Integer page) {
         int resolvedPage = page == null ? DEFAULT_PAGE : page;
         if (resolvedPage < 1) {
@@ -51,6 +39,7 @@ public record PageResponse<T>(
         return resolvedPage;
     }
 
+    /** 未指定页大小时使用 20，限制每页最多 100 条。 */
     public static int resolvePageSize(Integer pageSize) {
         int resolvedPageSize = pageSize == null ? DEFAULT_PAGE_SIZE : pageSize;
         if (resolvedPageSize < 1) {
@@ -64,22 +53,5 @@ public record PageResponse<T>(
                     .toException();
         }
         return resolvedPageSize;
-    }
-
-    public static <T> PageResponse<T> of(List<T> items, long total, int page, int pageSize) {
-        long safeTotal = Math.max(0L, total);
-        int totalPages = safeTotal == 0L ? 0 : (int) ((safeTotal + pageSize - 1) / pageSize);
-        return new PageResponse<>(
-                page,
-                pageSize,
-                safeTotal,
-                totalPages,
-                totalPages > 0 && page > 1,
-                totalPages > 0 && page < totalPages,
-                items);
-    }
-
-    public static <T> PageResponse<T> empty(int page, int pageSize) {
-        return new PageResponse<>(page, pageSize, 0, 0, false, false, Collections.emptyList());
     }
 }

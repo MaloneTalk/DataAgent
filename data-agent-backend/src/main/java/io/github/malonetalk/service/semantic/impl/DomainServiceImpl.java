@@ -25,12 +25,12 @@ import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.DomainInfoMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.DomainPromptResponse;
-import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.dto.DomainCreateRequest;
 import io.github.malonetalk.model.dto.DomainPageQuery;
 import io.github.malonetalk.model.dto.DomainUpdateRequest;
 import io.github.malonetalk.model.po.DomainInfo;
 import io.github.malonetalk.service.semantic.DomainService;
+import io.github.malonetalk.utils.PageQueryUtils;
 import io.github.malonetalk.utils.RequestAssertUtils;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.time.LocalDateTime;
@@ -48,9 +48,9 @@ public class DomainServiceImpl implements DomainService {
     private final TableInfoMapper tableInfoMapper;
 
     @Override
-    public PageResponse<DomainInfo> getDomainPage(DomainPageQuery query) {
-        int pageNumber = PageResponse.resolvePage(query.page());
-        int pageSize = PageResponse.resolvePageSize(query.pageSize());
+    public IPage<DomainInfo> getDomainPage(DomainPageQuery query) {
+        int pageNumber = PageQueryUtils.resolvePage(query.page());
+        int pageSize = PageQueryUtils.resolvePageSize(query.pageSize());
         boolean sortDescending = SemanticUtils.isDescendingSort(query.sortOrder());
         IPage<DomainInfo> page =
                 domainInfoMapper.selectPage(
@@ -61,13 +61,18 @@ public class DomainServiceImpl implements DomainService {
                                 SemanticUtils.trimToNull(query.keyword()),
                                 query.sortOrder()),
                         sortDescending);
-        return PageResponse.of(page.getRecords(), page.getTotal(), pageNumber, pageSize);
+        return page;
     }
 
     @Override
-    public DomainInfo findById(Integer id) {
+    public DomainInfo requireById(Integer id) {
         RequestAssertUtils.requireNonNull(id, "id must not be null.");
-        return domainInfoMapper.selectById(id);
+        return Optional.ofNullable(domainInfoMapper.selectById(id))
+                .orElseThrow(
+                        () ->
+                                BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
+                                        .message("Domain does not exist: id=" + id)
+                                        .toException());
     }
 
     @Override
@@ -131,12 +136,7 @@ public class DomainServiceImpl implements DomainService {
     @Override
     public void delete(Integer id) {
         RequestAssertUtils.requireNonNull(id, "id must not be null.");
-        DomainInfo existing = findById(id);
-        if (existing == null) {
-            throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
-                    .message("Domain does not exist: id=" + id)
-                    .toException();
-        }
+        DomainInfo existing = requireById(id);
         if (SemanticConstants.DEFAULT_DOMAIN.equalsIgnoreCase(existing.getName())) {
             throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
                     .message("The default domain cannot be deleted: " + existing.getName())

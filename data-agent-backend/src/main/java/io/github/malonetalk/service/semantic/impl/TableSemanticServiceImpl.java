@@ -28,7 +28,6 @@ import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
 import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
-import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.TablePromptResponse;
 import io.github.malonetalk.model.bo.TableSemanticResponse;
 import io.github.malonetalk.model.bo.UserContextBo;
@@ -42,6 +41,7 @@ import io.github.malonetalk.service.datasource.DatasourceWriteLockService;
 import io.github.malonetalk.service.permission.DataPermissionService;
 import io.github.malonetalk.service.semantic.SemanticMergeService;
 import io.github.malonetalk.service.semantic.TableSemanticService;
+import io.github.malonetalk.utils.PageQueryUtils;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -70,13 +70,13 @@ public class TableSemanticServiceImpl implements TableSemanticService {
 
     @Transactional(readOnly = true)
     @Override
-    public PageResponse<TableSemanticResponse> getTablePage(
+    public IPage<TableSemanticResponse> getTablePage(
             TableSemanticPageQuery query, UserContextBo user) {
         SemanticUtils.requireDatasourceId(query.datasourceId());
-        int pageNumber = PageResponse.resolvePage(query.page());
-        int pageSize = PageResponse.resolvePageSize(query.pageSize());
+        int pageNumber = PageQueryUtils.resolvePage(query.page());
+        int pageSize = PageQueryUtils.resolvePageSize(query.pageSize());
         if (datasourceService.findById(query.datasourceId()).isEmpty()) {
-            return PageResponse.empty(pageNumber, pageSize);
+            return new Page<>(pageNumber, pageSize);
         }
         boolean sortDescending = SemanticUtils.isDescendingSort(query.sortOrder());
         IPage<TableInfo> page =
@@ -91,7 +91,7 @@ public class TableSemanticServiceImpl implements TableSemanticService {
                         sortDescending,
                         dataPermissions.roleScope(user).orElse(null));
         if (page.getRecords().isEmpty()) {
-            return PageResponse.of(List.of(), page.getTotal(), pageNumber, pageSize);
+            return new Page<>(pageNumber, pageSize, page.getTotal());
         }
         var scope = dataPermissions.loadGrantedScope(user, query.datasourceId());
         Map<Integer, Set<String>> physicalColumns =
@@ -111,7 +111,8 @@ public class TableSemanticServiceImpl implements TableSemanticService {
                                                         table.getTableName(),
                                                         table.getBusinessKeyColumns())))
                         .toList();
-        return PageResponse.of(responses, page.getTotal(), pageNumber, pageSize);
+        return new Page<TableSemanticResponse>(pageNumber, pageSize, page.getTotal())
+                .setRecords(responses);
     }
 
     /** 仅为可见且有物理表的业务键加载列，避免分页装配引入无权读取的字段。 */

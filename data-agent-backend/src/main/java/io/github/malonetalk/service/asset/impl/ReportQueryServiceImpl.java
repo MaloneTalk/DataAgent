@@ -24,15 +24,14 @@ import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.ReportMapper;
 import io.github.malonetalk.model.bo.AccessScope;
-import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.ReportResponse;
 import io.github.malonetalk.model.converter.ReportConverter;
 import io.github.malonetalk.model.dto.ReportPageQuery;
 import io.github.malonetalk.model.po.Report;
 import io.github.malonetalk.service.asset.ReportQueryService;
+import io.github.malonetalk.utils.PageQueryUtils;
 import io.github.malonetalk.utils.RequestAssertUtils;
 import io.github.malonetalk.utils.SemanticUtils;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -44,9 +43,9 @@ public class ReportQueryServiceImpl implements ReportQueryService {
     private final ReportConverter reportConverter;
 
     @Override
-    public PageResponse<ReportResponse> getReportPage(ReportPageQuery query, AccessScope scope) {
-        int pageNumber = PageResponse.resolvePage(query.page());
-        int pageSize = PageResponse.resolvePageSize(query.pageSize());
+    public IPage<ReportResponse> getReportPage(ReportPageQuery query, AccessScope scope) {
+        int pageNumber = PageQueryUtils.resolvePage(query.page());
+        int pageSize = PageQueryUtils.resolvePageSize(query.pageSize());
         boolean sortDescending = SemanticUtils.isDescendingSort(query.sortOrder());
         IPage<Report> page =
                 reportMapper.selectPage(
@@ -59,9 +58,7 @@ public class ReportQueryServiceImpl implements ReportQueryService {
                                 query.sortOrder()),
                         sortDescending,
                         scope.userId().orElse(null));
-        List<ReportResponse> responses =
-                page.getRecords().stream().map(reportConverter::toResponse).toList();
-        return PageResponse.of(responses, page.getTotal(), pageNumber, pageSize);
+        return page.convert(reportConverter::toResponse);
     }
 
     /** 内部报告内容查询；会话历史调用方须先校验会话范围，不直接作为公开详情接口。 */

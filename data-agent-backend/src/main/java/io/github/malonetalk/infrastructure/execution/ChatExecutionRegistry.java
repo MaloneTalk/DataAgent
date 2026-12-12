@@ -19,8 +19,8 @@ package io.github.malonetalk.infrastructure.execution;
 
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
-import io.github.malonetalk.model.bo.ExecutionHandle;
-import io.github.malonetalk.model.bo.ExecutionHandle.QueryHandle;
+import io.github.malonetalk.spi.ExecutionHandle;
+import io.github.malonetalk.spi.ExecutionHandle.QueryHandle;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Duration;

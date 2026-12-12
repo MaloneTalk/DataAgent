@@ -21,6 +21,7 @@ import io.github.malonetalk.model.bo.ResultExportAttachmentBo;
 import io.github.malonetalk.model.bo.ResultSnapshotMetadataBo;
 import io.github.malonetalk.model.bo.TableExportResponse;
 import io.github.malonetalk.model.po.TableExport;
+import io.github.malonetalk.utils.ResultDownloadUrlUtils;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import org.springframework.stereotype.Component;
@@ -42,12 +43,8 @@ public class TableExportConverter {
                 .format(attachment.format())
                 .legacy(false)
                 .downloadUrl(
-                        "/api/results/"
-                                + resultId
-                                + "/download?format="
-                                + attachment.format()
-                                + "&sessionId="
-                                + URLEncoder.encode(metadata.sessionId(), StandardCharsets.UTF_8))
+                        ResultDownloadUrlUtils.resultDownload(
+                                metadata.sessionId(), resultId, attachment.format()))
                 .build();
     }
 

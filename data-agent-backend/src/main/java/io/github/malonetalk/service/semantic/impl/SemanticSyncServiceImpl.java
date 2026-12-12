@@ -17,12 +17,13 @@
  */
 package io.github.malonetalk.service.semantic.impl;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.infrastructure.datasource.SchemaReader;
 import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
-import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.PhysicalTableCandidateResponse;
 import io.github.malonetalk.model.bo.PhysicalTableInfo;
 import io.github.malonetalk.model.bo.SyncTableResult;
@@ -37,10 +38,11 @@ import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.DatasourceWriteLockService;
+import io.github.malonetalk.service.datasource.TableAvailabilityService;
 import io.github.malonetalk.service.semantic.SemanticSyncApplyService;
 import io.github.malonetalk.service.semantic.SemanticSyncResultService;
 import io.github.malonetalk.service.semantic.SemanticSyncService;
-import io.github.malonetalk.spi.TableAvailabilityPolicy;
+import io.github.malonetalk.utils.PageQueryUtils;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -65,15 +67,15 @@ public class SemanticSyncServiceImpl implements SemanticSyncService {
     private final SchemaReader schemaReader;
     private final SemanticSyncApplyService semanticSyncApplyService;
     private final SemanticSyncResultService semanticSyncResultService;
-    private final TableAvailabilityPolicy csvAccess;
+    private final TableAvailabilityService csvAccess;
     private final SemanticSyncConverter converter;
 
     @Override
-    public PageResponse<PhysicalTableCandidateResponse> getPhysicalTableCandidates(
+    public IPage<PhysicalTableCandidateResponse> getPhysicalTableCandidates(
             PhysicalTableCandidatePageQuery query) {
         DatasourcePo datasource = requireDatasource(query.datasourceId());
-        int pageNumber = PageResponse.resolvePage(query.page());
-        int pageSize = PageResponse.resolvePageSize(query.pageSize());
+        int pageNumber = PageQueryUtils.resolvePage(query.page());
+        int pageSize = PageQueryUtils.resolvePageSize(query.pageSize());
         String keyword = SemanticUtils.trimToNull(query.keyword());
         Comparator<PhysicalTableInfo> comparator =
                 Comparator.comparing(PhysicalTableInfo::tableName, String.CASE_INSENSITIVE_ORDER);
@@ -117,7 +119,8 @@ public class SemanticSyncServiceImpl implements SemanticSyncService {
                                                                 table.tableName(),
                                                                 "Missing physical tableName."))))
                         .toList();
-        return PageResponse.of(responses, filteredTables.size(), pageNumber, pageSize);
+        return new Page<PhysicalTableCandidateResponse>(pageNumber, pageSize, filteredTables.size())
+                .setRecords(responses);
     }
 
     private List<PhysicalTableInfo> loadCandidateTables(

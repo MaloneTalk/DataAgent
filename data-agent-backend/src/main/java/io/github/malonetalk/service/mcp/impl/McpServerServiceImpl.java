@@ -21,6 +21,8 @@ import io.github.malonetalk.enums.Status;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.McpServerMapper;
+import io.github.malonetalk.model.converter.McpServerConverter;
+import io.github.malonetalk.model.dto.McpServerRequest;
 import io.github.malonetalk.model.po.McpServer;
 import io.github.malonetalk.service.mcp.McpServerService;
 import java.time.LocalDateTime;
@@ -35,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class McpServerServiceImpl implements McpServerService {
     private final McpServerMapper mcpServerMapper;
+    private final McpServerConverter converter;
 
     @Override
     public List<McpServer> findAll() {
@@ -54,7 +57,8 @@ public class McpServerServiceImpl implements McpServerService {
     /** 创建时校验名称冲突并采用默认启用状态。 */
     @Transactional
     @Override
-    public McpServer create(McpServer server) {
+    public McpServer create(McpServerRequest request) {
+        McpServer server = converter.toEntity(request);
         requireUniqueName(server.getName(), Optional.empty());
         server.setStatus(Status.ACTIVE.getCode());
         server.setCreateTime(LocalDateTime.now());
@@ -66,7 +70,8 @@ public class McpServerServiceImpl implements McpServerService {
     /** 修改连接配置时保留既有启停状态，状态变更使用独立操作。 */
     @Transactional
     @Override
-    public McpServer update(Integer id, McpServer server) {
+    public McpServer update(Integer id, McpServerRequest request) {
+        McpServer server = converter.toEntity(request);
         McpServer existing = requireById(id);
         requireUniqueName(server.getName(), Optional.of(id));
         server.setId(id);

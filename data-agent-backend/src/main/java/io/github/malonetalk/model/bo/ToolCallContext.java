@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.model.bo;
 
+import io.github.malonetalk.spi.ExecutionHandle;
 import java.util.List;
 import java.util.Optional;
 import lombok.Builder;

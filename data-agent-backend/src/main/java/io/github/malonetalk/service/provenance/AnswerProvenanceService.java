@@ -17,10 +17,10 @@
  */
 package io.github.malonetalk.service.provenance;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.DataEvidenceBo;
 import io.github.malonetalk.model.bo.ChatStreamEvent;
-import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.dto.DataEvidencePageQuery;
 import java.util.List;
 
@@ -31,7 +31,7 @@ public interface AnswerProvenanceService {
     void deleteSession(String sessionId);
 
     /** 按指定访问范围和筛选条件分页读取数据证据。 */
-    PageResponse<DataEvidenceBo> getPage(DataEvidencePageQuery query, AccessScope scope);
+    IPage<DataEvidenceBo> getPage(DataEvidencePageQuery query, AccessScope scope);
 
     /** 锁定当前回答证据后合并本次工具事件并保存，避免覆盖已有证据。 */
     void save(String sessionId, String answerId, List<ChatStreamEvent> events, String status);

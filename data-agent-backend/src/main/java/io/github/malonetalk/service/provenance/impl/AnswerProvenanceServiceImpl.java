@@ -25,11 +25,11 @@ import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.DataEvidenceBo;
 import io.github.malonetalk.model.bo.ChatStreamEvent;
-import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.converter.AnswerProvenanceConverter;
 import io.github.malonetalk.model.dto.DataEvidencePageQuery;
 import io.github.malonetalk.model.po.AnswerProvenancePo;
 import io.github.malonetalk.service.provenance.AnswerProvenanceService;
+import io.github.malonetalk.utils.PageQueryUtils;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.List;
 import java.util.Optional;
@@ -54,15 +54,15 @@ public class AnswerProvenanceServiceImpl implements AnswerProvenanceService {
 
     /** 先限制可见会话，再分页；本人没有会话时直接返回空页，不能退化成无条件查询。 */
     @Override
-    public PageResponse<DataEvidenceBo> getPage(DataEvidencePageQuery query, AccessScope scope) {
-        int pageNumber = PageResponse.resolvePage(query.page());
-        int pageSize = PageResponse.resolvePageSize(query.pageSize());
+    public IPage<DataEvidenceBo> getPage(DataEvidencePageQuery query, AccessScope scope) {
+        int pageNumber = PageQueryUtils.resolvePage(query.page());
+        int pageSize = PageQueryUtils.resolvePageSize(query.pageSize());
         String sessionId = SemanticUtils.trimToNull(query.sessionId());
         List<String> sessionIds =
                 scope.userId().map(userSessionMapper::selectSessionIdsByUserId).orElse(null);
         if (sessionIds != null
                 && (sessionIds.isEmpty() || sessionId != null && !sessionIds.contains(sessionId))) {
-            return PageResponse.empty(pageNumber, pageSize);
+            return new Page<>(pageNumber, pageSize);
         }
 
         IPage<AnswerProvenancePo> page =
@@ -85,7 +85,7 @@ public class AnswerProvenanceServiceImpl implements AnswerProvenanceService {
                                                                         value))
                                                 .stream())
                         .toList();
-        return PageResponse.of(evidence, page.getTotal(), pageNumber, pageSize);
+        return new Page<DataEvidenceBo>(pageNumber, pageSize, page.getTotal()).setRecords(evidence);
     }
 
     @Transactional

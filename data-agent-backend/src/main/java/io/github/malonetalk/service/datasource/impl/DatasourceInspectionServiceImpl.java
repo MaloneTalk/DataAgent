@@ -29,7 +29,7 @@ import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.datasource.DatasourceInspectionService;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.DatasourceService;
-import io.github.malonetalk.spi.TableAvailabilityPolicy;
+import io.github.malonetalk.service.datasource.TableAvailabilityService;
 import java.sql.SQLException;
 import java.util.Comparator;
 import java.util.List;
@@ -47,7 +47,7 @@ public class DatasourceInspectionServiceImpl implements DatasourceInspectionServ
     private final DynamicDataSourceManager dynamicDataSourceManager;
     private final SchemaReader schemaReader;
     private final DatasourceConverter converter;
-    private final TableAvailabilityPolicy csvAccess;
+    private final TableAvailabilityService csvAccess;
 
     @Override
     public DatasourceTestBo testConnection(Integer id) {

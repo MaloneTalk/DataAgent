@@ -20,11 +20,10 @@ package io.github.malonetalk.controller;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.enums.Status;
-import io.github.malonetalk.model.bo.McpServerResponse;
 import io.github.malonetalk.model.converter.McpServerConverter;
 import io.github.malonetalk.model.dto.McpServerRequest;
-import io.github.malonetalk.model.po.McpServer;
 import io.github.malonetalk.model.vo.ListVo;
+import io.github.malonetalk.model.vo.McpServerResponse;
 import io.github.malonetalk.model.vo.ScalarVo;
 import io.github.malonetalk.service.mcp.McpServerService;
 import jakarta.validation.Valid;
@@ -50,9 +49,8 @@ public class McpServerController {
     @GetMapping
     @RequirePermission(PermissionEnum.SYS_MCP_READ)
     public ListVo<McpServerResponse> findAll() {
-        List<McpServer> list = mcpServerService.findAll();
         List<McpServerResponse> responses =
-                list.stream().map(mcpServerConverter::toResponse).toList();
+                mcpServerService.findAll().stream().map(mcpServerConverter::toResponse).toList();
         return new ListVo<>(responses);
     }
 
@@ -65,16 +63,14 @@ public class McpServerController {
     @PostMapping
     @RequirePermission(PermissionEnum.SYS_MCP_UPDATE)
     public McpServerResponse save(@Valid @RequestBody McpServerRequest request) {
-        return mcpServerConverter.toResponse(
-                mcpServerService.create(mcpServerConverter.toEntity(request)));
+        return mcpServerConverter.toResponse(mcpServerService.create(request));
     }
 
     @PutMapping("/{id}")
     @RequirePermission(PermissionEnum.SYS_MCP_UPDATE)
     public McpServerResponse update(
             @PathVariable Integer id, @Valid @RequestBody McpServerRequest request) {
-        return mcpServerConverter.toResponse(
-                mcpServerService.update(id, mcpServerConverter.toEntity(request)));
+        return mcpServerConverter.toResponse(mcpServerService.update(id, request));
     }
 
     @DeleteMapping("/{id}")
@@ -101,9 +97,10 @@ public class McpServerController {
     @GetMapping("/status/{status}")
     @RequirePermission(PermissionEnum.SYS_MCP_READ)
     public ListVo<McpServerResponse> findByStatus(@PathVariable String status) {
-        List<McpServer> list = mcpServerService.findByStatus(status);
         List<McpServerResponse> responses =
-                list.stream().map(mcpServerConverter::toResponse).toList();
+                mcpServerService.findByStatus(status).stream()
+                        .map(mcpServerConverter::toResponse)
+                        .toList();
         return new ListVo<>(responses);
     }
 }

@@ -86,12 +86,7 @@ public class DatasourceController {
     @RequirePermission(PermissionEnum.SYS_ROLE_GRANT)
     public ListVo<DatasourceObjectVo> listObjects(@PathVariable Integer id) {
         return new ListVo<>(
-                metadata.objects(id).stream()
-                        .map(
-                                table ->
-                                        new DatasourceObjectVo(
-                                                table.getTableName(), table.getObjectType()))
-                        .toList());
+                metadata.objects(id).stream().map(datasourceConverter::toObjectVo).toList());
     }
 
     /** 返回某数据源下所有表的列名，供列级权限配置使用。 */
@@ -165,13 +160,7 @@ public class DatasourceController {
         var user = holder.checkAndGet();
         return new ListVo<>(
                 datasourceOptions.options(user).stream()
-                        .map(
-                                ds ->
-                                        new DatasourceOptionVo(
-                                                ds.getId(),
-                                                ds.getName(),
-                                                ds.getType(),
-                                                ds.getStatus()))
+                        .map(datasourceConverter::toOptionVo)
                         .toList());
     }
 

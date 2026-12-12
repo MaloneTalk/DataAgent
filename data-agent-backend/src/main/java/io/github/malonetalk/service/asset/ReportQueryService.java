@@ -17,8 +17,8 @@
  */
 package io.github.malonetalk.service.asset;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.malonetalk.model.bo.AccessScope;
-import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.ReportResponse;
 import io.github.malonetalk.model.dto.ReportPageQuery;
 
@@ -29,7 +29,7 @@ public interface ReportQueryService {
      * 在 scope 指定的报告所属用户范围内，按 query 的会话、关键词和时间排序条件分页查询报告。
      * 自动补齐合法的页码和每页条数，返回报告展示数据及匹配总数。
      */
-    PageResponse<ReportResponse> getReportPage(ReportPageQuery query, AccessScope scope);
+    IPage<ReportResponse> getReportPage(ReportPageQuery query, AccessScope scope);
 
     /**
      * 读取指定 ID 的报告内容和展示信息，ID 为空或报告不存在时拒绝。

@@ -19,10 +19,12 @@ package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.model.bo.PageResponse;
+import io.github.malonetalk.model.converter.BatchQueryConverter;
+import io.github.malonetalk.model.converter.EvidenceResponseConverter;
 import io.github.malonetalk.model.dto.DataEvidencePageQuery;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.vo.AnswerProvenanceVo.DataEvidenceVo;
+import io.github.malonetalk.model.vo.BatchQueryVo;
 import io.github.malonetalk.service.provenance.AnswerProvenanceService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -37,16 +39,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class DataEvidenceController {
     private final AnswerProvenanceService provenance;
     private final UserContextHolder users;
-    private final io.github.malonetalk.model.converter.EvidenceResponseConverter converter;
+    private final EvidenceResponseConverter converter;
 
     @GetMapping
     @RequirePermission(PermissionEnum.ASSET_EVIDENCE_READ)
-    public PageResponse<DataEvidenceVo> listDataEvidence(@Valid DataEvidencePageQuery query) {
-        var page = provenance.getPage(query, users.requireAccessScope());
-        return PageResponse.of(
-                page.items().stream().map(converter::toVo).toList(),
-                page.total(),
-                page.page(),
-                page.pageSize());
+    public BatchQueryVo<DataEvidenceVo> listDataEvidence(@Valid DataEvidencePageQuery query) {
+        return BatchQueryConverter.toVo(
+                provenance.getPage(query, users.requireAccessScope()), converter::toVo);
     }
 }

@@ -163,9 +163,9 @@ Python 失败同样返回完整的 `code`、`errorCode`、`message`、`hint`；`
 | `service.mcp` / `service.tool` | MCP 配置业务与工具风险检查 |
 | `service.<业务域>.impl` | 对应业务域的 `XxxServiceImpl` 实现，协调业务步骤并维护事务边界 |
 | `task.csv` | `CsvImportWorker` 领取、调度 CSV 导入任务，调用 CSV 服务完成处理 |
-| `spi` | `TableAvailabilityPolicy` 提供托管表可用性约束；`TableDeletionParticipant` 由语义、指标、权限域分别承担引用检查与元数据清理 |
+| `spi` | `ExecutionHandle` 提供取消与 JDBC 执行控制契约；`TableDeletionParticipant` 由语义、指标、权限域分别承担引用检查与元数据清理 |
 | `infrastructure.datasource` | 动态连接管理、数据源类型与 `SchemaReader` JDBC 元数据读取 |
-| `infrastructure.sql` / `infrastructure.execution` | `SqlExecutor` 仅负责 JDBC 执行、限流与取消探活；`ChatExecutionRegistry.Execution` 实现 `model.bo.ExecutionHandle` |
+| `infrastructure.sql` / `infrastructure.execution` | `SqlExecutor` 仅负责 JDBC 执行、限流与取消探活；`ChatExecutionRegistry.Execution` 实现 `spi.ExecutionHandle` |
 | `infrastructure.result` / `infrastructure.python` | 结果文件读写与清理，以及 Python 子进程、并发许可和临时目录的生命周期管理 |
 | `interceptor` / `model.holder` | HTTP 鉴权、审计填充、当前用户上下文 |
 | `model.po` / `model.dto` / `model.vo` / `model.bo` | 持久化、请求、响应与内部业务模型；新 PO 继承 `BasePo`，新对外 VO 实现 `BaseVo`；共享 `ToolCallContext` 位于 BO 层 |
@@ -189,9 +189,11 @@ Controller 负责 HTTP 适配，Service 负责业务能力和事务，Mapper 负
 
 `SessionHistoryConverter` 还原历史轮次，`SessionEventConverter` 和 `SessionToolResultConverter` 负责 SDK 事件与项目事件结构之间的映射；报告查询仍由工具结果 Handler 完成。`ResultSnapshotConverter` 分别还原历史快照描述和内联数据行，`QueryResultService` 必须先完成授权及加载前校验，再调用数据行转换，保持结果读取边界。
 
+`SessionChartService` 为实时事件和历史回放统一填充已授权的图表数据，调用方不引用 `impl` 内部类。`ChatTurnPreparationService` 仅接收 `ExecutionHandle` 行为契约。`PythonAnalysisService` 协调分析权限、完整快照读取、Python 进程及结果发布，工具只适配参数和异常；下载 URL 统一由 `ResultDownloadUrlUtils` 生成。
+
 只有职责独立且有实际调用需求时才增加业务服务，避免为了缩短文件增加转发层。资源获取与释放由同一个生命周期管理对象负责：Python 执行在结果发布后关闭临时目录并归还并发许可；结果文件创建成功后才发布元数据，发布失败时清理本次新建文件。
 
-数据源、指标、报告按实际读写职责拆分查询服务与写服务，共用现有数据库；这是代码职责分离，不引入第二套数据库或异步投影。语义表列读取统一经 `SemanticMetadataQueryService`，写入仍由对应领域服务协调原子 Mapper 操作。CSV 删除通过 `TableDeletionParticipant` 调用各领域的引用检查和清理能力，CSV 可用性通过 `TableAvailabilityPolicy` 提供，避免领域之间互相注入实现类。
+数据源、指标、报告按实际读写职责拆分查询服务与写服务，共用现有数据库；这是代码职责分离，不引入第二套数据库或异步投影。语义表列读取统一经 `SemanticMetadataQueryService`，写入仍由对应领域服务协调原子 Mapper 操作。CSV 删除通过 `TableDeletionParticipant` 调用各领域的引用检查和清理能力，CSV 可用性通过 `service.datasource.TableAvailabilityService` 提供，避免领域之间互相注入实现类。
 
 内部资源可见范围使用 sealed interface `AccessScope`，显式传递 `All` 或 `OwnedBy(userId)`；不会把缺失用户身份解释为全量权限。`service.permission.SessionOwnershipService` 统一决定会话读取范围并执行归属校验；证据等资产使用各自授权范围。只有在 Mapper 的可选过滤条件边界，才将已明确授权的全量范围转换成空查询参数。
 
@@ -201,7 +203,7 @@ Controller 负责 HTTP 适配，Service 负责业务能力和事务，Mapper 负
 
 纯配置对象位于 `properties`，`config` 保留装配配置。`SchemaReader` 只读取 JDBC 元数据，CSV 表发布状态由调用它的业务服务筛选。`ResultSnapshotService` 统一快照、附件、会话归属、取消与下载生命周期；文件和目录操作集中在 `infrastructure.result`，附件写入统一由 `ResultExportFileStore` 承担。`QueryResultService` 只解析并重新授权会话结果，通用工具历史扫描由纯 Helper 完成。
 
-旧 `entity`、`convertor` 和 `common.Result` 已移除。Controller 返回实现 `BaseVo` 的响应对象，由 `BaseVoResponseAdvice` 统一包装；列表、标量和字段校验错误保持原有 JSON 形状。
+旧 `entity`、`convertor` 和 `common.Result` 已移除。Controller 返回实现 `BaseVo` 的响应对象，由 `BaseVoResponseAdvice` 统一包装；列表、标量和字段校验错误保持原有 JSON 形状。 `model.bo` 不依赖 HTTP VO；业务分页返回 `IPage`，由 Controller 经 `BatchQueryConverter` 统一转换为七字段 `BatchQueryVo`。数据库列表继续使用 MyBatis-Plus 分页查询；快照附件来自本地文件、物理表候选来自 JDBC 元数据，这两类仍在内存中筛选分页，使用 `IPage` 作为结果结构不代表执行了数据库分页。
 
 ### 错误定义与组装
 
@@ -245,6 +247,11 @@ SQL 表列投影、会话和快照归属、业务状态及条件性权限继续�
 ### 分层约束与验证
 
 包之间不得存在依赖循环；Controller 不依赖 Mapper 或 SDK 消息；Mapper 不反向依赖 Service、Agent 或 Controller；Converter 不调用业务服务或持久层；业务服务不依赖 `agent`、HTTP VO 或旧 `dto` 包。
+
+`ArchitectureTest` 使用 [ArchUnit](https://www.archunit.org/userguide/html/000_Index.html) 检查生产字节码，不启动 Spring 或外部服务。六组守护规则涵盖：顶层包、Service 子包、Model 子包和完整包四个粒度无环；Infrastructure 不依赖 Service/Agent/Mapper；Helper 不依赖 Service/Infrastructure；Model 不依赖 Infrastructure/Service 且 BO 不依赖 VO；Service 不使用 UserContextHolder/VO；项目代码禁止跨包访问 `impl` 类型。
+
+仅运行架构守护可执行 `mvn -f data-agent-backend/pom.xml -Dtest=ArchitectureTest clean test`。类或包迁移后先清理旧编译产物，避免已删除类的字节码被纳入检查。
+
 
 
 ## 4. MCP 配置管理

@@ -27,7 +27,6 @@ import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.ColumnPromptResponse;
 import io.github.malonetalk.model.bo.ColumnSemanticResponse;
-import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.SemanticConverter;
 import io.github.malonetalk.model.dto.ColumnSemanticPageQuery;
@@ -39,6 +38,7 @@ import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.permission.DataPermissionService;
 import io.github.malonetalk.service.semantic.ColumnSemanticService;
 import io.github.malonetalk.service.semantic.SemanticMergeService;
+import io.github.malonetalk.utils.PageQueryUtils;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -64,16 +64,16 @@ public class ColumnSemanticServiceImpl implements ColumnSemanticService {
     private final SemanticConverter semanticConverter;
 
     @Override
-    public PageResponse<ColumnSemanticResponse> getColumnPage(
+    public IPage<ColumnSemanticResponse> getColumnPage(
             ColumnSemanticPageQuery query, UserContextBo user) {
         SemanticUtils.requireDatasourceId(query.datasourceId());
         String normalizedTableName =
                 SemanticUtils.requireTrimmed(
                         query.tableName(), "Missing tableName for column semantic page query.");
-        int pageNumber = PageResponse.resolvePage(query.page());
-        int pageSize = PageResponse.resolvePageSize(query.pageSize());
+        int pageNumber = PageQueryUtils.resolvePage(query.page());
+        int pageSize = PageQueryUtils.resolvePageSize(query.pageSize());
         if (datasourceService.findById(query.datasourceId()).isEmpty()) {
-            return PageResponse.empty(pageNumber, pageSize);
+            return new Page<>(pageNumber, pageSize);
         }
         boolean sortDescending = SemanticUtils.isDescendingSort(query.sortOrder());
         IPage<ColumnInfo> page =
@@ -88,14 +88,10 @@ public class ColumnSemanticServiceImpl implements ColumnSemanticService {
                                 query.sortOrder()),
                         sortDescending,
                         dataPermissions.roleScope(user).orElse(null));
-        List<ColumnSemanticResponse> responses =
-                page.getRecords().stream()
-                        .map(
-                                column ->
-                                        semanticConverter.toResponse(
-                                                column, SemanticAvailabilityHelper.status(column)))
-                        .toList();
-        return PageResponse.of(responses, page.getTotal(), pageNumber, pageSize);
+        return page.convert(
+                column ->
+                        semanticConverter.toResponse(
+                                column, SemanticAvailabilityHelper.status(column)));
     }
 
     @Override

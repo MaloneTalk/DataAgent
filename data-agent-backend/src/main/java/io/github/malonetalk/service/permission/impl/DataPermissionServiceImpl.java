@@ -29,8 +29,8 @@ import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.RoleTablePermission;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
+import io.github.malonetalk.service.datasource.TableAvailabilityService;
 import io.github.malonetalk.service.permission.DataPermissionService;
-import io.github.malonetalk.spi.TableAvailabilityPolicy;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
@@ -47,7 +47,7 @@ public class DataPermissionServiceImpl implements DataPermissionService {
     private final RoleTablePermissionMapper tables;
     private final RoleHiddenColumnMapper columns;
     private final DatasourceQueryService datasources;
-    private final TableAvailabilityPolicy csvAccess;
+    private final TableAvailabilityService csvAccess;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Override

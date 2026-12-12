@@ -15,26 +15,20 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.model.bo;
+package io.github.malonetalk.model.vo;
 
-import java.sql.PreparedStatement;
+import io.github.malonetalk.model.bo.SyncTableResult;
+import java.util.List;
 
-/** Cancellation boundary shared by tools and JDBC execution, independent of the chat registry. */
-public interface ExecutionHandle {
-    void checkCancelled();
-
-    QueryHandle track(PreparedStatement statement);
-
-    interface QueryHandle extends AutoCloseable {
-        boolean cancelled();
-
-        void checkCancelled();
-
-        void awaitCancellation();
-
-        void unconfirmed();
-
-        @Override
-        void close();
-    }
-}
+/** 语义同步完成后的 HTTP 统计响应。 */
+public record SyncTableSemanticsVo(
+        int addedTables,
+        int reactivatedTables,
+        int updatedTables,
+        int missingTablesMarked,
+        int addedColumns,
+        int reactivatedColumns,
+        int updatedColumns,
+        int missingColumnsMarked,
+        List<SyncTableResult> results)
+        implements BaseVo {}

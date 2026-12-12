@@ -19,11 +19,12 @@ package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.TableExportResource;
 import io.github.malonetalk.model.bo.TableExportResponse;
+import io.github.malonetalk.model.converter.BatchQueryConverter;
 import io.github.malonetalk.model.dto.TableExportPageQuery;
 import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.vo.BatchQueryVo;
 import io.github.malonetalk.model.vo.ScalarVo;
 import io.github.malonetalk.service.asset.TableExportService;
 import jakarta.validation.Valid;
@@ -49,8 +50,9 @@ public class TableExportController {
 
     @GetMapping
     @RequirePermission(PermissionEnum.ASSET_EXPORT_READ)
-    public PageResponse<TableExportResponse> findExports(@Valid TableExportPageQuery query) {
-        return tableExportService.getExportPage(query, userContextHolder.requireAccessScope());
+    public BatchQueryVo<TableExportResponse> findExports(@Valid TableExportPageQuery query) {
+        return BatchQueryConverter.toVo(
+                tableExportService.getExportPage(query, userContextHolder.requireAccessScope()));
     }
 
     @GetMapping("/{id}/download")

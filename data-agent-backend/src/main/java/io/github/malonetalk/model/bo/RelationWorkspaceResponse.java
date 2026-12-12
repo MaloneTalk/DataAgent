@@ -17,10 +17,10 @@
  */
 package io.github.malonetalk.model.bo;
 
-import io.github.malonetalk.model.vo.BaseVo;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import java.util.List;
 
+/** 关系工作区的业务节点分页与本页可见关联边，不携带 HTTP 分页展示字段。 */
 public record RelationWorkspaceResponse(
-        PageResponse<RelationWorkspaceTableResponse> nodes,
-        List<LogicalTableRelationResponse> relations)
-        implements BaseVo {}
+        IPage<RelationWorkspaceTableResponse> nodes,
+        List<LogicalTableRelationResponse> relations) {}

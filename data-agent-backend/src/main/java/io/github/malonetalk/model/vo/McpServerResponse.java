@@ -15,13 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.model.bo;
+package io.github.malonetalk.model.vo;
 
 import io.github.malonetalk.enums.ClientType;
 import io.github.malonetalk.enums.HttpVersion;
 import io.github.malonetalk.enums.RedirectPolicy;
 import io.github.malonetalk.enums.TransportType;
-import io.github.malonetalk.model.vo.BaseVo;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;

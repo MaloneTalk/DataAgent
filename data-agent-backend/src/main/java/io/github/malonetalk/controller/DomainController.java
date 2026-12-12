@@ -19,14 +19,12 @@ package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.exception.BusinessErrorBuilder;
-import io.github.malonetalk.exception.ErrorType;
-import io.github.malonetalk.model.bo.PageResponse;
+import io.github.malonetalk.model.converter.BatchQueryConverter;
 import io.github.malonetalk.model.converter.DomainConverter;
 import io.github.malonetalk.model.dto.DomainCreateRequest;
 import io.github.malonetalk.model.dto.DomainPageQuery;
 import io.github.malonetalk.model.dto.DomainUpdateRequest;
-import io.github.malonetalk.model.po.DomainInfo;
+import io.github.malonetalk.model.vo.BatchQueryVo;
 import io.github.malonetalk.model.vo.DomainVo;
 import io.github.malonetalk.model.vo.ListVo;
 import io.github.malonetalk.model.vo.ScalarVo;
@@ -53,13 +51,8 @@ public class DomainController {
 
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_DOMAIN_READ)
-    public PageResponse<DomainVo> findDomains(@Valid DomainPageQuery query) {
-        var page = domainService.getDomainPage(query);
-        return PageResponse.of(
-                page.items().stream().map(converter::toVo).toList(),
-                page.total(),
-                page.page(),
-                page.pageSize());
+    public BatchQueryVo<DomainVo> findDomains(@Valid DomainPageQuery query) {
+        return BatchQueryConverter.toVo(domainService.getDomainPage(query), converter::toVo);
     }
 
     @GetMapping("/names")
@@ -72,13 +65,7 @@ public class DomainController {
     @RequirePermission(PermissionEnum.SEMANTIC_DOMAIN_READ)
     public DomainVo findById(@PathVariable Integer id) {
         requireNonNegativeId(id);
-        DomainInfo domain = domainService.findById(id);
-        if (domain == null) {
-            throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
-                    .message("Domain not found.")
-                    .toException();
-        }
-        return converter.toVo(domain);
+        return converter.toVo(domainService.requireById(id));
     }
 
     @PostMapping

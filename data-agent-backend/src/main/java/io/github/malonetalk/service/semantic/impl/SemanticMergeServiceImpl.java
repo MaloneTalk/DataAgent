@@ -33,9 +33,9 @@ import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.LogicalTableRelation;
 import io.github.malonetalk.model.po.TableInfo;
+import io.github.malonetalk.service.datasource.TableAvailabilityService;
 import io.github.malonetalk.service.semantic.SemanticMergeService;
 import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
-import io.github.malonetalk.spi.TableAvailabilityPolicy;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -58,7 +58,7 @@ public class SemanticMergeServiceImpl implements SemanticMergeService {
     private final LogicalTableRelationMapper logicalTableRelationMapper;
     private final RelationColumnConverter logicalTableRelationHelper;
     private final JoinRelationHelper joinPolicy;
-    private final TableAvailabilityPolicy csvAccess;
+    private final TableAvailabilityService csvAccess;
 
     @Override
     public List<TablePromptResponse> listVisibleTablesByDomains(

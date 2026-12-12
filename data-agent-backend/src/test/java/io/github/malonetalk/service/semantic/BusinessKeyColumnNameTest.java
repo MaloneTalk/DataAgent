@@ -114,10 +114,11 @@ class BusinessKeyColumnNameTest {
                 .thenReturn(List.of(column("ab")), List.of(column("ab"), column(quotedName)));
         var query = new TableSemanticPageQuery(7, 1, 20, null, null);
 
-        assertNotNull(service.getTablePage(query, USER).items().get(0).businessKeyInvalidReason());
+        assertNotNull(
+                service.getTablePage(query, USER).getRecords().get(0).businessKeyInvalidReason());
 
         table.setBusinessKeyColumns(List.of("ab", quotedName));
-        var response = service.getTablePage(query, USER).items().get(0);
+        var response = service.getTablePage(query, USER).getRecords().get(0);
         assertEquals(List.of("ab", quotedName), response.businessKeyColumns());
         assertNull(response.businessKeyInvalidReason());
     }

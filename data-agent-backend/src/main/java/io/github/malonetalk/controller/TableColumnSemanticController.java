@@ -20,11 +20,12 @@ package io.github.malonetalk.controller;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.ColumnSemanticResponse;
-import io.github.malonetalk.model.bo.PageResponse;
+import io.github.malonetalk.model.converter.BatchQueryConverter;
 import io.github.malonetalk.model.dto.BatchResetColumnSemanticRequest;
 import io.github.malonetalk.model.dto.ColumnSemanticPageQuery;
 import io.github.malonetalk.model.dto.ColumnSemanticUpdateRequest;
 import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.vo.BatchQueryVo;
 import io.github.malonetalk.model.vo.ScalarVo;
 import io.github.malonetalk.service.semantic.ColumnSemanticService;
 import jakarta.validation.Valid;
@@ -53,14 +54,19 @@ public class TableColumnSemanticController {
 
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_COLUMN_READ)
-    public PageResponse<ColumnSemanticResponse> findAllColumns(
+    public BatchQueryVo<ColumnSemanticResponse> findAllColumns(
             @PathVariable @NotBlank String tableName, @Valid ColumnSemanticPageQuery query) {
-        return columnSemanticService.getColumnPage(
-                new ColumnSemanticPageQuery(
-                        query.datasourceId(), tableName,
-                        query.page(), query.pageSize(),
-                        query.keyword(), query.sortOrder()),
-                users.checkAndGet());
+        var page =
+                columnSemanticService.getColumnPage(
+                        new ColumnSemanticPageQuery(
+                                query.datasourceId(),
+                                tableName,
+                                query.page(),
+                                query.pageSize(),
+                                query.keyword(),
+                                query.sortOrder()),
+                        users.checkAndGet());
+        return BatchQueryConverter.toVo(page);
     }
 
     @PutMapping

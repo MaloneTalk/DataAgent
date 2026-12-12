@@ -18,6 +18,7 @@
 package io.github.malonetalk.service.mcp;
 
 import io.github.malonetalk.enums.Status;
+import io.github.malonetalk.model.dto.McpServerRequest;
 import io.github.malonetalk.model.po.McpServer;
 import java.util.List;
 
@@ -31,10 +32,10 @@ public interface McpServerService {
     McpServer requireById(Integer id);
 
     /** 检查服务器名称唯一性后保存 MCP 连接配置，初始状态设为启用并返回保存的记录。 */
-    McpServer create(McpServer server);
+    McpServer create(McpServerRequest request);
 
     /** 更新指定服务器的连接参数并检查名称冲突，保留原启停状态，返回更新后的配置。 */
-    McpServer update(Integer id, McpServer server);
+    McpServer update(Integer id, McpServerRequest request);
 
     /** 删除指定 MCP 配置；记录不存在或删除未生效时报告错误。 */
     void deleteById(Integer id);

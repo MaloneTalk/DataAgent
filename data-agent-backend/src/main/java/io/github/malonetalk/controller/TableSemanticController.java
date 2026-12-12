@@ -19,12 +19,13 @@ package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.TableSemanticResponse;
+import io.github.malonetalk.model.converter.BatchQueryConverter;
 import io.github.malonetalk.model.dto.BatchResetTableSemanticRequest;
 import io.github.malonetalk.model.dto.TableSemanticPageQuery;
 import io.github.malonetalk.model.dto.TableSemanticUpdateRequest;
 import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.vo.BatchQueryVo;
 import io.github.malonetalk.model.vo.ListVo;
 import io.github.malonetalk.model.vo.ScalarVo;
 import io.github.malonetalk.service.semantic.TableSemanticService;
@@ -53,8 +54,9 @@ public class TableSemanticController {
 
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_READ)
-    public PageResponse<TableSemanticResponse> findAllTables(@Valid TableSemanticPageQuery query) {
-        return tableSemanticService.getTablePage(query, users.checkAndGet());
+    public BatchQueryVo<TableSemanticResponse> findAllTables(@Valid TableSemanticPageQuery query) {
+        return BatchQueryConverter.toVo(
+                tableSemanticService.getTablePage(query, users.checkAndGet()));
     }
 
     @GetMapping("/names")

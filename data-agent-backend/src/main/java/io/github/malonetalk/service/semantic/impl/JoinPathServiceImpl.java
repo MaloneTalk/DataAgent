@@ -32,9 +32,9 @@ import io.github.malonetalk.model.converter.JoinPathConverter;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.TableInfo;
+import io.github.malonetalk.service.datasource.TableAvailabilityService;
 import io.github.malonetalk.service.semantic.JoinPathService;
 import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
-import io.github.malonetalk.spi.TableAvailabilityPolicy;
 import io.github.malonetalk.utils.RequestAssertUtils;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -54,7 +54,7 @@ public class JoinPathServiceImpl implements JoinPathService {
     private static final int MAX_TARGETS = 5;
 
     private final LogicalTableRelationMapper relations;
-    private final TableAvailabilityPolicy csvAccess;
+    private final TableAvailabilityService csvAccess;
     private final JoinRelationHelper policy;
     private final JoinPathConverter converter;
 

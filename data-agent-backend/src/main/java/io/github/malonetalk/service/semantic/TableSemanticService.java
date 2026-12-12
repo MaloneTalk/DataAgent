@@ -17,7 +17,7 @@
  */
 package io.github.malonetalk.service.semantic;
 
-import io.github.malonetalk.model.bo.PageResponse;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.malonetalk.model.bo.TablePromptResponse;
 import io.github.malonetalk.model.bo.TableSemanticResponse;
 import io.github.malonetalk.model.bo.UserContextBo;
@@ -29,8 +29,7 @@ import java.util.List;
 public interface TableSemanticService {
 
     /** 按用户可见范围分页查询表语义，并补充业务键有效性。 */
-    PageResponse<TableSemanticResponse> getTablePage(
-            TableSemanticPageQuery query, UserContextBo user);
+    IPage<TableSemanticResponse> getTablePage(TableSemanticPageQuery query, UserContextBo user);
 
     /** 读取当前用户可见的表名。 */
     List<String> listTableNames(Integer datasourceId, UserContextBo user);

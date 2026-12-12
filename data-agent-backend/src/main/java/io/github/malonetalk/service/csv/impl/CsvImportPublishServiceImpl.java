@@ -32,8 +32,8 @@ import io.github.malonetalk.model.po.CsvImportPo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.csv.CsvImportPublishService;
 import io.github.malonetalk.service.datasource.DatasourceWriteLockService;
+import io.github.malonetalk.service.datasource.TableAvailabilityService;
 import io.github.malonetalk.service.semantic.SemanticSyncApplyService;
-import io.github.malonetalk.spi.TableAvailabilityPolicy;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -48,7 +48,7 @@ public class CsvImportPublishServiceImpl implements CsvImportPublishService {
     private final SemanticSyncApplyService semanticSync;
     private final SemanticSyncConverter converter;
     private final DatasourceWriteLockService datasourceLocks;
-    private final TableAvailabilityPolicy csvAccess;
+    private final TableAvailabilityService csvAccess;
 
     @Override
     public TableSyncSourceBo snapshot(CsvImportPo task, DatasourcePo datasource) {

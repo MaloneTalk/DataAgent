@@ -19,9 +19,10 @@ package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.model.bo.RelationWorkspaceResponse;
+import io.github.malonetalk.model.converter.SemanticConverter;
 import io.github.malonetalk.model.dto.RelationWorkspacePageQuery;
 import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.vo.RelationWorkspaceVo;
 import io.github.malonetalk.service.semantic.RelationWorkspaceService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -36,10 +37,12 @@ public class TableRelationWorkspaceController {
     private final UserContextHolder users;
 
     private final RelationWorkspaceService relationWorkspaceService;
+    private final SemanticConverter converter;
 
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_READ)
-    public RelationWorkspaceResponse getWorkspace(@Valid RelationWorkspacePageQuery query) {
-        return relationWorkspaceService.getRelationWorkspace(query, users.checkAndGet());
+    public RelationWorkspaceVo getWorkspace(@Valid RelationWorkspacePageQuery query) {
+        return converter.toVo(
+                relationWorkspaceService.getRelationWorkspace(query, users.checkAndGet()));
     }
 }

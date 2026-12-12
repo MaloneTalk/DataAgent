@@ -19,14 +19,16 @@ package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.model.bo.LogicalTableRelationResponse;
-import io.github.malonetalk.model.bo.PageResponse;
+import io.github.malonetalk.model.converter.BatchQueryConverter;
+import io.github.malonetalk.model.converter.LogicalRelationConverter;
 import io.github.malonetalk.model.dto.BatchDeleteLogicalTableRelationRequest;
 import io.github.malonetalk.model.dto.BindLogicalTableRelationRequest;
 import io.github.malonetalk.model.dto.RelationSemanticPageQuery;
 import io.github.malonetalk.model.dto.UpdateLogicalTableRelationEnabledRequest;
 import io.github.malonetalk.model.dto.UpdateLogicalTableRelationRequest;
 import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.vo.BatchQueryVo;
+import io.github.malonetalk.model.vo.LogicalTableRelationVo;
 import io.github.malonetalk.model.vo.ScalarVo;
 import io.github.malonetalk.service.semantic.RelationSemanticService;
 import jakarta.validation.Valid;
@@ -53,39 +55,44 @@ public class TableRelationSemanticController {
     private final UserContextHolder users;
 
     private final RelationSemanticService relationSemanticService;
+    private final LogicalRelationConverter converter;
 
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_READ)
-    public PageResponse<LogicalTableRelationResponse> listByTable(
+    public BatchQueryVo<LogicalTableRelationVo> listByTable(
             @PathVariable @NotBlank String tableName, @Valid RelationSemanticPageQuery query) {
-        return relationSemanticService.getRelationPage(
-                new RelationSemanticPageQuery(
-                        query.datasourceId(),
-                        tableName,
-                        query.page(),
-                        query.pageSize(),
-                        query.keyword(),
-                        query.enabled(),
-                        query.sortOrder()),
-                users.checkAndGet());
+        var page =
+                relationSemanticService.getRelationPage(
+                        new RelationSemanticPageQuery(
+                                query.datasourceId(),
+                                tableName,
+                                query.page(),
+                                query.pageSize(),
+                                query.keyword(),
+                                query.enabled(),
+                                query.sortOrder()),
+                        users.checkAndGet());
+        return BatchQueryConverter.toVo(page, converter::toVo);
     }
 
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_CREATE)
-    public LogicalTableRelationResponse create(
+    public LogicalTableRelationVo create(
             @PathVariable @NotBlank String tableName,
             @Valid @RequestBody BindLogicalTableRelationRequest request) {
-        return relationSemanticService.createRelationSemantic(
-                tableName, request, users.checkAndGet());
+        return converter.toVo(
+                relationSemanticService.createRelationSemantic(
+                        tableName, request, users.checkAndGet()));
     }
 
     @PutMapping
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_UPDATE)
-    public LogicalTableRelationResponse update(
+    public LogicalTableRelationVo update(
             @PathVariable @NotBlank String tableName,
             @Valid @RequestBody UpdateLogicalTableRelationRequest request) {
-        return relationSemanticService.updateRelationSemantic(
-                tableName, request, users.checkAndGet());
+        return converter.toVo(
+                relationSemanticService.updateRelationSemantic(
+                        tableName, request, users.checkAndGet()));
     }
 
     @PutMapping("/enabled")

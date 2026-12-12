@@ -17,8 +17,10 @@
  */
 package io.github.malonetalk.model.converter;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.malonetalk.model.bo.ColumnSemanticResponse;
 import io.github.malonetalk.model.bo.RelationWorkspaceColumnResponse;
+import io.github.malonetalk.model.bo.RelationWorkspaceResponse;
 import io.github.malonetalk.model.bo.RelationWorkspaceTableResponse;
 import io.github.malonetalk.model.bo.SemanticStatusBo;
 import io.github.malonetalk.model.bo.TableSemanticResponse;
@@ -26,6 +28,8 @@ import io.github.malonetalk.model.dto.ColumnSemanticUpdateRequest;
 import io.github.malonetalk.model.dto.TableSemanticUpdateRequest;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.TableInfo;
+import io.github.malonetalk.model.vo.BatchQueryVo;
+import io.github.malonetalk.model.vo.RelationWorkspaceVo;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.List;
 import java.util.Optional;
@@ -38,9 +42,19 @@ import org.mapstruct.ReportingPolicy;
 /** 转换已完成业务检查的语义字段和展示状态，不查询元数据或决定可见范围。 */
 @Mapper(
         componentModel = "spring",
+        uses = LogicalRelationConverter.class,
         imports = SemanticUtils.class,
         unmappedTargetPolicy = ReportingPolicy.ERROR)
 public abstract class SemanticConverter {
+
+    /** 将工作区业务节点分页和关联边转换为 HTTP 响应。 */
+    public abstract RelationWorkspaceVo toVo(RelationWorkspaceResponse workspace);
+
+    /** 工作区节点复用统一 HTTP 分页格式。 */
+    public BatchQueryVo<RelationWorkspaceTableResponse> toWorkspacePage(
+            IPage<RelationWorkspaceTableResponse> nodes) {
+        return BatchQueryConverter.toVo(nodes);
+    }
 
     /** 仅复制可编辑的表语义字段；空白描述清空原值，业务键和物理状态由业务层单独维护。 */
     @BeanMapping(ignoreByDefault = true)

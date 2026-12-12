@@ -17,8 +17,8 @@
  */
 package io.github.malonetalk.service.asset;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.malonetalk.model.bo.AccessScope;
-import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.TableExportCommandBo;
 import io.github.malonetalk.model.bo.TableExportResource;
 import io.github.malonetalk.model.bo.TableExportResponse;
@@ -38,7 +38,7 @@ public interface TableExportService {
      * 在 scope 范围内按可选会话筛选已发布附件，按创建时间倒序返回分页展示信息。
      * query.legacy 为 true 时改为只读查询历史数据库导出；指定会话时先检查该会话的访问权限。
      */
-    PageResponse<TableExportResponse> getExportPage(TableExportPageQuery query, AccessScope scope);
+    IPage<TableExportResponse> getExportPage(TableExportPageQuery query, AccessScope scope);
 
     /**
      * 在指定 sessionId 内按历史导出 ID 读取轻量记录，校验会话一致性及 scope 后再加载 CSV 内容和下载名称。

@@ -27,7 +27,6 @@ import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
 import io.github.malonetalk.mapper.LogicalTableRelationMapper;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.LogicalTableRelationResponse;
-import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.RelationWorkspaceResponse;
 import io.github.malonetalk.model.bo.RelationWorkspaceTableResponse;
 import io.github.malonetalk.model.bo.UserContextBo;
@@ -42,6 +41,7 @@ import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.permission.DataPermissionService;
 import io.github.malonetalk.service.semantic.RelationWorkspaceService;
 import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
+import io.github.malonetalk.utils.PageQueryUtils;
 import io.github.malonetalk.utils.RequestAssertUtils;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.List;
@@ -72,12 +72,12 @@ public class RelationWorkspaceServiceImpl implements RelationWorkspaceService {
                     .message("Datasource does not exist: " + query.datasourceId())
                     .toException();
         }
-        int pageNumber = PageResponse.resolvePage(query.page());
-        int pageSize = PageResponse.resolvePageSize(query.pageSize());
+        int pageNumber = PageQueryUtils.resolvePage(query.page());
+        int pageSize = PageQueryUtils.resolvePageSize(query.pageSize());
         IPage<TableInfo> page = loadTablePage(query, pageNumber, pageSize, user);
         if (page.getRecords().isEmpty()) {
             return new RelationWorkspaceResponse(
-                    PageResponse.of(List.of(), page.getTotal(), pageNumber, pageSize), List.of());
+                    new Page<>(pageNumber, pageSize, page.getTotal()), List.of());
         }
 
         Set<Integer> currentPageTableIds =
@@ -92,11 +92,8 @@ public class RelationWorkspaceServiceImpl implements RelationWorkspaceService {
         List<LogicalTableRelation> relations =
                 visibleRelations(query.datasourceId(), currentPageTableIds, scope);
         return new RelationWorkspaceResponse(
-                PageResponse.of(
-                        toNodes(page.getRecords(), columnsByTableId),
-                        page.getTotal(),
-                        pageNumber,
-                        pageSize),
+                new Page<RelationWorkspaceTableResponse>(pageNumber, pageSize, page.getTotal())
+                        .setRecords(toNodes(page.getRecords(), columnsByTableId)),
                 toRelations(relations, page.getRecords(), metadata));
     }
 

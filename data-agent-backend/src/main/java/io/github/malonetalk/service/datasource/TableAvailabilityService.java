@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.spi;
+package io.github.malonetalk.service.datasource;
 
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.po.CsvImportPo;
@@ -23,22 +23,23 @@ import io.github.malonetalk.model.po.DatasourcePo;
 import java.util.Set;
 import java.util.function.Predicate;
 
-/**
- * Source publication boundary shared by schema, semantic and SQL readers. Publication readiness
- * only narrows the caller's permissions; it never grants access to an otherwise forbidden table.
- */
-public interface TableAvailabilityPolicy {
+/** 数据源表的发布可用性边界；只收窄既有权限，不授予原本禁止访问的表。 */
+public interface TableAvailabilityService {
+    /** 判断数据源是否由导入任务管理，从而需要按发布状态限制可见表。 */
     boolean managed(DatasourcePo datasource);
 
+    /** 返回当前已发布、可供查询的表名集合，不包含发布中的导入表。 */
     Set<String> readyTableNames(DatasourcePo datasource);
 
+    /** 将现有数据权限收窄到已发布表，保留调用方原有的表列授权边界。 */
     DataPermissionScopeBo restrict(DatasourcePo datasource, DataPermissionScopeBo scope);
 
-    /** Captures readiness for one read operation; do not cache across import state transitions. */
+    /** 为一次读取获取可用表过滤条件；导入状态变化后必须重新获取，不跨操作缓存。 */
     Predicate<String> readyFilter(DatasourcePo datasource);
 
+    /** 要求指定表已发布可读；不可用时中止当前业务操作。 */
     void requireReady(DatasourcePo datasource, String table);
 
-    /** Allows the publisher to inspect its current SYNCING attempt before it becomes READY. */
+    /** 允许发布流程检查当前任务处于 SYNCING 阶段的导入表，尚未 READY 时也可检查。 */
     void requireImportTable(DatasourcePo datasource, CsvImportPo task);
 }

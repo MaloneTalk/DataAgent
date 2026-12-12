@@ -27,6 +27,7 @@ import io.github.malonetalk.model.bo.RelationStatusBo;
 import io.github.malonetalk.model.dto.BindLogicalTableRelationRequest;
 import io.github.malonetalk.model.dto.UpdateLogicalTableRelationRequest;
 import io.github.malonetalk.model.po.LogicalTableRelation;
+import io.github.malonetalk.model.vo.LogicalTableRelationVo;
 import io.github.malonetalk.utils.RequestAssertUtils;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.lang.annotation.ElementType;
@@ -49,6 +50,9 @@ import org.springframework.beans.factory.annotation.Autowired;
         unmappedTargetPolicy = ReportingPolicy.ERROR)
 public abstract class LogicalRelationConverter {
     @Autowired protected RelationColumnConverter relationHelper;
+
+    /** 将已完成权限与关联状态检查的业务关系转换为 HTTP 响应。 */
+    public abstract LogicalTableRelationVo toVo(LogicalTableRelationResponse relation);
 
     @BeanMapping(ignoreByDefault = true)
     @Mapping(target = "datasourceId", source = "request.datasourceId")

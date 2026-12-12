@@ -17,9 +17,9 @@
  */
 package io.github.malonetalk.model.converter;
 
-import io.github.malonetalk.model.bo.McpServerResponse;
 import io.github.malonetalk.model.dto.McpServerRequest;
 import io.github.malonetalk.model.po.McpServer;
+import io.github.malonetalk.model.vo.McpServerResponse;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
