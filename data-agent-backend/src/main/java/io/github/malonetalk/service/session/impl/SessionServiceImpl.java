@@ -23,13 +23,13 @@ import io.agentscope.core.session.Session;
 import io.agentscope.core.session.mysql.MysqlSession;
 import io.agentscope.core.state.SessionKey;
 import io.agentscope.core.state.SimpleSessionKey;
-import io.github.malonetalk.helper.session.SessionHistoryHelper;
 import io.github.malonetalk.helper.session.SessionIdHelper;
 import io.github.malonetalk.mapper.UserSessionMapper;
 import io.github.malonetalk.model.bo.AccessScope;
-import io.github.malonetalk.model.bo.SessionDatasourceBinding;
 import io.github.malonetalk.model.bo.SessionInfo;
 import io.github.malonetalk.model.bo.TurnItem;
+import io.github.malonetalk.model.converter.SessionHistoryConverter;
+import io.github.malonetalk.model.converter.SessionSummaryConverter;
 import io.github.malonetalk.service.metric.MetricClarificationService;
 import io.github.malonetalk.service.provenance.AnswerProvenanceService;
 import io.github.malonetalk.service.session.SessionDatasourceService;
@@ -37,11 +37,8 @@ import io.github.malonetalk.service.session.SessionOwnershipService;
 import io.github.malonetalk.service.session.SessionService;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
@@ -61,7 +58,8 @@ public class SessionServiceImpl implements SessionService {
     private final SessionOwnershipService ownership;
     private final MetricClarificationService metricClarification;
     private final AnswerProvenanceService answerProvenanceService;
-    private final SessionHistoryHelper sessionHistoryConverter;
+    private final SessionHistoryConverter sessionHistoryConverter;
+    private final SessionSummaryConverter sessionSummaryConverter;
 
     @Getter(lazy = true)
     private final MysqlSession session =
@@ -107,7 +105,7 @@ public class SessionServiceImpl implements SessionService {
     @Override
     public List<TurnItem> getSessionHistory(String sessionId, AccessScope scope) {
         ownership.requireOwnership(scope, sessionId);
-        return sessionHistoryConverter.convert(loadMessages(sessionId));
+        return sessionHistoryConverter.toTurns(loadMessages(sessionId));
     }
 
     private List<Msg> loadMessages(String sessionId) {
@@ -174,31 +172,9 @@ public class SessionServiceImpl implements SessionService {
         var summaries = userSessionMapper.selectSummaries(scope.userId().orElse(null));
         if (summaries.isEmpty()) return List.of();
 
-        Map<String, List<SessionInfo.Datasource>> bindings = new HashMap<>();
-        for (SessionDatasourceBinding row :
+        var bindings =
                 sessionDatasourceService.listBindingsWithDatasourceName(
-                        summaries.stream().map(summary -> summary.sessionId()).toList())) {
-            bindings.computeIfAbsent(row.getSessionId(), key -> new ArrayList<>())
-                    .add(
-                            new SessionInfo.Datasource(
-                                    row.getDatasourceId(), row.getDatasourceName()));
-        }
-
-        return summaries.stream()
-                .map(
-                        summary -> {
-                            String sid = summary.sessionId();
-                            String title =
-                                    Optional.ofNullable(summary.title())
-                                            .filter(StringUtils::hasText)
-                                            .orElse(sid.substring(0, Math.min(sid.length(), 20)));
-                            return new SessionInfo(
-                                    sid,
-                                    title,
-                                    summary.createdAt(),
-                                    summary.lastActiveAt(),
-                                    bindings.getOrDefault(sid, List.of()));
-                        })
-                .toList();
+                        summaries.stream().map(summary -> summary.sessionId()).toList());
+        return sessionSummaryConverter.toSessionList(summaries, bindings);
     }
 }

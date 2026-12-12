@@ -17,7 +17,6 @@
  */
 package io.github.malonetalk.service.asset.impl;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.ToolResultBlock;
@@ -27,18 +26,16 @@ import io.github.malonetalk.infrastructure.result.ResultSnapshotFileStore;
 import io.github.malonetalk.infrastructure.sql.SqlExecutor;
 import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.ChartPayloadBo;
-import io.github.malonetalk.model.bo.QueryResult;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
-import io.github.malonetalk.model.bo.SqlToolMetadataBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.converter.ResultSnapshotConverter;
 import io.github.malonetalk.service.asset.QueryResultService;
 import io.github.malonetalk.service.asset.ResultSnapshotService;
 import io.github.malonetalk.service.permission.DataPermissionService;
 import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.session.SessionOwnershipService;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -55,7 +52,7 @@ public class QueryResultServiceImpl implements QueryResultService {
     private final PermissionService permissions;
     private final DataPermissionService dataPermissions;
     private final SqlExecutor sqlExecutor;
-    private final ObjectMapper objectMapper;
+    private final ResultSnapshotConverter converter;
     private final ResultSnapshotService snapshots;
     private final ResultSnapshotFileStore files;
     private final SessionOwnershipService ownership;
@@ -99,42 +96,10 @@ public class QueryResultServiceImpl implements QueryResultService {
         if (Boolean.TRUE.equals(reference.get("storedExternally"))) {
             throw BusinessErrorBuilder.forType(ErrorType.RESULT_UNAVAILABLE).toException();
         }
-        var snapshot = legacyMetadata(reference, block);
+        var snapshot = converter.toLegacyMetadata(reference, block.getMetadata());
         var metadata = authorize(snapshot, context);
         beforeLoad.accept(metadata);
-        return includeRows
-                ? metadata.toBuilder()
-                        .result(
-                                objectMapper.convertValue(
-                                        reference.get("result"), QueryResult.class))
-                        .build()
-                : metadata;
-    }
-
-    /** 老会话把来源信息放在工具 metadata 中，先补齐描述再授权，不能提前加载内联数据行。 */
-    private QuerySnapshotBo legacyMetadata(Map<?, ?> reference, ToolResultBlock block) {
-        var snapshot =
-                objectMapper.convertValue(withoutInlineRows(reference), QuerySnapshotBo.class);
-        var source =
-                Optional.ofNullable(snapshot.source())
-                        .orElseGet(
-                                () -> {
-                                    var metadata = new LinkedHashMap<>(block.getMetadata());
-                                    metadata.remove(QuerySnapshotBo.METADATA_KEY);
-                                    return objectMapper.convertValue(
-                                            metadata, SqlToolMetadataBo.class);
-                                });
-        return snapshot.toBuilder().source(source).build();
-    }
-
-    private Map<?, ?> withoutInlineRows(Map<?, ?> snapshot) {
-        Map<Object, Object> metadata = new LinkedHashMap<>(snapshot);
-        if (snapshot.get("result") instanceof Map<?, ?> result) {
-            Map<Object, Object> summary = new LinkedHashMap<>(result);
-            summary.put("rows", List.of());
-            metadata.put("result", summary);
-        }
-        return metadata;
+        return includeRows ? converter.withLegacyRows(metadata, reference) : metadata;
     }
 
     /** Authorizes the file using one metadata lookup without loading its rows. */

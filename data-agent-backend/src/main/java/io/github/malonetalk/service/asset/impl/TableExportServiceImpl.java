@@ -192,7 +192,7 @@ public class TableExportServiceImpl implements TableExportService {
             if (i > 1) {
                 writer.write(',');
             }
-            writer.write(csvCell(metaData.getColumnLabel(i)));
+            writer.write(jdbcCsvValueConverter.toCsvCell(metaData.getColumnLabel(i)));
         }
         writer.newLine();
 
@@ -211,38 +211,14 @@ public class TableExportServiceImpl implements TableExportService {
                 if (i > 1) {
                     writer.write(',');
                 }
-                writer.write(csvCell(jdbcCsvValueConverter.convert(rs, metaData, i)));
+                writer.write(
+                        jdbcCsvValueConverter.toCsvCell(
+                                jdbcCsvValueConverter.convert(rs, metaData, i)));
             }
             writer.newLine();
             rowCount++;
         }
         return rowCount;
-    }
-
-    private String csvCell(String value) {
-        String safeValue = preventFormulaInjection(value);
-        if (safeValue.contains(",")
-                || safeValue.contains("\"")
-                || safeValue.contains("\n")
-                || safeValue.contains("\r")) {
-            return "\"" + safeValue.replace("\"", "\"\"") + "\"";
-        }
-        return safeValue;
-    }
-
-    private String preventFormulaInjection(String value) {
-        if (value.isEmpty()) {
-            return value;
-        }
-        String checkValue = value.stripLeading();
-        if (checkValue.isEmpty()) {
-            return value;
-        }
-        char first = checkValue.charAt(0);
-        if (first == '=' || first == '+' || first == '-' || first == '@') {
-            return "'" + value;
-        }
-        return value;
     }
 
     private TableExport requireExport(String id) {

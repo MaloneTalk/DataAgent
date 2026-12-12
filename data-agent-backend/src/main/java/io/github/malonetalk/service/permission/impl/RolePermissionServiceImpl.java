@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.service.permission.impl;
 
+import io.github.malonetalk.convertor.RoleConverter;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
@@ -32,11 +33,9 @@ import io.github.malonetalk.model.dto.SaveColumnPermissionRequest;
 import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.RoleHiddenColumn;
-import io.github.malonetalk.model.po.RoleTablePermission;
 import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.permission.RolePermissionService;
 import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +57,7 @@ public class RolePermissionServiceImpl implements RolePermissionService {
     private final SysRoleMapper roleMapper;
     private final PermissionService permissions;
     private final UserContextHolder holder;
+    private final RoleConverter converter;
 
     @Override
     public Set<String> getCapabilities(Integer roleId) {
@@ -97,17 +97,7 @@ public class RolePermissionServiceImpl implements RolePermissionService {
 
     @Override
     public List<TablePermissionBo> getPermissions(Integer roleId) {
-        List<RoleTablePermission> perms = roleTablePermissionMapper.selectByRoleId(roleId);
-        return perms.stream()
-                .collect(
-                        Collectors.groupingBy(
-                                RoleTablePermission::getDatasourceId,
-                                Collectors.mapping(
-                                        RoleTablePermission::getTableName, Collectors.toList())))
-                .entrySet()
-                .stream()
-                .map(e -> new TablePermissionBo(e.getKey(), e.getValue()))
-                .toList();
+        return converter.toTablePermissions(roleTablePermissionMapper.selectByRoleId(roleId));
     }
 
     @Transactional
@@ -120,7 +110,9 @@ public class RolePermissionServiceImpl implements RolePermissionService {
                     .message("Hidden columns must match granted tables.")
                     .toException();
         }
-        var hiddenColumns = hiddenColumns(roleId, request.datasourceId(), request.hiddenColumns());
+        validateHiddenColumns(request.datasourceId(), request.hiddenColumns());
+        var hiddenColumns =
+                converter.toHiddenColumns(roleId, request.datasourceId(), request.hiddenColumns());
         replaceDataScope(roleId, request.datasourceId(), request.tableNames(), hiddenColumns);
         log.info(
                 "Data permission change: actor={}, role={}, request={}",
@@ -163,11 +155,9 @@ public class RolePermissionServiceImpl implements RolePermissionService {
                     .message("Table is not granted.")
                     .toException();
         }
-        var columns =
-                hiddenColumns(
-                        roleId,
-                        request.datasourceId(),
-                        Map.of(request.tableName(), request.columnNames()));
+        var requestedColumns = Map.of(request.tableName(), request.columnNames());
+        validateHiddenColumns(request.datasourceId(), requestedColumns);
+        var columns = converter.toHiddenColumns(roleId, request.datasourceId(), requestedColumns);
         roleHiddenColumnMapper.deleteByRoleDatasourceAndTable(
                 roleId, request.datasourceId(), request.tableName());
         if (!columns.isEmpty()) roleHiddenColumnMapper.insertColumns(columns);
@@ -203,8 +193,9 @@ public class RolePermissionServiceImpl implements RolePermissionService {
         }
     }
 
-    private List<RoleHiddenColumn> hiddenColumns(
-            Integer roleId, Integer datasourceId, Map<String, List<String>> requestedColumns) {
+    /** 检查隐藏列均存在且没有重复；通过后才可构造记录并替换已有授权。 */
+    private void validateHiddenColumns(
+            Integer datasourceId, Map<String, List<String>> requestedColumns) {
         Map<String, Set<String>> availableColumns =
                 semanticMetadata.columns(datasourceId).stream()
                         .collect(
@@ -212,7 +203,6 @@ public class RolePermissionServiceImpl implements RolePermissionService {
                                         c -> c.getTableName(),
                                         Collectors.mapping(
                                                 c -> c.getColumnName(), Collectors.toSet())));
-        List<RoleHiddenColumn> hiddenColumns = new ArrayList<>();
         requestedColumns.forEach(
                 (table, columns) -> {
                     if (!availableColumns.getOrDefault(table, Set.of()).containsAll(columns)
@@ -221,33 +211,13 @@ public class RolePermissionServiceImpl implements RolePermissionService {
                                 .message("Unknown or duplicate columns.")
                                 .toException();
                     }
-                    columns.forEach(
-                            column -> {
-                                RoleHiddenColumn hidden = new RoleHiddenColumn();
-                                hidden.setRoleId(roleId);
-                                hidden.setDatasourceId(datasourceId);
-                                hidden.setTableName(table);
-                                hidden.setColumnName(column);
-                                hiddenColumns.add(hidden);
-                            });
                 });
-        return hiddenColumns;
     }
 
     @Override
     public List<ColumnPermissionBo> getColumnPermissions(Integer roleId, Integer datasourceId) {
-        List<RoleHiddenColumn> perms =
-                roleHiddenColumnMapper.selectByRoleAndDatasource(roleId, datasourceId);
-        return perms.stream()
-                .collect(
-                        Collectors.groupingBy(
-                                RoleHiddenColumn::getTableName,
-                                Collectors.mapping(
-                                        RoleHiddenColumn::getColumnName, Collectors.toList())))
-                .entrySet()
-                .stream()
-                .map(e -> new ColumnPermissionBo(e.getKey(), e.getValue()))
-                .toList();
+        return converter.toColumnPermissions(
+                roleHiddenColumnMapper.selectByRoleAndDatasource(roleId, datasourceId));
     }
 
     @Transactional

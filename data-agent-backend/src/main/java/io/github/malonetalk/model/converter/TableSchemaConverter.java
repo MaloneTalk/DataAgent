@@ -15,14 +15,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.helper.semantic;
+package io.github.malonetalk.model.converter;
 
 import io.github.malonetalk.model.bo.ColumnPromptResponse;
 import java.util.List;
 
 /** 将已准备好的表字段信息渲染为工具提示文本；调用方负责提前完成权限与可用性过滤。 */
-public final class TableSchemaHelper {
-    private TableSchemaHelper() {}
+public final class TableSchemaConverter {
+    private TableSchemaConverter() {}
 
     /** 按传入顺序输出字段类型、语义、主键、索引及描述，缺失类型使用 UNKNOWN。 */
     public static String formatTableSchema(String tableName, List<ColumnPromptResponse> columns) {

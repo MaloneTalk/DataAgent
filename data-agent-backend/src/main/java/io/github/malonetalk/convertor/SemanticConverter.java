@@ -24,14 +24,50 @@ import io.github.malonetalk.model.bo.RelationWorkspaceColumnResponse;
 import io.github.malonetalk.model.bo.RelationWorkspaceTableResponse;
 import io.github.malonetalk.model.bo.SemanticStatusBo;
 import io.github.malonetalk.model.bo.TableSemanticResponse;
+import io.github.malonetalk.model.dto.ColumnSemanticUpdateRequest;
+import io.github.malonetalk.model.dto.TableSemanticUpdateRequest;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.List;
 import java.util.Optional;
-import org.springframework.stereotype.Component;
+import org.mapstruct.BeanMapping;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.MappingTarget;
+import org.mapstruct.ReportingPolicy;
 
-@Component
-public class SemanticConverter {
+/** 转换已完成业务检查的语义字段和展示状态，不查询元数据或决定可见范围。 */
+@Mapper(
+        componentModel = "spring",
+        imports = SemanticUtils.class,
+        unmappedTargetPolicy = ReportingPolicy.ERROR)
+public abstract class SemanticConverter {
 
+    /** 仅复制可编辑的表语义字段；空白描述清空原值，业务键和物理状态由业务层单独维护。 */
+    @BeanMapping(ignoreByDefault = true)
+    @Mapping(
+            target = "tableDescription",
+            expression = "java(SemanticUtils.trimToNull(request.tableDescription()))")
+    @Mapping(
+            target = "dataGranularity",
+            expression = "java(SemanticUtils.trimToNull(request.dataGranularity()))")
+    @Mapping(
+            target = "domain",
+            expression = "java(SemanticUtils.normalizeDomain(request.domain()))")
+    @Mapping(target = "isVisible", source = "request.isVisible")
+    public abstract void updateTableSemantic(
+            TableSemanticUpdateRequest request, @MappingTarget TableInfo table);
+
+    /** 复制可编辑的列语义字段，包括用空值清除描述和语义类型；不覆盖物理属性或审计时间。 */
+    @BeanMapping(ignoreByDefault = true)
+    @Mapping(
+            target = "columnDescription",
+            expression = "java(SemanticUtils.trimToNull(request.columnDescription()))")
+    @Mapping(target = "semanticType", source = "request.semanticType")
+    @Mapping(target = "isVisible", source = "request.isVisible")
+    public abstract void updateColumnSemantic(
+            ColumnSemanticUpdateRequest request, @MappingTarget ColumnInfo column);
+
+    /** 组装表语义响应，按调用方已经判定的权限隐藏业务键，保留可用性诊断。 */
     public TableSemanticResponse toResponse(
             TableInfo tableInfo,
             SemanticStatusBo status,
@@ -57,6 +93,7 @@ public class SemanticConverter {
                 .build();
     }
 
+    /** 组装列语义响应，物理存在性和可用性直接使用业务层提供的判定结果。 */
     public ColumnSemanticResponse toResponse(ColumnInfo columnInfo, SemanticStatusBo status) {
         boolean hasPhysicalColumn = status.physical();
         return ColumnSemanticResponse.builder()
@@ -77,6 +114,7 @@ public class SemanticConverter {
                 .build();
     }
 
+    /** 将表及已过滤的字段组装为关系画布节点，优先展示人工维护的描述。 */
     public RelationWorkspaceTableResponse toWorkspaceTable(
             TableInfo tableInfo,
             List<RelationWorkspaceColumnResponse> columns,
@@ -95,6 +133,7 @@ public class SemanticConverter {
                 .build();
     }
 
+    /** 将字段与业务层计算的可用状态转换为画布字段，不重新判断操作权限。 */
     public RelationWorkspaceColumnResponse toWorkspaceColumn(
             ColumnInfo columnInfo, SemanticStatusBo status) {
         return RelationWorkspaceColumnResponse.builder()

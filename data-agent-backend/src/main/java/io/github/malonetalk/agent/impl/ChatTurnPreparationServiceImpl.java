@@ -17,11 +17,7 @@
  */
 package io.github.malonetalk.agent.impl;
 
-import io.agentscope.core.message.ContentBlock;
 import io.agentscope.core.message.Msg;
-import io.agentscope.core.message.MsgRole;
-import io.agentscope.core.message.TextBlock;
-import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.message.ToolUseBlock;
 import io.github.malonetalk.agent.ChatTurnPreparationService;
 import io.github.malonetalk.common.ToolCallConstants;
@@ -34,6 +30,7 @@ import io.github.malonetalk.model.bo.ChatCommandBo;
 import io.github.malonetalk.model.bo.PreparedChatTurnBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.converter.ChatMessageConverter;
 import io.github.malonetalk.model.dto.ChatRequest;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
@@ -62,6 +59,7 @@ public class ChatTurnPreparationServiceImpl implements ChatTurnPreparationServic
     private final PermissionService permissions;
     private final DataPermissionService dataPermissions;
     private final MetricClarificationService metricClarification;
+    private final ChatMessageConverter messages;
 
     @Override
     public PreparedChatTurnBo prepare(ChatCommandBo command, Execution execution) {
@@ -81,7 +79,7 @@ public class ChatTurnPreparationServiceImpl implements ChatTurnPreparationServic
         if (resuming) replies = acceptUserReplies(context, replies);
         Optional<String> userText =
                 resuming ? Optional.empty() : Optional.ofNullable(command.message());
-        Msg message = buildUserMessage(userText, replies);
+        Msg message = messages.toInputMessage(userText, replies);
         String answerId =
                 resuming
                         ? sessionService
@@ -178,23 +176,5 @@ public class ChatTurnPreparationServiceImpl implements ChatTurnPreparationServic
                                         || !pending.contains(result.toolCallId()))) {
             throw BusinessErrorBuilder.forType(ErrorType.FORBIDDEN).toException();
         }
-    }
-
-    private Msg buildUserMessage(
-            Optional<String> userInput, List<ChatRequest.ToolResultInput> toolResults) {
-        if (toolResults.isEmpty()) {
-            return Msg.builder().textContent(userInput.orElse("")).build();
-        }
-        List<ContentBlock> blocks =
-                toolResults.stream().<ContentBlock>map(this::toToolResultBlock).toList();
-        return Msg.builder().role(MsgRole.TOOL).content(blocks).build();
-    }
-
-    private ToolResultBlock toToolResultBlock(ChatRequest.ToolResultInput toolResult) {
-        return ToolResultBlock.builder()
-                .id(toolResult.toolCallId())
-                .name(toolResult.toolName())
-                .output(TextBlock.builder().text(toolResult.output()).build())
-                .build();
     }
 }

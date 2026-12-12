@@ -23,7 +23,9 @@ import io.github.malonetalk.enums.ChatStreamEventType;
 import io.github.malonetalk.model.bo.ChatStreamEvent;
 import io.github.malonetalk.model.bo.ChatStreamEvent.ToolResultInfo;
 import io.github.malonetalk.model.bo.ReportResponse;
+import io.github.malonetalk.model.converter.SessionToolResultConverter;
 import io.github.malonetalk.service.asset.ReportQueryService;
+import java.util.Optional;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -35,6 +37,7 @@ import org.springframework.stereotype.Component;
 public class GenerateReportToolResultHandler implements ToolResultHandler {
 
     private final ReportQueryService reportService;
+    private final SessionToolResultConverter toolResults;
 
     /** 识别带成功前缀的报告生成工具结果，尚不解析报告 ID 或读取报告。 */
     @Override
@@ -68,7 +71,7 @@ public class GenerateReportToolResultHandler implements ToolResultHandler {
                     .build();
         } catch (Exception e) {
             log.warn("解析报表结果失败", e);
-            return ToolResultHandler.defaultHandle(block, text, messageId, isLast);
+            return toolResults.toEvent(block, text, Optional.ofNullable(messageId), isLast);
         }
     }
 }

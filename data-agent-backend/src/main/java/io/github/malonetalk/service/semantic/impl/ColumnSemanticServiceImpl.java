@@ -126,18 +126,14 @@ public class ColumnSemanticServiceImpl implements ColumnSemanticService {
             columnInfo.setTableId(tableInfo.getId());
             columnInfo.setColumnName(columnName);
             columnInfo.setPrimaryKey(Boolean.FALSE);
-            columnInfo.setColumnDescription(SemanticUtils.trimToNull(request.columnDescription()));
-            columnInfo.setSemanticType(request.semanticType());
-            columnInfo.setIsVisible(request.isVisible());
+            semanticConverter.updateColumnSemantic(request, columnInfo);
             columnInfo.setPhysicalStatus(Boolean.FALSE);
             columnInfo.setCreateTime(LocalDateTime.now());
             columnInfo.setUpdateTime(LocalDateTime.now());
             columnSemanticInfoMapper.insert(columnInfo);
             return;
         }
-        existing.setColumnDescription(SemanticUtils.trimToNull(request.columnDescription()));
-        existing.setSemanticType(request.semanticType());
-        existing.setIsVisible(request.isVisible());
+        semanticConverter.updateColumnSemantic(request, existing);
         existing.setUpdateTime(LocalDateTime.now());
         columnSemanticInfoMapper.updateSemanticFields(existing);
     }

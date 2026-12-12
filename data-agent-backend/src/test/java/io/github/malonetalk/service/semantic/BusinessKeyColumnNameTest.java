@@ -51,6 +51,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mapstruct.factory.Mappers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -70,7 +71,7 @@ class BusinessKeyColumnNameTest {
     @Mock private DatasourceWriteLockService datasourceLocks;
     @Mock private SemanticMergeService semanticMergeService;
 
-    @Spy private SemanticConverter converter = new SemanticConverter();
+    @Spy private SemanticConverter converter = Mappers.getMapper(SemanticConverter.class);
 
     @InjectMocks private TableSemanticServiceImpl service;
 

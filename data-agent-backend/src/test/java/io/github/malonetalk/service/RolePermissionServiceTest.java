@@ -61,6 +61,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.mapstruct.factory.Mappers;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
@@ -86,7 +87,8 @@ class RolePermissionServiceTest {
                     columns,
                     roles,
                     permissions,
-                    holder);
+                    holder,
+                    Mappers.getMapper(RoleConverter.class));
 
     @Test
     void everyGrantTypeUsesTheSameSuperAdminGuard() {

@@ -25,7 +25,6 @@ import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.CsvPreviewBo;
 import io.github.malonetalk.model.converter.CsvSchemaConverter;
-import io.github.malonetalk.model.dto.CsvColumnDto;
 import io.github.malonetalk.model.dto.CsvParseOptions;
 import io.github.malonetalk.service.csv.CsvFileService;
 import java.io.IOException;
@@ -179,17 +178,7 @@ public class CsvFileServiceImpl implements CsvFileService {
                 throw BusinessErrorBuilder.forType(ErrorType.CSV_FILE_INVALID)
                         .message("CSV 只有表头，没有数据记录。")
                         .toException();
-            List<CsvColumnDto> columns = new ArrayList<>();
-            for (int i = 0; i < names.size(); i++) {
-                final int index = i;
-                columns.add(
-                        converter.infer(
-                                i,
-                                names.get(i),
-                                sample.stream().map(row -> row.get(index)).toList(),
-                                options.emptyAsNull()));
-            }
-            return new CsvPreviewBo(columns, sample.stream().limit(PREVIEW_ROWS).toList());
+            return converter.toPreview(names, sample, options.emptyAsNull(), PREVIEW_ROWS);
         } catch (IOException | UncheckedIOException e) {
             throw BusinessErrorBuilder.forType(ErrorType.CSV_FILE_INVALID)
                     .message("无法解析 CSV，请检查文件编码、分隔符和引号格式。")

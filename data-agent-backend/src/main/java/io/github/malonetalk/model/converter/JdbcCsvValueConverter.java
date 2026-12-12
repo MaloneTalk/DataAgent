@@ -31,10 +31,11 @@ import java.util.HexFormat;
 import java.util.Objects;
 import org.springframework.stereotype.Component;
 
-/** Converts a JDBC column value to text; CSV escaping is handled by the writer. */
+/** 将 JDBC 列值转为文本，并提供 CSV 单元格的安全格式转换。 */
 @Component
 public class JdbcCsvValueConverter {
 
+    /** 按 JDBC 类型读取当前列，空值输出空文本，二进制值使用十六进制表示。 */
     public String convert(ResultSet rs, ResultSetMetaData metaData, int column)
             throws SQLException, IOException {
         return switch (metaData.getColumnType(column)) {
@@ -92,5 +93,32 @@ public class JdbcCsvValueConverter {
                                             + " exporting.")
                             .toException();
         };
+    }
+
+    /** 将文本转成可直接写入 CSV 的单元格，保留转义和公式注入防护。 */
+    public String toCsvCell(String value) {
+        String safeValue = preventFormulaInjection(value);
+        if (safeValue.contains(",")
+                || safeValue.contains("\"")
+                || safeValue.contains("\n")
+                || safeValue.contains("\r")) {
+            return "\"" + safeValue.replace("\"", "\"\"") + "\"";
+        }
+        return safeValue;
+    }
+
+    private String preventFormulaInjection(String value) {
+        if (value.isEmpty()) {
+            return value;
+        }
+        String checkValue = value.stripLeading();
+        if (checkValue.isEmpty()) {
+            return value;
+        }
+        char first = checkValue.charAt(0);
+        if (first == '=' || first == '+' || first == '-' || first == '@') {
+            return "'" + value;
+        }
+        return value;
     }
 }

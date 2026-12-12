@@ -56,7 +56,9 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                         .message("同一数据源存在重复的有效指标 key: " + key.get())
                         .toException();
             }
-            return exact.isEmpty() ? notFound(datasourceId, key.get()) : resolved(exact.get(0));
+            return exact.isEmpty()
+                    ? notFound(datasourceId, key.get())
+                    : metricPromptConverter.toResolvedLookup(exact.get(0));
         }
         String query =
                 hint.map(String::strip)
@@ -70,20 +72,9 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                 MetricMatcher.match(
                         toBoList(metricInfoMapper.selectByDatasource(datasourceId)), query);
         if (matched.candidates().isEmpty()) return notFound(datasourceId, query);
-        if (matched.candidates().size() == 1) return resolved(matched.candidates().get(0));
-        return new MetricLookupBo(
-                MetricLookupBo.Status.AMBIGUOUS,
-                metricPromptConverter.formatCandidates(matched.candidates(), matched.conflicting()),
-                matched.candidates(),
-                matched.conflicting());
-    }
-
-    private MetricLookupBo resolved(MetricInfoBo metric) {
-        return new MetricLookupBo(
-                MetricLookupBo.Status.RESOLVED,
-                metricPromptConverter.convert(metric),
-                List.of(metric),
-                false);
+        if (matched.candidates().size() == 1)
+            return metricPromptConverter.toResolvedLookup(matched.candidates().get(0));
+        return metricPromptConverter.toCandidateLookup(matched.candidates(), matched.conflicting());
     }
 
     private MetricLookupBo notFound(Integer datasourceId, String query) {

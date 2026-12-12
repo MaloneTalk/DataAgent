@@ -19,8 +19,10 @@ package io.github.malonetalk.model.bo;
 
 import io.github.malonetalk.enums.LogicalTableRelationType;
 import java.util.List;
+import lombok.Builder;
 
-/** Agent-facing DTO for LLM prompt formatting. */
+/** 提供给模型提示的关系快照，两端字段列表按相同位置配对。 */
+@Builder
 public record TableRelationPromptResponse(
         LogicalTableRelationType relationType,
         String source,

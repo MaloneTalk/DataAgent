@@ -49,13 +49,15 @@ import io.github.malonetalk.convertor.RoleConverter;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.ExceptionResponseMapper;
 import io.github.malonetalk.helper.session.SessionAccessHelper;
-import io.github.malonetalk.helper.session.SessionHistoryHelper;
 import io.github.malonetalk.mapper.RoleCapabilityMapper;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.mapper.SysRoleMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.mapper.UserSessionMapper;
+import io.github.malonetalk.model.converter.SessionHistoryConverter;
+import io.github.malonetalk.model.converter.SessionSummaryConverter;
+import io.github.malonetalk.model.converter.SessionToolResultConverter;
 import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.dto.RoleDataScopeDto;
 import io.github.malonetalk.model.dto.SaveColumnPermissionRequest;
@@ -123,7 +125,8 @@ class PermissionIntegrationTest {
                         new SessionOwnershipServiceImpl(ownership),
                         mock(MetricClarificationService.class),
                         provenance,
-                        new SessionHistoryHelper());
+                        new SessionHistoryConverter(new SessionToolResultConverter()),
+                        new SessionSummaryConverter());
         var agent = mock(AgentServiceImpl.class, CALLS_REAL_METHODS);
         ReflectionTestUtils.setField(
                 agent, "ownership", new SessionOwnershipServiceImpl(ownership));

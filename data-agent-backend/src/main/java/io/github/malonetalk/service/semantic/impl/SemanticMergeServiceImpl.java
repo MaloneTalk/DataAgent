@@ -17,7 +17,6 @@
  */
 package io.github.malonetalk.service.semantic.impl;
 
-import io.github.malonetalk.common.SemanticConstants;
 import io.github.malonetalk.convertor.PromptConverter;
 import io.github.malonetalk.entity.ColumnInfo;
 import io.github.malonetalk.entity.LogicalTableRelation;
@@ -187,14 +186,11 @@ public class SemanticMergeServiceImpl implements SemanticMergeService {
                 continue;
             }
             visibleRelations.add(
-                    new TableRelationPromptResponse(
+                    PromptConverter.mapRelationPrompt(
+                            relation,
                             LogicalTableRelationType.fromCode(relation.getRelationType()),
-                            SemanticConstants.RELATION_SOURCE_LOGICAL,
-                            relation.getSourceTableName(),
                             sourceColumns,
-                            relation.getTargetTableName(),
-                            targetColumns,
-                            relation.getDescription()));
+                            targetColumns));
         }
         return visibleRelations;
     }

@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.helper.session;
+package io.github.malonetalk.model.converter;
 
 import io.agentscope.core.message.ContentBlock;
 import io.agentscope.core.message.Msg;
@@ -29,15 +29,19 @@ import io.github.malonetalk.model.bo.ChatStreamEvent;
 import io.github.malonetalk.model.bo.TurnItem;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** 将已保存的消息按用户轮次组织为历史记录，供会话回放使用。 */
+/** 将已加载的 SDK 消息转换为会话历史；不读取会话或重新执行业务处理。 */
 @Component
-public class SessionHistoryHelper {
+@RequiredArgsConstructor
+public class SessionHistoryConverter {
+    private final SessionToolResultConverter toolResults;
 
     /** 以用户消息划分轮次，合并连续的助手内容并还原工具轨迹；保持输入消息顺序。 */
-    public List<TurnItem> convert(List<Msg> messages) {
+    public List<TurnItem> toTurns(List<Msg> messages) {
         List<TurnItem> turns = new ArrayList<>();
         List<ContentBlock> agentBlocks = null;
 
@@ -130,7 +134,7 @@ public class SessionHistoryHelper {
                         .map(b -> ((TextBlock) b).getText())
                         .filter(t -> t != null && !t.isEmpty())
                         .collect(Collectors.joining("\n"));
-        traceSteps.add(ToolResultHandler.defaultHandle(trb, outputText, null, false));
+        traceSteps.add(toolResults.toEvent(trb, outputText, Optional.empty(), false));
     }
 
     private static ChatStreamEvent thinkingEvent(String thinking) {

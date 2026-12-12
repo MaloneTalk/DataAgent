@@ -26,10 +26,10 @@ import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.helper.semantic.TableSchemaHelper;
 import io.github.malonetalk.model.bo.ColumnPromptResponse;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
+import io.github.malonetalk.model.converter.TableSchemaConverter;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.permission.DataPermissionService;
 import io.github.malonetalk.service.permission.PermissionService;
@@ -99,7 +99,8 @@ public class GetTableSchemaTool implements DataAgentTool {
                                     .stream()
                                     .filter(c -> scope.canColumn(authorizedTable, c.name()))
                                     .toList();
-                    String schema = TableSchemaHelper.formatTableSchema(authorizedTable, columns);
+                    String schema =
+                            TableSchemaConverter.formatTableSchema(authorizedTable, columns);
                     if (targetTables != null && !targetTables.isEmpty()) {
                         var plans =
                                 joinPaths.findPaths(

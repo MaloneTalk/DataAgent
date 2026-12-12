@@ -155,7 +155,7 @@ Python 失败同样返回完整的 `code`、`errorCode`、`message`、`hint`；`
 | `model.po` / `model.dto` / `model.vo` / `model.bo` | 持久化、请求、响应与内部业务模型；新 PO 继承 `BasePo`，新对外 VO 实现 `BaseVo`；共享 `ToolCallContext` 位于 BO 层 |
 | `model.converter` / `convertor` | MapStruct 与专用字段、格式转换；不查询 Mapper、不调用 Service、不作权限决策 |
 | `helper` 及其业务子包 | 以 `XxxHelper` 命名的通用业务辅助类，包括语义可用性、关系规则、指标属性、会话范围、结果校验和证据构建 |
-| `helper.session.rendering` | `SessionEventHelper` 和 `SessionHistoryHelper` 组装 SSE 事件与会话历史，工具结果 Handler 按类型处理内容及所需报告查询 |
+| `helper.session` | `SessionEventHelper` 分派运行时工具结果，Handler 按类型处理业务内容及所需报告查询；消息和事件字段映射委托给 Converter |
 | `utils` | 以 `XxxUtils` 命名的工具类，包括日期解析、JSON、令牌、摘要、标识符和参数断言 |
 | `mapper` / `resources/mapper` | `AuditableMapper` 与 MyBatis-Plus 原子持久化操作；复杂查询和批量 SQL 按需保留 XML，遵守 MySQL 5.7 语法 |
 
@@ -166,6 +166,10 @@ Controller 负责 HTTP 适配，Service 负责业务能力和事务，Mapper 负
 业务服务按业务域组织，例如 `service.mcp`、`service.metric`、`service.semantic`。每个业务包直接存放 `XxxService` 接口，其唯一的 `impl` 子包集中存放 `XxxServiceImpl` 实现；业务包内不再按查询、表、列、同步等职责嵌套 Service 子包。例如 `service.semantic.SemanticMetadataQueryService` 对应 `service.semantic.impl.SemanticMetadataQueryServiceImpl`。接口方法名表达具体业务动作，方法注释说明用途、访问范围及必要的前置条件；调用方注入接口。Spring 组件与事务注解放在实现类，事务覆盖一次完整业务操作；CSV 导入队列的调度入口位于 `task.csv`。
 
 实现类中的复杂流程按业务步骤组织为职责明确的私有方法。可复用的业务规则放在 `helper` 的业务子包中，以 `Helper` 结尾；通用的格式、解析和计算工具放在 `utils` 中，以 `Utils` 结尾。公共方法注释说明用途、输入输出的含义，以及空值、异常或副作用等必要限制。字段映射仍由 Converter 负责，事务边界由 Service 实现维护；仅供域内实现使用的内部协作类保留在该域的 `impl` 包中。
+
+多步骤字段映射、嵌套对象组装、集合结构转换和文本格式化放在所属领域的 Converter 中。机械字段复制优先使用 MapStruct，更新实体时明确可写字段，避免覆盖主键、审计字段或物理状态。转换器只使用调用方提供的数据；权限、资源可用性、指标选择、状态流转和持久化操作由 Service 或业务 Helper 完成。少量直接赋值无需单独增加转换器。
+
+`SessionHistoryConverter` 还原历史轮次，`SessionEventConverter` 和 `SessionToolResultConverter` 负责 SDK 事件与项目事件结构之间的映射；报告查询仍由工具结果 Handler 完成。`ResultSnapshotConverter` 分别还原历史快照描述和内联数据行，`QueryResultService` 必须先完成授权及加载前校验，再调用数据行转换，保持结果读取边界。
 
 只有职责独立且有实际调用需求时才增加业务服务，避免为了缩短文件增加转发层。资源获取与释放由同一个生命周期管理对象负责：Python 执行在结果发布后关闭临时目录并归还并发许可；结果文件创建成功后才发布元数据，发布失败时清理本次新建文件。
 

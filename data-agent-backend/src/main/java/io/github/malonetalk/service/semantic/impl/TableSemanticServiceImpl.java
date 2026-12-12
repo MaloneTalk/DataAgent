@@ -209,10 +209,7 @@ public class TableSemanticServiceImpl implements TableSemanticService {
             TableInfo tableInfo = new TableInfo();
             tableInfo.setDatasourceId(request.datasourceId());
             tableInfo.setTableName(tableName);
-            tableInfo.setTableDescription(SemanticUtils.trimToNull(request.tableDescription()));
-            tableInfo.setDataGranularity(SemanticUtils.trimToNull(request.dataGranularity()));
-            tableInfo.setDomain(SemanticUtils.normalizeDomain(request.domain()));
-            tableInfo.setIsVisible(request.isVisible());
+            semanticConverter.updateTableSemantic(request, tableInfo);
             tableInfo.setPhysicalStatus(Boolean.FALSE);
             Optional.ofNullable(request.businessKeyColumns())
                     .ifPresent(columns -> updateBusinessKey(tableInfo, columns, scope));
@@ -223,10 +220,7 @@ public class TableSemanticServiceImpl implements TableSemanticService {
         }
         Optional.ofNullable(request.businessKeyColumns())
                 .ifPresent(columns -> updateBusinessKey(existing, columns, scope));
-        existing.setTableDescription(SemanticUtils.trimToNull(request.tableDescription()));
-        existing.setDataGranularity(SemanticUtils.trimToNull(request.dataGranularity()));
-        existing.setDomain(SemanticUtils.normalizeDomain(request.domain()));
-        existing.setIsVisible(request.isVisible());
+        semanticConverter.updateTableSemantic(request, existing);
         existing.setUpdateTime(LocalDateTime.now());
         tableInfoMapper.updateSemanticFields(existing);
     }

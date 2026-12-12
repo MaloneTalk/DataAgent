@@ -22,10 +22,12 @@ import static io.github.malonetalk.common.CsvLimits.MAX_NAME_LENGTH;
 
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.model.bo.CsvPreviewBo;
 import io.github.malonetalk.model.dto.CsvColumnDto;
 import io.github.malonetalk.utils.DateTimeUtils;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -35,6 +37,21 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class CsvSchemaConverter {
+    /**
+     * 将已校验的行样本按列归集并推断字段类型，再组装指定行数的预览。
+     * 文件、表头与行宽校验由调用方完成；所有样本参与类型推断，仅返回的展示行受 previewRows 限制。
+     */
+    public CsvPreviewBo toPreview(
+            List<String> names, List<List<String>> sample, boolean emptyAsNull, int previewRows) {
+        List<CsvColumnDto> columns = new ArrayList<>();
+        for (int index = 0; index < names.size(); index++) {
+            final int columnIndex = index;
+            List<String> values = sample.stream().map(row -> row.get(columnIndex)).toList();
+            columns.add(infer(index, names.get(index), values, emptyAsNull));
+        }
+        return new CsvPreviewBo(columns, sample.stream().limit(previewRows).toList());
+    }
+
     public void validate(List<CsvColumnDto> columns, int expected) {
         if (columns.size() != expected || expected < 1 || expected > MAX_COLUMNS) {
             throw BusinessErrorBuilder.forType(ErrorType.CSV_SCHEMA_INVALID)

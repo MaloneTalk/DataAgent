@@ -131,7 +131,7 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
         if (pending.isEmpty()) return noCandidates();
         if (metricKey
                 .filter(key -> key.strip().equalsIgnoreCase(state.getConfirmedMetricKey()))
-                .isEmpty()) return ambiguous(pending);
+                .isEmpty()) return prompts.toCandidateLookup(pending, true);
         var selected =
                 pending.stream()
                         .filter(
@@ -140,14 +140,10 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
                                                 .getMetricKey()
                                                 .equalsIgnoreCase(state.getConfirmedMetricKey()))
                         .findFirst();
-        if (selected.isEmpty()) return ambiguous(pending);
+        if (selected.isEmpty()) return prompts.toCandidateLookup(pending, true);
         clear(state);
         save(state);
-        return new MetricLookupBo(
-                MetricLookupBo.Status.RESOLVED,
-                prompts.convert(selected.get()),
-                List.of(selected.get()),
-                false);
+        return prompts.toResolvedLookup(selected.get());
     }
 
     /** 记录当前可访问定义的版本快照；与候选查询共用外层事务，确认时再重读校验。 */
@@ -167,7 +163,7 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
         state.setConfirmedMetricKey("");
         state.setQuestionToolCallId("");
         save(state);
-        return candidates.isEmpty() ? noCandidates() : ambiguous(candidates);
+        return candidates.isEmpty() ? noCandidates() : prompts.toCandidateLookup(candidates, true);
     }
 
     /** Replaces a pending chat question with server-owned options before it reaches the client. */
@@ -302,14 +298,6 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
             save(state);
         }
         return List.copyOf(available.values());
-    }
-
-    private MetricLookupBo ambiguous(List<MetricInfoBo> candidates) {
-        return new MetricLookupBo(
-                MetricLookupBo.Status.AMBIGUOUS,
-                prompts.formatCandidates(candidates, true),
-                candidates,
-                true);
     }
 
     private MetricLookupBo noCandidates() {
