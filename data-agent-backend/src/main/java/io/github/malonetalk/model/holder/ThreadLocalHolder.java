@@ -17,8 +17,8 @@
  */
 package io.github.malonetalk.model.holder;
 
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 
 public interface ThreadLocalHolder<T> {
 
@@ -31,7 +31,7 @@ public interface ThreadLocalHolder<T> {
     default T checkAndGet() {
         T obj = get();
         if (obj == null) {
-            throw BusinessException.of(ErrorCode.VALIDATION_FAILED);
+            throw BusinessErrorBuilder.forType(ErrorType.VALIDATION_FAILED).toException();
         }
         return obj;
     }

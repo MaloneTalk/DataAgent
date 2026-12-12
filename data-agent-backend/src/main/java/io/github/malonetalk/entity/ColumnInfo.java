@@ -17,17 +17,32 @@
  */
 package io.github.malonetalk.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
 import io.github.malonetalk.enums.ColumnSemanticType;
-import java.time.LocalDateTime;
+import io.github.malonetalk.model.po.BasePo;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 @Data
-public class ColumnInfo {
+@EqualsAndHashCode(callSuper = true)
+@TableName(
+        value = "column_info",
+        autoResultMap = true,
+        excludeProperty = {"creatorId", "updaterId", "isDeleted"})
+public class ColumnInfo extends BasePo {
 
+    @TableId(type = IdType.AUTO)
     private Integer id;
+
     private Integer datasourceId;
     private Integer tableId;
+
+    @TableField(exist = false)
     private String tableName;
+
     private String columnName;
     private String physicalColumnDescription;
     private String typeName;
@@ -37,6 +52,4 @@ public class ColumnInfo {
     private ColumnSemanticType semanticType;
     private Boolean isVisible;
     private Boolean physicalStatus;
-    private LocalDateTime createTime;
-    private LocalDateTime updateTime;
 }

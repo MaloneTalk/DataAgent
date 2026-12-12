@@ -55,10 +55,12 @@
     };
   });
 
-  const DOWNLOAD_RE = /\/api\/(table-exports|results)\/([0-9a-f-]{36})\/download/gi;
+  const DOWNLOAD_RE =
+    /\/api\/(table-exports|results)\/([0-9a-f-]{36})\/download(?:\?format=(csv|xlsx|json))?/gi;
+  type DownloadFile = { id: string; result: boolean; format?: string };
 
   function extractDownloads(text: string) {
-    const files: { id: string; result: boolean }[] = [];
+    const files: DownloadFile[] = [];
     const lines = text.split('\n').filter(line => {
       const matches = [...line.matchAll(DOWNLOAD_RE)].filter(
         match =>
@@ -69,7 +71,11 @@
         return true;
       }
       files.push(
-        ...matches.map(match => ({ id: match[2], result: match[1].toLowerCase() === 'results' })),
+        ...matches.map(match => ({
+          id: match[2],
+          result: match[1].toLowerCase() === 'results',
+          format: match[3]?.toLowerCase(),
+        })),
       );
       return false;
     });
@@ -78,7 +84,7 @@
 
   const textContent = computed(() => extractDownloads(contentParts.value.text));
   const downloads = computed(() => {
-    const files = new Map<string, { id: string; result: boolean }>();
+    const files = new Map<string, DownloadFile>();
     const downloadUrls = props.message.traceSteps.map(step => {
       const result = step.toolResult;
       return (
@@ -89,7 +95,8 @@
       );
     });
     for (const text of [contentParts.value.text, ...downloadUrls]) {
-      for (const file of extractDownloads(text).files) files.set(`${file.result}:${file.id}`, file);
+      for (const file of extractDownloads(text).files)
+        files.set(`${file.result}:${file.id}:${file.format || ''}`, file);
     }
     return [...files.values()];
   });
@@ -141,9 +148,10 @@
       <div v-if="downloads.length > 0" class="chat-message__downloads">
         <ChatFileDownload
           v-for="file in downloads"
-          :key="`${file.result}:${file.id}`"
+          :key="`${file.result}:${file.id}:${file.format || ''}`"
           :id="file.id"
           :result="file.result"
+          :format="file.format"
         />
       </div>
       <div v-if="contentParts.summary" class="chat-message__summary" v-html="renderedSummary"></div>

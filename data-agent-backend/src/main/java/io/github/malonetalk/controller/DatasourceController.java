@@ -18,12 +18,8 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.enums.Status;
-import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
-import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.converter.DatasourceConverter;
 import io.github.malonetalk.model.dto.DatasourceDto;
 import io.github.malonetalk.model.holder.UserContextHolder;
@@ -35,13 +31,12 @@ import io.github.malonetalk.model.vo.DatasourceTestVo;
 import io.github.malonetalk.model.vo.DatasourceVo;
 import io.github.malonetalk.model.vo.ListVo;
 import io.github.malonetalk.model.vo.PhysicalTableInfoVo;
-import io.github.malonetalk.service.DataPermissionService;
-import io.github.malonetalk.service.DatasourceInspectionService;
-import io.github.malonetalk.service.DatasourceService;
+import io.github.malonetalk.service.datasource.DatasourceInspectionService;
+import io.github.malonetalk.service.datasource.DatasourceMetadataQueryService;
+import io.github.malonetalk.service.datasource.DatasourceQueryService;
+import io.github.malonetalk.service.datasource.DatasourceService;
 import jakarta.validation.Valid;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 import lombok.AllArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -58,55 +53,38 @@ import org.springframework.web.bind.annotation.RestController;
 public class DatasourceController {
 
     private final DatasourceService dataSourceService;
+    private final DatasourceQueryService queries;
     private final DatasourceInspectionService datasourceInspectionService;
-    private final DataPermissionService dataPermissions;
+    private final DatasourceMetadataQueryService metadata;
     private final UserContextHolder holder;
     private final DatasourceConverter datasourceConverter;
-
-    /**
-     * TableInfoMapper 和 ColumnSemanticInfoMapper 直接注入 Controller 而非通过 Service：
-     *
-     * <p>{@code GET /{id}/tables} 和 {@code GET /{id}/columns} 仅做"查 mapper → 返回"的纯透传，
-     * 零业务逻辑（无 join、无事务、无缓存、无校验）。引入中间 Service 只会产生一层无意义的委托代码。
-     *
-     * <p>如果后续需要按角色过滤返回结果（权限控制），届时再将两个查询收拢到 TableMetadataService。
-     */
-    private final TableInfoMapper tableInfoMapper;
-
-    private final ColumnSemanticInfoMapper columnSemanticInfoMapper;
 
     @GetMapping
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_READ)
     public ListVo<DatasourceVo> findAll() {
         List<DatasourceVo> list =
-                dataSourceService.findAll().stream().map(datasourceConverter::toVo).toList();
+                queries.findAll().stream().map(datasourceConverter::toVo).toList();
         return new ListVo<>(list);
     }
 
     @GetMapping("/{id}")
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_READ)
     public DatasourceVo findById(@PathVariable Integer id) {
-        return datasourceConverter.toVo(dataSourceService.requireById(id));
+        return datasourceConverter.toVo(queries.requireById(id));
     }
 
     /** 保留表和视图名称列表的兼容格式。 */
     @GetMapping("/{id}/tables")
     @RequirePermission(PermissionEnum.SYS_ROLE_GRANT)
     public ListVo<String> listTableNames(@PathVariable Integer id) {
-        dataSourceService.requireById(id);
-        List<String> tables =
-                tableInfoMapper.selectByDatasourceId(id).stream()
-                        .map(TableInfo::getTableName)
-                        .toList();
-        return new ListVo<>(tables);
+        return new ListVo<>(metadata.tableNames(id));
     }
 
     @GetMapping("/{id}/objects")
     @RequirePermission(PermissionEnum.SYS_ROLE_GRANT)
     public ListVo<DatasourceObjectVo> listObjects(@PathVariable Integer id) {
-        dataSourceService.requireById(id);
         return new ListVo<>(
-                tableInfoMapper.selectByDatasourceId(id).stream()
+                metadata.objects(id).stream()
                         .map(
                                 table ->
                                         new DatasourceObjectVo(
@@ -114,19 +92,11 @@ public class DatasourceController {
                         .toList());
     }
 
-    /** 返回某数据源下所有表的列名，一次查询，供列级权限配置使用。 */
+    /** 返回某数据源下所有表的列名，供列级权限配置使用。 */
     @GetMapping("/{id}/columns")
     @RequirePermission(PermissionEnum.SYS_ROLE_GRANT)
     public DatasourceColumnsVo listAllColumns(@PathVariable Integer id) {
-        dataSourceService.requireById(id);
-        Map<String, List<String>> map =
-                columnSemanticInfoMapper.selectByDatasourceId(id).stream()
-                        .collect(
-                                Collectors.groupingBy(
-                                        ColumnInfo::getTableName,
-                                        Collectors.mapping(
-                                                ColumnInfo::getColumnName, Collectors.toList())));
-        return new DatasourceColumnsVo(map);
+        return new DatasourceColumnsVo(metadata.columns(id));
     }
 
     @PostMapping
@@ -154,9 +124,7 @@ public class DatasourceController {
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_READ)
     public ListVo<DatasourceVo> findByStatus(@PathVariable String status) {
         List<DatasourceVo> list =
-                dataSourceService.findByStatus(status).stream()
-                        .map(datasourceConverter::toVo)
-                        .toList();
+                queries.findByStatus(status).stream().map(datasourceConverter::toVo).toList();
         return new ListVo<>(list);
     }
 
@@ -164,7 +132,7 @@ public class DatasourceController {
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_READ)
     public ListVo<DatasourceVo> findByType(@PathVariable String type) {
         List<DatasourceVo> list =
-                dataSourceService.findByType(type).stream().map(datasourceConverter::toVo).toList();
+                queries.findByType(type).stream().map(datasourceConverter::toVo).toList();
         return new ListVo<>(list);
     }
 
@@ -194,8 +162,7 @@ public class DatasourceController {
     public ListVo<DatasourceOptionVo> options() {
         var user = holder.checkAndGet();
         return new ListVo<>(
-                dataSourceService.findAll().stream()
-                        .filter(ds -> dataPermissions.canDatasource(user, ds.getId()))
+                metadata.options(user).stream()
                         .map(
                                 ds ->
                                         new DatasourceOptionVo(
@@ -209,18 +176,21 @@ public class DatasourceController {
     @PostMapping("/test")
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_CREATE)
     public DatasourceTestVo testConfiguration(@Valid @RequestBody DatasourceDto request) {
-        return datasourceInspectionService.testConfiguration(request);
+        return datasourceConverter.toVo(datasourceInspectionService.testConfiguration(request));
     }
 
     @PostMapping("/{id}/test")
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_UPDATE)
     public DatasourceTestVo testConnection(@PathVariable Integer id) {
-        return datasourceInspectionService.testConnection(id);
+        return datasourceConverter.toVo(datasourceInspectionService.testConnection(id));
     }
 
     @GetMapping("/{id}/physical-tables")
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_UPDATE)
     public ListVo<PhysicalTableInfoVo> listPhysicalTables(@PathVariable Integer id) {
-        return new ListVo<>(datasourceInspectionService.listPhysicalTables(id));
+        return new ListVo<>(
+                datasourceInspectionService.listPhysicalTables(id).stream()
+                        .map(datasourceConverter::toVo)
+                        .toList());
     }
 }

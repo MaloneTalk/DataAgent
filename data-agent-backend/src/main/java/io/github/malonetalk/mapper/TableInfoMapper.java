@@ -18,35 +18,77 @@
 package io.github.malonetalk.mapper;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import io.github.malonetalk.dto.semantic.TableSemanticPageQuery;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.entity.TableInfo;
+import io.github.malonetalk.model.dto.TableSemanticPageQuery;
 import java.time.LocalDateTime;
 import java.util.List;
-import org.apache.ibatis.annotations.Delete;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 @Mapper
-public interface TableInfoMapper {
+public interface TableInfoMapper extends AuditableMapper<TableInfo> {
 
-    int insert(TableInfo tableInfo);
+    /** 显式 SET 保留 null 清空语义；JSON 业务键仍使用原 TypeHandler，不连带更新物理缓存。 */
+    default int updateSemanticFields(TableInfo table) {
+        return update(
+                Wrappers.<TableInfo>update()
+                        .eq("id", table.getId())
+                        .set("table_description", table.getTableDescription())
+                        .set("data_granularity", table.getDataGranularity())
+                        .set(
+                                "business_key_columns_json",
+                                table.getBusinessKeyColumns(),
+                                "typeHandler=com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler")
+                        .set("domain", table.getDomain())
+                        .set(table.getIsVisible() != null, "is_visible", table.getIsVisible()));
+    }
 
-    int updateSemanticFields(TableInfo tableInfo);
+    default int updatePhysicalCacheFields(TableInfo table) {
+        return update(
+                Wrappers.<TableInfo>update()
+                        .eq("id", table.getId())
+                        .set(table.getTableName() != null, "table_name", table.getTableName())
+                        .set(table.getObjectType() != null, "object_type", table.getObjectType())
+                        .set("physical_table_description", table.getPhysicalTableDescription())
+                        .set(
+                                table.getPhysicalStatus() != null,
+                                "physical_status",
+                                table.getPhysicalStatus()));
+    }
 
-    int updatePhysicalCacheFields(TableInfo tableInfo);
+    default int fillSemanticDescriptionIfBlank(Integer id, String description) {
+        return update(
+                Wrappers.<TableInfo>update()
+                        .eq("id", id)
+                        .and(q -> q.isNull("table_description").or().eq("table_description", ""))
+                        .set("table_description", description));
+    }
 
-    int fillSemanticDescriptionIfBlank(
-            @Param("id") Integer id, @Param("description") String description);
+    default int deletePhysicalMissingByIds(Integer datasourceId, List<Integer> ids) {
+        return delete(
+                Wrappers.<TableInfo>query()
+                        .eq("datasource_id", datasourceId)
+                        .in("id", ids)
+                        .eq("physical_status", 0));
+    }
 
-    int resetSemanticFieldsByIds(
-            @Param("datasourceId") Integer datasourceId, @Param("ids") List<Integer> ids);
+    default List<TableInfo> selectByDatasourceId(Integer datasourceId) {
+        return selectList(
+                Wrappers.<TableInfo>lambdaQuery()
+                        .eq(TableInfo::getDatasourceId, datasourceId)
+                        .orderByAsc(TableInfo::getTableName, TableInfo::getId));
+    }
 
-    int deletePhysicalMissingByIds(
-            @Param("datasourceId") Integer datasourceId, @Param("ids") List<Integer> ids);
-
-    List<TableInfo> selectByDatasourceId(@Param("datasourceId") Integer datasourceId);
-
-    List<TableInfo> selectByDatasourceIdForUpdate(@Param("datasourceId") Integer datasourceId);
+    default List<TableInfo> selectByDatasourceIdForUpdate(Integer datasourceId) {
+        return selectList(
+                Wrappers.<TableInfo>lambdaQuery()
+                        .eq(TableInfo::getDatasourceId, datasourceId)
+                        .orderByAsc(TableInfo::getId)
+                        .last("FOR UPDATE"));
+    }
 
     IPage<TableInfo> selectPageByDatasourceId(
             IPage<TableInfo> page,
@@ -54,32 +96,72 @@ public interface TableInfoMapper {
             @Param("sortDescending") boolean sortDescending,
             @Param("roleId") Integer roleId);
 
-    TableInfo selectByDatasourceIdAndTableName(
-            @Param("datasourceId") Integer datasourceId, @Param("tableName") String tableName);
+    default TableInfo selectByDatasourceIdAndTableName(Integer datasourceId, String tableName) {
+        return selectOne(
+                Wrappers.<TableInfo>lambdaQuery()
+                        .eq(TableInfo::getDatasourceId, datasourceId)
+                        .apply("LOWER(table_name) = LOWER({0})", tableName)
+                        .last("LIMIT 1"));
+    }
 
-    List<TableInfo> selectByDatasourceIdAndTableNames(
-            @Param("datasourceId") Integer datasourceId,
-            @Param("tableNames") List<String> tableNames);
+    default List<TableInfo> selectByDatasourceIdAndTableNames(
+            Integer datasourceId, List<String> tableNames) {
+        return selectList(
+                Wrappers.<TableInfo>query()
+                        .eq("datasource_id", datasourceId)
+                        .apply(
+                                caseInsensitiveTableNamesSql(tableNames.size()),
+                                tableNames.toArray())
+                        .orderByAsc("table_name", "id"));
+    }
 
     int batchUpsertPhysicalCache(@Param("tables") List<TableInfo> tables);
 
-    int markPhysicalMissingByDatasourceIdAndTableNames(
-            @Param("datasourceId") Integer datasourceId,
-            @Param("tableNames") List<String> tableNames,
-            @Param("now") LocalDateTime now);
+    default int markPhysicalMissingByDatasourceIdAndTableNames(
+            Integer datasourceId, List<String> tableNames, LocalDateTime now) {
+        return update(
+                Wrappers.<TableInfo>update()
+                        .eq("datasource_id", datasourceId)
+                        .apply(
+                                caseInsensitiveTableNamesSql(tableNames.size()),
+                                tableNames.toArray())
+                        .and(q -> q.isNull("physical_status").or().ne("physical_status", 0))
+                        .set("physical_status", 0));
+    }
 
-    int markPhysicalMissingByIds(@Param("ids") List<Integer> ids, @Param("now") LocalDateTime now);
+    default int markPhysicalMissingByIds(List<Integer> ids, LocalDateTime now) {
+        return update(
+                Wrappers.<TableInfo>update()
+                        .in("id", ids)
+                        .and(q -> q.isNull("physical_status").or().ne("physical_status", 0))
+                        .set("physical_status", 0));
+    }
 
-    int countByDomain(@Param("domain") String domain);
+    default int countByDomain(String domain) {
+        return selectCount(Wrappers.<TableInfo>query().apply("LOWER(domain) = LOWER({0})", domain))
+                .intValue();
+    }
 
-    int updateDomain(
-            @Param("oldDomain") String oldDomain,
-            @Param("newDomain") String newDomain,
-            @Param("now") LocalDateTime now);
+    default int updateDomain(String oldDomain, String newDomain, LocalDateTime now) {
+        return update(
+                Wrappers.<TableInfo>update()
+                        .apply("LOWER(domain) = LOWER({0})", oldDomain)
+                        .set("domain", newDomain));
+    }
 
-    @Delete(
-            "DELETE FROM table_info WHERE datasource_id = #{datasourceId} AND table_name ="
-                    + " #{tableName}")
-    int deleteImportedTable(
-            @Param("datasourceId") Integer datasourceId, @Param("tableName") String tableName);
+    default int deleteImportedTable(Integer datasourceId, String tableName) {
+        return delete(
+                Wrappers.<TableInfo>lambdaQuery()
+                        .eq(TableInfo::getDatasourceId, datasourceId)
+                        .eq(TableInfo::getTableName, tableName));
+    }
+
+    /** 值始终作为绑定参数传入，大小写转换交给数据库，保持旧 XML 的比较规则。 */
+    private String caseInsensitiveTableNamesSql(int size) {
+        String parameters =
+                IntStream.range(0, size)
+                        .mapToObj(index -> "LOWER({" + index + "})")
+                        .collect(Collectors.joining(", "));
+        return "LOWER(table_name) IN (" + parameters + ")";
+    }
 }

@@ -26,12 +26,18 @@ export interface TableExportResponse {
   rowCount: number;
   sessionId: string;
   createTime: string;
+  resultId: string | null;
+  format: 'csv' | 'xlsx' | 'json';
+  downloadUrl: string;
+  legacy: boolean;
+  expiresAt: string | null;
 }
 
 export interface TableExportPageQuery {
   sessionId?: string;
   page?: number;
   pageSize?: number;
+  legacy?: boolean;
 }
 
 export function getTableExports(query: TableExportPageQuery) {
@@ -42,16 +48,19 @@ export function getTableExports(query: TableExportPageQuery) {
     .then(res => res.data.data);
 }
 
-export function deleteTableExport(id: string) {
-  return request.delete<ApiResponse<boolean>>(`/table-exports/${id}`).then(res => res.data.data);
+export function deleteResultAttachment(resultId: string, format: string) {
+  return request
+    .delete<ApiResponse<boolean>>(`/table-exports/results/${resultId}/${format}`)
+    .then(res => res.data.data);
 }
 
 export async function downloadTableExport(id: string) {
   return downloadFile(`/table-exports/${id}/download`, id);
 }
 
-export async function downloadResultFile(id: string) {
-  return downloadFile(`/results/${id}/download`, id);
+export async function downloadResultFile(id: string, format?: string) {
+  const query = format ? `?format=${encodeURIComponent(format)}` : '';
+  return downloadFile(`/results/${id}/download${query}`, id);
 }
 
 async function downloadFile(url: string, id: string) {

@@ -28,9 +28,11 @@ public record AnswerProvenanceVo(
         List<MetricUse> metricReferences,
         List<PythonUse> pythonExecutions,
         List<TableUse> tables,
-        List<String> warnings) {
+        List<String> warnings)
+        implements BaseVo {
 
-    public record DataEvidenceVo(String answerId, String sessionId, AnswerProvenanceVo evidence) {}
+    public record DataEvidenceVo(String answerId, String sessionId, AnswerProvenanceVo evidence)
+            implements BaseVo {}
 
     public record DatasourceUse(Integer id, String name, String databaseName) {}
 

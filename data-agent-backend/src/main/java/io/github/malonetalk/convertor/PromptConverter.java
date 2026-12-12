@@ -17,24 +17,24 @@
  */
 package io.github.malonetalk.convertor;
 
-import io.github.malonetalk.dto.prompt.ColumnPromptResponse;
-import io.github.malonetalk.dto.prompt.TablePromptResponse;
-import io.github.malonetalk.dto.prompt.TableRelationPromptResponse;
+import io.github.malonetalk.common.SemanticConstants;
 import io.github.malonetalk.entity.ColumnInfo;
+import io.github.malonetalk.entity.LogicalTableRelation;
 import io.github.malonetalk.entity.TableInfo;
-import io.github.malonetalk.service.semantic.SemanticAvailabilityHelper;
+import io.github.malonetalk.enums.LogicalTableRelationType;
+import io.github.malonetalk.model.bo.ColumnPromptResponse;
+import io.github.malonetalk.model.bo.TablePromptResponse;
+import io.github.malonetalk.model.bo.TableRelationPromptResponse;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.List;
 
-/** Converts synced semantic-layer snapshots into Agent-facing prompt DTOs. */
+/** 将已同步、已过滤的语义快照转换为模型提示数据，不重新判定关系或字段是否可用。 */
 public final class PromptConverter {
 
     private PromptConverter() {}
 
+    /** 将字段的物理属性和人工语义映射为提示字段，空白文本统一为空值。 */
     public static ColumnPromptResponse mapColumnPrompt(ColumnInfo column) {
-        if (!SemanticAvailabilityHelper.isColumnAvailable(column)) {
-            return null;
-        }
         return ColumnPromptResponse.builder()
                 .name(column.getColumnName())
                 .type(SemanticUtils.trimToNull(column.getTypeName()))
@@ -45,13 +45,11 @@ public final class PromptConverter {
                 .build();
     }
 
+    /** 组装表提示，业务键与关系均使用调用方已完成校验的结果。 */
     public static TablePromptResponse mapTablePrompt(
             TableInfo table,
             List<TableRelationPromptResponse> resolvedRelations,
             List<String> businessKeyColumns) {
-        if (!SemanticAvailabilityHelper.isTableAvailable(table)) {
-            return null;
-        }
         return TablePromptResponse.builder()
                 .name(table.getTableName())
                 .objectType(table.getObjectType())
@@ -60,6 +58,23 @@ public final class PromptConverter {
                 .dataGranularity(SemanticUtils.trimToNull(table.getDataGranularity()))
                 .businessKeyColumns(businessKeyColumns)
                 .relations(resolvedRelations)
+                .build();
+    }
+
+    /** 组装已确认可用的逻辑关系，保持两端字段的原有配对顺序。 */
+    public static TableRelationPromptResponse mapRelationPrompt(
+            LogicalTableRelation relation,
+            LogicalTableRelationType relationType,
+            List<String> sourceColumns,
+            List<String> targetColumns) {
+        return TableRelationPromptResponse.builder()
+                .relationType(relationType)
+                .source(SemanticConstants.RELATION_SOURCE_LOGICAL)
+                .sourceTableName(relation.getSourceTableName())
+                .sourceColumnNames(sourceColumns)
+                .targetTableName(relation.getTargetTableName())
+                .targetColumnNames(targetColumns)
+                .description(relation.getDescription())
                 .build();
     }
 }

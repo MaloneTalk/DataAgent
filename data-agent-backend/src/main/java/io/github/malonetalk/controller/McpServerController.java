@@ -20,14 +20,12 @@ package io.github.malonetalk.controller;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.common.Result;
 import io.github.malonetalk.convertor.McpServerConverter;
-import io.github.malonetalk.dto.McpServerRequest;
-import io.github.malonetalk.dto.McpServerResponse;
 import io.github.malonetalk.entity.McpServer;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.enums.Status;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
-import io.github.malonetalk.service.McpServerService;
+import io.github.malonetalk.model.bo.McpServerResponse;
+import io.github.malonetalk.model.dto.McpServerRequest;
+import io.github.malonetalk.service.mcp.McpServerService;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -60,68 +58,44 @@ public class McpServerController {
     @GetMapping("/{id}")
     @RequirePermission(PermissionEnum.SYS_MCP_READ)
     public Result<McpServerResponse> findById(@PathVariable Integer id) {
-        return Result.success(mcpServerConverter.toResponse(requireMcpServer(id)));
+        return Result.success(mcpServerConverter.toResponse(mcpServerService.requireById(id)));
     }
 
     @PostMapping
     @RequirePermission(PermissionEnum.SYS_MCP_UPDATE)
     public Result<McpServerResponse> save(@Valid @RequestBody McpServerRequest request) {
-        if (mcpServerService.findByName(request.name()) != null) {
-            throw BusinessException.of(ErrorCode.DATA_CONFLICT, "MCP server name already exists.");
-        }
-
-        McpServer mcpServer = mcpServerConverter.toEntity(request);
-        mcpServer.setStatus(Status.ACTIVE.getCode());
-
-        requireOperationSuccess(mcpServerService.save(mcpServer), "Failed to save the MCP server.");
-        return Result.success(mcpServerConverter.toResponse(mcpServer));
+        return Result.success(
+                mcpServerConverter.toResponse(
+                        mcpServerService.create(mcpServerConverter.toEntity(request))));
     }
 
     @PutMapping("/{id}")
     @RequirePermission(PermissionEnum.SYS_MCP_UPDATE)
     public Result<McpServerResponse> update(
             @PathVariable Integer id, @Valid @RequestBody McpServerRequest request) {
-        McpServer existing = requireMcpServer(id);
-        McpServer nameConflict = mcpServerService.findByName(request.name());
-        if (nameConflict != null && !id.equals(nameConflict.getId())) {
-            throw BusinessException.of(ErrorCode.DATA_CONFLICT, "MCP server name already exists.");
-        }
-
-        McpServer mcpServer = mcpServerConverter.toEntity(request);
-        mcpServer.setId(id);
-        mcpServer.setStatus(existing.getStatus());
-
-        requireOperationSuccess(
-                mcpServerService.update(mcpServer), "Failed to update the MCP server.");
-        return Result.success(mcpServerConverter.toResponse(mcpServer));
+        return Result.success(
+                mcpServerConverter.toResponse(
+                        mcpServerService.update(id, mcpServerConverter.toEntity(request))));
     }
 
     @DeleteMapping("/{id}")
     @RequirePermission(PermissionEnum.SYS_MCP_UPDATE)
     public Result<Boolean> deleteById(@PathVariable Integer id) {
-        requireMcpServer(id);
-        requireOperationSuccess(
-                mcpServerService.deleteById(id), "Failed to delete the MCP server.");
+        mcpServerService.deleteById(id);
         return Result.success(true);
     }
 
     @PutMapping("/{id}/enable")
     @RequirePermission(PermissionEnum.SYS_MCP_SET_STATUS)
     public Result<Boolean> enable(@PathVariable Integer id) {
-        McpServer mcpServer = requireMcpServer(id);
-        mcpServer.setStatus(Status.ACTIVE.getCode());
-        requireOperationSuccess(
-                mcpServerService.update(mcpServer), "Failed to enable the MCP server.");
+        mcpServerService.updateStatus(id, Status.ACTIVE);
         return Result.success(true);
     }
 
     @PutMapping("/{id}/disable")
     @RequirePermission(PermissionEnum.SYS_MCP_SET_STATUS)
     public Result<Boolean> disable(@PathVariable Integer id) {
-        McpServer mcpServer = requireMcpServer(id);
-        mcpServer.setStatus(Status.INACTIVE.getCode());
-        requireOperationSuccess(
-                mcpServerService.update(mcpServer), "Failed to disable the MCP server.");
+        mcpServerService.updateStatus(id, Status.INACTIVE);
         return Result.success(true);
     }
 
@@ -132,19 +106,5 @@ public class McpServerController {
         List<McpServerResponse> responses =
                 list.stream().map(mcpServerConverter::toResponse).toList();
         return Result.success(responses);
-    }
-
-    private McpServer requireMcpServer(Integer id) {
-        McpServer mcpServer = mcpServerService.findById(id);
-        if (mcpServer == null) {
-            throw BusinessException.of(ErrorCode.RESOURCE_NOT_FOUND, "MCP server not found.");
-        }
-        return mcpServer;
-    }
-
-    private void requireOperationSuccess(boolean success, String message) {
-        if (!success) {
-            throw BusinessException.of(ErrorCode.OPERATION_FAILED, message);
-        }
     }
 }

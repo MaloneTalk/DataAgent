@@ -29,6 +29,11 @@ import org.mapstruct.ReportingPolicy;
 
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.IGNORE)
 public interface DatasourceConverter {
+    io.github.malonetalk.model.vo.DatasourceTestVo toVo(
+            io.github.malonetalk.model.bo.DatasourceTestBo result);
+
+    io.github.malonetalk.model.vo.PhysicalTableInfoVo toVo(
+            io.github.malonetalk.model.bo.PhysicalTableBo table);
 
     DatasourcePo toPo(DatasourceDto request);
 

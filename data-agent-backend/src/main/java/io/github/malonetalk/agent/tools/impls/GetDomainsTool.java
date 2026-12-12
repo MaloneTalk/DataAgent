@@ -19,20 +19,19 @@ package io.github.malonetalk.agent.tools.impls;
 
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
-import io.agentscope.core.util.JsonUtils;
-import io.github.malonetalk.agent.ToolCallContext;
 import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.RestTool;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.mapper.TableInfoMapper;
+import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
+import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
-import io.github.malonetalk.service.DataPermissionService;
-import io.github.malonetalk.service.PermissionService;
+import io.github.malonetalk.service.permission.DataPermissionService;
+import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.semantic.DomainService;
-import io.github.malonetalk.service.semantic.SemanticAvailabilityHelper;
+import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -42,12 +41,12 @@ import org.springframework.stereotype.Component;
 @Component
 @AllArgsConstructor
 public class GetDomainsTool implements DataAgentTool {
+    private final SemanticMetadataQueryService semanticMetadata;
 
     private final PermissionService permissions;
 
     private final DomainService domainService;
     private final ToolDatasourceResolver datasourceResolver;
-    private final TableInfoMapper tableMetadata;
     private final DataPermissionService dataPermissions;
     private final ToolExceptionMapper toolExceptionMapper;
 
@@ -56,15 +55,14 @@ public class GetDomainsTool implements DataAgentTool {
             name = "get_domains",
             converter = ToolResultBoConverter.class,
             description =
-                    "Get available data domains, including domain names and descriptions. Call"
-                            + " this tool first to choose the most relevant domains before querying"
-                            + " tables.")
+                    """
+                    列出指定数据源中当前用户可访问的数据领域名称及说明，供选择相关表的范围。
+                    这是语义目录信息，不包含真实数据行或统计结果；选择领域后用 get_tables 了解表定义。
+                    """)
     public ToolResultBo getDomains(
             @ToolParam(
                             name = "datasource_id",
-                            description =
-                                    "Datasource id. Optional only when exactly one datasource is"
-                                            + " available.",
+                            description = "数据源ID；仅当本会话恰有一个可用数据源时可以省略。",
                             required = false)
                     Integer datasourceId,
             ToolCallContext ctx) {
@@ -74,13 +72,13 @@ public class GetDomainsTool implements DataAgentTool {
                     var datasource = datasourceResolver.resolve(ctx, datasourceId);
                     var scope = dataPermissions.loadScope(user, datasource.getId());
                     var domains =
-                            tableMetadata.selectByDatasourceId(datasource.getId()).stream()
+                            semanticMetadata.tables(datasource.getId()).stream()
                                     .filter(SemanticAvailabilityHelper::isTableAvailable)
                                     .filter(table -> scope.canTable(table.getTableName()))
                                     .map(table -> SemanticUtils.normalizeDomain(table.getDomain()))
                                     .collect(Collectors.toSet());
                     return new ToolResultBo(
-                            JsonUtils.getJsonCodec()
+                            io.agentscope.core.util.JsonUtils.getJsonCodec()
                                     .toJson(
                                             domainService.listDomainPrompts().stream()
                                                     .filter(

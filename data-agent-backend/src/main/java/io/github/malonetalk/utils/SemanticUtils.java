@@ -19,23 +19,23 @@ package io.github.malonetalk.utils;
 
 import io.github.malonetalk.common.Constants;
 import io.github.malonetalk.common.SemanticConstants;
-import io.github.malonetalk.dto.prompt.ColumnPromptResponse;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
-import java.util.List;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import java.util.Locale;
 
+/** 复用语义元数据的边界校验、名称归一化及大小写无关文本匹配规则。 */
 public final class SemanticUtils {
 
     private SemanticUtils() {}
 
+    /** 要求已提供数据源 ID；null 抛出 BAD_REQUEST，不校验取值范围或数据源是否存在。 */
     public static void requireDatasourceId(Integer datasourceId) {
-        RequestAssert.requireNonNull(datasourceId, "datasourceId cannot be null.");
+        RequestAssertUtils.requireNonNull(datasourceId, "datasourceId cannot be null.");
     }
 
     /**
-     * @param sortOrder nullable, treated as asc
-     * @return true if sortOrder is "desc" (case-insensitive)
+     * 解析大小写无关的 asc/desc 排序方向；null 默认升序，其他值抛出 BAD_REQUEST。
+     * 不裁剪首尾空白，仅 desc 返回 true。
      */
     public static boolean isDescendingSort(String sortOrder) {
         if (sortOrder == null) {
@@ -47,10 +47,12 @@ public final class SemanticUtils {
         if (Constants.SORT_ORDER_DESC.equalsIgnoreCase(sortOrder)) {
             return true;
         }
-        throw BusinessException.of(
-                ErrorCode.BAD_REQUEST, "sortOrder must be 'asc' or 'desc', but got: " + sortOrder);
+        throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                .message("sortOrder must be 'asc' or 'desc', but got: " + sortOrder)
+                .toException();
     }
 
+    /** 将 null 或纯空白文本统一为 null，其他文本返回 trim 后的内容。 */
     public static String trimToNull(String value) {
         if (value == null || value.isBlank()) {
             return null;
@@ -58,10 +60,12 @@ public final class SemanticUtils {
         return value.trim();
     }
 
+    /** 返回必填文本 trim 后的内容；null 或纯空白时以指定提示抛出 BAD_REQUEST。 */
     public static String requireTrimmed(String value, String missingMessage) {
-        return RequestAssert.requireNotBlank(value, missingMessage);
+        return RequestAssertUtils.requireNotBlank(value, missingMessage);
     }
 
+    /** 按参数顺序选取首个非空白文本并 trim；数组为 null 或没有有效文本时返回 null。 */
     public static String firstNonBlank(String... values) {
         if (values == null) {
             return null;
@@ -75,6 +79,7 @@ public final class SemanticUtils {
         return null;
     }
 
+    /** 裁剪领域名称并转为小写；null 或纯空白时使用默认领域。 */
     public static String normalizeDomain(String domain) {
         String normalized = trimToNull(domain);
         return normalized == null
@@ -82,14 +87,21 @@ public final class SemanticUtils {
                 : normalized.toLowerCase(Locale.ROOT);
     }
 
+    /**
+     * 移除标识符中所有反引号和双引号后转为小写，保留限定符和首尾空白。
+     *
+     * @throws NullPointerException 名称为 null
+     */
     public static String normalizeIdentifier(String name) {
         return name.replace("`", "").replace("\"", "").toLowerCase(Locale.ROOT);
     }
 
+    /** 裁剪必填对象名称并转为小写；null 或纯空白时以指定提示抛出 BAD_REQUEST。 */
     public static String normalizeObjectName(String value, String missingMessage) {
         return requireTrimmed(value, missingMessage).toLowerCase(Locale.ROOT);
     }
 
+    /** 裁剪文本和关键字后执行大小写无关的包含匹配；任一参数为 null 或纯空白时返回 false。 */
     public static boolean containsIgnoreCase(String value, String keyword) {
         String normalizedValue = trimToNull(value);
         String normalizedKeyword = trimToNull(keyword);
@@ -98,29 +110,5 @@ public final class SemanticUtils {
                 && normalizedValue
                         .toLowerCase(Locale.ROOT)
                         .contains(normalizedKeyword.toLowerCase(Locale.ROOT));
-    }
-
-    public static String formatTableSchema(String tableName, List<ColumnPromptResponse> columns) {
-        StringBuilder sb = new StringBuilder();
-        sb.append(String.format("Schema of table %s:%n", tableName));
-        sb.append("  Columns:\n");
-        for (ColumnPromptResponse col : columns) {
-            String type = col.type() == null ? "UNKNOWN" : col.type();
-            sb.append(String.format("    - %s (%s)", col.name(), type));
-            if (col.semanticType() != null) {
-                sb.append(String.format(" [SEMANTIC: %s]", col.semanticType()));
-            }
-            if (Boolean.TRUE.equals(col.primaryKey())) {
-                sb.append(" [PRIMARY KEY]");
-            }
-            if (col.indexInfo() != null) {
-                sb.append(String.format(" [INDEX_PART: %s]", col.indexInfo()));
-            }
-            if (col.description() != null) {
-                sb.append(String.format(" - %s", col.description()));
-            }
-            sb.append("\n");
-        }
-        return sb.toString();
     }
 }

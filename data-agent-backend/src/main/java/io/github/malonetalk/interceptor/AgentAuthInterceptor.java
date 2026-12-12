@@ -17,13 +17,13 @@
  */
 package io.github.malonetalk.interceptor;
 
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.bo.UserPatBo;
 import io.github.malonetalk.model.holder.UserContextHolder;
-import io.github.malonetalk.service.PermissionService;
-import io.github.malonetalk.service.UserPatService;
+import io.github.malonetalk.service.permission.PermissionService;
+import io.github.malonetalk.service.permission.UserPatService;
 import io.github.malonetalk.utils.BearerTokenUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -50,7 +50,7 @@ public class AgentAuthInterceptor implements AsyncHandlerInterceptor {
         var authenticated = userPatService.authenticate(BearerTokenUtils.extract(request));
         if (authenticated.isEmpty()) {
             log.warn("Agent request rejected: invalid PAT, path={}", request.getRequestURI());
-            throw BusinessException.of(ErrorCode.UNAUTHORIZED);
+            throw BusinessErrorBuilder.forType(ErrorType.UNAUTHORIZED).toException();
         }
         UserPatBo pat = authenticated.get();
         UserContextBo context = permissions.user(pat.userId());

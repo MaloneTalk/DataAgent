@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.model.holder;
 
+import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.UserContextBo;
 import org.springframework.stereotype.Component;
 
@@ -40,8 +41,10 @@ public class UserContextHolder implements ThreadLocalHolder<UserContextBo> {
         holder.remove();
     }
 
-    public Integer requireScopedUserId() {
+    public AccessScope requireAccessScope() {
         UserContextBo user = checkAndGet();
-        return Boolean.TRUE.equals(user.superAdmin()) ? null : user.userId();
+        return Boolean.TRUE.equals(user.superAdmin())
+                ? AccessScope.all()
+                : AccessScope.ownedBy(user.userId());
     }
 }

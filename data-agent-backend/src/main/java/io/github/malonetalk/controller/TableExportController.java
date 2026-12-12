@@ -19,13 +19,13 @@ package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.common.Result;
-import io.github.malonetalk.dto.TableExportPageQuery;
-import io.github.malonetalk.dto.TableExportResource;
-import io.github.malonetalk.dto.TableExportResponse;
-import io.github.malonetalk.dto.pagination.PageResponse;
 import io.github.malonetalk.enums.PermissionEnum;
+import io.github.malonetalk.model.bo.PageResponse;
+import io.github.malonetalk.model.bo.TableExportResource;
+import io.github.malonetalk.model.bo.TableExportResponse;
+import io.github.malonetalk.model.dto.TableExportPageQuery;
 import io.github.malonetalk.model.holder.UserContextHolder;
-import io.github.malonetalk.service.TableExportService;
+import io.github.malonetalk.service.asset.TableExportService;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.ContentDisposition;
@@ -51,14 +51,14 @@ public class TableExportController {
     public Result<PageResponse<TableExportResponse>> findExports(
             @Valid TableExportPageQuery query) {
         return Result.success(
-                tableExportService.getExportPage(query, userContextHolder.requireScopedUserId()));
+                tableExportService.getExportPage(query, userContextHolder.requireAccessScope()));
     }
 
     @GetMapping("/{id}/download")
     @RequirePermission(PermissionEnum.ASSET_EXPORT_DOWNLOAD)
     public ResponseEntity<byte[]> download(@PathVariable String id) {
         TableExportResource file =
-                tableExportService.findDownload(id, userContextHolder.requireScopedUserId());
+                tableExportService.findDownload(id, userContextHolder.requireAccessScope());
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
                 .header(
@@ -70,10 +70,12 @@ public class TableExportController {
                 .body(file.content());
     }
 
-    @DeleteMapping("/{id}")
+    @DeleteMapping("/results/{resultId}/{format}")
     @RequirePermission(PermissionEnum.ASSET_EXPORT_DELETE)
-    public Result<Boolean> delete(@PathVariable String id) {
-        tableExportService.deleteById(id, userContextHolder.requireScopedUserId());
+    public Result<Boolean> deleteAttachment(
+            @PathVariable String resultId, @PathVariable String format) {
+        tableExportService.deleteAttachment(
+                resultId, format, userContextHolder.requireAccessScope());
         return Result.success(true);
     }
 }

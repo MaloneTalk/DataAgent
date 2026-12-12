@@ -18,8 +18,9 @@
 package io.github.malonetalk.mapper;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import io.github.malonetalk.dto.semantic.RelationSemanticPageQuery;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.entity.LogicalTableRelation;
+import io.github.malonetalk.model.dto.RelationSemanticPageQuery;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
@@ -27,7 +28,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 @Mapper
-public interface LogicalTableRelationMapper {
+public interface LogicalTableRelationMapper extends AuditableMapper<LogicalTableRelation> {
 
     LogicalTableRelation selectById(@Param("id") Integer id);
 
@@ -43,24 +44,66 @@ public interface LogicalTableRelationMapper {
             @Param("sortDescending") boolean sortDescending,
             @Param("roleId") Integer roleId);
 
-    int insert(LogicalTableRelation logicalTableRelation);
+    /** 编辑关系允许清空描述；用显式 SET，避免全局 ALWAYS 策略影响下方的单独启停操作。 */
+    default int update(LogicalTableRelation relation) {
+        return update(
+                Wrappers.<LogicalTableRelation>lambdaUpdate()
+                        .eq(LogicalTableRelation::getId, relation.getId())
+                        .set(
+                                relation.getSourceTableId() != null,
+                                LogicalTableRelation::getSourceTableId,
+                                relation.getSourceTableId())
+                        .set(
+                                relation.getSourceColumnNamesJson() != null,
+                                LogicalTableRelation::getSourceColumnNamesJson,
+                                relation.getSourceColumnNamesJson())
+                        .set(
+                                relation.getTargetTableId() != null,
+                                LogicalTableRelation::getTargetTableId,
+                                relation.getTargetTableId())
+                        .set(
+                                relation.getTargetColumnNamesJson() != null,
+                                LogicalTableRelation::getTargetColumnNamesJson,
+                                relation.getTargetColumnNamesJson())
+                        .set(
+                                relation.getRelationType() != null,
+                                LogicalTableRelation::getRelationType,
+                                relation.getRelationType())
+                        .set(LogicalTableRelation::getDescription, relation.getDescription())
+                        .set(
+                                relation.getIsEnabled() != null,
+                                LogicalTableRelation::getIsEnabled,
+                                relation.getIsEnabled()));
+    }
 
-    int update(LogicalTableRelation logicalTableRelation);
+    default int updateEnabled(
+            Integer id,
+            Integer datasourceId,
+            Integer sourceTableId,
+            Boolean isEnabled,
+            LocalDateTime updateTime) {
+        return update(
+                Wrappers.<LogicalTableRelation>lambdaUpdate()
+                        .eq(LogicalTableRelation::getId, id)
+                        .eq(LogicalTableRelation::getDatasourceId, datasourceId)
+                        .eq(LogicalTableRelation::getSourceTableId, sourceTableId)
+                        .set(LogicalTableRelation::getIsEnabled, isEnabled));
+    }
 
-    int updateEnabled(
-            @Param("id") Integer id,
-            @Param("datasourceId") Integer datasourceId,
-            @Param("sourceTableId") Integer sourceTableId,
-            @Param("isEnabled") Boolean isEnabled,
-            @Param("updateTime") LocalDateTime updateTime);
+    default int deleteById(Integer id, Integer datasourceId, Integer sourceTableId) {
+        return delete(
+                Wrappers.<LogicalTableRelation>lambdaQuery()
+                        .eq(LogicalTableRelation::getId, id)
+                        .eq(LogicalTableRelation::getDatasourceId, datasourceId)
+                        .eq(LogicalTableRelation::getSourceTableId, sourceTableId));
+    }
 
-    int deleteById(
-            @Param("id") Integer id,
-            @Param("datasourceId") Integer datasourceId,
-            @Param("sourceTableId") Integer sourceTableId);
-
-    int deleteByIdsAndSourceTable(
-            @Param("datasourceId") Integer datasourceId,
-            @Param("sourceTableId") Integer sourceTableId,
-            @Param("ids") List<Integer> ids);
+    default int deleteByIdsAndSourceTable(
+            Integer datasourceId, Integer sourceTableId, List<Integer> ids) {
+        return delete(
+                Wrappers.<LogicalTableRelation>lambdaQuery()
+                        .eq(LogicalTableRelation::getDatasourceId, datasourceId)
+                        .eq(LogicalTableRelation::getSourceTableId, sourceTableId)
+                        .in(LogicalTableRelation::getId, ids));
+    }
 }

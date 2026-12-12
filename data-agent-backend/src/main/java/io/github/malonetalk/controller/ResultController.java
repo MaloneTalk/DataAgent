@@ -19,14 +19,15 @@ package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.holder.UserContextHolder;
-import io.github.malonetalk.service.QueryResultService;
+import io.github.malonetalk.service.asset.QueryResultService;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
@@ -38,6 +39,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -49,11 +51,15 @@ public class ResultController {
 
     @GetMapping("/{resultId}/download")
     @RequirePermission(PermissionEnum.ASSET_EXPORT_DOWNLOAD)
-    public ResponseEntity<Resource> download(@PathVariable String resultId) throws IOException {
-        var file = results.resolveDownload(resultId, holder.checkAndGet());
-        String format = StringUtils.getFilenameExtension(file.toString());
+    public ResponseEntity<Resource> download(
+            @PathVariable String resultId, @RequestParam(required = false) String format)
+            throws IOException {
+        var file =
+                results.resolveDownload(
+                        resultId, Optional.ofNullable(format), holder.checkAndGet());
+        String outputFormat = StringUtils.getFilenameExtension(file.toString());
         String mediaType =
-                switch (format) {
+                switch (outputFormat) {
                     case "xlsx" ->
                             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
                     case "json" -> "application/json";
@@ -66,14 +72,16 @@ public class ResultController {
                     .header(
                             HttpHeaders.CONTENT_DISPOSITION,
                             ContentDisposition.attachment()
-                                    .filename("analysis." + format, StandardCharsets.UTF_8)
+                                    .filename("analysis." + outputFormat, StandardCharsets.UTF_8)
                                     .build()
                                     .toString())
                     .body(new InputStreamResource(Files.newInputStream(file)));
         } catch (NoSuchFileException exception) {
-            throw BusinessException.of(
-                    ErrorCode.BAD_REQUEST,
-                    "Result file expired or is unavailable. Execute the source query again.");
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message(
+                            "Result file expired or is unavailable. Execute the source query"
+                                    + " again.")
+                    .toException();
         }
     }
 }

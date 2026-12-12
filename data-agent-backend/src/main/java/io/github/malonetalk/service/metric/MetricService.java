@@ -1,0 +1,35 @@
+/*
+ * Copyright (C) 2026 github.com/MaloneTalk
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * limitations under the License.
+ */
+package io.github.malonetalk.service.metric;
+
+import io.github.malonetalk.model.bo.MetricInfoBo;
+import io.github.malonetalk.model.dto.MetricCreateDto;
+import io.github.malonetalk.model.dto.MetricUpdateDto;
+
+/** 指标定义的事务写入能力。 */
+public interface MetricService {
+
+    /** 在数据源写锁内归一化并校验指标定义和 CSV 就绪引用，保存新指标。 */
+    MetricInfoBo create(MetricCreateDto dto);
+
+    /** 取得数据源锁并重读当前记录，校验新定义及依赖后原子保存修改。 */
+    MetricInfoBo update(Integer id, MetricUpdateDto dto);
+
+    /** 在数据源写锁内确认没有派生指标引用后删除指定指标。 */
+    void delete(Integer id);
+}

@@ -24,12 +24,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
-import io.github.malonetalk.agent.ToolCallContext;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.model.bo.AgentToolDefinitionBo;
+import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
-import io.github.malonetalk.service.ToolRiskService;
+import io.github.malonetalk.service.tool.impl.ToolRiskServiceImpl;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -40,7 +40,7 @@ class AgentToolInvokerTest {
             new AgentToolInvoker(
                     List.of(new ExposedTool(), new AgentOnlyTool()),
                     new ObjectMapper(),
-                    new ToolRiskService());
+                    new ToolRiskServiceImpl());
 
     AgentToolInvokerTest() {
         invoker.init();

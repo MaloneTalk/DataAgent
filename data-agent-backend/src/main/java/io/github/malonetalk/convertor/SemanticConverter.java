@@ -17,25 +17,64 @@
  */
 package io.github.malonetalk.convertor;
 
-import io.github.malonetalk.dto.semantic.ColumnSemanticResponse;
-import io.github.malonetalk.dto.semantic.RelationWorkspaceColumnResponse;
-import io.github.malonetalk.dto.semantic.RelationWorkspaceTableResponse;
-import io.github.malonetalk.dto.semantic.TableSemanticResponse;
 import io.github.malonetalk.entity.ColumnInfo;
 import io.github.malonetalk.entity.TableInfo;
-import io.github.malonetalk.service.semantic.SemanticAvailabilityHelper;
+import io.github.malonetalk.model.bo.ColumnSemanticResponse;
+import io.github.malonetalk.model.bo.RelationWorkspaceColumnResponse;
+import io.github.malonetalk.model.bo.RelationWorkspaceTableResponse;
+import io.github.malonetalk.model.bo.SemanticStatusBo;
+import io.github.malonetalk.model.bo.TableSemanticResponse;
+import io.github.malonetalk.model.dto.ColumnSemanticUpdateRequest;
+import io.github.malonetalk.model.dto.TableSemanticUpdateRequest;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.List;
-import java.util.Set;
-import org.springframework.stereotype.Component;
+import java.util.Optional;
+import org.mapstruct.BeanMapping;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.MappingTarget;
+import org.mapstruct.ReportingPolicy;
 
-@Component
-public class SemanticConverter {
+/** 转换已完成业务检查的语义字段和展示状态，不查询元数据或决定可见范围。 */
+@Mapper(
+        componentModel = "spring",
+        imports = SemanticUtils.class,
+        unmappedTargetPolicy = ReportingPolicy.ERROR)
+public abstract class SemanticConverter {
 
+    /** 仅复制可编辑的表语义字段；空白描述清空原值，业务键和物理状态由业务层单独维护。 */
+    @BeanMapping(ignoreByDefault = true)
+    @Mapping(
+            target = "tableDescription",
+            expression = "java(SemanticUtils.trimToNull(request.tableDescription()))")
+    @Mapping(
+            target = "dataGranularity",
+            expression = "java(SemanticUtils.trimToNull(request.dataGranularity()))")
+    @Mapping(
+            target = "domain",
+            expression = "java(SemanticUtils.normalizeDomain(request.domain()))")
+    @Mapping(target = "isVisible", source = "request.isVisible")
+    public abstract void updateTableSemantic(
+            TableSemanticUpdateRequest request, @MappingTarget TableInfo table);
+
+    /** 复制可编辑的列语义字段，包括用空值清除描述和语义类型；不覆盖物理属性或审计时间。 */
+    @BeanMapping(ignoreByDefault = true)
+    @Mapping(
+            target = "columnDescription",
+            expression = "java(SemanticUtils.trimToNull(request.columnDescription()))")
+    @Mapping(target = "semanticType", source = "request.semanticType")
+    @Mapping(target = "isVisible", source = "request.isVisible")
+    public abstract void updateColumnSemantic(
+            ColumnSemanticUpdateRequest request, @MappingTarget ColumnInfo column);
+
+    /** 组装表语义响应，按调用方已经判定的权限隐藏业务键，保留可用性诊断。 */
     public TableSemanticResponse toResponse(
-            TableInfo tableInfo, Set<String> physicalColumnNames, boolean canReadKey) {
+            TableInfo tableInfo,
+            SemanticStatusBo status,
+            Optional<String> businessKeyInvalidReason,
+            boolean canReadKey) {
         Boolean isVisible = tableInfo.getIsVisible();
-        boolean hasPhysicalTable = SemanticAvailabilityHelper.hasPhysicalTable(tableInfo);
+        boolean hasPhysicalTable = status.physical();
         return TableSemanticResponse.builder()
                 .id(tableInfo.getId())
                 .tableName(tableInfo.getTableName())
@@ -46,21 +85,17 @@ public class SemanticConverter {
                 .tableDescription(SemanticUtils.trimToNull(tableInfo.getTableDescription()))
                 .dataGranularity(SemanticUtils.trimToNull(tableInfo.getDataGranularity()))
                 .businessKeyColumns(canReadKey ? tableInfo.getBusinessKeyColumns() : null)
-                .businessKeyInvalidReason(
-                        canReadKey
-                                ? SemanticAvailabilityHelper.businessKeyInvalidReason(
-                                                tableInfo, physicalColumnNames)
-                                        .orElse(null)
-                                : null)
+                .businessKeyInvalidReason(canReadKey ? businessKeyInvalidReason.orElse(null) : null)
                 .isVisible(isVisible)
                 .hasPhysicalTable(hasPhysicalTable)
-                .invalidReason(SemanticAvailabilityHelper.tableInvalidReason(tableInfo))
+                .invalidReason(status.invalidReason().orElse(null))
                 .updateTime(tableInfo.getUpdateTime())
                 .build();
     }
 
-    public ColumnSemanticResponse toResponse(ColumnInfo columnInfo) {
-        boolean hasPhysicalColumn = SemanticAvailabilityHelper.hasPhysicalColumn(columnInfo);
+    /** 组装列语义响应，物理存在性和可用性直接使用业务层提供的判定结果。 */
+    public ColumnSemanticResponse toResponse(ColumnInfo columnInfo, SemanticStatusBo status) {
+        boolean hasPhysicalColumn = status.physical();
         return ColumnSemanticResponse.builder()
                 .id(columnInfo.getId())
                 .columnName(columnInfo.getColumnName())
@@ -73,14 +108,17 @@ public class SemanticConverter {
                 .indexInfo(SemanticUtils.trimToNull(columnInfo.getIndexInfo()))
                 .isVisible(columnInfo.getIsVisible())
                 .hasPhysicalColumn(hasPhysicalColumn)
-                .effective(SemanticAvailabilityHelper.isColumnAvailable(columnInfo))
-                .invalidReason(SemanticAvailabilityHelper.columnInvalidReason(columnInfo))
+                .effective(status.available())
+                .invalidReason(status.invalidReason().orElse(null))
                 .updateTime(columnInfo.getUpdateTime())
                 .build();
     }
 
+    /** 将表及已过滤的字段组装为关系画布节点，优先展示人工维护的描述。 */
     public RelationWorkspaceTableResponse toWorkspaceTable(
-            TableInfo tableInfo, List<ColumnInfo> columns) {
+            TableInfo tableInfo,
+            List<RelationWorkspaceColumnResponse> columns,
+            SemanticStatusBo status) {
         return RelationWorkspaceTableResponse.builder()
                 .tableName(tableInfo.getTableName())
                 .objectType(tableInfo.getObjectType())
@@ -89,13 +127,15 @@ public class SemanticConverter {
                         SemanticUtils.firstNonBlank(
                                 tableInfo.getTableDescription(),
                                 tableInfo.getPhysicalTableDescription()))
-                .operable(SemanticAvailabilityHelper.isTableAvailable(tableInfo))
-                .invalidReason(SemanticAvailabilityHelper.tableInvalidReason(tableInfo))
-                .columns(columns.stream().map(this::toWorkspaceColumn).toList())
+                .operable(status.available())
+                .invalidReason(status.invalidReason().orElse(null))
+                .columns(columns)
                 .build();
     }
 
-    public RelationWorkspaceColumnResponse toWorkspaceColumn(ColumnInfo columnInfo) {
+    /** 将字段与业务层计算的可用状态转换为画布字段，不重新判断操作权限。 */
+    public RelationWorkspaceColumnResponse toWorkspaceColumn(
+            ColumnInfo columnInfo, SemanticStatusBo status) {
         return RelationWorkspaceColumnResponse.builder()
                 .columnName(columnInfo.getColumnName())
                 .description(
@@ -104,8 +144,8 @@ public class SemanticConverter {
                                 columnInfo.getPhysicalColumnDescription()))
                 .typeName(SemanticUtils.trimToNull(columnInfo.getTypeName()))
                 .primaryKey(columnInfo.getPrimaryKey())
-                .operable(SemanticAvailabilityHelper.isColumnAvailable(columnInfo))
-                .invalidReason(SemanticAvailabilityHelper.columnInvalidReason(columnInfo))
+                .operable(status.available())
+                .invalidReason(status.invalidReason().orElse(null))
                 .build();
     }
 }

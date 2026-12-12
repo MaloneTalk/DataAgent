@@ -17,15 +17,28 @@
  */
 package io.github.malonetalk.entity;
 
-import java.time.LocalDateTime;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import io.github.malonetalk.model.po.BasePo;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 @Data
-public class DomainInfo {
+@EqualsAndHashCode(callSuper = true)
+@TableName(
+        value = "domain_info",
+        autoResultMap = true,
+        excludeProperty = {"creatorId", "updaterId", "isDeleted"})
+public class DomainInfo extends BasePo {
 
+    @TableId(type = IdType.AUTO)
     private Integer id;
+
     private String name;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String description;
-    private LocalDateTime createTime;
-    private LocalDateTime updateTime;
 }

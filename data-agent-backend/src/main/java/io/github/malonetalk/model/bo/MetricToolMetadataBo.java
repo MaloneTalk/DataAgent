@@ -18,7 +18,7 @@
 package io.github.malonetalk.model.bo;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import io.github.malonetalk.model.vo.AnswerProvenanceVo.MetricUse;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import java.util.List;
 
 @JsonIgnoreProperties(ignoreUnknown = true)

@@ -48,6 +48,12 @@ import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.RoleHiddenColumn;
 import io.github.malonetalk.model.po.RoleTablePermission;
+import io.github.malonetalk.service.permission.PermissionService;
+import io.github.malonetalk.service.permission.RolePermissionService;
+import io.github.malonetalk.service.permission.impl.PermissionServiceImpl;
+import io.github.malonetalk.service.permission.impl.RolePermissionServiceImpl;
+import io.github.malonetalk.service.permission.impl.SysRoleServiceImpl;
+import io.github.malonetalk.service.semantic.impl.SemanticMetadataQueryServiceImpl;
 import java.sql.Connection;
 import java.util.Arrays;
 import java.util.List;
@@ -55,6 +61,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.mapstruct.factory.Mappers;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
@@ -69,19 +76,19 @@ class RolePermissionServiceTest {
     private final ColumnSemanticInfoMapper columnMetadata = mock(ColumnSemanticInfoMapper.class);
     private final SysRoleMapper roles = mock(SysRoleMapper.class);
     private final PermissionService permissions =
-            new PermissionService(
+            new PermissionServiceImpl(
                     mock(SysUserMapper.class), capabilities, mock(UserConverter.class));
     private final UserContextHolder holder = new UserContextHolder();
     private final RolePermissionService service =
-            new RolePermissionService(
+            new RolePermissionServiceImpl(
+                    new SemanticMetadataQueryServiceImpl(tableMetadata, columnMetadata),
                     capabilities,
                     tables,
                     columns,
-                    tableMetadata,
-                    columnMetadata,
                     roles,
                     permissions,
-                    holder);
+                    holder,
+                    Mappers.getMapper(RoleConverter.class));
 
     @Test
     void everyGrantTypeUsesTheSameSuperAdminGuard() {
@@ -146,7 +153,7 @@ class RolePermissionServiceTest {
         when(roles.lockById(2)).thenReturn(2);
         SysUserMapper users = mock(SysUserMapper.class);
         when(users.selectCount(any())).thenReturn(0L);
-        var roleService = new SysRoleService(roles, users, mock(RoleConverter.class), service);
+        var roleService = new SysRoleServiceImpl(roles, users, mock(RoleConverter.class), service);
         roleService.delete(2);
         var order = inOrder(capabilities, tables, columns, roles);
         order.verify(capabilities).deleteByRoleId(2);

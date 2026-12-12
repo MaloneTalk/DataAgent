@@ -17,7 +17,7 @@ HTTP POST /api/agent/chat/stream
   └─ invoke_agent DataAgent
        ├─ chat <model>                 # LLM 调用
        ├─ execute_tool get_tables      # 工具调用
-       └─ execute_tool execute_sql
+       └─ execute_tool preview_data
             └─ SELECT ...              # db.* span（MyBatis / 动态数据源）
 ```
 

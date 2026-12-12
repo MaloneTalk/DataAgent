@@ -123,6 +123,8 @@ mysql -u root -p data_agent < sql/migration.sql
 
 脚本执行成功后再启动后端；若脚本报告数据冲突，按报错修复后重新执行。
 
+分析结果与其元信息存放在 `analysis-results.directory`（默认 `.local/analysis-results`），每个 Result ID 对应一个目录，包含 `metadata.json`、`rows.jsonl` 及已生成的附件。部署和备份需保留完整目录，多实例需共享访问；默认保留 24 小时。数据库脚本不再创建 `result_snapshot`，也不删除旧快照表或历史导出数据。旧表中的快照元信息不会自动迁移到文件，缺少对应元信息或结果文件的历史引用需重新查询；已有数据库 CSV 导出保留只读兼容。
+
 ### 3. 配置并启动后端
 
 后端默认端口 `8080`，应用名 `data-agent-management`。启动前需要告诉它：元数据库在哪、用哪个 LLM。

@@ -19,13 +19,13 @@ package io.github.malonetalk.model.converter;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.DatasourceUse;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.PythonUse;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.SqlUse;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.TableUse;
 import io.github.malonetalk.model.po.AnswerProvenancePo;
-import io.github.malonetalk.model.vo.AnswerProvenanceVo;
-import io.github.malonetalk.model.vo.AnswerProvenanceVo.DatasourceUse;
-import io.github.malonetalk.model.vo.AnswerProvenanceVo.MetricUse;
-import io.github.malonetalk.model.vo.AnswerProvenanceVo.PythonUse;
-import io.github.malonetalk.model.vo.AnswerProvenanceVo.SqlUse;
-import io.github.malonetalk.model.vo.AnswerProvenanceVo.TableUse;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -39,7 +39,7 @@ public class AnswerProvenanceConverter {
 
     private final ObjectMapper objectMapper;
 
-    public AnswerProvenancePo toPo(String sessionId, String answerId, AnswerProvenanceVo evidence) {
+    public AnswerProvenancePo toPo(String sessionId, String answerId, AnswerProvenanceBo evidence) {
         AnswerProvenancePo provenance = new AnswerProvenancePo();
         provenance.setAnswerId(answerId);
         provenance.setSessionId(sessionId);
@@ -53,10 +53,10 @@ public class AnswerProvenanceConverter {
         return provenance;
     }
 
-    public Optional<AnswerProvenanceVo> toVo(AnswerProvenancePo provenance) {
+    public Optional<AnswerProvenanceBo> toBo(AnswerProvenancePo provenance) {
         try {
             return Optional.of(
-                    AnswerProvenanceVo.builder()
+                    AnswerProvenanceBo.builder()
                             .status(provenance.getStatus())
                             .datasources(
                                     readList(provenance.getDatasourcesJson(), DatasourceUse.class))

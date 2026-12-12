@@ -36,6 +36,8 @@
 | 创建导出 | `asset:export:create`、`analysis:sql:execute` |
 | 下载导出 | `asset:export:read`、`asset:export:download` |
 
+Python 计算结果超过 100 行或完整文本超过 16000 字符时会自动导出完整文件，该分支同样需要 `asset:export:create`。仅有 `analysis:python:execute` 不授予导出能力；缺少导出权限时返回错误，不越权写入附件，也不截取部分结果作为完整结果返回。
+
 查看全部会话需要额外的 `analysis:session:read-all`，它不会授予删除他人会话的权限。清空全部会话需要 `analysis:session:delete-all`。报告、导出默认只允许访问本人会话下的资源；超级管理员保留全量访问。
 
 `analysis:session:read` 可独立打开聊天页面查阅历史，无需聊天使用权限。输入框和新建会话只对拥有 `analysis:chat:use` 的用户显示；当前聊天页没有数据源选择控件，默认范围见 [会话协议](architecture.md#会话与数据源协议)。会话删除、报告和数据证据各自检查对应权限。前端收到撤权响应后刷新权限，并强制重新经过当前页面的路由守卫。
@@ -85,7 +87,7 @@ Agent 工具通过可信的 `ToolCallContext.userId` 检查当前权限，不依
 
 普通用户的 SQL 会把每个物理表替换成只投影可见列的派生表。因此 `SELECT *`、JOIN、子查询和 UNION 都不能读到隐藏列。显式引用隐藏列时拒绝执行，包括 WHERE、ORDER BY、GROUP BY 和 HAVING。跨库引用、CTE、不支持的 FROM 结构、未列入安全名单的函数均拒绝。语法和 SELECT 限制仍由 `SqlExecutor` 检查，导出复用同一授权处理。
 
-`SqlPermissionService` 编排 SQL 授权和改写，`SqlQueryScope` 维护查询作用域、来源列与输出别名，`SqlExpressionInspector` 检查表达式及嵌套查询。查询和导出共用授权规则，普通查询最多返回 200 行，导出沿用自身的行数上限。
+`SqlPermissionService` 编排 SQL 授权和改写，`SqlQueryScope` 维护查询作用域、来源列与输出别名，`SqlExpressionInspector` 检查表达式及嵌套查询。`preview_data` 展示最多 100 行预览，完整有界结果保存为 `result_id`，快照默认最多 10000 行；预览省略不等于快照截断。Python、图表、报告和导出读取快照时重新检查归属及当前数据权限，拒绝将 `truncated=true` 的结果作为完整输入。内置聊天的 `export_table(result_id, title)` 最多从已有快照导出 10000 行 CSV，不重新查询，也不对 REST / CLI 暴露。
 
 表列授权通过后，`SqlJoinValidationService` 继续校验原始 SQL 的 JOIN：只接受已启用、完整字段匹配且保持主表行粒度的多对一 / 一对一方向，并要求覆盖目标完整物理主键。此检查同样作用于超级管理员、外部工具和导出；关系查询返回 `ALLOWED` 也不能替代实际 SQL 校验。失败返回 `SQL_NOT_ALLOWED`，原因与 `Hint` 处理方式见 [多表查询操作与排障](semantic-layer.md#多表查询操作与排障)。
 
@@ -130,9 +132,9 @@ Agent 工具通过可信的 `ToolCallContext.userId` 检查当前权限，不依
 
 配置页面只有完整加载当前角色、当前数据源的表列及已有授权后才允许保存。加载失败、切换角色或数据源、关闭对话框都会使已加载状态失效；加载失败不能被当作空授权保存。
 
-权限撤销会阻止后续查询和工具调用，但不会删除历史会话、报告、证据和已经生成的导出。历史资产读取仍按能力权限及归属检查，不根据当前表列权限追溯撤销。
+权限撤销会阻止后续查询和工具调用，但不会删除历史会话、报告或证据。结果附件下载与聊天图表回放会重新检查归属及当前数据权限，还受快照有效期限制；历史内联图表的数据行不能绕过这些检查。已生成报告是独立成品，历史数据库 CSV 导出保留只读兼容，二者按原有能力权限及归属检查，不根据当前表列权限追溯撤销。删除结果附件只删除对应格式文件，不删除结果快照。
 
-已保存的聊天图表随历史消息回放，沿用会话读取规则；重新调用 `generate_chart` 则会重新检查 SQL 与当前表列权限。CSV 的 READY 状态检查同样适用于超级管理员。PAT 调用仍受所属用户的当前权限约束，工具发现成功不代表具备实际执行权限。详见 [图表](charts.md)、[CSV 导入](csv-import.md) 与 [外部接入](external-agent.md)。
+聊天图表的历史回放与重新生成都检查 SQL 和当前表列权限；会话读取授权不会替代源快照的数据授权。CSV 的 READY 状态检查同样适用于超级管理员。PAT 调用仍受所属用户的当前权限约束，工具发现成功不代表具备实际执行权限。详见 [图表](charts.md)、[CSV 导入](csv-import.md) 与 [外部接入](external-agent.md)。
 
 ## 验证
 

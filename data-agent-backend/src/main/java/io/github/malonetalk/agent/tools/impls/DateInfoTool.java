@@ -82,34 +82,26 @@ public class DateInfoTool implements DataAgentTool {
             converter = ToolResultBoConverter.class,
             description =
                     """
-                    Get accurate date information, including weekday, weekend, Chinese public \
-                    holidays, holiday schedule adjustments, and optional difference to another \
-                    date. Use this whenever the user asks about today, a date, weekday, whether a \
-                    day is a holiday, Chinese holiday schedule, or date difference. For relative \
-                    dates, convert them using the system prompt's current date before passing \
-                    start_date; omit start_date for today. Pass end_date only when a calendar-day \
-                    difference is needed. Date difference counts start_date inclusive and \
-                    end_date exclusive.\
+                    查询日期、星期、周末、中国法定节假日、调休补班信息，以及可选的日期差。
+                    相对日期先根据系统提示中的当前日期换算；查询今天可省略 start_date。
+                    只有需要日期差时才传 end_date；按日历日计算，包含起始日、不包含结束日。
+                    holidayDataAvailable=false 表示节假日来源不可用，不能将其当作已确认的节假日结论。
+                    此工具提供日期辅助信息，不查询业务数据库。
                     """)
     public ToolResultBo getDateInfo(
             @ToolParam(
                             name = "start_date",
-                            description =
-                                    "Date in yyyy-MM-dd format. Defaults to today. When end_date"
-                                            + " is provided, this acts as the start of the range.",
+                            description = "yyyy-MM-dd 格式的起始日期；省略时使用指定时区的今天。",
                             required = false)
                     String startDate,
             @ToolParam(
                             name = "end_date",
-                            description =
-                                    "Optional end date in yyyy-MM-dd format for date difference"
-                                            + " calculation.",
+                            description = "可选的 yyyy-MM-dd 格式结束日期，仅用于计算与 start_date 的日历日差。",
                             required = false)
                     String endDate,
             @ToolParam(
                             name = "timezone",
-                            description =
-                                    "IANA timezone, e.g. Asia/Shanghai. Defaults to Asia/Shanghai.",
+                            description = "可选的 IANA 时区，例如 Asia/Shanghai；默认 Asia/Shanghai。",
                             required = false)
                     String timezone) {
         return toolExceptionMapper.runResult(

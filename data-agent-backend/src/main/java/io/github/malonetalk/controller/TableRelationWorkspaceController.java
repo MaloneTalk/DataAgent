@@ -19,10 +19,10 @@ package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.common.Result;
-import io.github.malonetalk.dto.semantic.RelationWorkspacePageQuery;
-import io.github.malonetalk.dto.semantic.RelationWorkspaceResponse;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.service.semantic.relation.RelationWorkspaceService;
+import io.github.malonetalk.model.bo.RelationWorkspaceResponse;
+import io.github.malonetalk.model.dto.RelationWorkspacePageQuery;
+import io.github.malonetalk.service.semantic.RelationWorkspaceService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;

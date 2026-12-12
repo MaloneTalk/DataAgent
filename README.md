@@ -15,8 +15,8 @@
 
 ## ✨ 特性
 
-- **自然语言查数**：基于 LLM + ReAct 工具调用，把自然语言转为 SQL 并在目标库执行，全程流式输出。
-- **Python 数据分析**：对查询结果自动执行统计分析（相关性、回归、分布检验），补齐 SQL 在复杂统计计算上的短板。
+- **自然语言查数**：基于 LLM + ReAct 工具调用，把自然语言转为 SQL 并在目标库执行；完整有界结果保存为 `result_id`，对话只展示最多 100 行预览，全程流式输出。
+- **Python 数据分析**：读取未截断 `result_id` 的完整快照，执行相关性、回归、分布检验等统计分析；结果不超过 100 行且完整文本不超过 16000 字符时完整展示，否则自动导出完整文件，仅返回摘要与下载链接。
 - **多模型可切换**：内置 OpenAI 兼容接口 / Ollama / 通义 DashScope / Anthropic 等提供商，换底座模型不影响已沉淀的业务知识。
 - **多数据源（JDBC 抽象）**：连接与元数据读取基于 JDBC 标准 API，内置类型覆盖 MySQL / PostgreSQL / Oracle / ClickHouse / SQL Server / 达梦 / OceanBase / SQLite；实际查询还受目标库方言和 SQL 授权支持范围约束。
 - **同一会话多数据源**：后端聊天接口支持通过 `datasourceIds` 限定多个数据源，工具按 `datasource_id` 执行；当前聊天页未提供选择控件，默认使用当前用户所有可访问的启用数据源。
@@ -70,7 +70,7 @@ Data Agent 反其道而行——**不引入任何向量检索**。语义层把�
 
 - **元数据库**（存放语义层、数据源、会话、MCP 配置等）使用 MySQL。
 - **被查询的业务库**通过独立 JDBC 连接访问，驱动、方言及授权支持范围见[数据源配置](docs/configuration.md#4-查询数据源)。
-- **大批量表格导出**当前按 MySQL 流式读取路径优化；PostgreSQL 查询可接入，但大批量导出前需补 cursor/事务设置。
+- **结果与附件**按 `result_id` 保存在本地目录，元信息与行数据都使用文件，默认保留 24 小时。表格导出复用未截断的查询或 Python 结果，最多 10000 行；只需提供 `result_id` 和标题，CSV 作为同一结果的附件保存，不重新执行 SQL。
 
 完整架构与请求流转见 [docs/architecture.md](docs/architecture.md)。
 
@@ -108,7 +108,7 @@ data-agent-cli skill
 cp -R data-agent-skill <your-agent-skill-directory>/
 ```
 
-当前对外暴露 `get_datasources`、`get_domains`、`get_tables`、`get_table_schema`、`get_metric_caliber` 和 `execute_sql`，`execute_sql` 只允许 SELECT。完整说明见 [docs/external-agent.md](docs/external-agent.md)。
+当前对外仅暴露 `get_datasources`、`get_domains`、`get_tables`、`get_table_schema`、`get_metric_caliber` 和 `preview_data` 这 6 个工具。`preview_data` 只允许 SELECT，展示最多 100 行预览，完整有界结果保存在 `result_id` 中，默认最多 10000 行。内置聊天可将未截断的 `result_id` 交给 `execute_python` 继续分析，或直接用 `export_table(result_id, title)` 导出最多 10000 行 CSV；这两个工具不对 REST / CLI 开放。完整说明见 [docs/external-agent.md](docs/external-agent.md)。
 
 ## 🚀 快速开始
 

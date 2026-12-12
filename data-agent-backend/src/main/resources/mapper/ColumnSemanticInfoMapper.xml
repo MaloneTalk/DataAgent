@@ -98,19 +98,6 @@
         LIMIT 1
     </select>
 
-    <insert id="insert" parameterType="io.github.malonetalk.entity.ColumnInfo" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO column_info (
-            datasource_id, table_id, column_name, physical_column_description, type_name,
-            primary_key, index_info, column_description, semantic_type, is_visible, physical_status,
-            create_time, update_time
-        ) VALUES (
-            #{datasourceId}, #{tableId}, #{columnName}, #{physicalColumnDescription},
-            #{typeName}, COALESCE(#{primaryKey}, 0), #{indexInfo}, #{columnDescription},
-            #{semanticType}, COALESCE(#{isVisible}, 1), COALESCE(#{physicalStatus}, 1),
-            COALESCE(#{createTime}, NOW()), COALESCE(#{updateTime}, NOW())
-        )
-    </insert>
-
     <insert id="batchUpsertPhysicalCache">
         INSERT INTO column_info (
             datasource_id, table_id, column_name, physical_column_description, type_name,
@@ -136,64 +123,6 @@
             physical_status = VALUES(physical_status),
             update_time = VALUES(update_time)
     </insert>
-
-    <update id="updateSemanticFields" parameterType="io.github.malonetalk.entity.ColumnInfo">
-        UPDATE column_info
-        <set>
-            column_description = #{columnDescription},
-            semantic_type = #{semanticType},
-            <if test="isVisible != null">is_visible = #{isVisible},</if>
-            <if test="updateTime != null">update_time = #{updateTime},</if>
-        </set>
-        WHERE id = #{id}
-    </update>
-
-    <update id="updatePhysicalCacheFields" parameterType="io.github.malonetalk.entity.ColumnInfo">
-        UPDATE column_info
-        <set>
-            <if test="columnName != null">column_name = #{columnName},</if>
-            physical_column_description = #{physicalColumnDescription},
-            type_name = #{typeName},
-            primary_key = #{primaryKey},
-            index_info = #{indexInfo},
-            <if test="physicalStatus != null">physical_status = #{physicalStatus},</if>
-            <if test="updateTime != null">update_time = #{updateTime},</if>
-        </set>
-        WHERE id = #{id}
-    </update>
-
-    <update id="fillSemanticDescriptionIfBlank">
-        UPDATE column_info
-        SET column_description = #{description}
-        WHERE id = #{id}
-          AND (column_description IS NULL OR column_description = '')
-    </update>
-
-    <update id="markPhysicalMissingByIds">
-        UPDATE column_info
-        SET physical_status = 0,
-            update_time = #{now}
-        WHERE id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
-        </foreach>
-          AND (physical_status IS NULL OR physical_status &lt;&gt; 0)
-    </update>
-
-    <update id="resetSemanticFieldsByIds">
-        UPDATE column_info c
-        INNER JOIN table_info t ON t.id = c.table_id
-        SET c.column_description = c.physical_column_description,
-            c.semantic_type = NULL,
-            c.is_visible = 1,
-            c.update_time = NOW()
-        WHERE t.datasource_id = #{datasourceId}
-          AND c.id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
-        </foreach>
-          AND (c.physical_status IS NULL OR c.physical_status &lt;&gt; 0)
-    </update>
 
     <delete id="deletePhysicalMissingByIds">
         DELETE c

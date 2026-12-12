@@ -18,10 +18,6 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.LoginRequired;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
-import io.github.malonetalk.model.bo.SysUserBo;
-import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.dto.ChangePasswordDto;
 import io.github.malonetalk.model.dto.LoginDto;
@@ -29,10 +25,8 @@ import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.vo.BooleanVo;
 import io.github.malonetalk.model.vo.LoginVo;
 import io.github.malonetalk.model.vo.UserInfoVo;
-import io.github.malonetalk.service.PermissionService;
-import io.github.malonetalk.service.SysUserService;
-import io.github.malonetalk.utils.JwtUtil;
-import io.github.malonetalk.utils.PasswordUtil;
+import io.github.malonetalk.service.permission.AuthenticationService;
+import io.github.malonetalk.service.permission.SysUserService;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -54,31 +48,23 @@ import org.springframework.web.bind.annotation.RestController;
 @LoginRequired
 public class AuthController {
 
+    private final AuthenticationService authentication;
     private final SysUserService sysUserService;
-    private final PermissionService permissions;
-    private final JwtUtil jwtUtil;
     private final UserContextHolder userContextHolder;
     private final UserConverter userConverter;
 
     @PostMapping("/login")
     public LoginVo login(@Valid @RequestBody LoginDto dto) {
-        SysUserBo user = sysUserService.findByUsername(dto.username());
-        // 用户不存在、外部身份源（password_hash 为空）、密码不匹配：统一文案，避免枚举用户名。
-        if (user == null
-                || user.getPasswordHash() == null
-                || !PasswordUtil.verify(dto.password(), user.getPasswordHash())) {
-            throw BusinessException.of(ErrorCode.UNAUTHORIZED, "用户名或密码错误");
-        }
-        if (user.getStatus() == null || user.getStatus() != 1) {
-            throw BusinessException.of(ErrorCode.UNAUTHORIZED, "账号已禁用，请联系管理员");
-        }
-        String token = jwtUtil.generate(user.getId());
-        return new LoginVo(token, info(userConverter.toContextBoFromBo(user)));
+        var login = authentication.login(dto.username(), dto.password());
+        return new LoginVo(
+                login.token(),
+                userConverter.toInfoVo(login.user().user(), login.user().permissions()));
     }
 
     @GetMapping("/me")
     public UserInfoVo me() {
-        return info(userContextHolder.checkAndGet());
+        var info = authentication.userInfo(userContextHolder.checkAndGet());
+        return userConverter.toInfoVo(info.user(), info.permissions());
     }
 
     @PostMapping("/change-password")
@@ -86,9 +72,5 @@ public class AuthController {
         Integer userId = userContextHolder.checkAndGet().userId();
         sysUserService.changePassword(userId, dto.oldPassword(), dto.newPassword());
         return BooleanVo.TRUE;
-    }
-
-    private UserInfoVo info(UserContextBo user) {
-        return userConverter.toInfoVo(user, permissions.codes(user));
     }
 }

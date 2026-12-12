@@ -18,23 +18,17 @@
 package io.github.malonetalk.mapper;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import io.github.malonetalk.dto.ReportPageQuery;
 import io.github.malonetalk.entity.Report;
+import io.github.malonetalk.model.dto.ReportPageQuery;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 @Mapper
-public interface ReportMapper {
-
-    int insert(Report report);
+public interface ReportMapper extends AuditableMapper<Report> {
 
     IPage<Report> selectPage(
             IPage<Report> page,
             @Param("query") ReportPageQuery query,
             @Param("sortDescending") boolean sortDescending,
             @Param("userId") Integer userId);
-
-    int deleteById(@Param("id") Integer id);
-
-    Report selectById(@Param("id") Integer id);
 }

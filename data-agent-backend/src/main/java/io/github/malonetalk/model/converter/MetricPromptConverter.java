@@ -23,6 +23,7 @@ import io.github.malonetalk.enums.MetricCalculationType;
 import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.enums.MetricValueType;
 import io.github.malonetalk.model.bo.MetricInfoBo;
+import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
 import java.math.BigDecimal;
 import java.util.List;
@@ -33,12 +34,30 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class MetricPromptConverter {
+    /** 将调用方已确定的单个指标组装为已解析结果，保证口径文本与候选字段指向同一定义。 */
+    public MetricLookupBo toResolvedLookup(MetricInfoBo metric) {
+        return new MetricLookupBo(
+                MetricLookupBo.Status.RESOLVED, convert(metric), List.of(metric), false);
+    }
+
+    /** 组装候选列表及说明文本；是否需要用户澄清由调用方决定，不在转换时重新匹配或选择指标。 */
+    public MetricLookupBo toCandidateLookup(
+            List<MetricInfoBo> candidates, boolean requiresClarification) {
+        return new MetricLookupBo(
+                MetricLookupBo.Status.AMBIGUOUS,
+                formatCandidates(candidates, requiresClarification),
+                candidates,
+                requiresClarification);
+    }
+
     public String formatDefinition(MetricResolutionBo resolution) {
         return resolution.metrics().stream().map(this::convert).collect(Collectors.joining("\n"))
                 + "\n来源表: "
                 + resolution.tableName().orElse("未配置")
                 + "\n以上为指标定义，尚未执行计算。metric.key 引用指标标准结果。"
-                + "请展开依赖定义后生成 SQL，通过 execute_sql 执行；不能把定义当作查询结果。\n";
+                + "请展开依赖定义，通过 preview_data 执行所需 SQL；可在 SQL 中聚合，或用 execute_python 分析完整未截断快照。"
+                + "预览文本最多展示前100行，不代表快照只有100行；不能把定义当作查询结果，也不能汇总展示内容冒充总体。"
+                + "truncated=true 时须先调整查询范围或聚合粒度；文本省略不等于快照截断。\n";
     }
 
     public String convert(MetricInfoBo metric) {

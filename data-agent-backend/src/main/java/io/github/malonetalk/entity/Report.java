@@ -17,17 +17,25 @@
  */
 package io.github.malonetalk.entity;
 
-import java.time.LocalDateTime;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import io.github.malonetalk.model.po.BasePo;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 @Data
-public class Report {
+@EqualsAndHashCode(callSuper = true)
+@TableName(
+        value = "report",
+        autoResultMap = true,
+        excludeProperty = {"creatorId", "updaterId"})
+public class Report extends BasePo {
 
+    @TableId(type = IdType.AUTO)
     private Integer id;
+
     private String title;
     private String content;
     private String sessionId;
-    private Boolean isDeleted;
-    private LocalDateTime createTime;
-    private LocalDateTime updateTime;
 }

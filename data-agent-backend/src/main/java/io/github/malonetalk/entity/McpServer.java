@@ -17,15 +17,26 @@
  */
 package io.github.malonetalk.entity;
 
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
 import io.github.malonetalk.enums.ClientType;
 import io.github.malonetalk.enums.TransportType;
-import java.time.LocalDateTime;
+import io.github.malonetalk.model.po.BasePo;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 @Data
-public class McpServer {
+@EqualsAndHashCode(callSuper = true)
+@TableName(
+        value = "mcp_server",
+        autoResultMap = true,
+        excludeProperty = {"updaterId", "isDeleted"})
+public class McpServer extends BasePo {
 
+    @TableId(type = IdType.AUTO)
     private Integer id;
+
     private String name;
     private TransportType transportType;
     private ClientType clientType;
@@ -48,7 +59,4 @@ public class McpServer {
 
     private String status;
     private String description;
-    private Long creatorId;
-    private LocalDateTime createTime;
-    private LocalDateTime updateTime;
 }

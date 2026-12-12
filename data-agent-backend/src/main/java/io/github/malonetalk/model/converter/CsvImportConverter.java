@@ -19,13 +19,16 @@ package io.github.malonetalk.model.converter;
 
 import io.github.malonetalk.common.CsvLimits;
 import io.github.malonetalk.exception.BusinessException;
+import io.github.malonetalk.model.bo.CsvImportBo;
+import io.github.malonetalk.model.bo.CsvImportPageBo;
 import io.github.malonetalk.model.bo.CsvPreviewBo;
 import io.github.malonetalk.model.dto.CsvColumnDto;
 import io.github.malonetalk.model.dto.CsvParseOptions;
 import io.github.malonetalk.model.po.CsvImportPo;
+import io.github.malonetalk.model.vo.CsvImportPageVo;
 import io.github.malonetalk.model.vo.CsvImportVo;
-import io.github.malonetalk.utils.CsvPhysicalNames;
-import io.github.malonetalk.utils.JsonUtil;
+import io.github.malonetalk.utils.CsvPhysicalNameUtils;
+import io.github.malonetalk.utils.JsonUtils;
 import java.util.List;
 import org.mapstruct.BeanMapping;
 import org.mapstruct.Mapper;
@@ -37,14 +40,18 @@ import tools.jackson.core.type.TypeReference;
 
 @Mapper(
         componentModel = "spring",
-        imports = {CsvPhysicalNames.class, CsvLimits.class},
+        imports = {CsvPhysicalNameUtils.class, CsvLimits.class},
         unmappedTargetPolicy = ReportingPolicy.ERROR)
 public abstract class CsvImportConverter {
-    @Autowired private JsonUtil jsonUtil;
+    @Autowired private JsonUtils jsonUtil;
 
     @Mapping(target = "columns", source = "task.columnsJson")
     @Mapping(target = "options", source = "task.parseOptionsJson")
-    public abstract CsvImportVo toVo(CsvImportPo task, List<List<String>> preview);
+    public abstract CsvImportBo toBo(CsvImportPo task, List<List<String>> preview);
+
+    public abstract CsvImportVo toVo(CsvImportBo task);
+
+    public abstract CsvImportPageVo toVo(CsvImportPageBo page);
 
     // Map upload metadata only; the service owns the initial status and retention policy.
     @BeanMapping(ignoreByDefault = true)
@@ -57,7 +64,7 @@ public abstract class CsvImportConverter {
                     "java(filename.substring(0, Math.min(filename.length() - 4,"
                             + " CsvLimits.MAX_NAME_LENGTH)))")
     @Mapping(target = "description", constant = "")
-    @Mapping(target = "physicalTableName", expression = "java(CsvPhysicalNames.table(id))")
+    @Mapping(target = "physicalTableName", expression = "java(CsvPhysicalNameUtils.table(id))")
     @Mapping(target = "attemptId", constant = "")
     @Mapping(target = "fileSha256", source = "hash")
     @Mapping(target = "fileSize", source = "size")

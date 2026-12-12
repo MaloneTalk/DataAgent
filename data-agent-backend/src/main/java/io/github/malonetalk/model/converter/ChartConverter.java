@@ -17,18 +17,18 @@
  */
 package io.github.malonetalk.model.converter;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.malonetalk.agent.datasource.QueryResult;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.model.bo.ChartPayloadBo;
+import io.github.malonetalk.model.bo.ChartSpecBo;
+import io.github.malonetalk.model.bo.QueryResult;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -37,7 +37,6 @@ import org.springframework.util.StringUtils;
 @Component
 @RequiredArgsConstructor
 public class ChartConverter {
-    private static final int MAX_CHART_BYTES = 256 * 1024;
     private final ObjectMapper objectMapper;
 
     public QuerySnapshotBo querySnapshot(String sql, QueryResult result) {
@@ -54,6 +53,24 @@ public class ChartConverter {
 
     public Map<String, Object> toMetadata(Object value) {
         return objectMapper.convertValue(value, new TypeReference<>() {});
+    }
+
+    /** 会话仅保留已发布图表的轻量引用；完整数据只在授权后的展示响应中组装。 */
+    public Map<String, Object> toReference(ChartPayloadBo chart) {
+        return Map.of(
+                "resultId", chart.resultId(),
+                "sourceResultId", chart.sourceResultId(),
+                "storedExternally", true);
+    }
+
+    /** 只还原旧会话中的图表规格和来源，不反序列化或信任其内联数据行。 */
+    public ChartPayloadBo toDescription(Map<?, ?> metadata) {
+        Map<String, Object> description = new LinkedHashMap<>();
+        description.put("resultId", metadata.get("resultId"));
+        description.put("sourceResultId", metadata.get("sourceResultId"));
+        description.put("spec", metadata.get("spec"));
+        description.put("rows", List.of());
+        return objectMapper.convertValue(description, ChartPayloadBo.class);
     }
 
     public Map<String, Object> toMetadata(ChartPayloadBo chart) {
@@ -75,18 +92,7 @@ public class ChartConverter {
                                     return converted;
                                 })
                         .toList();
-        var metadata = toMetadata((Object) chart.toBuilder().rows(rows).build());
-        try {
-            if (objectMapper.writeValueAsBytes(metadata).length > MAX_CHART_BYTES) {
-                throw BusinessException.of(
-                        ErrorCode.BAD_REQUEST,
-                        "Chart data exceeds 256 KiB. Aggregate the data or export a file.");
-            }
-            return metadata;
-        } catch (JsonProcessingException exception) {
-            throw BusinessException.of(
-                    ErrorCode.OPERATION_FAILED, "Failed to serialize chart data.", exception);
-        }
+        return toMetadata((Object) chart.toBuilder().rows(rows).build());
     }
 
     private Map<String, Object> jsonRow(Map<String, Object> row) {
@@ -102,5 +108,29 @@ public class ChartConverter {
                                         ? value
                                         : value.toString()));
         return converted;
+    }
+
+    /** 仅投影被图表使用的字段；授权和数据规则由调用方完成。 */
+    public ChartPayloadBo toPayload(
+            String resultId, String sourceResultId, ChartSpecBo spec, QueryResult result) {
+        Set<String> fields = new LinkedHashSet<>();
+        fields.add(spec.xField());
+        fields.addAll(spec.yFields());
+        if (StringUtils.hasText(spec.seriesField())) fields.add(spec.seriesField());
+        var rows =
+                result.rows().stream()
+                        .map(
+                                row -> {
+                                    Map<String, Object> values = new LinkedHashMap<>();
+                                    fields.forEach(field -> values.put(field, row.get(field)));
+                                    return values;
+                                })
+                        .toList();
+        return ChartPayloadBo.builder()
+                .resultId(resultId)
+                .sourceResultId(sourceResultId)
+                .spec(spec)
+                .rows(rows)
+                .build();
     }
 }

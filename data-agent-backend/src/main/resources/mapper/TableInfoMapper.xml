@@ -19,19 +19,6 @@
         <result column="update_time" property="updateTime"/>
     </resultMap>
 
-    <select id="selectByDatasourceId" resultMap="BaseResultMap">
-        SELECT * FROM table_info
-        WHERE datasource_id = #{datasourceId}
-        ORDER BY table_name ASC, id ASC
-    </select>
-
-    <select id="selectByDatasourceIdForUpdate" resultMap="BaseResultMap">
-        SELECT * FROM table_info
-        WHERE datasource_id = #{datasourceId}
-        ORDER BY id ASC
-        FOR UPDATE
-    </select>
-
     <select id="selectPageByDatasourceId" resultMap="BaseResultMap">
         SELECT * FROM table_info
         WHERE datasource_id = #{query.datasourceId}
@@ -51,38 +38,6 @@
             </otherwise>
         </choose>
     </select>
-
-    <select id="selectByDatasourceIdAndTableName" resultMap="BaseResultMap">
-        SELECT * FROM table_info
-        WHERE datasource_id = #{datasourceId}
-          AND LOWER(table_name) = LOWER(#{tableName})
-        LIMIT 1
-    </select>
-
-    <select id="selectByDatasourceIdAndTableNames" resultMap="BaseResultMap">
-        SELECT * FROM table_info
-        WHERE datasource_id = #{datasourceId}
-          AND LOWER(table_name) IN
-        <foreach collection="tableNames" item="tableName" open="(" separator="," close=")">
-            LOWER(#{tableName})
-        </foreach>
-        ORDER BY table_name ASC, id ASC
-    </select>
-
-    <insert id="insert" parameterType="io.github.malonetalk.entity.TableInfo" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO table_info (
-            table_name, object_type, physical_table_description, table_description, data_granularity, business_key_columns_json, domain,
-            datasource_id,
-            is_visible, physical_status,
-            create_time, update_time
-        ) VALUES (
-            #{tableName}, #{objectType}, #{physicalTableDescription}, #{tableDescription}, #{dataGranularity},
-            #{businessKeyColumns,typeHandler=com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler},
-            #{domain}, #{datasourceId}, COALESCE(#{isVisible}, 1),
-            COALESCE(#{physicalStatus}, 1),
-            COALESCE(#{createTime}, NOW()), COALESCE(#{updateTime}, NOW())
-        )
-    </insert>
 
     <insert id="batchUpsertPhysicalCache">
         INSERT INTO table_info (
@@ -104,98 +59,5 @@
             physical_status = VALUES(physical_status),
             update_time = VALUES(update_time)
     </insert>
-
-    <update id="updateSemanticFields" parameterType="io.github.malonetalk.entity.TableInfo">
-        UPDATE table_info
-        <set>
-            table_description = #{tableDescription},
-            data_granularity = #{dataGranularity},
-            business_key_columns_json = #{businessKeyColumns,typeHandler=com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler},
-            domain = #{domain},
-            <if test="isVisible != null">is_visible = #{isVisible},</if>
-            <if test="updateTime != null">update_time = #{updateTime},</if>
-        </set>
-        WHERE id = #{id}
-    </update>
-
-    <update id="updatePhysicalCacheFields" parameterType="io.github.malonetalk.entity.TableInfo">
-        UPDATE table_info
-        <set>
-            <if test="tableName != null">table_name = #{tableName},</if>
-            <if test="objectType != null">object_type = #{objectType},</if>
-            physical_table_description = #{physicalTableDescription},
-            <if test="physicalStatus != null">physical_status = #{physicalStatus},</if>
-            <if test="updateTime != null">update_time = #{updateTime},</if>
-        </set>
-        WHERE id = #{id}
-    </update>
-
-    <update id="fillSemanticDescriptionIfBlank">
-        UPDATE table_info
-        SET table_description = #{description}
-        WHERE id = #{id}
-          AND (table_description IS NULL OR table_description = '')
-    </update>
-
-    <update id="markPhysicalMissingByDatasourceIdAndTableNames">
-        UPDATE table_info
-        SET physical_status = 0,
-            update_time = #{now}
-        WHERE datasource_id = #{datasourceId}
-          AND LOWER(table_name) IN
-        <foreach collection="tableNames" item="tableName" open="(" separator="," close=")">
-            LOWER(#{tableName})
-        </foreach>
-          AND (physical_status IS NULL OR physical_status &lt;&gt; 0)
-    </update>
-
-    <update id="markPhysicalMissingByIds">
-        UPDATE table_info
-        SET physical_status = 0,
-            update_time = #{now}
-        WHERE id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
-        </foreach>
-          AND (physical_status IS NULL OR physical_status &lt;&gt; 0)
-    </update>
-
-    <select id="countByDomain" resultType="int">
-        SELECT COUNT(1) FROM table_info
-        WHERE LOWER(domain) = LOWER(#{domain})
-    </select>
-
-    <update id="updateDomain">
-        UPDATE table_info
-        SET domain = #{newDomain},
-            update_time = #{now}
-        WHERE LOWER(domain) = LOWER(#{oldDomain})
-    </update>
-
-    <update id="resetSemanticFieldsByIds">
-        UPDATE table_info
-        SET table_description = physical_table_description,
-            data_granularity = NULL,
-            business_key_columns_json = NULL,
-            domain = 'default',
-            is_visible = 1,
-            update_time = NOW()
-        WHERE datasource_id = #{datasourceId}
-          AND id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
-        </foreach>
-          AND (physical_status IS NULL OR physical_status &lt;&gt; 0)
-    </update>
-
-    <delete id="deletePhysicalMissingByIds">
-        DELETE FROM table_info
-        WHERE datasource_id = #{datasourceId}
-          AND id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
-        </foreach>
-          AND physical_status = 0
-    </delete>
 
 </mapper>

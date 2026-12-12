@@ -1,0 +1,206 @@
+/*
+ * Copyright (C) 2026 github.com/MaloneTalk
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * limitations under the License.
+ */
+package io.github.malonetalk.exception;
+
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
+/** 可复用的错误恢复建议常量；仅表达下一步动作，同一建议可由多个错误类型引用。 */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+public final class ErrorHints {
+    /** 检查并修正必填参数、类型和取值，供请求及字段校验复用。 */
+    public static final String CORRECT_REQUEST_PARAMETERS = "请检查必填参数、参数类型和允许的取值，修正后重新提交。";
+
+    /** 取得有效登录令牌或 PAT 后再请求。 */
+    public static final String PROVIDE_VALID_CREDENTIALS = "请提供有效的登录 token 或 PAT 后再发起请求。";
+
+    /** 读取表结构及逻辑关系后使用符合限制的 SELECT。 */
+    public static final String USE_AUTHORIZED_SQL =
+            "请先读取表结构和已启用的关系，再使用符合权限要求且包含所需 JOIN 关联键的 SELECT。";
+
+    /** 刷新资源列表并选择有权访问的有效标识。 */
+    public static final String REFRESH_AVAILABLE_RESOURCES = "请刷新可用资源列表，并使用已存在且有权访问的资源标识。";
+
+    /** 使用已授权资源或申请权限，不绕过鉴权。 */
+    public static final String REQUEST_AUTHORIZED_ACCESS = "请使用已授权的资源，或联系管理员授予访问权限；不要绕过权限检查。";
+
+    /** 停止当前操作，等待用户新指令。 */
+    public static final String WAIT_FOR_NEW_INSTRUCTION = "请停止当前操作，等待用户的新指令后再开始执行。";
+
+    /** 确认原操作状态并减少工作量后再决定是否重试。 */
+    public static final String VERIFY_COMPLETION_BEFORE_RETRY = "重试前请先确认原操作是否已完成，再减少处理量或等待服务恢复。";
+
+    /** 缩小查询范围并优先在数据库聚合。 */
+    public static final String REDUCE_QUERY_WORKLOAD = "请缩小查询时间范围、减少查询行数或 JOIN 数量，并优先在数据库中聚合后再重试。";
+
+    /** 检查 Python 输出并修正代码及结果数据格式。 */
+    public static final String CORRECT_PYTHON_RESULT =
+            "请检查执行输出，修正 Python 代码，并将兼容 JSON 的数据行赋给 result。";
+
+    /** 等待已有 Python 任务完成，避免重复并发提交。 */
+    public static final String WAIT_FOR_PYTHON_CAPACITY = "请等待正在运行的 Python 任务完成后再重试，不要并发提交重复请求。";
+
+    /** 检查目标数据库方言并简化 SELECT 语法。 */
+    public static final String SIMPLIFY_SQL_DIALECT = "请检查 schema 和数据库方言，简化 SELECT，并移除不支持的语法。";
+
+    /** 确认旧数据库任务终止前不启动新查询。 */
+    public static final String CONFIRM_DATABASE_TERMINATION =
+            "在确认上一次执行已停止前，请勿发起新查询；请联系管理员检查仍在运行的数据库任务。";
+
+    /** 检查模型服务可用性与请求限制。 */
+    public static final String CHECK_MODEL_SERVICE = "请检查模型服务的可用性和请求限制，再重试模型请求。";
+
+    /** 选择启用且已授权的数据源，必要时新建会话。 */
+    public static final String SELECT_AVAILABLE_DATASOURCE =
+            "请列出可用数据源，选择已启用且有权访问的数据源；若当前会话绑定已失效，请新建会话。";
+
+    /** 选择受支持的数据源类型或配置其集成。 */
+    public static final String USE_SUPPORTED_DATASOURCE = "请选择受支持的数据源类型，或联系管理员配置相应的数据源集成。";
+
+    /** 由管理员安装 JDBC 驱动并重启后端。 */
+    public static final String INSTALL_JDBC_DRIVER = "请联系管理员安装所需的 JDBC 驱动并重启后端，再重试。";
+
+    /** 根据支持的关系类型修正逻辑关系定义。 */
+    public static final String USE_SUPPORTED_RELATION_TYPE = "请查看支持的关系类型，并提交有效的关系定义。";
+
+    /** 刷新资源或任务状态后判断操作是否仍有必要。 */
+    public static final String REFRESH_OPERATION_STATE = "请刷新当前资源或任务状态，再判断是否仍需执行此操作。";
+
+    /** 请用户选择并确认指标后再查询或导出。 */
+    public static final String CONFIRM_METRIC_SELECTION = "请让用户选择并确认目标指标，再查询或导出数据。";
+
+    /** 使用接口文档规定的 HTTP 方法。 */
+    public static final String USE_SUPPORTED_HTTP_METHOD = "请使用接口文档规定的 HTTP 方法。";
+
+    /** 选择支持的 Content-Type 并对应编码请求体。 */
+    public static final String USE_SUPPORTED_CONTENT_TYPE =
+            "请将 Content-Type 设置为接口支持的格式，并按该格式编码请求体。";
+
+    /** 将 Accept 设置为接口支持的响应类型。 */
+    public static final String USE_SUPPORTED_ACCEPT_TYPE = "请将 Accept 设置为接口支持的响应格式。";
+
+    /** 缩小输入或输出，先筛选或聚合数据。 */
+    public static final String REDUCE_PAYLOAD_SIZE = "请减小输入或输出的数据量，先筛选或聚合数据后再请求。";
+
+    /** 由管理员配置 CSV 托管数据源及写入连接。 */
+    public static final String CONFIGURE_CSV_DATASOURCE = "请联系管理员配置 CSV 托管数据源及其专用写入连接。";
+
+    /** 启用 CSV 托管数据源后再导入或查询。 */
+    public static final String ENABLE_CSV_DATASOURCE = "请联系管理员启用 CSV 托管数据源，再导入或查询其中的表。";
+
+    /** 修正 CSV 编码、分隔符、表头或文件大小后重新上传。 */
+    public static final String CORRECT_CSV_FILE = "请检查 CSV 的编码、分隔符、表头和文件大小要求，修正后重新上传。";
+
+    /** 核对字段类型与 CSV 实际值并修正不匹配项。 */
+    public static final String CORRECT_CSV_COLUMN_TYPES = "请核对所选字段类型与 CSV 实际值，修正不匹配的字段定义或数据。";
+
+    /** 核对任务与数据源，等待发布或先处理导入失败。 */
+    public static final String WAIT_FOR_CSV_PUBLICATION = "请检查导入任务状态和数据源，等待发布完成或先处理导入失败，再查询该表。";
+
+    /** 先处理依赖的指标和关系，再删除 CSV 表。 */
+    public static final String REMOVE_CSV_REFERENCES = "请检查依赖该表的指标和关系，先解除这些引用，再删除该表。";
+
+    /** 核对导入状态和未完成的清理后再决定是否重试删除。 */
+    public static final String INSPECT_CSV_CLEANUP = "请刷新导入状态，并联系管理员检查未完成的清理，再重试删除。";
+
+    /** 恢复数据源连接及元数据权限后刷新表结构。 */
+    public static final String RESTORE_SCHEMA_ACCESS = "请检查数据源连接和元数据访问权限，连接恢复后再刷新 schema。";
+
+    /** 由管理员检查模型提供商配置及凭证。 */
+    public static final String CHECK_MODEL_CONFIGURATION = "请联系管理员检查模型提供商配置和凭证，再继续操作。";
+
+    /** 等待数据服务恢复，并核对操作状态后重试。 */
+    public static final String WAIT_FOR_DATA_SERVICE = "请等待数据服务恢复，并确认原操作状态后再重试。";
+
+    /** 核对操作状态并向管理员反馈业务码，避免重复提交。 */
+    public static final String INSPECT_OPERATION_STATE = "请检查操作状态，并将 errorCode 反馈给管理员；避免重复提交同一操作。";
+
+    /** 检查 SELECT、表结构和数据源，持续失败时检查日志。 */
+    public static final String INSPECT_SQL_EXECUTION =
+            "请检查 SELECT、schema 和数据源状态；若持续失败，请联系管理员查看服务端日志。";
+
+    /** 重新执行来源查询，并使用新的 result_id。 */
+    public static final String RECREATE_RESULT_SNAPSHOT = "请重新执行来源查询，并使用新的 result_id 继续分析。";
+
+    /** 先筛选或聚合数据，再生成结果快照。 */
+    public static final String REDUCE_RESULT_SNAPSHOT = "请先筛选或聚合数据，再生成新的结果快照。";
+
+    /** Python 超时场景，建议先减少输入或计算量。 */
+    public static final String PYTHON_TIMEOUT = "请减少输入行数或简化 Python 计算后再重试。";
+
+    /** Python 取消场景，只有用户要求恢复时才重新执行。 */
+    public static final String PYTHON_CANCELLED = "请停止当前 Python 任务，仅在用户要求恢复时重新执行。";
+
+    /** Python 结果超限场景，需先减少结果行列。 */
+    public static final String PYTHON_RESULT_LIMIT = "请先筛选或聚合数据，减少结果的行数或列数后再重试。";
+
+    /** Python 分析失败场景，依据诊断修正代码、输入和 result 格式。 */
+    public static final String PYTHON_ANALYSIS_FAILED =
+            "请根据输出和 traceback 修正 Python 代码及输入类型，读取注入的 data 和 columns，并将兼容 JSON 的 dict 行列表赋给 result"
+                    + " 后再重试。";
+
+    /** Python 并发许可用尽场景，等待正在执行的任务完成。 */
+    public static final String PYTHON_BUSY = "请等待正在运行的 Python 任务完成后再重试。";
+
+    /** 工具未注册；message 的 %s 为请求的工具名。 */
+    public static final String TOOL_NOT_FOUND = "请调用 GET /agent/tools，并使用已注册的工具名。";
+
+    /** 缺少工具必填参数；message 与 hint 的 %s 均为字段名。 */
+    public static final String TOOL_PARAMETER_MISSING = "请查看工具参数 schema，并提供必填字段：%s";
+
+    /** 工具参数类型不匹配；message 与 hint 的 %s 均为字段名。 */
+    public static final String TOOL_PARAMETER_INVALID = "请按工具 schema 为 %s 声明的类型传入参数值。";
+
+    /** 模型调用了未提供的工具，需从当前可见工具定义中重新选择。 */
+    public static final String SDK_TOOL_NOT_FOUND = "请从当前可用的工具定义中选择工具后再重试。";
+
+    /** SDK 已返回字段错误原因，模型应按当前工具参数 schema 修正输入。 */
+    public static final String TOOL_SCHEMA_INVALID = "请按当前工具的参数 schema 修正已指出的字段后再重试。";
+
+    /** 查询可用数据源并明确传入 ID，无法判断业务意图时交由用户选择。 */
+    public static final String TOOL_DATASOURCE_REQUIRED =
+            "请调用 get_datasources，并传入可用的 datasource_id；若无法确定用户想使用哪个数据源，请让用户选择。";
+
+    /** 移除 CTE 并保持 MySQL 5.7 兼容。 */
+    public static final String SQL_USE_MYSQL57_SELECT = "请使用兼容 MySQL 5.7 的 SELECT。";
+
+    /** 将不支持的查询结构改为普通 SELECT。 */
+    public static final String SQL_USE_PLAIN_SELECT = "请改用普通 SELECT 查询。";
+
+    /** 将重复表或别名产生的自连接拆成独立查询。 */
+    public static final String SQL_SPLIT_SELF_JOINS = "请将 self-join 拆分为独立查询。";
+
+    /** 使用完整已批准关系键，并按保持主表行粒度的方向连接。 */
+    public static final String SQL_USE_APPROVED_JOIN_KEYS =
+            "请使用已批准关系的完整关联键，并按保持主表行粒度的方向 JOIN；移除一对多 JOIN，或单独查询明细表。";
+
+    /** 仅使用带显式限定等值键的 INNER 或 LEFT JOIN。 */
+    public static final String SQL_USE_EXPLICIT_JOIN_KEYS =
+            "请使用 INNER JOIN 或 LEFT JOIN，并明确写出带表名或别名限定的等值关联键。";
+
+    /** 使用 AND 连接列等式，避免无法证明行粒度的 OR 或计算表达式。 */
+    public static final String SQL_USE_CONJUNCTIVE_JOIN_KEYS =
+            "请使用 AND 连接 alias.column = alias.column 形式的关联键；不支持 OR 或基于计算表达式的 JOIN。";
+
+    /** 连接键必须覆盖目标表的完整物理主键。 */
+    public static final String SQL_USE_COMPLETE_TARGET_KEY = "请使用目标表的完整主键。";
+
+    /** 使用当前 schema 内的直接表引用，不使用派生表作为 JOIN 来源。 */
+    public static final String SQL_USE_CURRENT_SCHEMA_TABLES =
+            "请直接引用当前 schema 中的表；不支持将派生表作为 JOIN 来源。";
+}

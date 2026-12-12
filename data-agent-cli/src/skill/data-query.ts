@@ -43,6 +43,8 @@ data-agent-cli tools describe <tool-name>
 ~~~
 
 工具定义里的 parameters 是 JSON Schema。调用时使用 schema 中的参数名。
+REST 只开放 get_datasources、get_domains、get_tables、get_table_schema、get_metric_caliber、preview_data 这 6 个工具。
+execute_python、generate_chart、generate_report 和 export_table 仅用于内置聊天，不能通过 CLI 调用。
 
 ## 推荐问数流程
 
@@ -85,21 +87,28 @@ data-agent-cli tools describe <tool-name>
    data-agent-cli tools call get_table_schema --input '{"datasource_id":1,"table_name":"customers"}'
    ~~~
 
-7. 执行 SELECT，使用完整配对字段，按指标口径选择 INNER/LEFT JOIN：
+7. 使用 SELECT 查询真实数据或数据库聚合结果，使用完整配对字段，按指标口径选择 INNER/LEFT JOIN。
+   preview_data 返回有限预览及 result_id，完整有界结果保存在服务端：
 
    ~~~bash
-   data-agent-cli tools call execute_sql --input '{"datasource_id":1,"sql":"SELECT ..."}'
+   data-agent-cli tools call preview_data --input '{"datasource_id":1,"sql":"SELECT ..."}'
    ~~~
 
-8. 根据查询结果总结答案。不要伪造数据，不用 SUM(DISTINCT 金额) 掩盖重复计数。
+8. 检查查询结果的 truncated。为 true 时快照不完整，应调整 SQL 范围或聚合后重新查询。
+   预览只展示前 100 行不等于快照被截断；不要把预览行当成完整结果做统计。
+   不要伪造数据，不用 SUM(DISTINCT 金额) 掩盖重复计数。
 
 ## 参数规则
 
 - 工具参数统一通过 --input 传 JSON。
 - 多数据源时必须传 datasource_id；只有一个可选数据源时可以省略。
 - 不要伪造 tool name、参数名或字段名。
-- execute_sql 只允许 SELECT，不支持 INSERT/UPDATE/DELETE 等写操作。
-- execute_sql 最多返回 200 行；需要更多数据时使用 LIMIT/OFFSET 分页。
+- preview_data 只允许 SELECT，不支持 INSERT/UPDATE/DELETE 等写操作。
+- preview_data 展示最多 100 行、16000 字符的预览；result_id 保存完整有界结果，analysis-results.max-rows 默认 10000 行、硬上限 50000 行。
+- truncated=true 的结果不能作为完整输入交给 Python、图表或报告；不要根据部分样本推断全量统计。
+- Python 通过必填参数 result_id 读取未截断的完整快照，包括预览省略的行；它不重新查询数据库。
+- 内置聊天中的 Python 结果不超过 100 行且完整文本不超过 16000 字符时完整展示、不截单元格；否则自动导出完整文件，只返回摘要与下载链接。自动导出仍需 asset:export:create，缺权限时返回错误，不用部分结果冒充完整结果。
+- 需要 Python 分析或 CSV 下载时引导用户使用内置聊天：execute_python(result_id, code) 计算完整结果，export_table(result_id, title) 直接导出已有未截断结果（最多 10000 行），不接收 SQL 或数据源参数；CLI 不提供这两个工具。
 - 不同数据源的同名表不能混用。
 - 指标优先使用 metric_key 精确查询。检查 lookupStatus，只有 RESOLVED 才能继续使用口径。
 - AMBIGUOUS 且 requiresClarification=true 时必须先向用户展示候选并取得明确选择，不能默认取第一名。
@@ -150,7 +159,7 @@ data-agent-cli tools call get_table_schema \
   --input '{"datasource_id":1,"table_name":"orders"}' \
   --json
 
-data-agent-cli tools call execute_sql \
+data-agent-cli tools call preview_data \
   --input '{"datasource_id":1,"sql":"SELECT region, SUM(amount) FROM orders GROUP BY region"}' \
   --json
 ~~~

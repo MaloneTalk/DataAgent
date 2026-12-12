@@ -17,33 +17,51 @@
  */
 package io.github.malonetalk.mapper;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.model.po.RoleHiddenColumn;
 import java.util.List;
-import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 @Mapper
-public interface RoleHiddenColumnMapper {
+public interface RoleHiddenColumnMapper extends AuditableMapper<RoleHiddenColumn> {
 
     int insertColumns(@Param("columns") List<RoleHiddenColumn> columns);
 
-    int deleteByRoleAndDatasource(
-            @Param("roleId") Integer roleId, @Param("datasourceId") Integer datasourceId);
+    default int deleteByRoleAndDatasource(Integer roleId, Integer datasourceId) {
+        return delete(
+                Wrappers.<RoleHiddenColumn>lambdaQuery()
+                        .eq(RoleHiddenColumn::getRoleId, roleId)
+                        .eq(RoleHiddenColumn::getDatasourceId, datasourceId));
+    }
 
-    int deleteByRoleDatasourceAndTable(
-            @Param("roleId") Integer roleId,
-            @Param("datasourceId") Integer datasourceId,
-            @Param("tableName") String tableName);
+    default int deleteByRoleDatasourceAndTable(
+            Integer roleId, Integer datasourceId, String tableName) {
+        return delete(
+                Wrappers.<RoleHiddenColumn>lambdaQuery()
+                        .eq(RoleHiddenColumn::getRoleId, roleId)
+                        .eq(RoleHiddenColumn::getDatasourceId, datasourceId)
+                        .eq(RoleHiddenColumn::getTableName, tableName));
+    }
 
-    List<RoleHiddenColumn> selectByRoleAndDatasource(
-            @Param("roleId") Integer roleId, @Param("datasourceId") Integer datasourceId);
+    default List<RoleHiddenColumn> selectByRoleAndDatasource(Integer roleId, Integer datasourceId) {
+        return selectList(
+                Wrappers.<RoleHiddenColumn>lambdaQuery()
+                        .eq(RoleHiddenColumn::getRoleId, roleId)
+                        .eq(RoleHiddenColumn::getDatasourceId, datasourceId)
+                        .orderByAsc(
+                                RoleHiddenColumn::getTableName, RoleHiddenColumn::getColumnName));
+    }
 
-    int deleteByRoleId(@Param("roleId") Integer roleId);
+    default int deleteByRoleId(Integer roleId) {
+        return delete(
+                Wrappers.<RoleHiddenColumn>lambdaQuery().eq(RoleHiddenColumn::getRoleId, roleId));
+    }
 
-    @Delete(
-            "DELETE FROM role_hidden_column WHERE datasource_id = #{datasourceId} AND table_name ="
-                    + " #{tableName}")
-    int deleteImportedTable(
-            @Param("datasourceId") Integer datasourceId, @Param("tableName") String tableName);
+    default int deleteImportedTable(Integer datasourceId, String tableName) {
+        return delete(
+                Wrappers.<RoleHiddenColumn>lambdaQuery()
+                        .eq(RoleHiddenColumn::getDatasourceId, datasourceId)
+                        .eq(RoleHiddenColumn::getTableName, tableName));
+    }
 }

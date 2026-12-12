@@ -26,24 +26,31 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.malonetalk.agent.datasource.DynamicDataSourceManager;
-import io.github.malonetalk.agent.datasource.SchemaReader;
 import io.github.malonetalk.enums.DatasourceTestStatus;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.infrastructure.datasource.DynamicDataSourceManager;
+import io.github.malonetalk.infrastructure.datasource.SchemaReader;
 import io.github.malonetalk.model.converter.DatasourceConverter;
 import io.github.malonetalk.model.dto.DatasourceDto;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.service.datasource.DatasourceInspectionService;
+import io.github.malonetalk.service.datasource.DatasourceQueryService;
+import io.github.malonetalk.service.datasource.DatasourceService;
+import io.github.malonetalk.service.datasource.impl.DatasourceInspectionServiceImpl;
 import java.sql.SQLException;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
 class DatasourceInspectionServiceTest {
     private final DatasourceService datasources = mock(DatasourceService.class);
+    private final DatasourceQueryService queries = mock(DatasourceQueryService.class);
     private final DynamicDataSourceManager manager = mock(DynamicDataSourceManager.class);
     private final DatasourceInspectionService service =
-            new DatasourceInspectionService(
+            new DatasourceInspectionServiceImpl(
                     datasources,
+                    queries,
                     manager,
                     mock(SchemaReader.class),
                     Mappers.getMapper(DatasourceConverter.class));
@@ -51,7 +58,7 @@ class DatasourceInspectionServiceTest {
 
     @Test
     void savedTestPersistsSuccessAndFailure() throws Exception {
-        when(datasources.requireById(1)).thenReturn(datasource);
+        when(queries.requireById(1)).thenReturn(datasource);
         when(manager.testConnection(datasource)).thenReturn(true, false);
         assertTrue(service.testConnection(1).success());
         verify(datasources).updateTestStatus(1, DatasourceTestStatus.SUCCESS);
@@ -61,7 +68,7 @@ class DatasourceInspectionServiceTest {
 
     @Test
     void sqlFailurePersistsFailedStatus() throws Exception {
-        when(datasources.requireById(1)).thenReturn(datasource);
+        when(queries.requireById(1)).thenReturn(datasource);
         when(manager.testConnection(datasource)).thenThrow(new SQLException("unreachable"));
         assertFalse(service.testConnection(1).success());
         verify(datasources).updateTestStatus(1, DatasourceTestStatus.FAILED);
@@ -69,8 +76,11 @@ class DatasourceInspectionServiceTest {
 
     @Test
     void missingDriverPersistsFailureAndKeepsActionableError() throws Exception {
-        when(datasources.requireById(1)).thenReturn(datasource);
-        var failure = BusinessException.of(ErrorCode.JDBC_DRIVER_NOT_FOUND, "install driver");
+        when(queries.requireById(1)).thenReturn(datasource);
+        var failure =
+                BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_NOT_FOUND)
+                        .message("install driver")
+                        .toException();
         when(manager.testConnection(datasource)).thenThrow(failure);
         assertSame(failure, assertThrows(BusinessException.class, () -> service.testConnection(1)));
         verify(datasources).updateTestStatus(1, DatasourceTestStatus.FAILED);

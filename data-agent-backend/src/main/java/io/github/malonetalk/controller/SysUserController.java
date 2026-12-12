@@ -30,7 +30,7 @@ import io.github.malonetalk.model.dto.UserUpdateDto;
 import io.github.malonetalk.model.vo.BatchQueryVo;
 import io.github.malonetalk.model.vo.BooleanVo;
 import io.github.malonetalk.model.vo.UserVo;
-import io.github.malonetalk.service.SysUserService;
+import io.github.malonetalk.service.permission.SysUserService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;

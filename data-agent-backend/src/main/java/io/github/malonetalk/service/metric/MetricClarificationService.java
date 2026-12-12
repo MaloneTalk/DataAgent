@@ -1,0 +1,51 @@
+/*
+ * Copyright (C) 2026 github.com/MaloneTalk
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * limitations under the License.
+ */
+package io.github.malonetalk.service.metric;
+
+import io.github.malonetalk.model.bo.ToolCallContext;
+import io.github.malonetalk.model.bo.ToolResultBo;
+import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.po.DatasourcePo;
+import java.util.Optional;
+
+/** 指标候选选择协议，区分模型查询与用户显式确认。 */
+public interface MetricClarificationService {
+
+    /** 清空会话中待确认的指标候选和问题标识，用于会话删除或状态重置。 */
+    void clearSession(String sessionId);
+
+    /** 查询完整口径并维护候选澄清状态；只有用户已确认的 key 才可解除待选择状态。 */
+    ToolResultBo lookup(
+            ToolCallContext context,
+            DatasourcePo datasource,
+            UserContextBo user,
+            Optional<String> metricKey,
+            Optional<String> hint);
+
+    /** 将待选指标转换为服务端生成的问题并绑定工具调用；没有待选项时返回 empty。 */
+    Optional<String> prepareQuestion(ToolCallContext context, String toolCallId);
+
+    /** 仅接收已绑定指标问题的用户回复并重新校验候选版本；无匹配问题时返回 empty。 */
+    Optional<String> acceptUserReply(ToolCallContext context, String toolCallId, String reply);
+
+    /** 接收外部客户端的显式指标选择，重查权限及定义版本；候选变化时返回 false。 */
+    boolean confirmChoice(ToolCallContext context, String metricKey);
+
+    /** 要求当前会话没有未完成的指标澄清，否则阻止后续 SQL、导出等数据操作。 */
+    void requireResolved(ToolCallContext context);
+}
