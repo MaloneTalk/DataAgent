@@ -177,8 +177,13 @@ public class ResultSnapshotFileStore {
                                 value ->
                                         available.putIfAbsent(
                                                 value.sessionId() + "/" + value.resultId(), value));
-            } catch (IOException | BusinessException exception) {
-                log.warn("Failed to list analysis result {}", directory.getFileName(), exception);
+            } catch (BusinessException exception) {
+                log.warn(
+                        "Analysis result skipped: resultId={}, errorCode={}",
+                        directory.getFileName(),
+                        exception.getErrorCode());
+            } catch (IOException exception) {
+                log.error("Failed to list analysis result {}", directory.getFileName(), exception);
             }
         }
         return List.copyOf(available.values());
@@ -279,7 +284,7 @@ public class ResultSnapshotFileStore {
             if (isDirectory(target)) FileSystemUtils.deleteRecursively(target);
             return true;
         } catch (IOException exception) {
-            log.warn("Failed to clean analysis result {}", directory.getFileName(), exception);
+            log.error("Failed to clean analysis result {}", directory.getFileName(), exception);
             return false;
         }
     }

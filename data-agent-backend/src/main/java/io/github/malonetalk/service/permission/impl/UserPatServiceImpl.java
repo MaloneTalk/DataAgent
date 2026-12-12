@@ -18,6 +18,7 @@
 package io.github.malonetalk.service.permission.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import io.github.malonetalk.annotation.OperationLog;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.UserPatMapper;
@@ -37,11 +38,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserPatServiceImpl implements UserPatService {
@@ -59,8 +58,10 @@ public class UserPatServiceImpl implements UserPatService {
     private final UserPatMapper userPatMapper;
     private final UserPatConverter converter;
 
+    /** 校验活跃令牌上限与有效期后创建本人令牌；明文只随本次结果返回。 */
     @Transactional
     @Override
+    @OperationLog(value = "pat.create", userId = "#userId", resourceId = "#result.pat().id()")
     public UserPatCreateResultBo create(Integer userId, UserPatCreateDto request) {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime expiresAt = resolveExpiresAt(request.expiresAt(), now);
@@ -82,12 +83,6 @@ public class UserPatServiceImpl implements UserPatService {
                     .message("Failed to create the token.")
                     .toException();
         }
-        log.info(
-                "PAT created: userId={}, patId={}, name={}, expiresAt={}",
-                userId,
-                pat.getId(),
-                pat.getName(),
-                expiresAt);
         return new UserPatCreateResultBo(converter.toBo(pat), token);
     }
 
@@ -112,8 +107,10 @@ public class UserPatServiceImpl implements UserPatService {
                 .toList();
     }
 
+    /** 确认令牌归属后登记吊销时间；已吊销令牌按幂等操作完成。 */
     @Transactional
     @Override
+    @OperationLog(value = "pat.revoke", userId = "#userId", resourceId = "#id")
     public void revoke(Integer userId, Long id) {
         UserPatPo existing =
                 userPatMapper.selectOne(
@@ -140,7 +137,6 @@ public class UserPatServiceImpl implements UserPatService {
                     .message("Failed to revoke the token.")
                     .toException();
         }
-        log.info("PAT revoked: userId={}, patId={}", userId, id);
     }
 
     @Transactional

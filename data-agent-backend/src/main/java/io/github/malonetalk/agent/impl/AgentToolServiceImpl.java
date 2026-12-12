@@ -33,13 +33,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /** 编排外部 Agent 的工具调用、会话上下文和追踪，复用工具调用器的权限检查。 */
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class AgentToolServiceImpl implements AgentToolService {
     private static final String CLIENT_AGENT_CODE = "CLIENT";
     private static final String DEFAULT_SESSION = "__default__";
@@ -68,19 +66,10 @@ public class AgentToolServiceImpl implements AgentToolService {
                 toolExceptions.runResult(
                         () -> {
                             ToolCallContext context = context(user, externalSessionId);
-                            long startedAt = System.nanoTime();
-                            try {
-                                return invoker.invoke(name, input, context);
-                            } finally {
-                                log.info(
-                                        "Agent tool call: tool={}, userId={}, sessionId={},"
-                                                + " durationMs={}, traceId={}",
-                                        name,
-                                        user.userId(),
-                                        context.sessionId(),
-                                        (System.nanoTime() - startedAt) / 1_000_000,
-                                        traceId.orElse(""));
-                            }
+                            return toolExceptions.runOperation(
+                                    name,
+                                    Optional.of(context),
+                                    () -> invoker.invoke(name, input, context));
                         });
         return new AgentToolCallResultBo(result, traceId);
     }

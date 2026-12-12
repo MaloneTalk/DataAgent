@@ -29,6 +29,32 @@ HTTP POST /api/agent/chat/stream
 - **日志**：Logback 新增 `OTEL` appender，按配置决定是否导出；日志记录携带 `trace_id`/`span_id`。
 - **指标**：Hikari 连接池指标通过 `OpenTelemetryDataSource.unwrap` 仍然可用（`hikaricp.*`），同时也有通用的 `jdbc.connections.*`。
 
+### 应用日志分级与操作记录
+
+应用异常由 `ExceptionResponseMapper.logMapped()` 统一分级，HTTP、工具、SSE 和后台任务在最终处理异常的出口记录一次。底层组件保留原始 cause 向上抛出，不先打印同一份堆栈；被本层消费的清理或补偿故障由本层负责记录。
+
+| 级别 | 场景 | 输出 |
+| --- | --- | --- |
+| INFO | 关键同步操作完成、已发生的任务状态变化、用户主动取消 | 操作与标识、结果、耗时，通常不带堆栈 |
+| WARN | 权限拒绝、参数和业务规则不满足、限流、可恢复降级 | 错误码与摘要，不默认输出错误文案、完整参数或堆栈 |
+| ERROR | 未预期异常、数据库或文件系统故障、持久化或补偿失败 | 错误码及原始异常堆栈 |
+
+日志等级不只由 HTTP 状态决定：查询或 Python 执行预算耗尽记 WARN，存在网络、连接或上游传输故障原因的超时记 ERROR；`REQUEST_CANCELLED` 记 INFO，`SQL_TERMINATION_UNCONFIRMED` 始终记 ERROR。Python 脚本失败保持 WARN，准备或读取工作文件时的 I/O 故障保留 cause 并记 ERROR。
+
+关键同步业务方法在 Impl 上显式标注 `@OperationLog`，接口仍只声明业务契约。切面记录 `operation`、`outcome`、`durationMs` 和声明的 `userId/sessionId/taskId/resourceId/roleId`；通过 SpEL 从显式参数或 `#result` 中只选取标识，不读取 HTTP ThreadLocal，也不序列化参数或结果。例如 PAT 创建只取新令牌记录的 ID，不记录令牌正文：
+
+```java
+@OperationLog(value = "pat.create", userId = "#userId", resourceId = "#result.pat().id()")
+```
+
+标识字段统一限制为 96 个字符并替换非标识字符。操作切面在权限校验后、事务拦截器外运行；加入外层事务时延迟到提交后记录，回滚不记录成功。异常原样交给最终出口，不再打印一遍失败日志。`completed` 表示操作已完成，也适用于幂等请求，不表示每次调用都改变了数据；这些摘要不替代完整的变更审计存储。
+
+`@OperationLog` 只用于同步且以异常表达失败的公共实现方法。异步和返回值失败使用各自的实际完成边界：
+
+- SSE 在订阅、流结束和清理阶段记录；返回 `Flux` 不表示对话已完成，错误事件后的正常流结束也不代表成功。
+- 工具由 REST/SDK 的调用边界记录完成；`success=false` 不记成功，交互挂起记等待，内层已映射的异常不重复记录。
+- CSV 调度只投递任务；状态变化在实际更新处记录，过期批次或未抢到状态不会因方法正常返回就记为导入成功。失败和补偿日志保留任务及尝试 ID。
+
 ## 2. 配置开关
 
 所有开关均可写在 `application.properties`，也可用环境变量覆盖。**默认全部关闭导出，只输出终端日志**。

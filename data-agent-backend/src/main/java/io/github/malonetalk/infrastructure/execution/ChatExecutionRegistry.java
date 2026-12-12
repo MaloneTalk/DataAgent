@@ -19,6 +19,7 @@ package io.github.malonetalk.infrastructure.execution;
 
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.spi.ChatExecutionPort;
 import io.github.malonetalk.spi.ExecutionHandle;
 import io.github.malonetalk.spi.ExecutionHandle.QueryHandle;
 import java.sql.PreparedStatement;
@@ -44,10 +45,11 @@ import reactor.core.scheduler.Schedulers;
 /** Keeps cancellation attached to the actual JDBC work, including work outliving its SSE stream. */
 @Component
 @Slf4j
-public class ChatExecutionRegistry {
+public class ChatExecutionRegistry implements ChatExecutionPort {
     private final ConcurrentHashMap<String, Execution> running = new ConcurrentHashMap<>();
 
     /** 登记会话唯一的在途执行；上一轮未完全退出时拒绝同会话并发执行。 */
+    @Override
     public Execution start(String sessionId, Optional<String> executionId) {
         var execution =
                 new Execution(
@@ -64,6 +66,7 @@ public class ChatExecutionRegistry {
     }
 
     /** 按执行 ID 取消并等待清理确认；超时保留登记，防止旧 SQL 尚未结束就启动新一轮。 */
+    @Override
     public void cancel(String sessionId, String executionId) {
         var execution =
                 Optional.ofNullable(running.get(sessionId))
@@ -102,7 +105,7 @@ public class ChatExecutionRegistry {
                 .orElseGet(() -> new QueryTask(statement, Optional.empty()));
     }
 
-    public final class Execution implements ExecutionHandle, AutoCloseable {
+    public final class Execution implements ChatExecutionPort.Execution, AutoCloseable {
         private final String sessionId;
         private final String executionId;
         private final Set<QueryTask> tasks = new HashSet<>();
@@ -117,16 +120,19 @@ public class ChatExecutionRegistry {
             this.executionId = executionId;
         }
 
+        @Override
         public Mono<Void> cancellation() {
             return cancellation.asMono();
         }
 
         /** 对结果导出等无需 JDBC 的处理步骤检查取消，避免取消后继续生成或发布文件。 */
+        @Override
         public synchronized void checkCancelled() {
             if (cancelled || closed || Thread.currentThread().isInterrupted())
                 throw BusinessErrorBuilder.forType(ErrorType.REQUEST_CANCELLED).toException();
         }
 
+        @Override
         public synchronized QueryTask track(PreparedStatement statement) {
             if (cancelled || closed)
                 throw BusinessErrorBuilder.forType(ErrorType.REQUEST_CANCELLED).toException();
@@ -135,6 +141,7 @@ public class ChatExecutionRegistry {
             return task;
         }
 
+        @Override
         public void cancel() {
             synchronized (this) {
                 cancelled = true;
@@ -159,6 +166,7 @@ public class ChatExecutionRegistry {
             completeIfFinished();
         }
 
+        @Override
         public Mono<Void> finish() {
             close();
             return Mono.fromFuture(finished, true)

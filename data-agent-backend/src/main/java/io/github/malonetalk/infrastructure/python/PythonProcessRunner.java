@@ -21,7 +21,9 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.PythonExecutionResultBo;
 import io.github.malonetalk.model.bo.QueryResult;
 import io.github.malonetalk.properties.ResultSnapshotProperties;
@@ -111,10 +113,10 @@ public class PythonProcessRunner {
                             readDiagnostic(workspace.resolve("diagnostic.json")));
                 return readResult(workspace, format);
             } catch (IOException exception) {
-                log.error("Python execution I/O error", exception);
-                return PythonExecutionResultBo.failure(
-                        ErrorCode.PYTHON_EXECUTION_FAILED,
-                        "Python execution failed while preparing or reading result files.");
+                throw BusinessErrorBuilder.forType(ErrorType.PYTHON_ANALYSIS_FAILED)
+                        .message("Python execution failed while preparing or reading result files.")
+                        .cause(exception)
+                        .toException();
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
                 return PythonExecutionResultBo.failure(
@@ -198,7 +200,7 @@ public class PythonProcessRunner {
                     .append(validationMessage(diagnostic.path("code").asText("")))
                     .toString();
         } catch (IOException exception) {
-            log.debug("Failed to read structured Python diagnostic", exception);
+            log.warn("Python diagnostic unavailable: operation=python.diagnostic outcome=degraded");
             return fallback;
         }
     }
@@ -252,8 +254,11 @@ public class PythonProcessRunner {
     private void removeWorkspace(Path directory) {
         try {
             FileSystemUtils.deleteRecursively(directory);
-        } catch (IOException ignored) {
-            // 工作区仅包含本次执行生成的临时文件，清理失败不覆盖业务执行结果。
+        } catch (IOException exception) {
+            // 清理失败在此终结，保留故障堆栈但不覆盖业务执行结果。
+            log.error(
+                    "Failed to remove Python workspace: operation=python.cleanup outcome=failed",
+                    exception);
         }
     }
 }

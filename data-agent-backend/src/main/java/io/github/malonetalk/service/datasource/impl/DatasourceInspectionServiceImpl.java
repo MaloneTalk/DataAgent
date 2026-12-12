@@ -77,7 +77,18 @@ public class DatasourceInspectionServiceImpl implements DatasourceInspectionServ
         } catch (BusinessException e) {
             throw e;
         } catch (SQLException | RuntimeException e) {
-            log.warn("Datasource connection test failed, datasourceId={}", datasource.getId(), e);
+            if (e instanceof SQLException) {
+                // 用户正在验证连接配置，预期的连通性失败只记摘要，不输出连接参数。
+                log.warn(
+                        "Datasource connection test rejected: datasourceId={}, errorType={}",
+                        datasource.getId(),
+                        e.getClass().getSimpleName());
+            } else {
+                log.error(
+                        "Datasource connection test failed: datasourceId={}",
+                        datasource.getId(),
+                        e);
+            }
 
             return new DatasourceTestBo(false, "连接失败，请检查地址、端口、数据库名、账号密码及网络");
         }

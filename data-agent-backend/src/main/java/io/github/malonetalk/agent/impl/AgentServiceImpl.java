@@ -23,11 +23,11 @@ import io.github.malonetalk.agent.AgentFactory;
 import io.github.malonetalk.agent.AgentService;
 import io.github.malonetalk.agent.ChatTurnPreparationService;
 import io.github.malonetalk.enums.ChatStreamEventType;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorResponse;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.exception.ExceptionResponseMapper;
 import io.github.malonetalk.helper.session.SessionEventHelper;
-import io.github.malonetalk.infrastructure.execution.ChatExecutionRegistry;
-import io.github.malonetalk.infrastructure.execution.ChatExecutionRegistry.Execution;
 import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.ChatCommandBo;
 import io.github.malonetalk.model.bo.ChatStreamEvent;
@@ -36,11 +36,16 @@ import io.github.malonetalk.service.permission.SessionOwnershipService;
 import io.github.malonetalk.service.provenance.AnswerProvenanceService;
 import io.github.malonetalk.service.session.SessionChartService;
 import io.github.malonetalk.service.session.SessionService;
+import io.github.malonetalk.spi.ChatExecutionPort;
+import io.github.malonetalk.spi.ChatExecutionPort.Execution;
+import io.github.malonetalk.spi.ExecutionHandle;
+import io.github.malonetalk.utils.LogValueUtils;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.instrumentation.reactor.v3_1.ContextPropagationOperator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -59,7 +64,7 @@ public class AgentServiceImpl implements AgentService {
     private final ExceptionResponseMapper exceptionResponseMapper;
     private final SessionEventHelper eventConverter;
     private final AnswerProvenanceService answerProvenanceService;
-    private final ChatExecutionRegistry chatExecutions;
+    private final ChatExecutionPort chatExecutions;
     private final ChatTurnPreparationService turnPreparation;
     private final AgentFactory agentFactory;
     private final SessionChartService charts;
@@ -74,21 +79,11 @@ public class AgentServiceImpl implements AgentService {
     public Flux<ChatStreamEvent> chatStream(ChatCommandBo command) {
         ownership.requireOwnership(AccessScope.ownedBy(command.userId()), command.sessionId());
         Context otelContext = Context.current();
-        return Flux.usingWhen(
-                        Mono.fromSupplier(
-                                () ->
-                                        chatExecutions.start(
-                                                command.sessionId(), command.executionId())),
-                        execution ->
-                                Flux.defer(() -> streamAgent(command, execution))
-                                        .takeUntilOther(execution.cancellation())
-                                        .doOnCancel(execution::cancel),
-                        Execution::finish)
+        return Flux.defer(() -> loggedStream(command))
                 .contextWrite(
                         ctx ->
                                 ContextPropagationOperator.storeOpenTelemetryContext(
                                         ctx, otelContext))
-                .onErrorResume(this::toErrorEvent)
                 .concatWithValues(
                         ChatStreamEvent.builder()
                                 .type(ChatStreamEventType.DONE)
@@ -96,7 +91,75 @@ public class AgentServiceImpl implements AgentService {
                                 .build());
     }
 
-    private Flux<ChatStreamEvent> streamAgent(ChatCommandBo command, Execution execution) {
+    /** 每次订阅独立计时；结束确认完成后记录结果，错误映射前保留真实失败状态。 */
+    private Flux<ChatStreamEvent> loggedStream(ChatCommandBo command) {
+        long startedAt = System.nanoTime();
+        var cancelled = new AtomicBoolean();
+        return Flux.usingWhen(
+                        Mono.fromSupplier(
+                                () ->
+                                        chatExecutions.start(
+                                                command.sessionId(), command.executionId())),
+                        execution ->
+                                Flux.defer(() -> streamAgent(command, execution))
+                                        .takeUntilOther(
+                                                execution
+                                                        .cancellation()
+                                                        .doOnSuccess(
+                                                                ignored -> cancelled.set(true)))
+                                        .doOnCancel(execution::cancel),
+                        Execution::finish,
+                        (execution, error) -> execution.finish(),
+                        execution ->
+                                Mono.defer(execution::finish)
+                                        .onErrorResume(
+                                                error -> {
+                                                    exceptionResponseMapper.logMapped(
+                                                            log,
+                                                            error,
+                                                            exceptionResponseMapper.resolve(error),
+                                                            chatLogContext(command)
+                                                                    + " phase=cancel_cleanup"
+                                                                    + " durationMs="
+                                                                    + (System.nanoTime()
+                                                                                    - startedAt)
+                                                                            / 1_000_000);
+                                                    // 下游已取消，清理失败在此处终结，避免仅落入 onErrorDropped。
+                                                    return Mono.empty();
+                                                }))
+                .doOnComplete(
+                        () ->
+                                log.info(
+                                        "{} outcome={} durationMs={}",
+                                        chatLogContext(command),
+                                        cancelled.get() ? "cancelled" : "completed",
+                                        (System.nanoTime() - startedAt) / 1_000_000))
+                // 连接关闭仅表示请求取消，不能宣称底层查询已完成退出确认。
+                .doOnCancel(
+                        () ->
+                                log.info(
+                                        "{} outcome=cancel_requested durationMs={}",
+                                        chatLogContext(command),
+                                        (System.nanoTime() - startedAt) / 1_000_000))
+                .onErrorResume(
+                        error ->
+                                toErrorEvent(
+                                        error,
+                                        chatLogContext(command)
+                                                + " durationMs="
+                                                + (System.nanoTime() - startedAt) / 1_000_000));
+    }
+
+    /** 仅记录调用身份和执行标识，不包含对话文本或工具参数。 */
+    private String chatLogContext(ChatCommandBo command) {
+        return "operation=chat.stream userId=%s sessionId=%s executionId=%s"
+                .formatted(
+                        command.userId(),
+                        LogValueUtils.identifier(command.sessionId()),
+                        LogValueUtils.identifier(command.executionId()));
+    }
+
+    private Flux<ChatStreamEvent> streamAgent(ChatCommandBo command, ExecutionHandle execution) {
         PreparedChatTurnBo turn = turnPreparation.prepare(command, execution);
         var eventStream = new AgentEventStream();
         ReActAgent agent = agentFactory.create(turn.context(), eventStream);
@@ -107,12 +170,6 @@ public class AgentServiceImpl implements AgentService {
 
         // Agent 调用保留在取消链中；trace context 由 chatStream 统一传入 Reactor。
         return eventStream.stream(agent, turn.message())
-                .doFinally(
-                        signal ->
-                                log.info(
-                                        "SSE chat stream finished: sessionId={}, signal={}",
-                                        sessionId,
-                                        signal))
                 .subscribeOn(Schedulers.boundedElastic())
                 .flatMapIterable(eventConverter::map)
                 .doOnNext(
@@ -142,6 +199,12 @@ public class AgentServiceImpl implements AgentService {
         String sessionId = turn.context().sessionId();
         try {
             saveSession(agent, session, sessionId, turn.userText());
+        } catch (RuntimeException error) {
+            exceptionResponseMapper.logMapped(
+                    log,
+                    error,
+                    BusinessErrorBuilder.forType(ErrorType.OPERATION_FAILED).build(),
+                    "operation=chat.save_session sessionId=" + LogValueUtils.identifier(sessionId));
         } finally {
             if (signal != SignalType.ON_COMPLETE)
                 saveProvenance(sessionId, turn.answerId(), events, "PARTIAL");
@@ -159,17 +222,20 @@ public class AgentServiceImpl implements AgentService {
         try {
             answerProvenanceService.save(sessionId, answerId, events, status);
         } catch (RuntimeException e) {
-            log.error(
-                    "Failed to save answer provenance: sessionId={}, answerId={}",
-                    sessionId,
-                    answerId,
-                    e);
+            exceptionResponseMapper.logMapped(
+                    log,
+                    e,
+                    BusinessErrorBuilder.forType(ErrorType.OPERATION_FAILED).build(),
+                    "operation=chat.save_provenance sessionId=%s answerId=%s"
+                            .formatted(
+                                    LogValueUtils.identifier(sessionId),
+                                    LogValueUtils.identifier(answerId)));
         }
     }
 
-    private Flux<ChatStreamEvent> toErrorEvent(Throwable exception) {
+    private Flux<ChatStreamEvent> toErrorEvent(Throwable exception, String context) {
         ErrorResponse errorResponse = exceptionResponseMapper.resolve(exception);
-        exceptionResponseMapper.logMapped(log, exception, errorResponse);
+        exceptionResponseMapper.logMapped(log, exception, errorResponse, context);
         return Flux.just(
                 ChatStreamEvent.builder()
                         .type(ChatStreamEventType.ERROR)

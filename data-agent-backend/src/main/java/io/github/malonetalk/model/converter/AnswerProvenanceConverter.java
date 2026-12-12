@@ -71,7 +71,8 @@ public class AnswerProvenanceConverter {
                             .build());
         } catch (JsonProcessingException e) {
             log.warn(
-                    "Skipping invalid answer provenance: answerId={}", provenance.getAnswerId(), e);
+                    "Skipping invalid answer provenance: answerId={}, reason=invalid_metadata",
+                    provenance.getAnswerId());
             return Optional.empty();
         }
     }

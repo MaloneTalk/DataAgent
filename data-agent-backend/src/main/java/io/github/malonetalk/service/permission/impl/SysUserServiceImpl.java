@@ -20,6 +20,7 @@ package io.github.malonetalk.service.permission.impl;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import io.github.malonetalk.annotation.OperationLog;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
@@ -37,11 +38,9 @@ import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.permission.SysUserService;
 import io.github.malonetalk.utils.PasswordUtils;
 import lombok.AllArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-@Slf4j
 @Service
 @AllArgsConstructor
 public class SysUserServiceImpl implements SysUserService {
@@ -124,24 +123,23 @@ public class SysUserServiceImpl implements SysUserService {
         return userConverter.toBo(user);
     }
 
+    /** 校验角色和目标用户的管理权限后，替换用户当前关联的角色。 */
     @Transactional
     @Override
     @RequirePermission(value = PermissionEnum.SYS_USER_ASSIGN_ROLE, userId = "#actor.userId()")
+    @OperationLog(
+            value = "user.role.assign",
+            userId = "#actor.userId()",
+            resourceId = "#id",
+            roleId = "#roleId")
     public void assignRole(UserContextBo actor, Integer id, Integer roleId) {
         lockRoleIfAssigned(roleId);
         SysUserPo user = requireUser(id);
         protectAdmin(actor, user);
-        Integer previous = user.getRoleId();
         SysUserPo patch = new SysUserPo();
         patch.setId(id);
         patch.setRoleId(roleId);
         sysUserMapper.updateById(patch);
-        log.info(
-                "Role assignment: actor={}, user={}, before={}, after={}",
-                actor.userId(),
-                id,
-                previous,
-                roleId);
     }
 
     @Override

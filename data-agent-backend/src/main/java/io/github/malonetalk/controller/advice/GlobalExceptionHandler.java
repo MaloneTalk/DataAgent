@@ -62,21 +62,26 @@ public class GlobalExceptionHandler {
         HttpMessageNotReadableException.class
     })
     public ResponseEntity<ResultVo<BaseVo>> handleBadRequest(Exception exception) {
-        return response(ErrorType.BAD_REQUEST, resolveBadRequestMessage(exception));
+        ErrorResponse error =
+                BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                        .message(resolveBadRequestMessage(exception))
+                        .build();
+        exceptionResponseMapper.logMapped(log, exception, error, "operation=http.request");
+        return response(error);
     }
 
     /** Bean Validation 的字段错误返回 VALIDATION_FAILED，并把字段错误放入 data。 */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ResultVo<ListVo<FieldValidationError>>> handleMethodArgumentNotValid(
             MethodArgumentNotValidException exception) {
-        return validationResponse(toFieldValidationErrors(exception.getBindingResult()));
+        return validationResponse(exception, toFieldValidationErrors(exception.getBindingResult()));
     }
 
     /** 表单或查询参数绑定错误同样按字段校验失败返回。 */
     @ExceptionHandler(BindException.class)
     public ResponseEntity<ResultVo<ListVo<FieldValidationError>>> handleBindException(
             BindException exception) {
-        return validationResponse(toFieldValidationErrors(exception.getBindingResult()));
+        return validationResponse(exception, toFieldValidationErrors(exception.getBindingResult()));
     }
 
     /** 方法参数上的约束校验失败需要从 propertyPath 中提取最后一级字段名。 */
@@ -92,13 +97,13 @@ public class GlobalExceptionHandler {
                                                         violation.getPropertyPath().toString()),
                                                 violation.getMessage()))
                         .toList();
-        return validationResponse(errors);
+        return validationResponse(exception, errors);
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ResultVo<BaseVo>> handleException(Exception exception) {
         ErrorResponse errorResponse = exceptionResponseMapper.resolve(exception);
-        exceptionResponseMapper.logMapped(log, exception, errorResponse);
+        exceptionResponseMapper.logMapped(log, exception, errorResponse, "operation=http.request");
         return response(errorResponse);
     }
 
@@ -115,7 +120,7 @@ public class GlobalExceptionHandler {
 
     /** 字段校验响应使用第一条错误作为主 message，完整字段错误列表放在 data。 */
     private ResponseEntity<ResultVo<ListVo<FieldValidationError>>> validationResponse(
-            List<FieldValidationError> errors) {
+            Exception exception, List<FieldValidationError> errors) {
         String message =
                 errors.stream()
                         .findFirst()
@@ -123,6 +128,7 @@ public class GlobalExceptionHandler {
                         .orElse(INVALID_REQUEST_PARAMETERS);
         ErrorResponse error =
                 BusinessErrorBuilder.forType(ErrorType.VALIDATION_FAILED).message(message).build();
+        exceptionResponseMapper.logMapped(log, exception, error, "operation=http.request");
         return ResponseEntity.status(error.code())
                 .body(ResultVo.error(error, new ListVo<>(errors)));
     }
@@ -153,11 +159,6 @@ public class GlobalExceptionHandler {
             return propertyPath;
         }
         return propertyPath.substring(separatorIndex + 1);
-    }
-
-    /** 按错误类型的默认值和本次失败原因构造完整错误描述。 */
-    private ResponseEntity<ResultVo<BaseVo>> response(ErrorType type, String message) {
-        return response(BusinessErrorBuilder.forType(type).message(message).build());
     }
 
     /** 最终响应出口：HTTP 状态、业务错误码、失败原因与恢复建议使用同一次异常映射的结果。 */

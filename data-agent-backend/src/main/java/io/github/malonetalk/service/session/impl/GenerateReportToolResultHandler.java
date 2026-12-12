@@ -20,6 +20,7 @@ package io.github.malonetalk.service.session.impl;
 import io.agentscope.core.message.ToolResultBlock;
 import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.enums.ChatStreamEventType;
+import io.github.malonetalk.exception.ExceptionResponseMapper;
 import io.github.malonetalk.helper.session.ToolResultHandler;
 import io.github.malonetalk.model.bo.ChatStreamEvent;
 import io.github.malonetalk.model.bo.ChatStreamEvent.ToolResultInfo;
@@ -39,6 +40,7 @@ public class GenerateReportToolResultHandler implements ToolResultHandler {
 
     private final ReportQueryService reportService;
     private final SessionToolResultConverter toolResults;
+    private final ExceptionResponseMapper exceptionResponses;
 
     /** 识别带成功前缀的报告生成工具结果，尚不解析报告 ID 或读取报告。 */
     @Override
@@ -71,7 +73,11 @@ public class GenerateReportToolResultHandler implements ToolResultHandler {
                                     block.isSuspended()))
                     .build();
         } catch (Exception e) {
-            log.warn("解析报表结果失败", e);
+            exceptionResponses.logMapped(
+                    log,
+                    e,
+                    exceptionResponses.resolve(e),
+                    "operation=report.display mode=degraded");
             return toolResults.toEvent(block, text, Optional.ofNullable(messageId), isLast);
         }
     }

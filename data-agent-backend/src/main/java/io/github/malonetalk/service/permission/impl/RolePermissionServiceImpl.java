@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.service.permission.impl;
 
+import io.github.malonetalk.annotation.OperationLog;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
@@ -42,13 +43,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class RolePermissionServiceImpl implements RolePermissionService {
     private final TableInfoMapper tableMetadata;
     private final ColumnSemanticInfoMapper columnMetadata;
@@ -64,9 +63,14 @@ public class RolePermissionServiceImpl implements RolePermissionService {
         return Set.copyOf(mapper.selectCodes(roleId));
     }
 
+    /** 锁定角色并校验权限编码后，在同一事务内替换该角色的功能授权。 */
     @Transactional
     @Override
     @RequirePermission(value = PermissionEnum.SYS_ROLE_GRANT, userId = "#actor.userId()")
+    @OperationLog(
+            value = "role.capabilities.update",
+            userId = "#actor.userId()",
+            resourceId = "#roleId")
     public void saveCapabilities(UserContextBo actor, Integer roleId, Set<String> codes) {
         lockGrantRole(roleId);
         codes.forEach(
@@ -84,15 +88,8 @@ public class RolePermissionServiceImpl implements RolePermissionService {
                                 .message("Permission is super-admin only: " + code)
                                 .toException();
                 });
-        Set<String> previous = Set.copyOf(mapper.selectCodes(roleId));
         mapper.deleteByRoleId(roleId);
         codes.forEach(code -> mapper.insert(roleId, code));
-        log.info(
-                "Permission grant: actor={}, role={}, before={}, after={}",
-                actor.userId(),
-                roleId,
-                previous,
-                codes);
     }
 
     @Override
@@ -100,9 +97,14 @@ public class RolePermissionServiceImpl implements RolePermissionService {
         return converter.toTablePermissions(roleTablePermissionMapper.selectByRoleId(roleId));
     }
 
+    /** 校验数据源表列后，原子替换角色的表白名单与对应隐藏列。 */
     @Transactional
     @Override
     @RequirePermission(value = PermissionEnum.SYS_ROLE_GRANT, userId = "#actor.userId()")
+    @OperationLog(
+            value = "role.data_scope.update",
+            userId = "#actor.userId()",
+            resourceId = "#roleId")
     public void saveDataScope(UserContextBo actor, Integer roleId, RoleDataScopeDto request) {
         lockGrantRole(roleId);
         validateTables(request.datasourceId(), request.tableNames());
@@ -115,16 +117,13 @@ public class RolePermissionServiceImpl implements RolePermissionService {
         var hiddenColumns =
                 converter.toHiddenColumns(roleId, request.datasourceId(), request.hiddenColumns());
         replaceDataScope(roleId, request.datasourceId(), request.tableNames(), hiddenColumns);
-        log.info(
-                "Data permission change: actor={}, role={}, request={}",
-                actor.userId(),
-                roleId,
-                request);
     }
 
+    /** 替换角色的表白名单，并保留仍获授权表已有的隐藏列配置。 */
     @Transactional
     @Override
     @RequirePermission(value = PermissionEnum.SYS_ROLE_GRANT, userId = "#actor.userId()")
+    @OperationLog(value = "role.tables.update", userId = "#actor.userId()", resourceId = "#roleId")
     public void savePermissions(
             UserContextBo actor, Integer roleId, SaveTablePermissionRequest request) {
         lockGrantRole(roleId);
@@ -137,16 +136,13 @@ public class RolePermissionServiceImpl implements RolePermissionService {
                         .filter(column -> granted.contains(column.getTableName()))
                         .toList();
         replaceDataScope(roleId, request.datasourceId(), request.tableNames(), retainedColumns);
-        log.info(
-                "Table permission change: actor={}, role={}, request={}",
-                actor.userId(),
-                roleId,
-                request);
     }
 
+    /** 确认表已获授权且列有效后，替换该角色在当前表上的隐藏列。 */
     @Transactional
     @Override
     @RequirePermission(value = PermissionEnum.SYS_ROLE_GRANT, userId = "#actor.userId()")
+    @OperationLog(value = "role.columns.update", userId = "#actor.userId()", resourceId = "#roleId")
     public void saveColumnPermissions(
             UserContextBo actor, Integer roleId, SaveColumnPermissionRequest request) {
         lockGrantRole(roleId);
@@ -166,11 +162,6 @@ public class RolePermissionServiceImpl implements RolePermissionService {
         roleHiddenColumnMapper.deleteByRoleDatasourceAndTable(
                 roleId, request.datasourceId(), request.tableName());
         if (!columns.isEmpty()) roleHiddenColumnMapper.insertColumns(columns);
-        log.info(
-                "Column permission change: actor={}, role={}, request={}",
-                actor.userId(),
-                roleId,
-                request);
     }
 
     private void replaceDataScope(

@@ -66,6 +66,17 @@ class ArchitectureTest {
     }
 
     @Test
+    void agentsDoNotDependOnInfrastructure() {
+        noClasses()
+                .that()
+                .resideInAPackage(BASE + ".agent..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage(BASE + ".infrastructure..")
+                .check(PRODUCTION);
+    }
+
+    @Test
     void infrastructureDoesNotDependOnBusinessLayers() {
         noClasses()
                 .that()

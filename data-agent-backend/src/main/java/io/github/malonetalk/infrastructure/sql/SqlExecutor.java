@@ -64,7 +64,6 @@ public class SqlExecutor {
         try (Connection conn = ds.getConnection()) {
             return doExecute(conn, validatedSql, datasource, execution, maxRows, maxBytes);
         } catch (SQLException e) {
-            log.error("SQL execution failed: {}", e.getMessage(), e);
             throw BusinessErrorBuilder.forType(ErrorType.defaultFor(sqlErrorCode(e)))
                     .message("SQL execution failed: " + truncate(e.getMessage()))
                     .cause(e)

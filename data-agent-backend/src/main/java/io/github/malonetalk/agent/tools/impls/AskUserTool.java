@@ -24,10 +24,8 @@ import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.model.bo.ToolResultBo;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-@Slf4j
 @Component
 public class AskUserTool implements DataAgentTool {
 
@@ -43,7 +41,6 @@ public class AskUserTool implements DataAgentTool {
     public ToolResultBo askUser(
             @ToolParam(name = "question", description = "需要用户确认的问题；给出必要背景、候选项和差异，避免重复询问已明确的信息。")
                     String question) {
-        log.info("Agent asks user: {}", question);
         throw new ToolSuspendException(question);
     }
 }

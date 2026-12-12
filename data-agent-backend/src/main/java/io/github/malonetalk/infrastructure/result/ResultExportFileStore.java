@@ -183,7 +183,7 @@ public class ResultExportFileStore {
                             new ResultExportAttachmentBo(format, "分析结果." + format, created));
                 }
             } catch (IOException exception) {
-                log.warn(
+                log.error(
                         "Failed to read result attachment {} ({})",
                         metadata.resultId(),
                         format,
@@ -247,7 +247,7 @@ public class ResultExportFileStore {
         try {
             Files.deleteIfExists(file);
         } catch (IOException exception) {
-            log.warn("Failed to remove temporary export file {}", file.getFileName(), exception);
+            log.error("Failed to remove temporary export file {}", file.getFileName(), exception);
         }
     }
 

@@ -22,6 +22,7 @@ import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.exception.ExceptionResponseMapper;
 import io.github.malonetalk.model.bo.ChartPayloadBo;
 import io.github.malonetalk.model.bo.ChatStreamEvent;
 import io.github.malonetalk.model.bo.ChatStreamEvent.ToolResultInfo;
@@ -46,6 +47,7 @@ import org.springframework.stereotype.Service;
 public class SessionChartServiceImpl implements SessionChartService {
     private final ChartService charts;
     private final ChartConverter converter;
+    private final ExceptionResponseMapper exceptionResponses;
 
     /** 为实时工具结果补齐展示数据，其他事件及原工具失败按原样透传。 */
     @Override
@@ -104,7 +106,8 @@ public class SessionChartServiceImpl implements SessionChartService {
             // 取消仍交回执行链；这里只降级图表展示失败，不拦截其他事件的业务错误。
             if (exception.getErrorCode() == ErrorCode.REQUEST_CANCELLED) throw exception;
             var error = exception.getErrorResponse();
-            log.warn("Chart display unavailable: {} - {}", error.errorCode(), error.message());
+            exceptionResponses.logMapped(
+                    log, exception, error, "operation=chart.display mode=degraded");
             output += "\n图表暂不可用：" + error.message() + "\n" + error.hint();
         }
         return event.toBuilder()

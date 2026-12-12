@@ -38,10 +38,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import lombok.AllArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-@Slf4j
 @Component
 @AllArgsConstructor
 public class SchemaReader {
@@ -55,7 +53,6 @@ public class SchemaReader {
         try (Connection conn = ds.getConnection()) {
             return getTables(conn);
         } catch (SQLException e) {
-            log.error("Failed to read tables: {}", e.getMessage(), e);
             throw BusinessErrorBuilder.forType(ErrorType.SCHEMA_READ_FAILED).cause(e).toException();
         }
     }
@@ -75,7 +72,6 @@ public class SchemaReader {
                     view ? Map.of() : getIndexesByColumn(conn, tableName, primaryKeys);
             return getColumns(conn, tableName, primaryKeys, indexesByColumn);
         } catch (SQLException e) {
-            log.error("Failed to read schema for table {}: {}", tableName, e.getMessage(), e);
             throw BusinessErrorBuilder.forType(ErrorType.SCHEMA_READ_FAILED).cause(e).toException();
         }
     }
@@ -106,7 +102,6 @@ public class SchemaReader {
             }
             return columnNamesByTable;
         } catch (SQLException e) {
-            log.error("Failed to read column names for tables: {}", e.getMessage(), e);
             throw BusinessErrorBuilder.forType(ErrorType.SCHEMA_READ_FAILED).cause(e).toException();
         }
     }

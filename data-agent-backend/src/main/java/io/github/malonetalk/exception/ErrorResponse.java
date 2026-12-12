@@ -20,7 +20,7 @@ package io.github.malonetalk.exception;
 /** 不可变错误描述：code 为数值状态，errorCode 为业务标识，message 为原因，hint 为下一步操作。 */
 public record ErrorResponse(int code, ErrorCode errorCode, String message, String hint) {
 
-    /** 判断是否应按服务端故障记录完整异常堆栈。 */
+    /** 判断响应是否使用服务端错误状态；日志级别还需结合错误码和原始故障原因。 */
     public boolean isServerError() {
         return code >= 500 && code < 600;
     }

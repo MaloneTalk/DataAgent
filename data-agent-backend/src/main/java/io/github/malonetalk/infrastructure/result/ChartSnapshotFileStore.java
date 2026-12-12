@@ -115,7 +115,7 @@ public class ChartSnapshotFileStore {
         try {
             Files.deleteIfExists(file);
         } catch (IOException exception) {
-            log.warn("Failed to remove chart snapshot file {}", file.getFileName(), exception);
+            log.error("Failed to remove chart snapshot file {}", file.getFileName(), exception);
         }
     }
 }

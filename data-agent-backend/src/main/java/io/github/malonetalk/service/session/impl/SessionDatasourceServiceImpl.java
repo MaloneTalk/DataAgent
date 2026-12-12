@@ -19,6 +19,7 @@ package io.github.malonetalk.service.session.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import io.github.malonetalk.annotation.OperationLog;
 import io.github.malonetalk.mapper.SessionDatasourceMapper;
 import io.github.malonetalk.model.bo.SessionDatasourceBinding;
 import io.github.malonetalk.model.bo.UserContextBo;
@@ -53,8 +54,13 @@ public class SessionDatasourceServiceImpl
                 .toList();
     }
 
+    /** 原子替换会话的数据源绑定，并以显式用户身份填充新增记录的审计字段。 */
     @Transactional
     @Override
+    @OperationLog(
+            value = "session.datasources.update",
+            userId = "#user.userId()",
+            sessionId = "#sessionId")
     public void replaceSessionDatasources(
             String sessionId, List<Integer> datasourceIds, UserContextBo user) {
         remove(

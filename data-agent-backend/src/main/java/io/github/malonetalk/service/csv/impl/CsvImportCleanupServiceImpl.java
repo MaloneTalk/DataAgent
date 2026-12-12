@@ -30,6 +30,8 @@ import static io.github.malonetalk.enums.CsvImportStatus.SYNCING;
 import static io.github.malonetalk.enums.CsvImportStatus.SYNC_FAILED;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.exception.ExceptionResponseMapper;
 import io.github.malonetalk.mapper.CsvImportMapper;
 import io.github.malonetalk.model.po.CsvImportPo;
@@ -39,6 +41,7 @@ import io.github.malonetalk.service.csv.CsvFileService;
 import io.github.malonetalk.service.csv.CsvImportCleanupService;
 import io.github.malonetalk.service.csv.CsvTableImportService;
 import io.github.malonetalk.service.csv.CsvTaskStateService;
+import io.github.malonetalk.utils.LogValueUtils;
 import java.nio.file.Files;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -64,27 +67,37 @@ public class CsvImportCleanupServiceImpl implements CsvImportCleanupService {
 
     @Override
     public void discardStaleTable(CsvImportPo task) {
+        long startedAt = System.nanoTime();
         try {
             // Each data retry has its own table, so this cannot drop the new attempt's data.
             tables.drop(task, datasources.requireActive());
         } catch (Exception e) {
-            logTaskFailure(task, "stale table cleanup", e);
+            logTaskFailure(task, "stale_table", e, startedAt);
         }
     }
 
     @Override
     public void cleanupTable(CsvImportPo task) {
+        long startedAt = System.nanoTime();
         try {
             tables.drop(task, datasources.requireActive());
-            states.transition(task, CLEANING, IMPORT_FAILED);
+            if (states.transition(task, CLEANING, IMPORT_FAILED)) {
+                log.info(
+                        "operation=csv.cleanup taskId={} attemptId={} status=IMPORT_FAILED"
+                                + " outcome=completed durationMs={}",
+                        LogValueUtils.identifier(task.getId()),
+                        LogValueUtils.identifier(task.getAttemptId()),
+                        (System.nanoTime() - startedAt) / 1_000_000);
+            }
         } catch (Exception e) {
-            logTaskFailure(task, "table cleanup", e);
+            logTaskFailure(task, "table", e, startedAt);
             states.transition(task, CLEANING, CLEANUP_FAILED);
         }
     }
 
     @Override
     public void removeFile(CsvImportPo task) {
+        long startedAt = System.nanoTime();
         try {
             files.delete(task.getId());
             imports.update(
@@ -93,7 +106,7 @@ public class CsvImportCleanupServiceImpl implements CsvImportCleanupService {
                             .eq(CsvImportPo::getAttemptId, task.getAttemptId())
                             .set(CsvImportPo::getExpiresAt, null));
         } catch (Exception e) {
-            logTaskFailure(task, "file cleanup", e);
+            logTaskFailure(task, "file", e, startedAt);
         }
     }
 
@@ -101,17 +114,23 @@ public class CsvImportCleanupServiceImpl implements CsvImportCleanupService {
     @Override
     public void cleanup() {
         if (config.getDatasourceId() <= 0) return;
-        LocalDateTime now = LocalDateTime.now();
-        recoverTimedOutTasks(now);
-        for (CsvImportPo task : cleanupCandidates(now)) {
-            try {
-                cleanupTask(task, now);
-            } catch (Exception e) {
-                logTaskFailure(task, "recovery", e);
+        long startedAt = System.nanoTime();
+        try {
+            LocalDateTime now = LocalDateTime.now();
+            recoverTimedOutTasks(now);
+            for (CsvImportPo task : cleanupCandidates(now)) {
+                long taskStartedAt = System.nanoTime();
+                try {
+                    cleanupTask(task, now);
+                } catch (Exception e) {
+                    logTaskFailure(task, "recovery", e, taskStartedAt);
+                }
             }
+            cleanupOrphanFiles();
+            cleanupOrphanTables();
+        } catch (Exception e) {
+            logDatasourceFailure("recovery", e, startedAt);
         }
-        cleanupOrphanFiles();
-        cleanupOrphanTables();
     }
 
     private void recoverTimedOutTasks(LocalDateTime now) {
@@ -166,6 +185,7 @@ public class CsvImportCleanupServiceImpl implements CsvImportCleanupService {
     }
 
     private void cleanupOrphanTables() {
+        long startedAt = System.nanoTime();
         try {
             tables.dropOrphanTables(
                     datasources.requireActive(),
@@ -175,12 +195,13 @@ public class CsvImportCleanupServiceImpl implements CsvImportCleanupService {
                                                     .eq(CsvImportPo::getPhysicalTableName, table))
                                     > 0);
         } catch (Exception e) {
-            logDatasourceFailure("orphan table cleanup", e);
+            logDatasourceFailure("orphan_table", e, startedAt);
         }
     }
 
     private void cleanupOrphanFiles() {
         if (!Files.isDirectory(config.getDirectory())) return;
+        long startedAt = System.nanoTime();
         Instant expiresBefore = Instant.now().minus(1, ChronoUnit.DAYS);
         try (var paths = Files.list(config.getDirectory())) {
             var candidates =
@@ -197,24 +218,37 @@ public class CsvImportCleanupServiceImpl implements CsvImportCleanupService {
                         && Optional.ofNullable(imports.selectById(id)).isEmpty()) files.delete(id);
             }
         } catch (Exception e) {
-            logDatasourceFailure("orphan file cleanup", e);
+            logDatasourceFailure("orphan_file", e, startedAt);
         }
     }
 
-    private void logTaskFailure(CsvImportPo task, String phase, Exception error) {
+    private void logTaskFailure(CsvImportPo task, String phase, Exception error, long startedAt) {
         String context =
-                "CSV %s [taskId=%s, attemptId=%s, status=%s, table=%s]"
+                "operation=csv.cleanup phase=%s taskId=%s attemptId=%s status=%s durationMs=%s"
                         .formatted(
-                                phase,
-                                task.getId(),
-                                task.getAttemptId(),
+                                LogValueUtils.identifier(phase),
+                                LogValueUtils.identifier(task.getId()),
+                                LogValueUtils.identifier(task.getAttemptId()),
                                 task.getStatus(),
-                                task.getPhysicalTableName());
-        exceptionResponses.logMapped(log, error, exceptionResponses.resolve(error), context);
+                                (System.nanoTime() - startedAt) / 1_000_000);
+        exceptionResponses.logMapped(
+                log,
+                error,
+                BusinessErrorBuilder.forType(ErrorType.CSV_DELETE_FAILED).build(),
+                context);
     }
 
-    private void logDatasourceFailure(String phase, Exception error) {
-        String context = "CSV %s [datasourceId=%s]".formatted(phase, config.getDatasourceId());
-        exceptionResponses.logMapped(log, error, exceptionResponses.resolve(error), context);
+    private void logDatasourceFailure(String phase, Exception error, long startedAt) {
+        String context =
+                "operation=csv.cleanup phase=%s datasourceId=%s durationMs=%s"
+                        .formatted(
+                                LogValueUtils.identifier(phase),
+                                config.getDatasourceId(),
+                                (System.nanoTime() - startedAt) / 1_000_000);
+        exceptionResponses.logMapped(
+                log,
+                error,
+                BusinessErrorBuilder.forType(ErrorType.CSV_DELETE_FAILED).build(),
+                context);
     }
 }

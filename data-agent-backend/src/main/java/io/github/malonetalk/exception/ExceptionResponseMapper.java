@@ -23,6 +23,7 @@ import io.agentscope.core.model.OllamaHttpClient.OllamaHttpException;
 import io.agentscope.core.model.exception.AuthenticationException;
 import io.agentscope.core.model.exception.OpenAIException;
 import io.agentscope.core.model.transport.HttpTransportException;
+import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.sql.SQLException;
@@ -34,6 +35,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeoutException;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
+import org.slf4j.event.Level;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.QueryTimeoutException;
@@ -171,22 +173,59 @@ public class ExceptionResponseMapper {
         return ErrorCode.SQL_EXECUTION_FAILED;
     }
 
-    /** 统一日志策略：5xx 记完整堆栈，4xx 记一行摘要；HTTP、SSE、tool 三出口共用。 */
+    /** 在最终异常出口统一分级：正常取消记 INFO，预期拒绝记 WARN，系统故障记 ERROR 和原始堆栈。 */
     public void logMapped(Logger logger, Throwable exception, ErrorResponse errorResponse) {
         logMapped(logger, exception, errorResponse, "Mapped");
     }
 
-    /** Carries task or operation context while preserving the shared exception logging policy. */
+    /** 记录操作或任务上下文；摘要仅包含结果和错误码，避免输出可能带有 SQL 或用户输入的错误文案。 */
     public void logMapped(
             Logger logger, Throwable exception, ErrorResponse errorResponse, String context) {
-        if (errorResponse.isServerError()) {
-            logger.error("{} server exception: {}", context, errorResponse.errorCode(), exception);
-        } else {
-            logger.warn(
-                    "{} client error: {} - {}",
+        Level level = logLevel(exception, errorResponse);
+        if (level == Level.ERROR) {
+            logger.error(
+                    "{} outcome=failed, errorCode={}",
                     context,
                     errorResponse.errorCode(),
-                    errorResponse.message());
+                    exception);
+        } else if (level == Level.INFO) {
+            logger.info("{} outcome=cancelled, errorCode={}", context, errorResponse.errorCode());
+        } else {
+            logger.warn("{} outcome=failed, errorCode={}", context, errorResponse.errorCode());
         }
+    }
+
+    /** 错误语义优先于 HTTP 状态；执行预算耗尽与外部依赖超时必须分开处理。 */
+    private Level logLevel(Throwable exception, ErrorResponse errorResponse) {
+        return switch (errorResponse.errorCode()) {
+            case SQL_TERMINATION_UNCONFIRMED -> Level.ERROR;
+            case REQUEST_CANCELLED -> Level.INFO;
+            case REQUEST_TIMEOUT, QUERY_TIMEOUT, PYTHON_EXECUTION_FAILED ->
+                    hasDependencyFailure(exception) ? Level.ERROR : Level.WARN;
+            default -> errorResponse.isServerError() ? Level.ERROR : Level.WARN;
+        };
+    }
+
+    /** 保留网络、文件和连接故障的严重级别，不把明确的查询或计算时限当作系统故障。 */
+    private boolean hasDependencyFailure(Throwable exception) {
+        for (Throwable current = exception; current != null; current = current.getCause()) {
+            if (current instanceof IOException
+                    || current instanceof HttpTransportException
+                    || current instanceof ModelException
+                    || current instanceof OpenAIException
+                    || current instanceof DashScopeHttpException
+                    || current instanceof OllamaHttpException
+                    || (current instanceof DataAccessException
+                            && !(current instanceof QueryTimeoutException))) return true;
+            if (current instanceof SQLException sqlException) {
+                for (Throwable detail : sqlException) {
+                    if (detail instanceof IOException
+                            || (detail instanceof SQLException sql
+                                    && sql.getSQLState() != null
+                                    && sql.getSQLState().startsWith("08"))) return true;
+                }
+            }
+        }
+        return false;
     }
 }

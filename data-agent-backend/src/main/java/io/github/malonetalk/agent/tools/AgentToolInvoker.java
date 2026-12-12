@@ -187,7 +187,14 @@ public class AgentToolInvoker {
                 // 调度和挂起恢复仍由 SDK ToolExecutor 负责。
                 return Mono.fromCallable(
                                 () ->
-                                        exceptions.runResult(
+                                        exceptions.runOperation(
+                                                tool.name(),
+                                                Optional.ofNullable(param.getContext())
+                                                        .map(
+                                                                context ->
+                                                                        context.get(
+                                                                                ToolCallContext
+                                                                                        .class)),
                                                 () ->
                                                         invoke(
                                                                 tool,

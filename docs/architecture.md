@@ -163,9 +163,9 @@ Python 失败同样返回完整的 `code`、`errorCode`、`message`、`hint`；`
 | `service.mcp` / `service.tool` | MCP 配置业务与工具风险检查 |
 | `service.<业务域>.impl` | 对应业务域的 `XxxServiceImpl` 实现，协调业务步骤并维护事务边界 |
 | `task.csv` | `CsvImportWorker` 领取、调度 CSV 导入任务，调用 CSV 服务完成处理 |
-| `spi` | `ExecutionHandle` 提供取消与 JDBC 执行控制契约；`TableDeletionParticipant` 由语义、指标、权限域分别承担引用检查与元数据清理 |
+| `spi` | `ChatExecutionPort` 提供对话执行登记、取消与结束确认契约；`ExecutionHandle` 提供取消与 JDBC 执行控制契约；`TableDeletionParticipant` 由语义、指标、权限域分别承担引用检查与元数据清理 |
 | `infrastructure.datasource` | 动态连接管理、数据源类型与 `SchemaReader` JDBC 元数据读取 |
-| `infrastructure.sql` / `infrastructure.execution` | `SqlExecutor` 仅负责 JDBC 执行、限流与取消探活；`ChatExecutionRegistry.Execution` 实现 `spi.ExecutionHandle` |
+| `infrastructure.sql` / `infrastructure.execution` | `SqlExecutor` 仅负责 JDBC 执行、限流与取消探活；`ChatExecutionRegistry` 实现 `spi.ChatExecutionPort`，其执行句柄实现端口内的 `Execution` 契约 |
 | `infrastructure.result` / `infrastructure.python` | 结果文件读写与清理，以及 Python 子进程、并发许可和临时目录的生命周期管理 |
 | `interceptor` / `model.holder` | HTTP 鉴权、审计填充、当前用户上下文 |
 | `model.po` / `model.dto` / `model.vo` / `model.bo` | 持久化、请求、响应与内部业务模型；新 PO 继承 `BasePo`，新对外 VO 实现 `BaseVo`；共享 `ToolCallContext` 位于 BO 层 |
@@ -246,9 +246,9 @@ SQL 表列投影、会话和快照归属、业务状态及条件性权限继续�
 
 ### 分层约束与验证
 
-包之间不得存在依赖循环；Controller 不依赖 Mapper 或 SDK 消息；Mapper 不反向依赖 Service、Agent 或 Controller；Converter 不调用业务服务或持久层；业务服务不依赖 `agent`、HTTP VO 或旧 `dto` 包。
+包之间不得存在依赖循环；Agent 不依赖任何 `infrastructure` 包，对话执行生命周期通过 `spi.ChatExecutionPort` 访问；Controller 不依赖 Mapper 或 SDK 消息；Mapper 不反向依赖 Service、Agent 或 Controller；Converter 不调用业务服务或持久层；业务服务不依赖 `agent`、HTTP VO 或旧 `dto` 包。
 
-`ArchitectureTest` 使用 [ArchUnit](https://www.archunit.org/userguide/html/000_Index.html) 检查生产字节码，不启动 Spring 或外部服务。六组守护规则涵盖：顶层包、Service 子包、Model 子包和完整包四个粒度无环；Infrastructure 不依赖 Service/Agent/Mapper；Helper 不依赖 Service/Infrastructure；Model 不依赖 Infrastructure/Service 且 BO 不依赖 VO；Service 不使用 UserContextHolder/VO；项目代码禁止跨包访问 `impl` 类型。
+`ArchitectureTest` 使用 [ArchUnit](https://www.archunit.org/userguide/html/000_Index.html) 检查生产字节码，不启动 Spring 或外部服务。七组守护规则涵盖：顶层包、Service 子包、Model 子包和完整包四个粒度无环；Agent 不依赖 Infrastructure；Infrastructure 不依赖 Service/Agent/Mapper；Helper 不依赖 Service/Infrastructure；Model 不依赖 Infrastructure/Service 且 BO 不依赖 VO；Service 不使用 UserContextHolder/VO；项目代码禁止跨包访问 `impl` 类型。
 
 仅运行架构守护可执行 `mvn -f data-agent-backend/pom.xml -Dtest=ArchitectureTest clean test`。类或包迁移后先清理旧编译产物，避免已删除类的字节码被纳入检查。
 
