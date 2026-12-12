@@ -25,10 +25,6 @@ import org.apache.ibatis.annotations.Mapper;
 public interface UserPatMapper extends AuditableMapper<UserPatPo> {
 
     default UserPatPo selectByTokenHash(String tokenHash) {
-        // NULL 会让 MP 丢弃该条件，必须提前拒绝，避免退化为全表查询。
-        if (tokenHash == null || tokenHash.isBlank()) {
-            return null;
-        }
         return selectOne(
                 Wrappers.<UserPatPo>lambdaQuery()
                         .select(

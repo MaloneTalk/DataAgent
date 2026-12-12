@@ -42,9 +42,9 @@ public interface TableSemanticService {
     /** 在数据源写锁保护下更新表描述、领域及业务键等语义。 */
     void updateTableSemantic(TableSemanticUpdateRequest request);
 
-    /** 恢复指定表的语义信息，保留物理结构。 */
+    /** 恢复物理描述、默认领域和可见性，清除粒度与业务键；物理已缺失的表删除记录。 */
     void resetTableSemantic(Integer datasourceId, String tableName);
 
-    /** 批量恢复指定表的语义信息并返回实际处理数量。 */
+    /** 按同一重置规则批量处理表语义，并返回实际更新或删除的记录数。 */
     int resetTableSemantics(Integer datasourceId, List<String> tableNames);
 }

@@ -323,8 +323,16 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
                     .message("指标查询需要有效的用户和会话")
                     .toException();
         }
-        // Upsert before the locking read avoids gap-lock upgrades when a session is first created.
-        mapper.insertIfAbsent(context.userId(), context.sessionId());
+        MetricClarificationPo initial = new MetricClarificationPo();
+        initial.setUserId(context.userId());
+        initial.setSessionId(context.sessionId());
+        // 0 表示尚未选择数据源；空候选和确认状态与主动清空时采用相同业务规则。
+        initial.setDatasourceId(0);
+        clear(initial);
+        initial.setCreatorId(context.userId().longValue());
+        initial.setUpdaterId(context.userId().longValue());
+        // 先 UPSERT 再锁读，避免会话首次创建状态时发生间隙锁升级。
+        mapper.insertIfAbsent(initial);
         return mapper.find(context.userId(), context.sessionId(), true)
                 .orElseThrow(
                         () ->

@@ -177,6 +177,8 @@ Python 失败同样返回完整的 `code`、`errorCode`、`message`、`hint`；`
 
 Controller 负责 HTTP 适配，Service 负责业务能力和事务，Mapper 负责一次持久化操作。业务服务使用内部 BO，响应转换在 HTTP 边界完成；调试接口使用项目自己的 `SessionDebugMessageVo`，保留既有消息 JSON 字段，不将 SDK 的 `Msg` 类型作为接口契约。
 
+业务初始值、重置默认值、输入校验和多步骤编排由现有 Service Impl 决定，优先通过 MyBatis-Plus 通用接口执行；不为单个场景增加一套 CRUD 抽象。Mapper 可以保留 JOIN、批量 Upsert、行锁与条件更新，一条 SQL 中的归属和状态条件用于保证原子性，不能拆成先查询再按主键写入。条件删除直接沿用 MyBatis-Plus 原生 SQL；原生 wrapper 逻辑删除不自动填充审计字段，已知主键且需要审计的删除使用 `deleteById` / `deleteByIds`。
+
 业务服务按业务域组织，例如 `service.mcp`、`service.metric`、`service.semantic`。每个业务包直接存放 `XxxService` 接口，其唯一的 `impl` 子包集中存放 `XxxServiceImpl` 实现；业务包内不再按查询、表、列、同步等职责嵌套 Service 子包。例如 `service.semantic.SemanticMetadataQueryService` 对应 `service.semantic.impl.SemanticMetadataQueryServiceImpl`。接口方法名表达具体业务动作，方法注释说明用途、访问范围及必要的前置条件；调用方注入接口。Spring 组件与事务注解放在实现类，事务覆盖一次完整业务操作；CSV 导入队列的调度入口位于 `task.csv`。
 
 实现类中的复杂流程按业务步骤组织为职责明确的私有方法。可复用的业务规则放在 `helper` 的业务子包中，以 `Helper` 结尾；通用的格式、解析和计算工具放在 `utils` 中，以 `Utils` 结尾。公共方法注释说明用途、输入输出的含义，以及空值、异常或副作用等必要限制。字段映射仍由 Converter 负责，事务边界由 Service 实现维护；仅供域内实现使用的内部协作类保留在该域的 `impl` 包中。

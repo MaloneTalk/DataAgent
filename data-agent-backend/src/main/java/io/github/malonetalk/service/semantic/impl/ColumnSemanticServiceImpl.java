@@ -18,6 +18,7 @@
 package io.github.malonetalk.service.semantic.impl;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.github.malonetalk.convertor.SemanticConverter;
 import io.github.malonetalk.entity.ColumnInfo;
@@ -220,9 +221,23 @@ public class ColumnSemanticServiceImpl implements ColumnSemanticService {
                     columnSemanticInfoMapper.deletePhysicalMissingByIds(datasourceId, deleteIds);
         }
         if (!resetIds.isEmpty()) {
-            affected += columnSemanticInfoMapper.resetSemanticFieldsByIds(datasourceId, resetIds);
+            affected += restoreColumnDefaults(datasourceId, resetIds);
         }
         return affected;
+    }
+
+    /** 恢复物理描述和默认可见性；表归属子查询保留原 JOIN 更新的范围约束。 */
+    private int restoreColumnDefaults(Integer datasourceId, List<Integer> ids) {
+        return columnSemanticInfoMapper.update(
+                Wrappers.<ColumnInfo>update()
+                        .apply(
+                                "table_id IN (SELECT id FROM table_info WHERE datasource_id = {0})",
+                                datasourceId)
+                        .in("id", ids)
+                        .and(q -> q.isNull("physical_status").or().ne("physical_status", 0))
+                        .setSql("column_description = physical_column_description")
+                        .set("semantic_type", null)
+                        .set("is_visible", true));
     }
 
     private DatasourcePo requireDatasource(Integer datasourceId) {

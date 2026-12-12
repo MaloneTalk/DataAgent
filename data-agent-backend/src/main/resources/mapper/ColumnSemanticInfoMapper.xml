@@ -124,21 +124,6 @@
             update_time = VALUES(update_time)
     </insert>
 
-    <update id="resetSemanticFieldsByIds">
-        UPDATE column_info c
-        INNER JOIN table_info t ON t.id = c.table_id
-        SET c.column_description = c.physical_column_description,
-            c.semantic_type = NULL,
-            c.is_visible = 1,
-            c.update_time = NOW()
-        WHERE t.datasource_id = #{datasourceId}
-          AND c.id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
-        </foreach>
-          AND (c.physical_status IS NULL OR c.physical_status &lt;&gt; 0)
-    </update>
-
     <delete id="deletePhysicalMissingByIds">
         DELETE c
         FROM column_info c

@@ -17,7 +17,10 @@
  */
 package io.github.malonetalk.service.semantic.impl;
 
+import static io.github.malonetalk.common.SemanticConstants.DEFAULT_DOMAIN;
+
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.github.malonetalk.convertor.SemanticConverter;
 import io.github.malonetalk.entity.ColumnInfo;
@@ -358,8 +361,22 @@ public class TableSemanticServiceImpl implements TableSemanticService {
             affected += tableInfoMapper.deletePhysicalMissingByIds(datasourceId, deleteIds);
         }
         if (!resetIds.isEmpty()) {
-            affected += tableInfoMapper.resetSemanticFieldsByIds(datasourceId, resetIds);
+            affected += restoreTableDefaults(datasourceId, resetIds);
         }
         return affected;
+    }
+
+    /** 重置业务覆盖值并恢复可见性；更新时仍校验归属与物理状态，防止覆盖并发变更。 */
+    private int restoreTableDefaults(Integer datasourceId, List<Integer> ids) {
+        return tableInfoMapper.update(
+                Wrappers.<TableInfo>update()
+                        .eq("datasource_id", datasourceId)
+                        .in("id", ids)
+                        .and(q -> q.isNull("physical_status").or().ne("physical_status", 0))
+                        .setSql("table_description = physical_table_description")
+                        .set("data_granularity", null)
+                        .set("business_key_columns_json", null)
+                        .set("domain", DEFAULT_DOMAIN)
+                        .set("is_visible", true));
     }
 }

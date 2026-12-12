@@ -36,9 +36,9 @@ public interface ColumnSemanticService {
     /** 组合物理字段与业务描述，返回用户可见的表结构提示。 */
     List<ColumnPromptResponse> getMergedTableSchema(Integer datasourceId, String tableName);
 
-    /** 恢复指定字段的语义信息，保留物理元数据。 */
+    /** 恢复物理描述和默认可见性，清除语义类型；物理已缺失的字段删除记录。 */
     void resetColumnSemantic(Integer datasourceId, String tableName, String columnName);
 
-    /** 批量恢复指定字段的语义信息，返回实际处理数量。 */
+    /** 按同一重置规则批量处理字段语义，并返回实际更新或删除的记录数。 */
     int resetColumnSemantics(Integer datasourceId, String tableName, List<String> columnNames);
 }

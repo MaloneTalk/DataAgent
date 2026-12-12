@@ -67,19 +67,6 @@ public interface TableInfoMapper extends AuditableMapper<TableInfo> {
                         .set("table_description", description));
     }
 
-    default int resetSemanticFieldsByIds(Integer datasourceId, List<Integer> ids) {
-        return update(
-                Wrappers.<TableInfo>update()
-                        .eq("datasource_id", datasourceId)
-                        .in("id", ids)
-                        .and(q -> q.isNull("physical_status").or().ne("physical_status", 0))
-                        .setSql("table_description = physical_table_description")
-                        .set("data_granularity", null)
-                        .set("business_key_columns_json", null)
-                        .set("domain", "default")
-                        .set("is_visible", true));
-    }
-
     default int deletePhysicalMissingByIds(Integer datasourceId, List<Integer> ids) {
         return delete(
                 Wrappers.<TableInfo>query()

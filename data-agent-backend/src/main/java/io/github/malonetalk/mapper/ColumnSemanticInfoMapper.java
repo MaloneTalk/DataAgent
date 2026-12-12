@@ -97,9 +97,6 @@ public interface ColumnSemanticInfoMapper extends AuditableMapper<ColumnInfo> {
                         .set("physical_status", 0));
     }
 
-    int resetSemanticFieldsByIds(
-            @Param("datasourceId") Integer datasourceId, @Param("ids") List<Integer> ids);
-
     int deletePhysicalMissingByIds(
             @Param("datasourceId") Integer datasourceId, @Param("ids") List<Integer> ids);
 }
