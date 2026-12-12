@@ -21,12 +21,14 @@ import io.github.malonetalk.model.bo.ResultExportAttachmentBo;
 import io.github.malonetalk.model.bo.ResultSnapshotMetadataBo;
 import io.github.malonetalk.model.bo.TableExportResponse;
 import io.github.malonetalk.model.po.TableExport;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import org.springframework.stereotype.Component;
 
 /** 统一新快照附件与历史导出的展示结构，保留两种标识和下载路径的差别。 */
 @Component
 public class TableExportConverter {
-    /** 新附件始终复用来源 resultId，并显示同一快照的到期时间。 */
+    /** 新附件复用来源 resultId，下载地址携带快照所属会话。 */
     public TableExportResponse fromSnapshot(
             ResultSnapshotMetadataBo metadata, ResultExportAttachmentBo attachment) {
         String resultId = metadata.resultId();
@@ -39,8 +41,13 @@ public class TableExportConverter {
                 .createTime(attachment.createdAt())
                 .format(attachment.format())
                 .legacy(false)
-                .expiresAt(metadata.expiresAt())
-                .downloadUrl("/api/results/" + resultId + "/download?format=" + attachment.format())
+                .downloadUrl(
+                        "/api/results/"
+                                + resultId
+                                + "/download?format="
+                                + attachment.format()
+                                + "&sessionId="
+                                + URLEncoder.encode(metadata.sessionId(), StandardCharsets.UTF_8))
                 .build();
     }
 
@@ -54,7 +61,11 @@ public class TableExportConverter {
                 .createTime(record.getCreateTime())
                 .format("csv")
                 .legacy(true)
-                .downloadUrl("/api/table-exports/" + record.getId() + "/download")
+                .downloadUrl(
+                        "/api/table-exports/"
+                                + record.getId()
+                                + "/download?sessionId="
+                                + URLEncoder.encode(record.getSessionId(), StandardCharsets.UTF_8))
                 .build();
     }
 }

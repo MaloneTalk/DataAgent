@@ -42,10 +42,11 @@ import io.github.malonetalk.utils.SemanticUtils;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-/** 以 resultId 管理快照附件；历史数据库导出仅保留列表与下载，不再写入或删除。 */
+/** 按会话与 resultId 管理快照附件；历史数据库导出仅保留列表与下载，不再写入或删除。 */
 @Service
 @RequiredArgsConstructor
 public class TableExportServiceImpl implements TableExportService {
@@ -65,9 +66,9 @@ public class TableExportServiceImpl implements TableExportService {
         ownership.requireOwnership(AccessScope.ownedBy(context.userId()), context.sessionId());
         var metadata =
                 snapshots.requireAccessible(
-                        snapshot.resultId(), AccessScope.ownedBy(context.userId()));
-        if (!Objects.equals(metadata.sessionId(), context.sessionId()))
-            throw exportNotFound(snapshot.resultId());
+                        context.sessionId(),
+                        snapshot.resultId(),
+                        AccessScope.ownedBy(context.userId()));
         requireExportable(snapshot.result());
         var attachment = snapshots.publishCsv(snapshot, exportTitle(command.title()), context);
         return new TableExportResultBo(
@@ -109,15 +110,7 @@ public class TableExportServiceImpl implements TableExportService {
         int size = PageResponse.resolvePageSize(query.pageSize());
         if (Boolean.TRUE.equals(query.legacy())) return legacyPage(sessionId, scope, page, size);
         List<TableExportResponse> attachments =
-                snapshots.listAvailable().stream()
-                        .filter(
-                                metadata ->
-                                        scope.userId()
-                                                .map(id -> id.equals(metadata.userId()))
-                                                .orElse(true))
-                        .filter(
-                                metadata ->
-                                        sessionId == null || sessionId.equals(metadata.sessionId()))
+                snapshots.listAvailable(scope, Optional.ofNullable(sessionId)).stream()
                         .flatMap(
                                 metadata ->
                                         snapshots.listAttachments(metadata).stream()
@@ -149,11 +142,13 @@ public class TableExportServiceImpl implements TableExportService {
     }
 
     @Override
-    public TableExportResource findDownload(String id, AccessScope scope) {
+    public TableExportResource findDownload(String sessionId, String id, AccessScope scope) {
+        RequestAssertUtils.requireNotBlank(sessionId, "sessionId cannot be blank.");
         RequestAssertUtils.requireNotBlank(id, "id cannot be blank.");
         TableExport record = legacyExports.selectById(id);
-        if (record == null) throw exportNotFound(id);
-        ownership.requireOwnership(scope, record.getSessionId());
+        if (record == null || !Objects.equals(record.getSessionId(), sessionId))
+            throw exportNotFound(id);
+        ownership.requireOwnership(scope, sessionId);
         // 先授权轻量记录，再加载历史 BLOB，避免越权请求触发大字段读取。
         TableExport content = legacyExports.selectDownloadById(id);
         if (content == null || content.getCsvContent() == null) throw exportNotFound(id);
@@ -161,8 +156,9 @@ public class TableExportServiceImpl implements TableExportService {
     }
 
     @Override
-    public void deleteAttachment(String resultId, String format, AccessScope scope) {
-        snapshots.deleteAttachment(resultId, format, scope);
+    public void deleteAttachment(
+            String sessionId, String resultId, String format, AccessScope scope) {
+        snapshots.deleteAttachment(sessionId, resultId, format, scope);
     }
 
     private BusinessException exportNotFound(String id) {

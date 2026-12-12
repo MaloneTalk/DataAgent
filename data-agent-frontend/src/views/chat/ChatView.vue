@@ -248,6 +248,7 @@
           v-for="msg in messages"
           :key="msg.id"
           :message="msg"
+          :session-id="sessionId"
           @preview-report="showReportPreview"
         />
 

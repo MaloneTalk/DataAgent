@@ -26,6 +26,7 @@
 
   const props = defineProps<{
     message: ChatMessageType;
+    sessionId: string | null;
   }>();
 
   const emit = defineEmits<{
@@ -78,11 +79,12 @@
       />
       <div v-if="display.text" class="chat-message__content" v-html="renderedText"></div>
       <ChatChart v-for="item in display.charts" :key="item.id" :chart="item.chart" />
-      <div v-if="display.downloads.length > 0" class="chat-message__downloads">
+      <div v-if="display.downloads.length > 0 && sessionId" class="chat-message__downloads">
         <ChatFileDownload
           v-for="file in display.downloads"
           :key="`${file.result}:${file.id}:${file.format || ''}`"
           :id="file.id"
+          :session-id="sessionId"
           :result="file.result"
           :format="file.format"
         />

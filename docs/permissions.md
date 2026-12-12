@@ -93,7 +93,7 @@ Agent 工具通过可信的 `ToolCallContext.userId` 检查当前权限，不依
 
 普通用户的 SQL 会把每个物理表替换成只投影可见列的派生表。因此 `SELECT *`、JOIN、子查询和 UNION 都不能读到隐藏列。显式引用隐藏列时拒绝执行，包括 WHERE、ORDER BY、GROUP BY 和 HAVING。跨库引用、CTE、不支持的 FROM 结构、未列入安全名单的函数均拒绝。语法和 SELECT 限制由 `SelectSqlPolicy` 提供，`SqlExecutionService` 编排授权与 JDBC 执行，导出复用同一授权处理。
 
-`SqlPermissionService` 编排 SQL 授权和改写，`SqlQueryScope` 维护查询作用域、来源列与输出别名，`SqlExpressionHelper` 检查表达式及嵌套查询。`preview_data` 展示最多 100 行预览，完整有界结果保存为 `result_id`，快照默认最多 10000 行；预览省略不等于快照截断。Python、图表、报告和导出读取快照时重新检查归属及当前数据权限，拒绝将 `truncated=true` 的结果作为完整输入。内置聊天的 `export_table(result_id, title)` 最多从已有快照导出 10000 行 CSV，不重新查询，也不对 REST / CLI 暴露。
+`SqlPermissionService` 编排 SQL 授权和改写，`SqlQueryScope` 维护查询作用域、来源列与输出别名，`SqlExpressionHelper` 检查表达式及嵌套查询。`preview_data` 展示最多 100 行预览，完整有界结果保存为 `result_id`，快照默认最多 10000 行；预览省略不等于快照截断。快照按 session 分目录且不自动到期，Python、图表、报告和导出只能读取当前用户、当前 session 的快照，并重新检查当前数据权限，拒绝将 `truncated=true` 的结果作为完整输入。内置聊天的 `export_table(result_id, title)` 最多从已有快照导出 10000 行 CSV，不重新查询，也不对 REST / CLI 暴露。
 
 表列授权通过后，`SqlJoinValidationService` 继续校验原始 SQL 的 JOIN：只接受已启用、完整字段匹配且保持主表行粒度的多对一 / 一对一方向，并要求覆盖目标完整物理主键。此检查同样作用于超级管理员、外部工具和导出；关系查询返回 `ALLOWED` 也不能替代实际 SQL 校验。失败返回 `SQL_NOT_ALLOWED`，原因与 `Hint` 处理方式见 [多表查询操作与排障](semantic-layer.md#多表查询操作与排障)。
 

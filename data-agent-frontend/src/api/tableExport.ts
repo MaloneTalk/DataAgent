@@ -30,7 +30,6 @@ export interface TableExportResponse {
   format: 'csv' | 'xlsx' | 'json';
   downloadUrl: string;
   legacy: boolean;
-  expiresAt: string | null;
 }
 
 export interface TableExportPageQuery {
@@ -48,24 +47,26 @@ export function getTableExports(query: TableExportPageQuery) {
     .then(res => res.data.data);
 }
 
-export function deleteResultAttachment(resultId: string, format: string) {
+export function deleteResultAttachment(sessionId: string, resultId: string, format: string) {
   return request
-    .delete<ApiResponse<boolean>>(`/table-exports/results/${resultId}/${format}`)
+    .delete<ApiResponse<boolean>>(`/table-exports/results/${resultId}/${format}`, {
+      params: { sessionId },
+    })
     .then(res => res.data.data);
 }
 
-export async function downloadTableExport(id: string) {
-  return downloadFile(`/table-exports/${id}/download`, id);
+export async function downloadTableExport(sessionId: string, id: string) {
+  return downloadFile(`/table-exports/${id}/download`, id, sessionId);
 }
 
-export async function downloadResultFile(id: string, format?: string) {
-  const query = format ? `?format=${encodeURIComponent(format)}` : '';
-  return downloadFile(`/results/${id}/download${query}`, id);
+export async function downloadResultFile(sessionId: string, id: string, format?: string) {
+  return downloadFile(`/results/${id}/download`, id, sessionId, format);
 }
 
-async function downloadFile(url: string, id: string) {
+async function downloadFile(url: string, id: string, sessionId: string, format?: string) {
   const response = await request.get<Blob>(url, {
     responseType: 'blob',
+    params: { sessionId, format },
   });
   const type = response.data.type;
   const extension = type.includes('spreadsheetml')

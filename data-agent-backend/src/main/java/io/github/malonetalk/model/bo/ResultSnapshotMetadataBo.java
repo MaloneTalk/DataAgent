@@ -17,17 +17,17 @@
  */
 package io.github.malonetalk.model.bo;
 
-import java.time.LocalDateTime;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Builder;
 
 /**
- * 快照目录中的 metadata.json；只保存归属、来源和有效期，数据行独立存放。
+ * 快照目录中的 metadata.json；只保存归属和来源，数据行独立存放。
  *
  * @param snapshot 不包含数据行的描述，记录 SQL、授权列和上游结果引用
  * @param byteSize rows.jsonl 的字节数，不包含附加导出文件
  * @param outputFormat Python 创建快照时生成的初始文件格式；无初始附件时为空
- * @param expiresAt 快照和附件共用的过期时间，派生结果不得延长来源有效期
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 @Builder(toBuilder = true)
 public record ResultSnapshotMetadataBo(
         String resultId,
@@ -35,5 +35,4 @@ public record ResultSnapshotMetadataBo(
         String sessionId,
         QuerySnapshotBo snapshot,
         long byteSize,
-        String outputFormat,
-        LocalDateTime expiresAt) {}
+        String outputFormat) {}

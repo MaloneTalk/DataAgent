@@ -231,4 +231,4 @@ export ADMIN_INIT_PASSWORD="你的管理员密码"
 
 ## 11. 图表
 
-图表复用未截断的 SQL 或 Python 结果，不需要独立服务、绘图库进程或额外数据库配置。聊天与报告统一使用 ECharts 6.1.0；类型及 `options` 按每次工具调用选择，绘图行数和系列数量上限由实现固定。`analysis-results.max-rows` 控制查询与 Python 结果的快照行数上限；SQL 预览另行限制为最多 100 行，Python 结果须同时满足不超过 100 行和完整文本不超过 16000 字符才完整展示，否则在具有导出权限时自动生成完整文件，仅返回摘要与链接。`analysis-results.directory` 必须可写并持久化，快照的 `metadata.json`、`rows.jsonl` 与附件同目录保存，默认 24 小时后到期；备份需包含完整结果目录。配置与历史引用兼容说明见 [charts.md](charts.md)。Python 分析仍需另行准备运行环境。
+图表复用未截断的 SQL 或 Python 结果，不需要独立服务、绘图库进程或额外数据库配置。聊天与报告统一使用 ECharts 6.1.0；类型及 `options` 按每次工具调用选择，绘图行数和系列数量上限由实现固定。`analysis-results.max-rows` 控制查询与 Python 结果的快照行数上限；SQL 预览另行限制为最多 100 行，Python 结果须同时满足不超过 100 行和完整文本不超过 16000 字符才完整展示，否则在具有导出权限时自动生成完整文件，仅返回摘要与链接。`analysis-results.directory` 必须可写并持久化，快照按 `sessions/{sessionKey}/results/{resultId}` 分目录，`metadata.json`、`rows.jsonl` 与附件同目录保存；不自动到期或定时清理，备份需包含完整结果目录。配置与历史引用兼容说明见 [charts.md](charts.md)。Python 分析仍需另行准备运行环境。

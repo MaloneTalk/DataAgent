@@ -29,18 +29,16 @@ import io.github.malonetalk.model.bo.ChartSpecBo;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.converter.ChartConverter;
-import io.github.malonetalk.properties.ResultSnapshotProperties;
 import io.github.malonetalk.service.asset.ChartService;
 import io.github.malonetalk.service.asset.QueryResultService;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+/** 管理当前会话的图表描述，展示时重新授权并读取来源快照。 */
 @Service
 @RequiredArgsConstructor
 public class ChartServiceImpl implements ChartService {
@@ -48,8 +46,8 @@ public class ChartServiceImpl implements ChartService {
     private final ChartValidationHelper policy;
     private final ChartConverter converter;
     private final ChartSnapshotFileStore files;
-    private final ResultSnapshotProperties properties;
 
+    /** 校验图表规格和来源数据，将不含数据行的描述保存到当前会话目录。 */
     @Override
     public ChartPayloadBo generate(
             String resultId, ChartSpecBo spec, List<Msg> messages, ToolCallContext context) {
@@ -63,14 +61,14 @@ public class ChartServiceImpl implements ChartService {
                         .spec(spec)
                         .userId(context.userId())
                         .sessionId(context.sessionId())
-                        .expiresAt(expiry(snapshot))
                         .build());
         return chart;
     }
 
+    /** 只解析当前会话所属图表，兼容历史描述后仍重新授权来源结果。 */
     @Override
     public ChartPayloadBo resolve(String resultId, List<Msg> messages, ToolCallContext context) {
-        var stored = files.find(resultId);
+        var stored = files.find(context.sessionId(), resultId);
         if (stored.isPresent()) {
             var chart = stored.orElseThrow();
             requireOwned(chart, context);
@@ -121,16 +119,5 @@ public class ChartServiceImpl implements ChartService {
     private void requireOwned(ChartSnapshotBo chart, ToolCallContext context) {
         if (chart.userId() != context.userId() || !chart.sessionId().equals(context.sessionId()))
             throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND).toException();
-        if (!chart.expiresAt().isAfter(LocalDateTime.now()))
-            throw BusinessErrorBuilder.forType(ErrorType.RESULT_UNAVAILABLE).toException();
-    }
-
-    /** 图表有效期不能延长来源快照的有效期，旧版无有效期来源使用当前配置上限。 */
-    private LocalDateTime expiry(QuerySnapshotBo source) {
-        LocalDateTime configured = LocalDateTime.now().plusHours(properties.getTtlHours());
-        return Optional.ofNullable(source.expiresAt())
-                .map(LocalDateTime::parse)
-                .filter(value -> value.isBefore(configured))
-                .orElse(configured);
     }
 }

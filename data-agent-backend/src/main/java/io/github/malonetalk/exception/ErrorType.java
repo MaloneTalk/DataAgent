@@ -282,7 +282,7 @@ public enum ErrorType {
             ErrorMessages.INTERNAL_ERROR,
             ErrorHints.INSPECT_OPERATION_STATE),
 
-    /** 结果快照过期、文件缺失或历史引用失效。 */
+    /** 结果快照文件缺失或历史引用失效。 */
     RESULT_UNAVAILABLE(
             ErrorStatusCodes.BAD_REQUEST,
             ErrorCode.BAD_REQUEST,

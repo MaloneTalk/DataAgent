@@ -26,7 +26,6 @@ import io.github.malonetalk.model.bo.SqlToolMetadataBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.po.DatasourcePo;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -94,10 +93,7 @@ public class ResultSnapshotConverter {
 
     /** 生成不含数据行的文件描述，保留后续权限重验和派生结果所需的来源信息。 */
     public ResultSnapshotMetadataBo toMetadata(
-            QuerySnapshotBo snapshot,
-            ToolCallContext context,
-            long bytes,
-            LocalDateTime expiresAt) {
+            QuerySnapshotBo snapshot, ToolCallContext context, long bytes) {
         var result = snapshot.result();
         var descriptor =
                 snapshot.toBuilder()
@@ -114,13 +110,12 @@ public class ResultSnapshotConverter {
                 .sessionId(context.sessionId())
                 .snapshot(descriptor)
                 .byteSize(bytes)
-                .expiresAt(expiresAt)
                 .build();
     }
 
-    /** 从文件描述还原快照，沿用实际到期时间，避免派生结果延长数据生命周期。 */
+    /** 从文件描述还原不含数据行的快照，供归属和来源权限校验。 */
     public QuerySnapshotBo toSnapshot(ResultSnapshotMetadataBo metadata) {
-        return metadata.snapshot().toBuilder().expiresAt(metadata.expiresAt().toString()).build();
+        return metadata.snapshot();
     }
 
     /** 还原历史会话的结果描述并补齐旧版来源信息，不反序列化内联数据行。 */

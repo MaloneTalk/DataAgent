@@ -49,7 +49,7 @@ export interface ChatMessage {
 }
 
 const DOWNLOAD_RE =
-  /\/api\/(table-exports|results)\/([0-9a-f-]{36})\/download(?:\?format=(csv|xlsx|json))?/gi;
+  /\/api\/(table-exports|results)\/([0-9a-f-]{36})\/download(?:\?([^\s<>"')\]]*))?/gi;
 export type DownloadFile = { id: string; result: boolean; format?: string };
 
 function extractDownloads(text: string, traceSteps: TraceStep[]) {
@@ -64,11 +64,15 @@ function extractDownloads(text: string, traceSteps: TraceStep[]) {
       return true;
     }
     files.push(
-      ...matches.map(match => ({
-        id: match[2],
-        result: match[1].toLowerCase() === 'results',
-        format: match[3]?.toLowerCase(),
-      })),
+      ...matches.map(match => {
+        const format = new URLSearchParams(match[3]).get('format')?.toLowerCase();
+        // 会话只能由当前页面提供；消息 URL 中的 sessionId 不参与下载请求。
+        return {
+          id: match[2],
+          result: match[1].toLowerCase() === 'results',
+          format: format && ['csv', 'xlsx', 'json'].includes(format) ? format : undefined,
+        };
+      }),
     );
     return false;
   });

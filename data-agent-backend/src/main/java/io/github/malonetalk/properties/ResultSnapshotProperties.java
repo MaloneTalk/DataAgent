@@ -43,8 +43,5 @@ public class ResultSnapshotProperties {
     @Max(268_435_456)
     private long maxBytes = 64L * 1024 * 1024;
 
-    @Min(1)
-    private int ttlHours = 24;
-
     @NotBlank private String pythonCommand = "python3";
 }

@@ -10,7 +10,7 @@
 | 后端 | Spring Boot 4.0.3（Java 17+）、AgentScope 1.0.11、MyBatis-Plus | Agent 推理、工具执行、语义层、CSV 任务、会话、权限、PAT 与外部 REST 工具、MCP 配置管理 |
 | Skill 系统 | 多源加载（文件系统 / Git / Nacos / classpath） | 加载"已验证查询模式"作为可复用流程 |
 | 元数据库 | MySQL | 存语义层、数据源、会话、CSV 任务、PAT 哈希、MCP 配置、报表、用户、角色与权限等；保留历史 CSV 导出供只读兼容 |
-| 本地结果目录 | metadata.json、JSONL 与 CSV / XLSX / JSON | 按 `result_id` 保存快照元信息、完整有界查询或 Python 结果及附件；`charts/` 保存图表描述和源结果引用；文件记录归属、来源和 TTL |
+| 本地结果目录 | metadata.json、JSONL 与 CSV / XLSX / JSON | 按 session 分目录保存快照元信息、完整有界查询或 Python 结果及附件；各会话的 `charts/` 保存图表描述和源结果引用；文件记录归属与来源，不自动到期 |
 | 查询数据源 | JDBC 关系型数据库 | 用户真正要查的业务库，由 Agent 动态连接；默认内置 MySQL 驱动，其他类型需添加驱动并验证 SQL 方言 |
 | CSV 托管库（可选） | 独立 MySQL 数据库 | 保存 CSV 导入表，分析使用只读连接，导入使用专用写连接；不复用元数据库 |
 | 外部 CLI / Skill | `data-agent-cli` / `data-agent-skill` | 外部 Agent 用 PAT 调用只读 REST 工具，自行推理和编排 |
@@ -109,17 +109,17 @@ SQL 查询仅将最多 100 行、16000 字符的预览及 Result ID、行数、�
 
 只显示前 100 行或因字符限制省略文本，不等于快照被截断。Python、图表、报告和导出读取结果引用中的真实数据；`truncated=true` 的快照不能作为完整输入，应按业务范围筛选或聚合后重新查询。
 
-`ResultSnapshotService` 将引用归属、来源、文件信息与 TTL 写入 `.local/analysis-results/{result_id}/metadata.json`，行数据写入同目录的 `rows.jsonl`，不再依赖数据库快照元数据表。默认保留 24 小时，目录可通过 `analysis-results.directory` 配置。SQL/Python 工具 metadata 只保存轻量引用和必要摘要；`QueryResultService` 统一读取并重新授权。容器需持久化整个结果目录，多实例需共享该目录；过期或缺少必要文件的引用返回错误，重新查询生成新 ID。
+`ResultSnapshotService` 将引用归属、来源和文件信息写入 `.local/analysis-results/sessions/{sessionKey}/results/{result_id}/metadata.json`，行数据及附件位于同一结果目录。`sessionKey` 为原始 sessionId 的 UTF-8 SHA-256 十六进制摘要，避免会话标识中的路径字符影响存储。快照不自动到期，不再运行快照定时清理；目录通过 `analysis-results.directory` 配置。SQL/Python 工具 metadata 只保存轻量引用和必要摘要；`QueryResultService` 在当前用户和 session 范围内读取并重新授权。下载和附件删除必须显式携带 sessionId，不能仅凭 resultId 定位其他会话的数据。容器需持久化整个结果目录，多实例需共享该目录；缺少必要文件的引用返回错误，需重新查询生成新 ID。旧平铺文件仅在元信息中的 sessionId 精确匹配时兼容读取，不自动搬迁。
 
 升级时不会自动把旧 `result_snapshot` 表中的元信息迁移为文件；若旧引用缺少对应的元信息或结果文件，需要重新查询。已有数据库 CSV 导出仍保留只读兼容，脚本不删除旧快照表或历史导出数据。
 
 `execute_python(result_id, code, output_format?)` 在执行时按需读取已有且未截断的完整快照，注入 `data`（字典行列表）和 `columns`，包括文本预览省略的行，不重新查询数据库。脚本将计算行赋给 `result`，服务端保存新快照与 Result ID，再完整展示符合 100 行 / 16000 字符限制的结果，或自动导出完整文件；不会截断单元格或只返回前一部分计算行。stdout / stderr 不回传会话，不能通过打印数据绕过展示规则。Python 结果仍受 `analysis-results.max-rows` 和 `analysis-results.max-bytes` 存储上限限制。
 
-可选 `output_format` 为 `csv`、`xlsx`、`json`，由服务端从本次计算结果生成附件，放在新结果的同一目录，通过 `GET /api/results/{resultId}/download?format=csv` 等带格式的地址下载。此下载检查归属、导出权限及当前数据权限，文件不随 Python 临时目录清除。
+可选 `output_format` 为 `csv`、`xlsx`、`json`，由服务端从本次计算结果生成附件，放在新结果的同一目录，通过 `GET /api/results/{resultId}/download?format=csv&sessionId={sessionId}` 等带格式的地址下载。此下载检查归属、导出权限及当前数据权限，文件不随 Python 临时目录清除。
 
 显式导出和超过展示范围后的自动导出都需要 `asset:export:create`。缺少该权限时拒绝导出，不会绕过权限写文件或把超限结果截取一部分作为成功返回；应先在 Python 中聚合为可完整展示的结果，或取得所需权限后重试。
 
-只需下载已有结果时，调用 `export_table(result_id, title)`：从本会话已有且未截断的查询或 Python 快照生成 CSV，最多 10000 行，超限拒绝；不接收 SQL 或数据源参数，不重新查询数据库，也无需编写 Python。CSV 作为同一 `result_id` 的附件保存，不分配新的导出 ID，也不写入数据库。附件文件为 `result.{format}`；直接导出另用 `export-{format}.json` 保存标题、创建时间与格式，Python 初始附件没有独立描述时使用默认标题。同一结果可以保留多种格式，列表按结果引用和格式展示；删除附件不删除快照，附件随结果 TTL 到期。`export_table` 和 `execute_python` 只用于内置聊天，不对 REST / CLI 暴露。参数示例见 [Python 与报告复用](charts.md#python-与报告复用)。
+只需下载已有结果时，调用 `export_table(result_id, title)`：从本会话已有且未截断的查询或 Python 快照生成 CSV，最多 10000 行，超限拒绝；不接收 SQL 或数据源参数，不重新查询数据库，也无需编写 Python。CSV 作为同一 `result_id` 的附件保存，不分配新的导出 ID，也不写入数据库。附件文件为 `result.{format}`；直接导出另用 `export-{format}.json` 保存标题、创建时间与格式，Python 初始附件没有独立描述时使用默认标题。同一结果可以保留多种格式，列表按结果引用和格式展示；删除附件不删除快照，快照和附件均不按时间自动清理。`export_table` 和 `execute_python` 只用于内置聊天，不对 REST / CLI 暴露。参数示例见 [Python 与报告复用](charts.md#python-与报告复用)。
 
 Python 失败同样返回完整的 `code`、`errorCode`、`message`、`hint`；`message` 保留执行诊断，`hint` 说明修正代码、缩小计算量或等待执行许可等后续动作。
 
@@ -133,9 +133,9 @@ Python 失败同样返回完整的 `code`、`errorCode`、`message`、`hint`；`
 
 `generate_chart` 接收结果引用、图表类型、字段映射及可选的 `options` 对象，重新授权后读取未截断的真实结果。保留原有 snake_case 顶层参数；`options` 内使用 camelCase，支持双轴组合图的 `lineFields`、热力图的 `heatmapYField`、瀑布图的 `totalField`，以及受类型约束的参考线和数据缩放。业务指标仍由 SQL / Python 计算；参考线统计按单条系列进行，瀑布图仅计算绘图偏移。
 
-独立的图表 ID 对应 `analysis-results.directory/charts/{chartId}.json`，仅保存源 Result ID、规格、归属和到期时间。会话只保存轻量图表引用；SSE 与历史 API 为前端展示临时读取源快照并组装投影行，这些展示响应不会回写会话历史或进入模型上下文。源过期或无权访问时返回不可用说明。图表通过 `tool_result.toolResult.chart` 传输，聊天与报告统一使用 ECharts 6.1.0，没有独立图表 SSE 事件。
+独立的图表 ID 对应 `analysis-results.directory/sessions/{sessionKey}/charts/{chartId}.json`，仅保存源 Result ID、规格和归属。会话只保存轻量图表引用；SSE 与历史 API 为前端展示临时读取源快照并组装投影行，这些展示响应不会回写会话历史或进入模型上下文。源文件缺失或无权访问时返回不可用说明。图表通过 `tool_result.toolResult.chart` 传输，聊天与报告统一使用 ECharts 6.1.0，没有独立图表 SSE 事件。
 
-图表最多 2000 行、20 条系列，投影数据不超过 256 KiB；热力图只算一条系列，第二维类别数量不占用系列配额。报告中的结果表最多 200 行；更大的结果先在 SQL 或 Python 中聚合，明细可直接用 `export_table` 导出。报告生成时解析授权引用并展开图表、表格，成品仍保存在 `report.content` 中，不随源快照 TTL 删除。类型、参数和限制见 [charts.md](charts.md)。
+图表最多 2000 行、20 条系列，投影数据不超过 256 KiB；热力图只算一条系列，第二维类别数量不占用系列配额。报告中的结果表最多 200 行；更大的结果先在 SQL 或 Python 中聚合，明细可直接用 `export_table` 导出。报告生成时解析授权引用并展开图表、表格，成品仍保存在 `report.content` 中，与源快照文件独立保存。类型、参数和限制见 [charts.md](charts.md)。
 
 ### 数据证据
 
@@ -199,7 +199,7 @@ Controller 负责 HTTP 适配，Service 负责业务能力和事务，Mapper 负
 
 `UserContextHolder` 仅用于 Controller、鉴权和审计入口；Service 显式接收 `UserContextBo` 或 `AccessScope`。会话历史同时传入查看范围和访问者身份，拥有全量会话读取权限不能借用原所有者身份读取图表数据。异步会话数据源写入显式设置审计身份，不改写 ThreadLocal。
 
-纯配置对象位于 `properties`，`config` 保留装配配置。`SchemaReader` 只读取 JDBC 元数据，CSV 表发布状态由调用它的业务服务筛选。`ResultSnapshotService` 统一快照、附件、取消、过期与下载生命周期；文件和目录操作集中在 `infrastructure.result`，附件写入统一由 `ResultExportFileStore` 承担。`QueryResultService` 只解析并重新授权会话结果，通用工具历史扫描由纯 Helper 完成。
+纯配置对象位于 `properties`，`config` 保留装配配置。`SchemaReader` 只读取 JDBC 元数据，CSV 表发布状态由调用它的业务服务筛选。`ResultSnapshotService` 统一快照、附件、会话归属、取消与下载生命周期；文件和目录操作集中在 `infrastructure.result`，附件写入统一由 `ResultExportFileStore` 承担。`QueryResultService` 只解析并重新授权会话结果，通用工具历史扫描由纯 Helper 完成。
 
 旧 `entity`、`convertor` 和 `common.Result` 已移除。Controller 返回实现 `BaseVo` 的响应对象，由 `BaseVoResponseAdvice` 统一包装；列表、标量和字段校验错误保持原有 JSON 形状。
 
@@ -274,9 +274,9 @@ SQL 表列投影、会话和快照归属、业务状态及条件性权限继续�
 | DELETE | `/api/agent/session` | 清空全部会话，要求独立权限 |
 | GET | `/api/agent/session/{id}/debug` | 会话调试消息，使用稳定的项目响应模型，要求调试权限 |
 | GET | `/api/agent/evidence` | 按会话 / 回答筛选数据证据，支持分页 |
-| GET | `/api/results/{resultId}/download?format={format}` | 按结果引用下载 `csv` / `xlsx` / `json` 附件，重新检查归属及当前数据权限 |
+| GET | `/api/results/{resultId}/download?format={format}&sessionId={sessionId}` | 按结果引用下载 `csv` / `xlsx` / `json` 附件，重新检查归属及当前数据权限 |
 | GET | `/api/table-exports` | 查看结果附件；`legacy=true` 查看历史数据库 CSV 导出 |
-| DELETE | `/api/table-exports/results/{resultId}/{format}` | 删除指定格式附件，保留结果快照 |
+| DELETE | `/api/table-exports/results/{resultId}/{format}?sessionId={sessionId}` | 删除指定格式附件，保留结果快照 |
 | GET | `/api/sys/permissions` | 权限点目录 |
 | GET/POST/PUT/DELETE | `/api/sys/user[/...]` | 用户增删改查、重置密码 |
 | GET/POST/PUT/DELETE | `/api/sys/role[/...]` | 角色增删改查、表级白名单、列级黑名单 |

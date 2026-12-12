@@ -47,7 +47,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.stereotype.Component;
 
-/** 管理快照初始附件及后续导出；不写数据库，不改变数据行、来源权限或快照有效期。 */
+/** 管理会话快照的初始附件及后续导出；不写数据库，不改变数据行和来源权限。 */
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -57,8 +57,8 @@ public class ResultExportFileStore {
     private final ResultCsvConverter converter;
     private final ObjectMapper objectMapper;
 
-    public String copyExport(Path file, String resultId) throws IOException {
-        Path directory = requireExistingDirectory(resultId);
+    public String copyExport(Path file, String sessionId, String resultId) throws IOException {
+        Path directory = requireExistingDirectory(sessionId, resultId);
         String name = file.getFileName().toString();
         String format = name.startsWith("result.") ? name.substring(7) : "";
         if (!ResultExportFormat.SUPPORTED.contains(format)
@@ -73,8 +73,8 @@ public class ResultExportFileStore {
         return format;
     }
 
-    public ResultDownloadBo openDownload(String resultId, String format) {
-        Path file = requireFile(resultId, format);
+    public ResultDownloadBo openDownload(String sessionId, String resultId, String format) {
+        Path file = requireFile(sessionId, resultId, format);
         try {
             long size = Files.size(file);
             return new ResultDownloadBo(
@@ -90,16 +90,17 @@ public class ResultExportFileStore {
     }
 
     /** 在元信息发布前生成初始 CSV；沿用快照行数上限，调用方负责随后发布元信息或清理目录。 */
-    public void writeInitialCsv(String resultId, QueryResult result, Runnable checkCancelled)
+    public void writeInitialCsv(
+            String sessionId, String resultId, QueryResult result, Runnable checkCancelled)
             throws IOException {
         if (result.rows().size() > properties.getMaxRows())
             throw BusinessErrorBuilder.forType(ErrorType.RESULT_LIMIT_EXCEEDED).toException();
-        Path directory = requireExistingDirectory(resultId);
+        Path directory = requireExistingDirectory(sessionId, resultId);
         Path part = Files.createTempFile(directory, "initial-csv-", ".part");
         try {
             writeCsv(part, result, checkCancelled);
             checkCancelled.run();
-            requireExistingDirectory(resultId);
+            requireExistingDirectory(sessionId, resultId);
             Files.move(
                     part,
                     directory.resolve("result.csv"),
@@ -112,9 +113,13 @@ public class ResultExportFileStore {
 
     /** 先完整写入临时文件再原子替换 CSV 与展示描述，重复导出复用原 resultId。 */
     public ResultExportAttachmentBo publishCsv(
-            String resultId, QueryResult result, String title, Runnable checkCancelled)
+            String sessionId,
+            String resultId,
+            QueryResult result,
+            String title,
+            Runnable checkCancelled)
             throws IOException {
-        Path directory = requireDirectory(resultId);
+        Path directory = requireDirectory(sessionId, resultId);
         Path dataPart = Files.createTempFile(directory, "export-csv-", ".part");
         Path descriptionPart = dataPart.resolveSibling(dataPart.getFileName() + ".json");
         try {
@@ -122,7 +127,7 @@ public class ResultExportFileStore {
             var attachment = new ResultExportAttachmentBo("csv", title, LocalDateTime.now());
             objectMapper.writeValue(descriptionPart.toFile(), attachment);
             checkCancelled.run();
-            requireDirectory(resultId);
+            requireDirectory(sessionId, resultId);
             Files.move(
                     dataPart,
                     directory.resolve("result.csv"),
@@ -140,17 +145,17 @@ public class ResultExportFileStore {
         }
     }
 
-    /** 读取固定格式文件；调用方必须先校验归属、有效期和当前数据权限。 */
-    public Path requireFile(String resultId, String format) {
+    /** 读取固定格式文件；调用方必须先校验用户、会话归属和当前数据权限。 */
+    public Path requireFile(String sessionId, String resultId, String format) {
         requireFormat(format);
-        Path file = requireDirectory(resultId).resolve("result." + format);
+        Path file = requireDirectory(sessionId, resultId).resolve("result." + format);
         if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) throw unavailable();
         return file;
     }
 
     /** 列出已有附件；Python 初始导出没有独立描述时使用默认标题，不需要重写快照元信息。 */
     public List<ResultExportAttachmentBo> listAttachments(ResultSnapshotMetadataBo metadata) {
-        Path directory = snapshots.directory(metadata.resultId());
+        Path directory = requireDirectory(metadata.sessionId(), metadata.resultId());
         if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)
                 || !Files.isRegularFile(
                         directory.resolve("metadata.json"), LinkOption.NOFOLLOW_LINKS))
@@ -189,8 +194,9 @@ public class ResultExportFileStore {
     }
 
     /** 只移除指定附件及其展示描述；rows.jsonl、metadata.json 和其他格式继续保留。 */
-    public void deleteAttachment(String resultId, String format) throws IOException {
-        Path file = requireFile(resultId, format);
+    public void deleteAttachment(String sessionId, String resultId, String format)
+            throws IOException {
+        Path file = requireFile(sessionId, resultId, format);
         Files.delete(file);
         Files.deleteIfExists(file.getParent().resolve("export-" + format + ".json"));
     }
@@ -207,15 +213,19 @@ public class ResultExportFileStore {
         }
     }
 
-    private Path requireDirectory(String resultId) {
-        Path directory = requireExistingDirectory(resultId);
-        if (!Files.isRegularFile(directory.resolve("metadata.json"), LinkOption.NOFOLLOW_LINKS))
-            throw unavailable();
-        return directory;
+    private Path requireDirectory(String sessionId, String resultId) {
+        try {
+            return snapshots.publishedDirectory(sessionId, resultId);
+        } catch (IOException exception) {
+            throw BusinessErrorBuilder.forType(ErrorType.OPERATION_FAILED)
+                    .message("Failed to read result metadata.")
+                    .cause(exception)
+                    .toException();
+        }
     }
 
-    private Path requireExistingDirectory(String resultId) {
-        Path directory = snapshots.directory(resultId);
+    private Path requireExistingDirectory(String sessionId, String resultId) {
+        Path directory = snapshots.directory(sessionId, resultId);
         if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) throw unavailable();
         return directory;
     }
@@ -229,7 +239,7 @@ public class ResultExportFileStore {
 
     private RuntimeException unavailable() {
         return BusinessErrorBuilder.forType(ErrorType.RESULT_UNAVAILABLE)
-                .message("Result file expired or is unavailable. Export the source result again.")
+                .message("Result file is unavailable. Export the source result again.")
                 .toException();
     }
 

@@ -36,6 +36,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -54,9 +55,11 @@ public class TableExportController {
 
     @GetMapping("/{id}/download")
     @RequirePermission(PermissionEnum.ASSET_EXPORT_DOWNLOAD)
-    public ResponseEntity<byte[]> download(@PathVariable String id) {
+    public ResponseEntity<byte[]> download(
+            @PathVariable String id, @RequestParam String sessionId) {
         TableExportResource file =
-                tableExportService.findDownload(id, userContextHolder.requireAccessScope());
+                tableExportService.findDownload(
+                        sessionId, id, userContextHolder.requireAccessScope());
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
                 .header(
@@ -71,9 +74,11 @@ public class TableExportController {
     @DeleteMapping("/results/{resultId}/{format}")
     @RequirePermission(PermissionEnum.ASSET_EXPORT_DELETE)
     public ScalarVo<Boolean> deleteAttachment(
-            @PathVariable String resultId, @PathVariable String format) {
+            @PathVariable String resultId,
+            @PathVariable String format,
+            @RequestParam String sessionId) {
         tableExportService.deleteAttachment(
-                resultId, format, userContextHolder.requireAccessScope());
+                sessionId, resultId, format, userContextHolder.requireAccessScope());
         return new ScalarVo<>(true);
     }
 }

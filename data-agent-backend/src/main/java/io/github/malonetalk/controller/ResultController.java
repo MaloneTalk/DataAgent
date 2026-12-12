@@ -45,10 +45,12 @@ public class ResultController {
     @GetMapping("/{resultId}/download")
     @RequirePermission(PermissionEnum.ASSET_EXPORT_DOWNLOAD)
     public ResponseEntity<Resource> download(
-            @PathVariable String resultId, @RequestParam(required = false) String format) {
+            @PathVariable String resultId,
+            @RequestParam String sessionId,
+            @RequestParam(required = false) String format) {
         var file =
                 results.resolveDownload(
-                        resultId, Optional.ofNullable(format), holder.checkAndGet());
+                        sessionId, resultId, Optional.ofNullable(format), holder.checkAndGet());
         String outputFormat = file.format();
         String mediaType =
                 switch (outputFormat) {

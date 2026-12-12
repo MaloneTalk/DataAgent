@@ -17,10 +17,12 @@
  */
 package io.github.malonetalk.model.bo;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Builder;
 
 /** Internal query data. New conversation metadata contains only its external result reference. */
 @Builder(toBuilder = true)
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record QuerySnapshotBo(
         String resultId,
         String originalSql,
@@ -28,7 +30,6 @@ public record QuerySnapshotBo(
         SqlToolMetadataBo source,
         String queriedAt,
         String sourceResultId,
-        String code,
-        String expiresAt) {
+        String code) {
     public static final String METADATA_KEY = "querySnapshot";
 }

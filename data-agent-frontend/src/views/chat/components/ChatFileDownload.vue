@@ -20,6 +20,7 @@
   import { downloadResultFile, downloadTableExport } from '@/api/tableExport';
 
   const props = defineProps<{
+    sessionId: string;
     id: string;
     result?: boolean;
     format?: string;
@@ -30,8 +31,8 @@
     loading.value = true;
     try {
       await (props.result
-        ? downloadResultFile(props.id, props.format)
-        : downloadTableExport(props.id));
+        ? downloadResultFile(props.sessionId, props.id, props.format)
+        : downloadTableExport(props.sessionId, props.id));
     } catch {
       // request interceptor shows the error message.
     } finally {

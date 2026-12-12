@@ -20,7 +20,7 @@ package io.github.malonetalk.model.bo;
 import java.time.LocalDateTime;
 import lombok.Builder;
 
-/** 导出列表项：新附件以 resultId 和 format 定位，历史数据库记录仅提供原下载地址。 */
+/** 导出列表项：附件由 sessionId、resultId 和 format 定位，历史数据库记录保留独立下载地址。 */
 @Builder
 public record TableExportResponse(
         String id,
@@ -31,5 +31,4 @@ public record TableExportResponse(
         String resultId,
         String format,
         String downloadUrl,
-        boolean legacy,
-        LocalDateTime expiresAt) {}
+        boolean legacy) {}

@@ -39,6 +39,8 @@ import io.github.malonetalk.service.asset.QueryResultService;
 import io.github.malonetalk.service.asset.ResultSnapshotService;
 import io.github.malonetalk.service.metric.MetricClarificationService;
 import io.github.malonetalk.service.permission.PermissionService;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -156,7 +158,7 @@ public class ExecutePythonTool implements DataAgentTool {
                 BusinessErrorBuilder.forType(type).message(output).build());
     }
 
-    /** 沿用源结果的授权快照和过期时间，发布完成后才允许执行作用域清理导出文件。 */
+    /** 沿用源结果的授权信息，保存到当前会话，发布完成后才允许执行作用域清理导出临时文件。 */
     private ToolResultBo saveResult(
             String code,
             QuerySnapshotBo source,
@@ -197,7 +199,9 @@ public class ExecutePythonTool implements DataAgentTool {
                     "/api/results/"
                             + derived.resultId()
                             + "/download?format="
-                            + fileFormat.orElseThrow();
+                            + fileFormat.orElseThrow()
+                            + "&sessionId="
+                            + URLEncoder.encode(context.sessionId(), StandardCharsets.UTF_8);
             metadata.put("downloadUrl", url);
             metadata.put("outputFormat", fileFormat.orElseThrow());
             text += "\nDownload URL: " + url;

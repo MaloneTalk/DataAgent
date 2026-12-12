@@ -61,8 +61,8 @@
 
   async function handleDownload(row: TableExportResponse) {
     try {
-      if (row.legacy) await downloadTableExport(row.id);
-      else if (row.resultId) await downloadResultFile(row.resultId, row.format);
+      if (row.legacy) await downloadTableExport(row.sessionId, row.id);
+      else if (row.resultId) await downloadResultFile(row.sessionId, row.resultId, row.format);
     } catch {
       // request interceptor shows the error message.
     }
@@ -71,7 +71,7 @@
   async function handleDelete(row: TableExportResponse) {
     if (row.legacy || !row.resultId) return;
     try {
-      await deleteResultAttachment(row.resultId, row.format);
+      await deleteResultAttachment(row.sessionId, row.resultId, row.format);
       ElMessage.success('文件已删除，结果数据仍可继续使用');
       fetchExports();
     } catch {
@@ -126,9 +126,6 @@
         <template #default="{ row }">
           {{ formatDateTime(row.createTime) }}
         </template>
-      </el-table-column>
-      <el-table-column v-if="!legacy" label="有效期至" width="180">
-        <template #default="{ row }">{{ formatDateTime(row.expiresAt) }}</template>
       </el-table-column>
       <el-table-column label="操作" width="160" fixed="right">
         <template #default="{ row }">

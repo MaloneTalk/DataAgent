@@ -17,15 +17,11 @@
  */
 package io.github.malonetalk.model.bo;
 
-import java.time.LocalDateTime;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Builder;
 
 /** 图表快照只保存来源与展示规格，数据行在每次展示时从已授权的来源快照读取。 */
 @Builder
+@JsonIgnoreProperties("expiresAt")
 public record ChartSnapshotBo(
-        String resultId,
-        String sourceResultId,
-        ChartSpecBo spec,
-        int userId,
-        String sessionId,
-        LocalDateTime expiresAt) {}
+        String resultId, String sourceResultId, ChartSpecBo spec, int userId, String sessionId) {}

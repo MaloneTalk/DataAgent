@@ -44,7 +44,7 @@ public interface QueryResultService {
 
     /**
      * 解析当前会话的外部或旧内联结果并重新校验来源权限，返回 SQL、来源、行数和有效期等描述。
-     * 不加载数据行；与完整解析一样拒绝越权、过期及截断结果，供报告来源追溯使用。
+     * 不加载数据行；与完整解析一样拒绝越权、缺失及截断结果，供报告来源追溯使用。
      */
     QuerySnapshotBo resolveMetadata(String resultId, List<Msg> messages, ToolCallContext context);
 }

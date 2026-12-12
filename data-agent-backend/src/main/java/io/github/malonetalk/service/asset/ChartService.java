@@ -28,13 +28,13 @@ public interface ChartService {
 
     /**
      * 根据来源 resultId 重新授权并加载当前会话的完整结果，校验 spec 的图表字段、数据和载荷大小。
-     * 保存只含规格、归属和来源 ID 的图表描述，返回投影后的图表数据；图表有效期不超过来源快照。
+     * 在当前会话目录保存只含规格、归属和来源 ID 的图表描述，返回投影后的图表数据。
      */
     ChartPayloadBo generate(
             String resultId, ChartSpecBo spec, List<Msg> messages, ToolCallContext context);
 
     /**
-     * 按图表 resultId 读取已保存规格，检查归属和有效期后重新授权来源结果，组装可展示图表。
+     * 在当前 session 中按图表 resultId 读取已保存规格，检查用户与会话归属后重新授权来源结果，组装可展示图表。
      * 文件描述不存在时从 messages 兼容解析旧引用；只沿用旧规格和来源，不信任旧消息中的内联数据。
      */
     ChartPayloadBo resolve(String resultId, List<Msg> messages, ToolCallContext context);
