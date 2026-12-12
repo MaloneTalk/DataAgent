@@ -137,13 +137,12 @@ public class ExecutePythonTool implements DataAgentTool {
                         }
                         permissions.require(ctx.userId(), PermissionEnum.ASSET_EXPORT_CREATE);
                     }
-                    QuerySnapshotBo source =
-                            queryResults.resolve(resultId, memory.getMessages(), ctx);
-
                     if (!semaphore.tryAcquire()) {
                         return failure("Error: too many concurrent Python executions.");
                     }
                     try {
+                        QuerySnapshotBo source =
+                                queryResults.resolve(resultId, memory.getMessages(), ctx);
                         return doExecute(code, source, format, ctx);
                     } finally {
                         semaphore.release();

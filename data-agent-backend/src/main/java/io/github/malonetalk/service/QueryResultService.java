@@ -23,6 +23,7 @@ import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.ToolResultBlock;
 import io.github.malonetalk.agent.SessionService;
 import io.github.malonetalk.agent.ToolCallContext;
+import io.github.malonetalk.agent.datasource.QueryResult;
 import io.github.malonetalk.agent.datasource.SqlExecutor;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
@@ -31,10 +32,12 @@ import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.SqlToolMetadataBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -51,29 +54,74 @@ public class QueryResultService {
     private final SessionService sessions;
 
     public QuerySnapshotBo resolve(String resultId, List<Msg> messages, ToolCallContext context) {
+        return resolve(resultId, messages, context, metadata -> {});
+    }
+
+    /** Supplies authorized, row-free metadata before loading rows; rejection aborts the load. */
+    public QuerySnapshotBo resolve(
+            String resultId,
+            List<Msg> messages,
+            ToolCallContext context,
+            Consumer<QuerySnapshotBo> beforeLoad) {
+        return resolve(resultId, messages, context, true, beforeLoad);
+    }
+
+    /** Resolves authorized provenance without reading or retaining result rows. */
+    public QuerySnapshotBo resolveMetadata(
+            String resultId, List<Msg> messages, ToolCallContext context) {
+        return resolve(resultId, messages, context, false, metadata -> {});
+    }
+
+    private QuerySnapshotBo resolve(
+            String resultId,
+            List<Msg> messages,
+            ToolCallContext context,
+            boolean includeRows,
+            Consumer<QuerySnapshotBo> beforeLoad) {
         var stored = snapshots.findMetadata(resultId, context);
         if (stored.isPresent()) {
-            return snapshots.loadRows(authorize(stored.get(), context));
+            var snapshot = authorize(stored.get(), context);
+            beforeLoad.accept(snapshot);
+            return includeRows ? snapshots.loadRows(snapshot) : snapshot;
         }
         var block = find(resultId, QuerySnapshotBo.METADATA_KEY, messages);
-        if (block.getMetadata().get(QuerySnapshotBo.METADATA_KEY) instanceof Map<?, ?> reference
-                && Boolean.TRUE.equals(reference.get("storedExternally"))) {
+        var reference = (Map<?, ?>) block.getMetadata().get(QuerySnapshotBo.METADATA_KEY);
+        if (Boolean.TRUE.equals(reference.get("storedExternally"))) {
             throw BusinessException.of(
                     ErrorCode.BAD_REQUEST,
                     "Result has expired or is unavailable. Execute the source query again for a new"
                             + " Result ID.");
         }
         var snapshot =
-                objectMapper.convertValue(
-                        block.getMetadata().get(QuerySnapshotBo.METADATA_KEY),
-                        QuerySnapshotBo.class);
+                objectMapper.convertValue(withoutInlineRows(reference), QuerySnapshotBo.class);
         var source =
                 Optional.ofNullable(snapshot.source())
                         .orElseGet(
-                                () ->
-                                        objectMapper.convertValue(
-                                                block.getMetadata(), SqlToolMetadataBo.class));
-        return authorize(snapshot.toBuilder().source(source).build(), context);
+                                () -> {
+                                    var metadata = new LinkedHashMap<>(block.getMetadata());
+                                    metadata.remove(QuerySnapshotBo.METADATA_KEY);
+                                    return objectMapper.convertValue(
+                                            metadata, SqlToolMetadataBo.class);
+                                });
+        var metadata = authorize(snapshot.toBuilder().source(source).build(), context);
+        beforeLoad.accept(metadata);
+        return includeRows
+                ? metadata.toBuilder()
+                        .result(
+                                objectMapper.convertValue(
+                                        reference.get("result"), QueryResult.class))
+                        .build()
+                : metadata;
+    }
+
+    private Map<?, ?> withoutInlineRows(Map<?, ?> snapshot) {
+        Map<Object, Object> metadata = new LinkedHashMap<>(snapshot);
+        if (snapshot.get("result") instanceof Map<?, ?> result) {
+            Map<Object, Object> summary = new LinkedHashMap<>(result);
+            summary.put("rows", List.of());
+            metadata.put("result", summary);
+        }
+        return metadata;
     }
 
     /** Authorizes the file using one metadata lookup without loading its rows. */

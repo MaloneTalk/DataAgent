@@ -54,39 +54,65 @@ public class ReportContentService {
             throw invalid("Report contains a malformed result reference.");
         }
         Matcher matcher = REFERENCE.matcher(markdown);
-        Map<String, QuerySnapshotBo> sources = new LinkedHashMap<>();
+        Map<String, QuerySnapshotBo> sourceMetadata = new LinkedHashMap<>();
+        Map<String, String> renderedTables = new LinkedHashMap<>();
         StringBuilder content = new StringBuilder();
         while (matcher.find()) {
             String resultId = matcher.group(2);
             String replacement;
             if ("chart".equals(matcher.group(1))) {
                 var chart = charts.resolve(resultId, messages, context);
-                sources.computeIfAbsent(
-                        chart.sourceResultId(), id -> results.resolve(id, messages, context));
+                sourceMetadata.computeIfAbsent(
+                        chart.sourceResultId(),
+                        id -> results.resolveMetadata(id, messages, context));
                 replacement = converter.chart(chart);
             } else {
-                var snapshot =
-                        sources.computeIfAbsent(
-                                resultId, id -> results.resolve(id, messages, context));
-                replacement = converter.table(snapshot);
+                replacement =
+                        renderedTables.computeIfAbsent(
+                                resultId, id -> renderTable(id, messages, context, sourceMetadata));
             }
             matcher.appendReplacement(content, Matcher.quoteReplacement(replacement));
         }
         matcher.appendTail(content);
-        if (sources.isEmpty()) {
+        if (sourceMetadata.isEmpty()) {
             throw invalid("Report requires valid result references from this conversation.");
         }
-        for (var snapshot : List.copyOf(sources.values())) {
+        for (var snapshot : List.copyOf(sourceMetadata.values())) {
             String sourceId = snapshot.sourceResultId();
-            while (StringUtils.hasText(sourceId) && !sources.containsKey(sourceId)) {
-                var source = results.resolve(sourceId, messages, context);
-                sources.put(sourceId, source);
+            while (StringUtils.hasText(sourceId) && !sourceMetadata.containsKey(sourceId)) {
+                var source = results.resolveMetadata(sourceId, messages, context);
+                sourceMetadata.put(sourceId, source);
                 sourceId = source.sourceResultId();
             }
         }
         content.append("\n\n## 数据来源\n");
-        sources.values().forEach(source -> content.append(converter.provenance(source)));
+        sourceMetadata.values().forEach(source -> content.append(converter.provenance(source)));
         return content.toString();
+    }
+
+    private String renderTable(
+            String resultId,
+            List<Msg> messages,
+            ToolCallContext context,
+            Map<String, QuerySnapshotBo> sourceMetadata) {
+        var snapshot =
+                results.resolve(
+                        resultId,
+                        messages,
+                        context,
+                        metadata -> {
+                            requireTableSize(metadata);
+                            sourceMetadata.put(resultId, metadata);
+                        });
+        return converter.table(snapshot);
+    }
+
+    private void requireTableSize(QuerySnapshotBo metadata) {
+        if (metadata.result().totalRows() > 200) {
+            throw invalid(
+                    "Report tables support at most 200 rows. Aggregate the result in Python or"
+                            + " export the complete data to a file.");
+        }
     }
 
     private BusinessException invalid(String message) {

@@ -59,12 +59,6 @@ public class ReportContentConverter {
 
     public String table(QuerySnapshotBo snapshot) {
         var result = snapshot.result();
-        if (result.rows().size() > 200) {
-            throw BusinessException.of(
-                    ErrorCode.BAD_REQUEST,
-                    "Report tables support at most 200 rows. Aggregate the result in Python or"
-                            + " export the complete data to a file.");
-        }
         StringBuilder table = new StringBuilder("\n\n");
         if (result.rows().isEmpty()) {
             table.append("（无数据）\n");
@@ -96,7 +90,7 @@ public class ReportContentConverter {
                 .append(text(Optional.ofNullable(snapshot.queriedAt()).orElse("未知（历史结果未记录）")))
                 .append("\n")
                 .append("- 返回行数：")
-                .append(snapshot.result().rows().size())
+                .append(snapshot.result().totalRows())
                 .append("；是否截断：")
                 .append(snapshot.result().truncated() ? "是" : "否")
                 .append("\n")
