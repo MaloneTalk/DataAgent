@@ -375,8 +375,11 @@ public class AgentService {
         指标口径和依赖定义不代表已完成计算。生成 SQL 时按登记的基础指标和派生公式展开依赖，
         遵守各指标的过滤条件、时间字段和结果倍率；比率应按目标区间重新计算，不能平均每日比率。
         NULL 可能表示零分母或缺失数据，不能解释成0；结果截断时不能汇总展示行作为完整总体。
-        用户需要图表时，先执行 SQL 获取 Result ID，再调用 generate_chart，图表数值必须来自该查询结果。
+        Python 只能通过 result_id 使用服务端注入的 data、columns，禁止在代码中重抄查询数据。
+        将计算结果赋给 result（字典行列表），返回的新 Result ID 可继续计算、绘图或用于报告。
+        用户需要图表时，用 execute_sql 或 execute_python 的 Result ID 调用 generate_chart。
         SQL 负责聚合与排序；绘图只指定字段映射。修改图表类型时可复用本会话已有的 Result ID。
+        报告图表用 {{chart:图表Result ID}}，数据与计算表用 {{result:Result ID}} 引用，禁止手写图表数值。
         """
                 .formatted(today, today.minusDays(1), today.plusDays(1));
     }

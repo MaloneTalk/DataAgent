@@ -23,6 +23,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.malonetalk.agent.datasource.QueryResult;
 import io.github.malonetalk.model.bo.ChartPayloadBo;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,12 +42,22 @@ public class ChartConverter {
     public Optional<Map<String, Object>> snapshot(String sql, QueryResult result)
             throws JsonProcessingException {
         List<Map<String, Object>> rows = result.rows().stream().map(this::jsonRow).toList();
-        var snapshot =
-                new QuerySnapshotBo(
-                        UUID.randomUUID().toString(),
-                        sql,
-                        new QueryResult(
-                                result.columns(), rows, result.totalRows(), result.truncated()));
+        return snapshot(
+                QuerySnapshotBo.builder()
+                        .resultId(UUID.randomUUID().toString())
+                        .originalSql(sql)
+                        .result(
+                                new QueryResult(
+                                        result.columns(),
+                                        rows,
+                                        result.totalRows(),
+                                        result.truncated()))
+                        .queriedAt(Instant.now().toString())
+                        .build());
+    }
+
+    public Optional<Map<String, Object>> snapshot(QuerySnapshotBo snapshot)
+            throws JsonProcessingException {
         Map<String, Object> value = toMetadata(snapshot);
         return objectMapper.writeValueAsBytes(value).length <= MAX_SNAPSHOT_BYTES
                 ? Optional.of(value)
@@ -76,7 +87,7 @@ public class ChartConverter {
                                     return converted;
                                 })
                         .toList();
-        return toMetadata((Object) new ChartPayloadBo(spec, rows));
+        return toMetadata((Object) chart.toBuilder().rows(rows).build());
     }
 
     private Map<String, Object> jsonRow(Map<String, Object> row) {

@@ -47,7 +47,9 @@ class ChartConverterTest {
                         .yFields(List.of("amount"))
                         .seriesField("pie".equals(chartType) ? "" : "group")
                         .build();
-        var metadata = new ChartConverter(mapper).toMetadata(new ChartPayloadBo(spec, rows));
+        var metadata =
+                new ChartConverter(mapper)
+                        .toMetadata(ChartPayloadBo.builder().spec(spec).rows(rows).build());
         var restored = mapper.readValue(mapper.writeValueAsString(metadata), ChartPayloadBo.class);
 
         for (int i = 0; i < rows.size(); i++) {

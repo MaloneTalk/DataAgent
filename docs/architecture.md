@@ -92,7 +92,7 @@ Web 聊天生成期间显示「停止」按钮。点击后先请求 `POST /api/a
 
 `agent.provenance` 从服务端工具事件构建证据，并按 `(sessionId, answerId)` 保存到 `answer_provenance`。调用 `execute_sql`、`export_table`、`get_metric_caliber` 或 `execute_python` 时会生成记录；正常结束标记 `COMPLETE`，中断或异常标记 `PARTIAL`，只进行纯文本回答时不一定有证据。
 
-证据包含原始 SQL、实际执行 SQL、返回行数与截断标志、指标引用、Python 执行状态，以及可解析的表列来源。表列解析使用执行时的授权列快照；Python 内联数据与 SQL 结果尚未逐值核对。证据展示入口为「资产管理 → 数据证据」，分页接口为 `GET /api/agent/evidence`，可按 `sessionId`、`answerId` 过滤。
+证据包含原始 SQL、实际执行 SQL、返回行数与截断标志、指标引用、Python 执行状态，以及可解析的表列来源。表列解析使用执行时的授权列快照；Python 通过 `result_id` 读取服务端注入的快照，派生结果保留来源引用、计算代码及原查询时间。证据展示入口为「资产管理 → 数据证据」，分页接口为 `GET /api/agent/evidence`，可按 `sessionId`、`answerId` 过滤。
 
 ## 3. 后端模块划分（按职责）
 
@@ -187,10 +187,10 @@ HTTP server span
 | `get_domains` / `get_tables` / `get_table_schema` | 读取指定数据源的领域、表与字段语义，按当前用户的数据范围过滤；`get_table_schema` 可传 `target_tables` 同时查询关联路径；多数据源时必须传 `datasource_id` |
 | `get_metric_caliber` | 按 `metric_key` 精确查询或 `hint` 名称 / 别名检索指标，返回业务属性和完整依赖口径；歧义需澄清；多数据源时必须传 `datasource_id` |
 | `execute_sql` | 仅执行通过表列授权、指标澄清检查与 JOIN 校验的 SELECT；最多返回 200 行，超时 30 秒；无 LIMIT/FETCH 时包装查询探测第 201 行，判断截断；多数据源时必须传 `datasource_id` |
-| `generate_chart` | 用本会话 SQL 结果生成柱状图、折线图、饼图或散点图；重新检查 SQL 与数据权限，结果非空且未截断，最多 20 条系列；见 [charts.md](charts.md) |
-| `execute_python` | 调用后端环境的 `python3 -I`，代码内联数据并打印结果；30 秒超时，单实例最多 5 个并发执行 |
+| `generate_chart` | 用本会话 SQL 或 Python 结果引用生成柱状图、折线图、饼图或散点图；重新检查 SQL 与数据权限，结果非空且未截断，最多 20 条系列；见 [charts.md](charts.md) |
+| `execute_python` | 接收 `result_id`，服务端注入 `data`（字典行列表）和 `columns`；代码将计算结果赋给 `result`（字典行列表），成功后返回可继续计算、绘图或生成报告的新 Result ID；`python3 -I`，30 秒超时，最多 5 个并发 |
 | `export_table` | 授权后导出 CSV；最多 10000 行，超限报错，查询超时 120 秒；多数据源时必须传 `datasource_id` |
-| `generate_report` | 保存 Markdown 报告，供报告资产页查看 |
+| `generate_report` | 保存 Markdown 报告；`{{chart:Result ID}}` 复用图表，`{{result:Result ID}}` 插入查询或计算表，服务端解析并附来源信息，拒绝手写图表配置 |
 | `ask_user` | 挂起并等待用户澄清，前端以 `toolResults` 继续会话 |
 | `get_date_info` | 日期、星期、节假日、调休与日期差查询 |
 

@@ -1,6 +1,6 @@
 # 交互图表
 
-聊天中的 `generate_chart` 工具可以将本会话 `execute_sql` 的真实查询结果绘制成图表。前端使用 ECharts 展示，支持柱状图、折线图、饼图和散点图。
+聊天中的 `generate_chart` 工具可以将本会话 `execute_sql` 或 `execute_python` 的真实结果绘制成图表。前端使用 ECharts 展示，支持柱状图、折线图、饼图和散点图。
 
 ## 使用方式
 
@@ -16,7 +16,7 @@ Agent 先在 SQL 中完成聚合、筛选与排序，再使用返回的 `Result 
 
 ## 工具参数
 
-以下是 Agent 调用 `generate_chart` 的参数示例；`result_id` 必须替换为本会话 `execute_sql` 返回的值，字段名必须与查询结果列名或别名完全一致：
+以下是 Agent 调用 `generate_chart` 的参数示例；`result_id` 必须替换为本会话 `execute_sql` 或 `execute_python` 返回的值，字段名必须与结果列名或别名完全一致：
 
 ```json
 {
@@ -31,7 +31,7 @@ Agent 先在 SQL 中完成聚合、筛选与排序，再使用返回的 `Result 
 
 | 参数 | 必填 | 说明 |
 | --- | --- | --- |
-| `result_id` | 是 | 本会话内的 SQL 结果引用，不能引用其他会话的结果 |
+| `result_id` | 是 | 本会话内的 SQL 或 Python 结果引用，不能引用其他会话的结果 |
 | `chart_type` | 是 | `bar`、`line`、`pie` 或 `scatter` |
 | `title` | 是 | 图表标题 |
 | `x_field` | 是 | 分类字段；散点图中为数值横轴 |
@@ -52,11 +52,19 @@ Agent 先在 SQL 中完成聚合、筛选与排序，再使用返回的 `Result 
 
 查询结果必须非空且未截断。`execute_sql` 最多返回 200 行；需要展示更多原始记录时，应先在 SQL 中按业务维度聚合或筛选。不要只截取部分记录来绘制声称覆盖全量数据的图表。
 
-SQL 结果快照序列化后最多为 256 KiB。超限时 SQL 查询仍返回文本结果，但不保存绘图快照，并提示 `Chart snapshot exceeds size limit`；减少查询列或聚合后重查。没有结果快照的 SQL 需要重新执行后才能绘图。
+结果快照序列化后最多为 256 KiB。超限时 SQL 查询仍返回文本结果，但不保存快照，并提示 `Result snapshot exceeds size limit`；减少查询列或聚合后重查。Python 结果超限时执行失败，不返回可引用的 Result ID。
+
+## Python 与报告复用
+
+`execute_python` 必须传 `result_id` 和 `code`，服务端将对应快照注入为 `data`、`columns`。例如 `result = [{"total": sum(row["sales"] for row in data)}]`。禁止在代码中重抄查询数据；返回的 `result` 必须是字段一致、值为 JSON 标量的字典行列表，非有限数值会报错。新 Result ID 可继续传给 Python、图表或报告；截断结果不能进入这些步骤。
+
+`generate_chart` 返回图表自己的 Result ID。报告正文用 `{{chart:图表Result ID}}` 插入已有图表，`{{result:SQL或Python的Result ID}}` 插入结果表；服务端重新授权并展开引用，不接受模型手写的 ECharts 配置。每份引用保留数据源、原始及实际执行 SQL（含筛选条件）、查询时间、截断状态，Python 结果另保留上游引用与计算代码；报告来源附录沿引用收录全部上游步骤。查询时间表示快照获取时间，不代表源表的最新更新时间；更新数据需重新执行 SQL。
+
+服务端校验数据引用、权限、执行状态和结果结构；Python 公式与报告文字结论仍需按业务口径审阅，保留的代码用于追溯计算过程。
 
 ## 流式传输与历史
 
-成功绘图沿用 `tool_result` 事件：`toolResult.name` 为 `generate_chart`，`toolResult.chart` 包含 `spec` 和 `rows`，没有独立的 `chart` SSE 事件。`spec` 使用 `chartType`、`title`、`xField`、`yFields`、`seriesField` 等驼峰字段名。
+成功绘图沿用 `tool_result` 事件：`toolResult.name` 为 `generate_chart`，`toolResult.chart` 包含 `resultId`、`sourceResultId`、`spec` 和 `rows`，没有独立的 `chart` SSE 事件。`spec` 使用 `chartType`、`title`、`xField`、`yFields`、`seriesField` 等驼峰字段名。
 
 图表随工具结果保存到会话，历史回放会重新渲染。图表展示在聊天消息中，当前没有独立的图表资产页，也未通过 `/agent/**` REST 接口暴露 `generate_chart`。外部接入能力见 [外部 Agent 接入](external-agent.md)。
 

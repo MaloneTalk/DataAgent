@@ -90,7 +90,7 @@ public class ExecuteSqlTool implements DataAgentTool {
                     String reference =
                             snapshot.map(value -> "Result ID: " + value.get("resultId") + "\n")
                                     .orElse(
-                                            "Chart snapshot exceeds size limit. Select fewer"
+                                            "Result snapshot exceeds size limit. Select fewer"
                                                     + " columns or aggregate the SQL.\n");
                     return new ToolResultBo(
                             reference + formatResult(execution.result()), resultMetadata);

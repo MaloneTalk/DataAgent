@@ -15,7 +15,10 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { marked, Renderer } from 'marked';
 import { downloadBlob } from './download';
+import { buildChartOption } from './chartOption';
+import type { ChartPayload } from '@/api/agent';
 
 const REPORT_CSS = `
 * { box-sizing: border-box; }
@@ -51,61 +54,58 @@ hr { border: none; border-top: 1px solid #e5e7eb; margin: 12px 0; }
 
 const REPORT_JS = `
 window.onload = function() {
-  var rawDiv = document.getElementById('raw-markdown');
-  if (!rawDiv) return;
-  var rawText = rawDiv.innerText;
-
-  var renderer = new marked.Renderer();
-  renderer.code = function(code, language) {
-    if (language === 'echarts' || language === 'json') {
-      var id = 'chart_' + Math.random().toString(36).substr(2, 9);
-      return '<div id="' + id + '" class="chart-box" data-option="' + encodeURIComponent(code) + '"></div>';
+  if (typeof echarts === 'undefined') return;
+  document.querySelectorAll('.chart-box[data-option]').forEach(function(box) {
+    try {
+      var option = JSON.parse(decodeURIComponent(box.getAttribute('data-option')));
+      var chart = echarts.init(box);
+      chart.setOption(option);
+    } catch(e) {
+      box.classList.add('chart-error');
+      box.textContent = '图表渲染错误：' + e.message;
     }
-    return '<pre><code class="language-' + (language || '') + '">' + code + '</code></pre>';
-  };
-
-  document.getElementById('render-target').innerHTML = marked.parse(rawText, { renderer: renderer });
-
-  if (typeof echarts !== 'undefined') {
-    document.querySelectorAll('.chart-box').forEach(function(box) {
-      var optionStr = box.getAttribute('data-option');
-      if (!optionStr) return;
-      try {
-        var option = new Function('return ' + decodeURIComponent(optionStr))();
-        var chart = echarts.init(box);
-        chart.setOption(option);
-      } catch(e) {
-        box.innerHTML = '<div class="chart-error"><b>图表渲染错误</b><br/>' + e.message + '</div>';
-      }
-    });
-  }
+  });
 };
 `;
 
-export function buildReportHtml(title: string, markdownContent: string): string {
-  const escapedTitle = title
+function escapeHtml(value: string): string {
+  return value
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
 
-  const escapedContent = markdownContent.replace(/<\/script>/g, '<\\/script>');
+export function buildReportHtml(title: string, markdownContent: string): string {
+  const renderer = new Renderer();
+  renderer.html = ({ text }) => escapeHtml(text);
+  renderer.code = ({ text, lang }) => {
+    if (lang === 'data-agent-chart' || lang === 'echarts' || lang === 'json') {
+      try {
+        const option =
+          lang === 'data-agent-chart'
+            ? JSON.stringify(buildChartOption(JSON.parse(text) as ChartPayload))
+            : text;
+        return `<div class="chart-box" data-option="${encodeURIComponent(option)}"></div>`;
+      } catch (error) {
+        return `<div class="chart-box chart-error">图表渲染错误：${escapeHtml(String(error))}</div>`;
+      }
+    }
+    return `<pre><code class="language-${escapeHtml(lang || '')}">${escapeHtml(text)}</code></pre>`;
+  };
+  const content = marked.parse(markdownContent, { renderer, async: false });
 
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>${escapedTitle}</title>
+<title>${escapeHtml(title)}</title>
 <style>${REPORT_CSS}</style>
-<script src="https://cdn.jsdelivr.net/npm/marked@4.3.0/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
 </head>
 <body>
-<div class="container">
-<div id="raw-markdown" style="display:none;">${escapedContent}</div>
-<div id="render-target"></div>
-</div>
+<div class="container">${content}</div>
 <script>${REPORT_JS}</script>
 </body>
 </html>`;

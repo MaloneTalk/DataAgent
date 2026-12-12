@@ -50,15 +50,17 @@ public class GenerateChartTool implements DataAgentTool {
             converter = ToolResultBoConverter.class,
             description =
                     """
-                    根据本会话 execute_sql 的真实查询结果生成交互图表，图表会直接展示在聊天中。
-                    必须先执行 SQL 并获得 Result ID，再调用本工具；只填写图表类型和字段映射，不传数据或代码。
+                    根据本会话 execute_sql 或 execute_python 的真实结果生成交互图表，图表会直接展示在聊天中。
+                    必须先获得 Result ID，再调用本工具；只填写图表类型和字段映射，不传数据或代码。
                     SQL 应先完成聚合和 ORDER BY；截断、空结果或重复维度需要先调整 SQL。
                     支持 bar、line、pie、scatter。折线图和柱状图支持多个指标及可选分组。
                     饼图仅支持一个非负指标且不分组；散点图要求横纵轴均为数值。
-                    改图时可复用同一个 Result ID。成功后无需重复输出图表配置或数据。
+                    改图时可复用同一个 Result ID。成功返回图表 Result ID，可在报告中用 {{chart:Result ID}} 引用。
                     """)
     public ToolResultBo generateChart(
-            @ToolParam(name = "result_id", description = "Result ID returned by execute_sql")
+            @ToolParam(
+                            name = "result_id",
+                            description = "Result ID returned by execute_sql or execute_python")
                     String resultId,
             @ToolParam(name = "chart_type", description = "bar, line, pie or scatter")
                     String chartType,
@@ -90,7 +92,7 @@ public class GenerateChartTool implements DataAgentTool {
                     var chart =
                             chartService.generate(resultId, spec, memory.getMessages(), context);
                     return new ToolResultBo(
-                            "Chart generated: " + title,
+                            "Result ID: " + chart.resultId() + "\nChart generated: " + title,
                             Map.of(ChartPayloadBo.METADATA_KEY, converter.toMetadata(chart)));
                 });
     }

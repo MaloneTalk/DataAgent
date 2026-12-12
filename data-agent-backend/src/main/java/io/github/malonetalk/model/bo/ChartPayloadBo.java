@@ -19,7 +19,10 @@ package io.github.malonetalk.model.bo;
 
 import java.util.List;
 import java.util.Map;
+import lombok.Builder;
 
-public record ChartPayloadBo(ChartSpecBo spec, List<Map<String, Object>> rows) {
+@Builder(toBuilder = true)
+public record ChartPayloadBo(
+        String resultId, String sourceResultId, ChartSpecBo spec, List<Map<String, Object>> rows) {
     public static final String METADATA_KEY = "chart";
 }

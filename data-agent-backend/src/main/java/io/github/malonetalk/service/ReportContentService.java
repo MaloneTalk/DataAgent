@@ -1,0 +1,95 @@
+/*
+ * Copyright (C) 2026 github.com/MaloneTalk
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * limitations under the License.
+ */
+package io.github.malonetalk.service;
+
+import io.agentscope.core.message.Msg;
+import io.github.malonetalk.agent.ToolCallContext;
+import io.github.malonetalk.exception.BusinessException;
+import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.model.bo.QuerySnapshotBo;
+import io.github.malonetalk.model.converter.ReportContentConverter;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+/** Resolves report references through the same permission checks used by Python and charts. */
+@Service
+@RequiredArgsConstructor
+public class ReportContentService {
+    private static final Pattern REFERENCE = Pattern.compile("\\{\\{(chart|result):([^{}\\s]+)}}");
+    private static final Pattern RAW_CHART =
+            Pattern.compile("(?i)(?:`{3,}|~{3,})\\s*(?:echarts|json|data-agent-chart)\\b");
+    private final ChartService charts;
+    private final QueryResultService results;
+    private final ReportContentConverter converter;
+
+    public String resolve(String markdown, List<Msg> messages, ToolCallContext context) {
+        if (!StringUtils.hasText(markdown) || RAW_CHART.matcher(markdown).find()) {
+            throw invalid(
+                    "Use {{chart:Result ID}} or {{result:Result ID}}; raw chart configurations are"
+                            + " not allowed.");
+        }
+        String withoutReferences = REFERENCE.matcher(markdown).replaceAll("");
+        if (withoutReferences.contains("{{chart:") || withoutReferences.contains("{{result:")) {
+            throw invalid("Report contains a malformed result reference.");
+        }
+        Matcher matcher = REFERENCE.matcher(markdown);
+        Map<String, QuerySnapshotBo> sources = new LinkedHashMap<>();
+        StringBuilder content = new StringBuilder();
+        while (matcher.find()) {
+            String resultId = matcher.group(2);
+            String replacement;
+            if ("chart".equals(matcher.group(1))) {
+                var chart = charts.resolve(resultId, messages, context);
+                sources.computeIfAbsent(
+                        chart.sourceResultId(), id -> results.resolve(id, messages, context));
+                replacement = converter.chart(chart);
+            } else {
+                var snapshot =
+                        sources.computeIfAbsent(
+                                resultId, id -> results.resolve(id, messages, context));
+                replacement = converter.table(snapshot);
+            }
+            matcher.appendReplacement(content, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(content);
+        if (sources.isEmpty()) {
+            throw invalid("Report requires valid result references from this conversation.");
+        }
+        for (var snapshot : List.copyOf(sources.values())) {
+            String sourceId = snapshot.sourceResultId();
+            while (StringUtils.hasText(sourceId) && !sources.containsKey(sourceId)) {
+                var source = results.resolve(sourceId, messages, context);
+                sources.put(sourceId, source);
+                sourceId = source.sourceResultId();
+            }
+        }
+        content.append("\n\n## 数据来源\n");
+        sources.values().forEach(source -> content.append(converter.provenance(source)));
+        return content.toString();
+    }
+
+    private BusinessException invalid(String message) {
+        return BusinessException.of(ErrorCode.BAD_REQUEST, message);
+    }
+}
