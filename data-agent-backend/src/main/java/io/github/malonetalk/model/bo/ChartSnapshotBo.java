@@ -15,23 +15,17 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.model.po;
+package io.github.malonetalk.model.bo;
 
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
 import java.time.LocalDateTime;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
+import lombok.Builder;
 
-@Data
-@EqualsAndHashCode(callSuper = true)
-@TableName("result_snapshot")
-public class ResultSnapshotPo extends BasePo {
-    @TableId private String id;
-    private Integer userId;
-    private String sessionId;
-    private String metadataJson;
-    private String outputFormat;
-    private Long byteSize;
-    private LocalDateTime expiresAt;
-}
+/** 图表快照只保存来源与展示规格，数据行在每次展示时从已授权的来源快照读取。 */
+@Builder
+public record ChartSnapshotBo(
+        String resultId,
+        String sourceResultId,
+        ChartSpecBo spec,
+        int userId,
+        String sessionId,
+        LocalDateTime expiresAt) {}

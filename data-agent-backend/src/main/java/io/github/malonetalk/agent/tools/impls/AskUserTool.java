@@ -35,10 +35,13 @@ public class AskUserTool implements DataAgentTool {
             name = ToolCallConstants.ASK_USER,
             converter = ToolResultBoConverter.class,
             description =
-                    "Ask the user a question when an operation is unclear or requires"
-                            + " confirmation. Execution resumes after the user responds.")
+                    """
+                    当业务口径、数据范围、指标选择或操作意图不明确时，向用户提出具体问题并等待答复。
+                    问题应列明需要确认的选项和差异，不能替用户猜测指标或扩大数据范围。
+                    此工具会挂起当前执行，收到用户回复后续接；它不查询数据，也不代表分析已完成。
+                    """)
     public ToolResultBo askUser(
-            @ToolParam(name = "question", description = "The question to ask the user.")
+            @ToolParam(name = "question", description = "需要用户确认的问题；给出必要背景、候选项和差异，避免重复询问已明确的信息。")
                     String question) {
         log.info("Agent asks user: {}", question);
         throw new ToolSuspendException(question);

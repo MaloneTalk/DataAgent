@@ -17,235 +17,188 @@
  */
 package io.github.malonetalk.service.asset.impl;
 
-import static io.github.malonetalk.exception.ExceptionResponseMapper.sqlErrorCode;
-
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.github.malonetalk.entity.TableExport;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
-import io.github.malonetalk.infrastructure.datasource.DynamicDataSourceManager;
-import io.github.malonetalk.infrastructure.execution.ChatExecutionRegistry.Execution;
-import io.github.malonetalk.infrastructure.execution.ChatExecutionRegistry.QueryTask;
-import io.github.malonetalk.infrastructure.sql.SqlExecutor;
+import io.github.malonetalk.infrastructure.result.ResultExportFileStore;
 import io.github.malonetalk.mapper.TableExportMapper;
 import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.PageResponse;
+import io.github.malonetalk.model.bo.QueryResult;
+import io.github.malonetalk.model.bo.ResultSnapshotMetadataBo;
 import io.github.malonetalk.model.bo.TableExportCommandBo;
 import io.github.malonetalk.model.bo.TableExportResource;
 import io.github.malonetalk.model.bo.TableExportResponse;
 import io.github.malonetalk.model.bo.TableExportResultBo;
-import io.github.malonetalk.model.converter.JdbcCsvValueConverter;
+import io.github.malonetalk.model.bo.ToolCallContext;
+import io.github.malonetalk.model.converter.TableExportConverter;
 import io.github.malonetalk.model.dto.TableExportPageQuery;
-import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.service.asset.ResultSnapshotService;
 import io.github.malonetalk.service.asset.TableExportService;
 import io.github.malonetalk.service.session.SessionOwnershipService;
 import io.github.malonetalk.utils.RequestAssertUtils;
 import io.github.malonetalk.utils.SemanticUtils;
-import java.io.BufferedWriter;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
-import java.nio.charset.StandardCharsets;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
-import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+/** 以 resultId 管理快照附件；历史数据库导出仅保留列表与下载，不再写入或删除。 */
 @Service
 @RequiredArgsConstructor
 public class TableExportServiceImpl implements TableExportService {
-
-    private static final int QUERY_TIMEOUT_SECONDS = 120;
     private static final int MAX_TITLE_LENGTH = 255;
     private static final int MAX_EXPORT_ROWS = 10_000;
-
-    private final TableExportMapper tableExportMapper;
-    private final DynamicDataSourceManager dynamicDataSourceManager;
-    private final SqlExecutor sqlExecutor;
-    private final SessionOwnershipService sessionService;
-    private final JdbcCsvValueConverter jdbcCsvValueConverter;
+    private final TableExportMapper legacyExports;
+    private final SessionOwnershipService ownership;
+    private final ResultSnapshotService snapshots;
+    private final ResultExportFileStore files;
+    private final TableExportConverter converter;
 
     @Override
     public TableExportResultBo create(TableExportCommandBo command) {
         var context = command.context();
-        String sessionId = context.sessionId();
-        Integer userId = context.userId();
-        DatasourcePo datasource = command.datasource();
-        String title = command.title();
-        String sql = command.sql();
-        Optional<Execution> execution = context.execution();
-        String exportSessionId =
-                RequestAssertUtils.requireNotBlank(sessionId, "sessionId cannot be blank.");
-        RequestAssertUtils.requireNonNull(datasource, "datasource cannot be null.");
-        String exportTitle = title == null || title.isBlank() ? "table-export" : title.trim();
-        if (exportTitle.length() > MAX_TITLE_LENGTH) {
-            exportTitle = exportTitle.substring(0, MAX_TITLE_LENGTH);
+        var snapshot = command.snapshot();
+        var source = snapshot.source();
+        RequestAssertUtils.requireNonNull(source, "Result source cannot be missing.");
+        ownership.requireOwnership(AccessScope.ownedBy(context.userId()), context.sessionId());
+        var metadata =
+                snapshots.requireAccessible(
+                        snapshot.resultId(), AccessScope.ownedBy(context.userId()));
+        if (!Objects.equals(metadata.sessionId(), context.sessionId()))
+            throw exportNotFound(snapshot.resultId());
+        requireExportable(snapshot.result());
+        try {
+            var attachment =
+                    files.publishCsv(
+                            snapshot.resultId(),
+                            snapshot.result(),
+                            exportTitle(command.title()),
+                            () -> checkCancelled(context, metadata));
+            return new TableExportResultBo(
+                    converter.fromSnapshot(metadata, attachment),
+                    source.executedSql(),
+                    source.authorizedColumns());
+        } catch (IOException exception) {
+            throw writeFailed(exception);
         }
-        sessionService.requireOwnership(AccessScope.ownedBy(userId), exportSessionId);
-        var authorized = sqlExecutor.authorizeSelect(datasource, sql, userId);
-        String safeSql = authorized.select().toString();
+    }
 
-        String exportId = UUID.randomUUID().toString();
-        CsvResult csv = writeCsv(datasource, safeSql, execution);
-        TableExport tableExport = new TableExport();
-        tableExport.setId(exportId);
-        tableExport.setSessionId(exportSessionId);
-        tableExport.setTitle(exportTitle);
-        tableExport.setRowCount(csv.rowCount());
-        tableExport.setCsvContent(csv.content());
-        tableExport.setCreateTime(LocalDateTime.now());
-        if (tableExportMapper.insert(tableExport) <= 0) {
-            throw BusinessErrorBuilder.forType(ErrorType.OPERATION_FAILED)
-                    .message("Failed to save table export.")
+    /** 不能把只有元数据或被截断的结果当作完整文件发布。 */
+    private void requireExportable(QueryResult result) {
+        if (result.truncated() || result.totalRows() != result.rows().size())
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message(
+                            "Export requires a complete, untruncated result. Aggregate or filter"
+                                    + " the source query first.")
                     .toException();
-        }
-        return new TableExportResultBo(
-                toResponse(tableExport), safeSql, authorized.authorizedColumns());
+        if (result.rows().size() > MAX_EXPORT_ROWS)
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message(
+                            "Export result exceeds "
+                                    + MAX_EXPORT_ROWS
+                                    + " rows. Filter or aggregate the result before exporting.")
+                    .toException();
+    }
+
+    private String exportTitle(String title) {
+        String resolved = title == null || title.isBlank() ? "table-export" : title.trim();
+        return resolved.length() > MAX_TITLE_LENGTH
+                ? resolved.substring(0, MAX_TITLE_LENGTH)
+                : resolved;
+    }
+
+    /** 文件转换沿用聊天取消信号；执行中到期的快照也不能发布新附件。 */
+    private void checkCancelled(ToolCallContext context, ResultSnapshotMetadataBo metadata) {
+        context.execution().ifPresent(execution -> execution.checkCancelled());
+        if (Thread.currentThread().isInterrupted())
+            throw BusinessErrorBuilder.forType(ErrorType.REQUEST_CANCELLED).toException();
+        if (!metadata.expiresAt().isAfter(LocalDateTime.now()))
+            throw BusinessErrorBuilder.forType(ErrorType.RESULT_UNAVAILABLE).toException();
     }
 
     @Override
     public PageResponse<TableExportResponse> getExportPage(
             TableExportPageQuery query, AccessScope scope) {
         String sessionId = SemanticUtils.trimToNull(query.sessionId());
-        if (sessionId != null) {
-            sessionService.requireOwnership(scope, sessionId);
-        }
-        int pageNumber = PageResponse.resolvePage(query.page());
-        int pageSize = PageResponse.resolvePageSize(query.pageSize());
-        IPage<TableExport> page =
-                tableExportMapper.selectPage(
-                        new Page<>(pageNumber, pageSize), sessionId, scope.userId().orElse(null));
-        List<TableExportResponse> responses =
-                page.getRecords().stream().map(this::toResponse).toList();
-        return PageResponse.of(responses, page.getTotal(), pageNumber, pageSize);
+        if (sessionId != null) ownership.requireOwnership(scope, sessionId);
+        int page = PageResponse.resolvePage(query.page());
+        int size = PageResponse.resolvePageSize(query.pageSize());
+        if (Boolean.TRUE.equals(query.legacy())) return legacyPage(sessionId, scope, page, size);
+        List<TableExportResponse> attachments =
+                snapshots.listAvailable().stream()
+                        .filter(
+                                metadata ->
+                                        scope.userId()
+                                                .map(id -> id.equals(metadata.userId()))
+                                                .orElse(true))
+                        .filter(
+                                metadata ->
+                                        sessionId == null || sessionId.equals(metadata.sessionId()))
+                        .flatMap(
+                                metadata ->
+                                        files.listAttachments(metadata).stream()
+                                                .map(
+                                                        attachment ->
+                                                                converter.fromSnapshot(
+                                                                        metadata, attachment)))
+                        .sorted(
+                                Comparator.comparing(TableExportResponse::createTime)
+                                        .reversed()
+                                        .thenComparing(TableExportResponse::id)
+                                        .thenComparing(TableExportResponse::format))
+                        .toList();
+        List<TableExportResponse> items =
+                attachments.stream().skip((long) (page - 1) * size).limit(size).toList();
+        return PageResponse.of(items, attachments.size(), page, size);
+    }
+
+    private PageResponse<TableExportResponse> legacyPage(
+            String sessionId, AccessScope scope, int page, int size) {
+        IPage<TableExport> records =
+                legacyExports.selectPage(
+                        new Page<>(page, size), sessionId, scope.userId().orElse(null));
+        return PageResponse.of(
+                records.getRecords().stream().map(converter::fromLegacy).toList(),
+                records.getTotal(),
+                page,
+                size);
     }
 
     @Override
     public TableExportResource findDownload(String id, AccessScope scope) {
-        TableExport tableExport = requireDownload(id);
-        sessionService.requireOwnership(scope, tableExport.getSessionId());
-        return new TableExportResource(id + ".csv", tableExport.getCsvContent());
+        RequestAssertUtils.requireNotBlank(id, "id cannot be blank.");
+        TableExport record = legacyExports.selectById(id);
+        if (record == null) throw exportNotFound(id);
+        ownership.requireOwnership(scope, record.getSessionId());
+        // 先授权轻量记录，再加载历史 BLOB，避免越权请求触发大字段读取。
+        TableExport content = legacyExports.selectDownloadById(id);
+        if (content == null || content.getCsvContent() == null) throw exportNotFound(id);
+        return new TableExportResource(id + ".csv", content.getCsvContent());
     }
 
     @Override
-    public void deleteById(String id, AccessScope scope) {
-        TableExport tableExport = requireExport(id);
-        sessionService.requireOwnership(scope, tableExport.getSessionId());
-        if (tableExportMapper.deleteById(id) == 0) {
-            throw exportNotFound(id);
+    public void deleteAttachment(String resultId, String format, AccessScope scope) {
+        var metadata = snapshots.requireAccessible(resultId, scope);
+        ownership.requireOwnership(scope, metadata.sessionId());
+        try {
+            files.deleteAttachment(resultId, format);
+        } catch (IOException exception) {
+            throw writeFailed(exception);
         }
     }
 
-    private CsvResult writeCsv(DatasourcePo datasource, String sql, Optional<Execution> execution) {
-        javax.sql.DataSource dataSource =
-                dynamicDataSourceManager.getOrCreateDataSource(datasource);
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        try (Connection conn = dataSource.getConnection();
-                PreparedStatement stmt =
-                        conn.prepareStatement(
-                                sql, ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
-                BufferedWriter writer =
-                        new BufferedWriter(
-                                new OutputStreamWriter(output, StandardCharsets.UTF_8))) {
-            stmt.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
-            // Bound buffering; MySQL streaming results cannot be stopped by Statement.cancel().
-            stmt.setMaxRows(MAX_EXPORT_ROWS + 1);
-            return sqlExecutor.executeStatement(
-                    datasource,
-                    stmt,
-                    execution,
-                    task -> {
-                        writer.write('\ufeff');
-                        int rowCount;
-                        try (ResultSet rs = stmt.executeQuery()) {
-                            rowCount = writeRows(writer, rs, task);
-                        }
-                        writer.flush();
-                        return new CsvResult(output.toByteArray(), rowCount);
-                    });
-        } catch (SQLException e) {
-            throw BusinessErrorBuilder.forType(ErrorType.defaultFor(sqlErrorCode(e)))
-                    .cause(e)
-                    .toException();
-        } catch (IOException e) {
-            throw BusinessErrorBuilder.forType(ErrorType.OPERATION_FAILED)
-                    .message("Failed to write export content.")
-                    .cause(e)
-                    .toException();
-        }
-    }
-
-    private int writeRows(BufferedWriter writer, ResultSet rs, QueryTask task)
-            throws SQLException, IOException {
-        ResultSetMetaData metaData = rs.getMetaData();
-        int columnCount = metaData.getColumnCount();
-        for (int i = 1; i <= columnCount; i++) {
-            if (i > 1) {
-                writer.write(',');
-            }
-            writer.write(jdbcCsvValueConverter.toCsvCell(metaData.getColumnLabel(i)));
-        }
-        writer.newLine();
-
-        int rowCount = 0;
-        while (rs.next()) {
-            task.checkCancelled();
-            if (rowCount >= MAX_EXPORT_ROWS) {
-                throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
-                        .message(
-                                "Export result exceeds "
-                                        + MAX_EXPORT_ROWS
-                                        + " rows. Add filters or LIMIT to reduce it.")
-                        .toException();
-            }
-            for (int i = 1; i <= columnCount; i++) {
-                if (i > 1) {
-                    writer.write(',');
-                }
-                writer.write(
-                        jdbcCsvValueConverter.toCsvCell(
-                                jdbcCsvValueConverter.convert(rs, metaData, i)));
-            }
-            writer.newLine();
-            rowCount++;
-        }
-        return rowCount;
-    }
-
-    private TableExport requireExport(String id) {
-        RequestAssertUtils.requireNotBlank(id, "id cannot be blank.");
-        TableExport tableExport = tableExportMapper.selectById(id);
-        if (tableExport == null) {
-            throw exportNotFound(id);
-        }
-        return tableExport;
-    }
-
-    private TableExport requireDownload(String id) {
-        RequestAssertUtils.requireNotBlank(id, "id cannot be blank.");
-        TableExport tableExport = tableExportMapper.selectDownloadById(id);
-        if (tableExport == null || tableExport.getCsvContent() == null) {
-            throw exportNotFound(id);
-        }
-        return tableExport;
-    }
-
-    private TableExportResponse toResponse(TableExport tableExport) {
-        return new TableExportResponse(
-                tableExport.getId(),
-                tableExport.getTitle(),
-                tableExport.getRowCount(),
-                tableExport.getSessionId(),
-                tableExport.getCreateTime());
+    private BusinessException writeFailed(IOException exception) {
+        return BusinessErrorBuilder.forType(ErrorType.OPERATION_FAILED)
+                .message("Failed to update result export file.")
+                .cause(exception)
+                .toException();
     }
 
     private BusinessException exportNotFound(String id) {
@@ -253,6 +206,4 @@ public class TableExportServiceImpl implements TableExportService {
                 .message("Table export does not exist: id=" + id)
                 .toException();
     }
-
-    private record CsvResult(byte[] content, int rowCount) {}
 }

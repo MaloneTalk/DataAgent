@@ -49,45 +49,30 @@ public class GetMetricCaliberTool implements DataAgentTool {
             converter = ToolResultBoConverter.class,
             description =
                     """
-                    Get the precise business caliber (definition) of a metric when you are unsure \
-                    how it should be computed — which measure expression to use, which time field \
-                    to apply, or whether test data should be excluded. It returns the metric's \
-                    measure expression, filters, time field, calculation type, value type, unit, \
-                    result multiplier, currency and caliber notes. Apply the result multiplier \
-                    exactly once; percentage values are ratios and are multiplied by 100 only \
-                    for display. Call this whenever \
-                    the exact caliber of a mentioned metric is unclear before generating SQL. \
-                    You may pass the user's question verbatim: the matcher scans the question for \
-                    known metric names and aliases. Prefer metric_key for an explicit identifier. \
-                    AMBIGUOUS results never choose a definition: if requiresClarification is true, \
-                    call ask_user with the candidate choices and wait for the user. Then query \
-                    again using the confirmed metric_key. For multiple independent metrics, \
-                    query each name separately. Never select the first candidate automatically. \
-                    For configured source-table and formula metrics, also returns the source table \
-                    and full definitions of referenced metrics. \
-                    Definitions are not executed results. Expand metric \
-                    references according to these definitions, then generate SQL for execute_sql.\
+                    读取指标的准确业务口径：度量表达式、过滤条件、时间字段、计算方式、结果类型、单位、结果倍率、币种和说明。
+                    生成 SQL 前先确认指标口径；已知稳定标识时优先使用 metric_key，否则可按名称、别名或用户原问题传 hint。
+                    返回来源表和依赖指标的完整定义；这些只是定义，尚未执行查询或计算，不能作为真实结果回答用户。
+                    按定义展开依赖，通过 preview_data 执行所需 SQL 并保存查询快照；可在 SQL 中聚合，或用 execute_python 分析完整未截断快照。
+                    preview_data 文本最多展示前100行，不代表快照只有100行；不能汇总展示内容冒充总体。
+                    结果倍率仅应用一次；百分比以比值计算，仅展示时乘100，不重复换算。
+                    AMBIGUOUS 且 requiresClarification=true 时，必须展示候选并等待用户确认，再按确认的 metric_key 读取至 RESOLVED。
+                    内置聊天使用 ask_user；外部 REST/CLI 调用方使用自身交互并完成指标确认流程，不能调用未开放的 ask_user。
+                    多个独立指标应分别查询，不要求用户二选一；不得自动选择第一候选。未解决指标歧义前不能查询、分析、绘图、报告或导出。
                     """)
     public ToolResultBo getMetricCaliber(
             @ToolParam(
                             name = "datasource_id",
-                            description =
-                                    "Datasource id. Optional only when exactly one datasource is"
-                                            + " available.",
+                            description = "数据源ID；仅当本会话恰有一个可用数据源时可以省略。",
                             required = false)
                     Integer datasourceId,
             @ToolParam(
                             name = "hint",
-                            description =
-                                    "A metric name, or the user's question verbatim, e.g. 流水 /"
-                                            + " 销售额 / 上个月的GMV是多少",
+                            description = "可选的指标名称、别名或用户原问题，例如“上个月的GMV是多少”；与 metric_key 至少提供一项。",
                             required = false)
                     String hint,
             @ToolParam(
                             name = "metric_key",
-                            description =
-                                    "Exact stable metric key within the datasource; takes"
-                                            + " precedence over hint.",
+                            description = "可选的数据源内稳定指标key；提供时优先于 hint，按精确口径读取。",
                             required = false)
                     String metricKey,
             ToolCallContext ctx) {

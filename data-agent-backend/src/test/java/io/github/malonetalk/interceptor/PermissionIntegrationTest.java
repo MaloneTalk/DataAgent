@@ -49,6 +49,7 @@ import io.github.malonetalk.convertor.RoleConverter;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.ExceptionResponseMapper;
 import io.github.malonetalk.helper.session.SessionAccessHelper;
+import io.github.malonetalk.helper.session.SessionChartHelper;
 import io.github.malonetalk.mapper.RoleCapabilityMapper;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
@@ -126,7 +127,9 @@ class PermissionIntegrationTest {
                         mock(MetricClarificationService.class),
                         provenance,
                         new SessionHistoryConverter(new SessionToolResultConverter()),
-                        new SessionSummaryConverter());
+                        new SessionSummaryConverter(),
+                        mock(SessionChartHelper.class),
+                        holder);
         var agent = mock(AgentServiceImpl.class, CALLS_REAL_METHODS);
         ReflectionTestUtils.setField(
                 agent, "ownership", new SessionOwnershipServiceImpl(ownership));

@@ -17,13 +17,12 @@
  */
 package io.github.malonetalk.model.converter;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.malonetalk.model.bo.QueryResult;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
+import io.github.malonetalk.model.bo.ResultSnapshotMetadataBo;
 import io.github.malonetalk.model.bo.SqlToolMetadataBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
-import io.github.malonetalk.model.po.ResultSnapshotPo;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,10 +37,12 @@ import org.springframework.stereotype.Component;
 public class ResultSnapshotConverter {
     private final ObjectMapper objectMapper;
 
-    /** 将快照转为不含数据行的数据库记录，完整结果由文件存储负责保存。 */
-    public ResultSnapshotPo toRecord(
-            QuerySnapshotBo snapshot, ToolCallContext context, long bytes, LocalDateTime expiresAt)
-            throws JsonProcessingException {
+    /** 生成不含数据行的文件描述，保留后续权限重验和派生结果所需的来源信息。 */
+    public ResultSnapshotMetadataBo toMetadata(
+            QuerySnapshotBo snapshot,
+            ToolCallContext context,
+            long bytes,
+            LocalDateTime expiresAt) {
         var result = snapshot.result();
         var descriptor =
                 snapshot.toBuilder()
@@ -52,23 +53,19 @@ public class ResultSnapshotConverter {
                                         result.totalRows(),
                                         result.truncated()))
                         .build();
-        ResultSnapshotPo record = new ResultSnapshotPo();
-        record.setId(snapshot.resultId());
-        record.setUserId(context.userId());
-        record.setSessionId(context.sessionId());
-        record.setMetadataJson(objectMapper.writeValueAsString(descriptor));
-        record.setByteSize(bytes);
-        record.setExpiresAt(expiresAt);
-        record.setCreatorId((long) context.userId());
-        record.setUpdaterId((long) context.userId());
-        return record;
+        return ResultSnapshotMetadataBo.builder()
+                .resultId(snapshot.resultId())
+                .userId(context.userId())
+                .sessionId(context.sessionId())
+                .snapshot(descriptor)
+                .byteSize(bytes)
+                .expiresAt(expiresAt)
+                .build();
     }
 
-    /** 还原数据库中的快照描述，并使用记录上的有效期覆盖旧描述。 */
-    public QuerySnapshotBo toSnapshot(ResultSnapshotPo record) throws JsonProcessingException {
-        return objectMapper.readValue(record.getMetadataJson(), QuerySnapshotBo.class).toBuilder()
-                .expiresAt(record.getExpiresAt().toString())
-                .build();
+    /** 从文件描述还原快照，沿用实际到期时间，避免派生结果延长数据生命周期。 */
+    public QuerySnapshotBo toSnapshot(ResultSnapshotMetadataBo metadata) {
+        return metadata.snapshot().toBuilder().expiresAt(metadata.expiresAt().toString()).build();
     }
 
     /** 还原历史会话的结果描述并补齐旧版来源信息，不反序列化内联数据行。 */

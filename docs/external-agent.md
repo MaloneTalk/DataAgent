@@ -21,10 +21,14 @@ get_domains
 get_tables
 get_table_schema
 get_metric_caliber
-execute_sql
+preview_data
 ```
 
-`execute_sql` 只允许 SELECT；最多返回 200 行，超时 30 秒。
+`preview_data` 只允许 SELECT，超时 30 秒，展示最多 100 行、16000 字符的预览并返回 `result_id`。服务端保存完整有界结果，`analysis-results.max-rows` 默认 10000 行、硬上限 50000 行；预览省略后续行不等于快照被截断。
+
+检查结果的 `truncated`：为 `true` 时快照不完整，应调整 SQL 范围或聚合后重新查询。内置聊天可用 `execute_python(result_id, code)` 分析未截断的完整快照，也可用 `export_table(result_id, title)` 直接导出已有查询或 Python 结果，最多 10000 行，无需重新查询数据库。Python、图表、报告与导出均不属于这 6 个 REST 工具，外部 Agent 不应尝试经 CLI 调用。
+
+内置聊天的 Python 结果满足不超过 100 行、完整文本不超过 16000 字符时完整展示；否则自动导出完整文件，只返回摘要和下载链接，不截断单元格或截取部分行。自动导出同样检查 `asset:export:create`，缺少权限时返回错误。
 
 ## 2. 接入架构
 
@@ -137,7 +141,7 @@ data-agent-cli tools call get_domains \
 data-agent-cli tools call get_tables \
   --input '{"datasource_id":1,"domains":["sales"]}'
 
-data-agent-cli tools call execute_sql \
+data-agent-cli tools call preview_data \
   --input '{"datasource_id":1,"sql":"SELECT ..."}'
 ```
 
@@ -223,7 +227,7 @@ data-agent-cli tools call get_metric_caliber --session-id analysis-1 --json \
 
 REST 确认入口为 `POST /agent/metric-choice`，请求体 `{"metricKey":"average_order_value"}`，使用同一 `X-Session-Id`。返回的 `data.value=false` 表示候选或其依赖定义已变化，需重新查询并请用户再次选择；`data.value=true` 后仍须按所选 key 重读到 `RESOLVED`，才能继续执行 SQL。确认入口供外部客户端记录实际用户选择，不是模型工具。
 
-根据完整定义，按各基础指标自己的过滤、时间字段、目标区间和分组重新聚合；各子指标倍率只应用一次，再组合公式并通过 `execute_sql` 计算。定义不等于查询结果，去重计数、比率和快照不能直接累加每日值；零分母与缺失值按口径处理。百分比以比值计算，展示时再乘 100。
+根据完整定义，按各基础指标自己的过滤、时间字段、目标区间和分组重新聚合；各子指标倍率只应用一次，再组合公式并通过 `preview_data` 计算。定义不等于查询结果，去重计数、比率和快照不能直接累加每日值；零分母与缺失值按口径处理。百分比以比值计算，展示时再乘 100。
 
 多表查询以指标来源表为 `table_name`，表和普通视图均可。省略 `target_tables` 或传空数组只返回结构；指定目标时，JOIN 候选 JSON 嵌在结果 `text` 的 `JOIN plans:` 后，包含中间表、完整字段配对、基数和阻断原因。最多传 5 个目标，每目标最多 3 跳，最终最多返回 3 个候选。仅采用 `joinPolicyStatus=ALLOWED` 的方案，继续读取中间表及其他参与表结构，结合业务口径选择路径。`truncated=true` 或 `NOT_FOUND_WITHIN_LIMITS` 不代表全局没有其他关联；实际 SQL 仍会重新授权和校验。详细规则见 [语义层文档](semantic-layer.md#4-agent-使用方式)。
 
@@ -300,4 +304,4 @@ Base URL 的解析顺序为 `--base-url` > 配置文件 > `DATAAGENT_BASE_URL` >
 - CLI 不保存明文 Token 到日志或错误信息。
 - 配置文件以 0600 权限创建；Windows 的权限语义不同，应通过用户目录的访问控制保护本地配置。
 - 外部接入范围为本文列出的 6 个只读工具；Python、图表、导出与报告在 Web 聊天中使用。
-- `execute_sql` 只允许 SELECT，不替代数据库自身的只读账号约束。
+- `preview_data` 只允许 SELECT，不替代数据库自身的只读账号约束。

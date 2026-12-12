@@ -24,6 +24,7 @@ import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.UserContextBo;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 /** 可信查询结果业务契约；实现与事务边界位于 impl 包。 */
@@ -42,8 +43,8 @@ public interface QueryResultService {
     /** 重新校验来源权限并返回结果描述，不加载完整数据行。 */
     QuerySnapshotBo resolveMetadata(String resultId, List<Msg> messages, ToolCallContext context);
 
-    /** 校验结果归属、会话归属和当前数据权限后返回可下载文件路径。 */
-    Path resolveDownload(String resultId, UserContextBo user);
+    /** 校验快照归属和当前数据权限后选择附件；省略格式时沿用 Python 原始输出或 CSV。 */
+    Path resolveDownload(String resultId, Optional<String> format, UserContextBo user);
 
     /** 在当前会话的成功工具消息中查找指定结果引用。 */
     ToolResultBlock find(String resultId, String metadataKey, List<Msg> messages);

@@ -55,15 +55,14 @@ public class GetDomainsTool implements DataAgentTool {
             name = "get_domains",
             converter = ToolResultBoConverter.class,
             description =
-                    "Get available data domains, including domain names and descriptions. Call"
-                            + " this tool first to choose the most relevant domains before querying"
-                            + " tables.")
+                    """
+                    列出指定数据源中当前用户可访问的数据领域名称及说明，供选择相关表的范围。
+                    这是语义目录信息，不包含真实数据行或统计结果；选择领域后用 get_tables 了解表定义。
+                    """)
     public ToolResultBo getDomains(
             @ToolParam(
                             name = "datasource_id",
-                            description =
-                                    "Datasource id. Optional only when exactly one datasource is"
-                                            + " available.",
+                            description = "数据源ID；仅当本会话恰有一个可用数据源时可以省略。",
                             required = false)
                     Integer datasourceId,
             ToolCallContext ctx) {

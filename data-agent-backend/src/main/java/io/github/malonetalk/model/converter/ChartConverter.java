@@ -17,11 +17,8 @@
  */
 package io.github.malonetalk.model.converter;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.malonetalk.exception.BusinessErrorBuilder;
-import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.ChartPayloadBo;
 import io.github.malonetalk.model.bo.ChartSpecBo;
 import io.github.malonetalk.model.bo.QueryResult;
@@ -40,7 +37,6 @@ import org.springframework.util.StringUtils;
 @Component
 @RequiredArgsConstructor
 public class ChartConverter {
-    private static final int MAX_CHART_BYTES = 256 * 1024;
     private final ObjectMapper objectMapper;
 
     public QuerySnapshotBo querySnapshot(String sql, QueryResult result) {
@@ -57,6 +53,24 @@ public class ChartConverter {
 
     public Map<String, Object> toMetadata(Object value) {
         return objectMapper.convertValue(value, new TypeReference<>() {});
+    }
+
+    /** 会话仅保留已发布图表的轻量引用；完整数据只在授权后的展示响应中组装。 */
+    public Map<String, Object> toReference(ChartPayloadBo chart) {
+        return Map.of(
+                "resultId", chart.resultId(),
+                "sourceResultId", chart.sourceResultId(),
+                "storedExternally", true);
+    }
+
+    /** 只还原旧会话中的图表规格和来源，不反序列化或信任其内联数据行。 */
+    public ChartPayloadBo toDescription(Map<?, ?> metadata) {
+        Map<String, Object> description = new LinkedHashMap<>();
+        description.put("resultId", metadata.get("resultId"));
+        description.put("sourceResultId", metadata.get("sourceResultId"));
+        description.put("spec", metadata.get("spec"));
+        description.put("rows", List.of());
+        return objectMapper.convertValue(description, ChartPayloadBo.class);
     }
 
     public Map<String, Object> toMetadata(ChartPayloadBo chart) {
@@ -78,20 +92,7 @@ public class ChartConverter {
                                     return converted;
                                 })
                         .toList();
-        var metadata = toMetadata((Object) chart.toBuilder().rows(rows).build());
-        try {
-            if (objectMapper.writeValueAsBytes(metadata).length > MAX_CHART_BYTES) {
-                throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
-                        .message("Chart data exceeds 256 KiB. Aggregate the data or export a file.")
-                        .toException();
-            }
-            return metadata;
-        } catch (JsonProcessingException exception) {
-            throw BusinessErrorBuilder.forType(ErrorType.OPERATION_FAILED)
-                    .message("Failed to serialize chart data.")
-                    .cause(exception)
-                    .toException();
-        }
+        return toMetadata((Object) chart.toBuilder().rows(rows).build());
     }
 
     private Map<String, Object> jsonRow(Map<String, Object> row) {

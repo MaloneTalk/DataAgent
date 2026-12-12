@@ -32,7 +32,7 @@ import lombok.Builder;
  * @param hint 失败后的处理建议，非错误事件为空
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-@Builder
+@Builder(toBuilder = true)
 public record ChatStreamEvent(
         ChatStreamEventType type,
         String messageId,

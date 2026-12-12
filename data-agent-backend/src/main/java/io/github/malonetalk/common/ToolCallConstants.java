@@ -27,6 +27,12 @@ public final class ToolCallConstants {
 
     public static final String GET_DATASOURCES = "get_datasources";
 
+    /** 查询真实数据的预览工具；模型和 REST 入口统一使用此名称。 */
+    public static final String PREVIEW_DATA = "preview_data";
+
+    /** 仅用于读取旧会话的查询结果和证据，不再注册为可调用工具。 */
+    public static final String LEGACY_EXECUTE_SQL = "execute_sql";
+
     public static final String GENERATE_REPORT = "generate_report";
 
     public static final String SUCCESS = "SUCCESS";

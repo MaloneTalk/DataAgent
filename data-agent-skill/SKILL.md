@@ -62,11 +62,17 @@ data-agent-cli tools call get_table_schema --session-id analysis-1 --json \
 data-agent-cli tools call get_table_schema --session-id analysis-1 --json \
   --input '{"datasource_id":1,"table_name":"customers"}'
 
-data-agent-cli tools call execute_sql --session-id analysis-1 --json \
+data-agent-cli tools call preview_data --session-id analysis-1 --json \
   --input '{"datasource_id":1,"sql":"SELECT ..."}'
 ```
 
-工具参数通过 `--input` 传 JSON。多数据源时必须指定 `datasource_id`，只有一个可选数据源时可省略；不同数据源的同名表不能混用。`execute_sql` 只执行 SELECT，最多返回 200 行；需要更多数据时使用 LIMIT/OFFSET 分页。不要把示例中的省略 SQL 直接作为查询提交。
+工具参数通过 `--input` 传 JSON。多数据源时必须指定 `datasource_id`，只有一个可选数据源时可省略；不同数据源的同名表不能混用。不要把示例中的省略 SQL 直接作为查询提交。
+
+`preview_data` 只执行 SELECT，展示最多 100 行、16000 字符的预览，并返回完整有界结果的 `result_id`。`analysis-results.max-rows` 默认 10000 行、硬上限 50000 行；只显示前 100 行不等于快照被截断。检查结果的 `truncated`：为 `true` 时快照不完整，应调整 SQL 范围或聚合后重新查询，不能作为 Python、图表、报告或导出的完整输入。不要只根据预览行计算全量统计。
+
+REST / CLI 只开放 `get_datasources`、`get_domains`、`get_tables`、`get_table_schema`、`get_metric_caliber`、`preview_data` 这 6 个工具。Python 分析、图表、报告和 CSV 下载在内置聊天使用：`execute_python(result_id, code)` 读取未截断的完整快照；`export_table(result_id, title)` 直接导出已有未截断查询或 Python 结果，最多 10000 行，不接收 SQL 或数据源参数，也不重新查询数据库。这些聊天工具不对 REST / CLI 暴露。
+
+内置聊天的 Python 结果不超过 100 行且完整文本不超过 16000 字符时完整展示，不截单元格；否则自动导出完整文件，只返回摘要与下载链接。自动导出需要 `asset:export:create`，缺少权限时返回错误，不会用部分行代替完整结果。外部 Agent 应说明这一能力边界，引导用户使用内置聊天。
 
 ## 指标查询与用户确认
 
@@ -106,7 +112,7 @@ data-agent-cli tools call get_metric_caliber --session-id analysis-1 --json \
 
 口径解析成功时，`get_metric_caliber` 的 `text` 返回业务属性、已配置的来源表、派生公式及各依赖的完整定义；`metadata.metrics` 仅是指标引用简表。公式中的 `metric.key` 引用子指标的标准结果。按各自过滤、时间字段、目标区间和分组重新聚合，子指标倍率只应用一次，再组合派生结果；不要直接把 `metric.key` 当成物理列提交 SQL。
 
-定义不等于计算结果，须通过 `execute_sql` 获取真实结果。去重计数、比率和快照不可直接累加每日值，零分母和缺失值按口径处理，不把 `NULL` 自动当成 `0`。百分比先按比值计算，展示时再乘 100。
+定义不等于计算结果，须通过 `preview_data` 获取真实结果。去重计数、比率和快照不可直接累加每日值，零分母和缺失值按口径处理，不把 `NULL` 自动当成 `0`。百分比先按比值计算，展示时再乘 100。
 
 数据源检查、表关系图和指标图由 Web 管理界面提供，PAT 不可调用 `/api/**`。受限用户读取指标拆解图时，须配置可验证的来源表，并具备整个依赖涉及的表列授权。
 

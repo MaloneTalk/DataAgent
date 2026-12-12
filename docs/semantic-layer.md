@@ -123,7 +123,7 @@ Agent 查询前按需调用语义工具：
 
 `get_table_schema` 在主表字段文本后追加 `JOIN plans` JSON。确认候选的 `joinPolicyStatus=ALLOWED`，再读取各目标表和中间表的 schema，按返回的连接顺序和完整字段配对生成 SQL。此处返回关联路径，不返回指标计算结果，也不自动执行 JOIN。
 
-执行器会再次校验 SQL，聊天、外部 REST / CLI 的 `execute_sql` 与导出使用同一规则，超级管理员也需满足 JOIN 规则。被拒绝时会返回 `SQL_NOT_ALLOWED`，消息中的 `SQL validation blocked` 和 `Hint` 说明原因及修改方向：
+执行器会再次校验 SQL，聊天、外部 REST / CLI 的 `preview_data` 与导出使用同一规则，超级管理员也需满足 JOIN 规则。被拒绝时会返回 `SQL_NOT_ALLOWED`，消息中的 `SQL validation blocked` 和 `Hint` 说明原因及修改方向：
 
 | 提示原因 | 处理方式 |
 | --- | --- |
@@ -261,6 +261,6 @@ CSV 指标要求来源导入表已就绪，正在删除的表不能再被引用�
 
 - `GET /api/metric/{id}/dependencies` 返回 `rootId`、`nodes`、`edges`、`usedBy` 和 `definitionHash`。节点类型为 `SQL`、`FORMULA`、`COLUMN`；边从当前指标指向其依赖。`usedBy` 仅包含可读取的直接使用方，不是所有间接上游。
 - `get_metric_caliber` 对配置完整的定义返回依赖口径；存在歧义时需按[指标精确查询与澄清](#指标精确查询与澄清)确认。依赖子项变化会改变闭包版本，使待确认的口径选择失效。候选失效时会移除该候选并重新确认；全部失效时清空待确认状态，允许重新查询。
-- 查询通过 `execute_sql`：Agent 根据已确认口径和表列信息生成 SQL，执行表列授权、限行和超时检查。图表和数据证据使用同一 SQL 查询流程。
+- 查询通过 `preview_data`：Agent 根据已确认口径和表列信息生成 SELECT，执行表列授权、限行和超时检查。模型看到最多 100 行预览，完整有界结果保存在 `result_id` 中；快照默认最多 10000 行。Python、图表和导出复用未截断的结果引用，数据证据记录同一 SQL 查询流程。
 
 拆解接口要求 `semantic:metric:read`，并检查整个依赖闭包涉及的表列授权。受限用户查看 SQL 指标的拆解图前须绑定来源表。直接使用方中无法读取的指标不会返回。详见 [指标定义与依赖权限](permissions.md#指标定义与依赖)。

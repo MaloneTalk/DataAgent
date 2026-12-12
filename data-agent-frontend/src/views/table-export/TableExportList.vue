@@ -19,7 +19,8 @@
   import { ref, onMounted } from 'vue';
   import { ElMessage } from 'element-plus';
   import {
-    deleteTableExport,
+    deleteResultAttachment,
+    downloadResultFile,
     downloadTableExport,
     getTableExports,
     type TableExportResponse,
@@ -27,6 +28,7 @@
   import { formatDateTime } from '@/utils/dateTime';
 
   const sessionId = ref('');
+  const legacy = ref(false);
   const exports = ref<TableExportResponse[]>([]);
   const loading = ref(false);
   const page = ref(1);
@@ -38,6 +40,7 @@
     try {
       const pageData = await getTableExports({
         sessionId: sessionId.value.trim() || undefined,
+        legacy: legacy.value,
         page: page.value,
         pageSize: pageSize.value,
       });
@@ -75,16 +78,18 @@
 
   async function handleDownload(row: TableExportResponse) {
     try {
-      await downloadTableExport(row.id);
+      if (row.legacy) await downloadTableExport(row.id);
+      else if (row.resultId) await downloadResultFile(row.resultId, row.format);
     } catch {
       // request interceptor shows the error message.
     }
   }
 
   async function handleDelete(row: TableExportResponse) {
+    if (row.legacy || !row.resultId) return;
     try {
-      await deleteTableExport(row.id);
-      ElMessage.success('删除成功');
+      await deleteResultAttachment(row.resultId, row.format);
+      ElMessage.success('文件已删除，结果数据仍可继续使用');
       fetchExports();
     } catch {
       // request interceptor shows the error message.
@@ -99,10 +104,14 @@
 <template>
   <div>
     <div class="page-header">
-      <h2 class="page-title">表格导出</h2>
+      <h2 class="page-title">结果文件</h2>
     </div>
 
     <div class="search-bar">
+      <el-radio-group v-model="legacy" @change="handleSearch">
+        <el-radio-button :value="false">结果文件</el-radio-button>
+        <el-radio-button :value="true">历史导出</el-radio-button>
+      </el-radio-group>
       <el-input
         v-model="sessionId"
         placeholder="Session ID"
@@ -116,6 +125,16 @@
 
     <el-table v-loading="loading" :data="exports" style="width: 100%">
       <el-table-column prop="title" label="标题" min-width="180" show-overflow-tooltip />
+      <el-table-column label="格式" width="90">
+        <template #default="{ row }">{{ row.format.toUpperCase() }}</template>
+      </el-table-column>
+      <el-table-column
+        v-if="!legacy"
+        prop="resultId"
+        label="Result ID"
+        width="260"
+        show-overflow-tooltip
+      />
       <el-table-column label="行数" width="130">
         <template #default="{ row }">{{ row.rowCount }}</template>
       </el-table-column>
@@ -124,6 +143,9 @@
         <template #default="{ row }">
           {{ formatDateTime(row.createTime) }}
         </template>
+      </el-table-column>
+      <el-table-column v-if="!legacy" label="有效期至" width="180">
+        <template #default="{ row }">{{ formatDateTime(row.expiresAt) }}</template>
       </el-table-column>
       <el-table-column label="操作" width="160" fixed="right">
         <template #default="{ row }">
@@ -136,18 +158,19 @@
             下载
           </el-button>
           <el-button
+            v-if="!row.legacy"
             v-permission="'asset:export:delete'"
             link
             type="danger"
             @click="handleDelete(row)"
           >
-            删除
+            删除文件
           </el-button>
         </template>
       </el-table-column>
     </el-table>
 
-    <div v-if="!loading && exports.length === 0" class="empty-tip">暂无导出数据</div>
+    <div v-if="!loading && exports.length === 0" class="empty-tip">暂无文件</div>
 
     <div v-if="total > 0" class="pagination-wrap">
       <el-pagination

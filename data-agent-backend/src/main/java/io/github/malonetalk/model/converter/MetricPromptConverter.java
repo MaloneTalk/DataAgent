@@ -55,7 +55,9 @@ public class MetricPromptConverter {
                 + "\n来源表: "
                 + resolution.tableName().orElse("未配置")
                 + "\n以上为指标定义，尚未执行计算。metric.key 引用指标标准结果。"
-                + "请展开依赖定义后生成 SQL，通过 execute_sql 执行；不能把定义当作查询结果。\n";
+                + "请展开依赖定义，通过 preview_data 执行所需 SQL；可在 SQL 中聚合，或用 execute_python 分析完整未截断快照。"
+                + "预览文本最多展示前100行，不代表快照只有100行；不能把定义当作查询结果，也不能汇总展示内容冒充总体。"
+                + "truncated=true 时须先调整查询范围或聚合粒度；文本省略不等于快照截断。\n";
     }
 
     public String convert(MetricInfoBo metric) {

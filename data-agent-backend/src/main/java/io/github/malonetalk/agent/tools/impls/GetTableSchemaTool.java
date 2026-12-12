@@ -58,31 +58,25 @@ public class GetTableSchemaTool implements DataAgentTool {
             converter = ToolResultBoConverter.class,
             description =
                     """
-                    Get synced semantic-layer schema information for the specified table, \
-                    including column name, physical data type, semantic type, primary key flag, \
-                    index hints and column descriptions. Call this tool before generating SQL. \
-                    For multi-table SQL, use the metric's base table as table_name and supply target_tables \
-                    to also find candidate JOIN plans, including intermediate tables, paired keys, cardinality and warnings. \
-                    ALLOWED only means the declared keys satisfy the current JOIN policy; BLOCKED plans must not be executed. \
-                    Paths are bounded to 3 hops per target and 3 candidates; truncated means alternatives may be omitted. \
-                    Read the other participating tables' schemas and resolve business ambiguity before generating SQL.\
+                    读取指定表已同步的语义字段定义，包括列名、物理类型、语义类型、主键标记、索引提示和列说明；生成 SQL 前先读取。
+                    此工具不读取真实数据行、不执行统计。真实数据通过 preview_data 查询，文本最多展示前100行，Result ID 引用保存的有界快照。
+                    多表 SQL 以指标来源主表作为 table_name，提供 target_tables 获取候选 JOIN 方案，包括中间表、完整配对键、基数和警告。
+                    ALLOWED 只表示声明键满足当前 JOIN 规则，执行时仍重新鉴权；BLOCKED 的方案不能执行。
+                    每个目标最多搜索3跳、返回3个候选；truncated=true 表示可能遗漏其他路径，不等于没有关联。
+                    读取方案中其他参与表的字段，结合粒度、基数和业务口径消除歧义后再生成 SQL；不能凭路径长度猜测业务关系。
                     """)
     public ToolResultBo getTableSchema(
             @ToolParam(
                             name = "datasource_id",
-                            description =
-                                    "Datasource id. Optional only when exactly one datasource is"
-                                            + " available.",
+                            description = "数据源ID；仅当本会话恰有一个可用数据源时可以省略。",
                             required = false)
                     Integer datasourceId,
-            @ToolParam(name = "table_name", description = "The table name to query schema for")
+            @ToolParam(name = "table_name", description = "当前要读取字段定义的表名；搜索多表连接方案时作为已确认粒度的来源主表。")
                     String tableName,
             @ToolParam(
                             name = "target_tables",
                             description =
-                                    "Optional 1 to 5 target tables in the same datasource. When"
-                                        + " nonempty, also returns JOIN plans rooted at table_name."
-                                        + " Omit or use an empty list for schema only.",
+                                    "可选的同数据源目标表列表，1至5个；非空时返回从 table_name 出发的候选连接方案。省略或空列表只读取字段定义。",
                             required = false)
                     List<String> targetTables,
             ToolCallContext ctx) {

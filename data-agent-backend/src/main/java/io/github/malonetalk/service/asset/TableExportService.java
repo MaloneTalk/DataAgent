@@ -28,15 +28,15 @@ import io.github.malonetalk.model.dto.TableExportPageQuery;
 /** 表格导出业务契约；实现与事务边界位于 impl 包。 */
 public interface TableExportService {
 
-    /** 授权 SELECT 后执行有界导出并保存 CSV，沿用调用上下文的取消信号。 */
+    /** 将已授权的完整结果保存为同 resultId 的 CSV 附件，不重新查询、不写导出数据库。 */
     TableExportResultBo create(TableExportCommandBo command);
 
-    /** 按明确的访问范围分页查询导出记录。 */
+    /** 按访问范围分页列出有效结果附件；legacy=true 时只读查询历史数据库导出。 */
     PageResponse<TableExportResponse> getExportPage(TableExportPageQuery query, AccessScope scope);
 
-    /** 在指定访问范围内读取导出文件内容及下载名称。 */
+    /** 仅兼容读取历史数据库导出的内容及下载名称；新附件通过结果下载接口读取。 */
     TableExportResource findDownload(String id, AccessScope scope);
 
-    /** 校验业务约束后删除指定 ID 的记录。 */
-    void deleteById(String id, AccessScope scope);
+    /** 删除所选格式的附件，不删除数据行、快照元信息或其他格式文件。 */
+    void deleteAttachment(String resultId, String format, AccessScope scope);
 }

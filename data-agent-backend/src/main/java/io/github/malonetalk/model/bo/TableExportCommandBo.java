@@ -17,16 +17,15 @@
  */
 package io.github.malonetalk.model.bo;
 
-import io.github.malonetalk.model.po.DatasourcePo;
 import java.util.Objects;
 import lombok.Builder;
 
-/** 导出所需的业务输入；权限身份和取消句柄统一取自 context，不由调用方分别拼装。 */
+/** 导出已完成授权的结果快照；身份和取消句柄取自 context，不再次执行来源 SQL。 */
 @Builder
 public record TableExportCommandBo(
-        ToolCallContext context, DatasourcePo datasource, String title, String sql) {
+        ToolCallContext context, QuerySnapshotBo snapshot, String title) {
     public TableExportCommandBo {
         Objects.requireNonNull(context, "context");
-        Objects.requireNonNull(datasource, "datasource");
+        Objects.requireNonNull(snapshot, "snapshot");
     }
 }

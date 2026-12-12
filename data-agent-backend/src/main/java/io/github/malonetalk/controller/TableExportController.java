@@ -70,10 +70,12 @@ public class TableExportController {
                 .body(file.content());
     }
 
-    @DeleteMapping("/{id}")
+    @DeleteMapping("/results/{resultId}/{format}")
     @RequirePermission(PermissionEnum.ASSET_EXPORT_DELETE)
-    public Result<Boolean> delete(@PathVariable String id) {
-        tableExportService.deleteById(id, userContextHolder.requireAccessScope());
+    public Result<Boolean> deleteAttachment(
+            @PathVariable String resultId, @PathVariable String format) {
+        tableExportService.deleteAttachment(
+                resultId, format, userContextHolder.requireAccessScope());
         return Result.success(true);
     }
 }

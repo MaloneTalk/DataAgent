@@ -64,39 +64,37 @@ public class ExecutePythonTool implements DataAgentTool {
             converter = ToolResultBoConverter.class,
             description =
                     """
-                    Execute Python code for data analysis. \
-                    Available libraries: pandas, numpy, scipy. \
-                    Provide a result_id from execute_sql or execute_python in this conversation. \
-                    The server injects its complete rows as data (list of dicts) and column names as columns. \
-                    Use those variables instead of copying or inventing input data. \
-                    Assign computed rows to result, a JSON-compatible list of dicts with identical string keys \
-                    and scalar values. For pandas use df.to_dict(orient='records'). \
-                    The SQL preview is not the complete input: data includes all stored rows. \
-                    Fractional input values are decimal.Decimal for exact decimal arithmetic; \
-                    explicitly convert numeric columns to float for approximate statistics when needed. \
-                    Use this for larger data processing, comparisons, statistics and analysis. \
-                    Assign result to computed rows; the server saves them under a new Result ID and returns only a preview. \
-                    Optionally set output_format to csv, xlsx or json to export result as a downloadable file. \
-                    Do not write export files yourself. Prints are supplementary and limited.\
+                    对本会话已有且未截断的 result_id 执行 Python 计算，支持 pandas、numpy、scipy。
+                    输入只能来自 preview_data 或 execute_python 成功返回的 result_id。服务端注入 data（字典行列表）和 columns（列名）。
+                    preview_data 文本最多展示前100行，data 包含快照保存的所有行；查询快照行数上限由 analysis-results.max-rows 配置，默认10000行。
+                    文本省略不等于快照截断；truncated=true 的快照不能分析，应先调整查询范围或聚合粒度。
+                    本工具不能额外查询数据库或补齐未保存的数据，禁止重抄或编造输入数据。
+                    对完整快照进行比较、统计和分析，结论须遵守原 SQL 的过滤、LIMIT 或采样范围；不能汇总前100行展示内容冒充总体。
+                    将计算结果赋给 result：各行字符串键一致、值为 JSON 可序列化标量的字典列表；DataFrame 可用 df.to_dict(orient='records')。
+                    小数输入使用 decimal.Decimal 保留精度；确需近似统计时显式转为 float。
+                    服务端保存完整计算结果并返回新的 Result ID；结果不超过100行且完整文本不超过16000字符时，完整展示所有行与单元格。
+                    超过任一展示限制时不返回局部结果，自动导出完整文件，只返回行数、Result ID 和下载链接；自动导出需要导出权限。
+                    output_format 可选 csv、xlsx、json；未指定但需要文件时自动生成 CSV，显式指定时使用所选格式。
+                    会话只保存范围内的完整展示或摘要及链接；完整结果与元信息保存在快照文件中。
+                    不要自行写导出文件，也不要打印完整输入或结果；stdout/stderr 不回传会话，失败仅返回错误类型和位置等诊断。
                     """)
     public ToolResultBo executePython(
             @ToolParam(
                             name = "result_id",
-                            description = "Result ID returned by execute_sql or execute_python")
+                            description =
+                                    "本会话 preview_data 或 execute_python 返回的未截断 Result"
+                                            + " ID；export_table 复用该 ID，不生成新结果。")
                     String resultId,
             @ToolParam(
                             name = "code",
                             description =
-                                    """
-                                    Python code to execute for data analysis. \
-                                    Read injected data/columns and assign JSON-compatible rows to result.\
-                                    """)
+                                    "读取完整快照 data、columns 并将计算行赋给 result 的 Python"
+                                            + " 代码；不得查库、补齐快照未保存的数据或编造输入。")
                     String code,
             @ToolParam(
                             name = "output_format",
                             description =
-                                    "Optional export format for the computed result: csv, xlsx or"
-                                            + " json",
+                                    "可选格式 csv、xlsx 或 json；超出100行或16000字符的完整展示范围且未指定格式时自动导出 CSV。",
                             required = false)
                     String outputFormat,
             Memory memory,
@@ -172,17 +170,38 @@ public class ExecutePythonTool implements DataAgentTool {
                         .sourceResultId(source.resultId())
                         .code(code)
                         .build();
-        var reference = snapshots.save(derived, context, result.exportFile());
+        Optional<String> completeDisplay = preview.formatComplete(derived.result());
+        boolean automaticExport = completeDisplay.isEmpty() && format.isEmpty();
+        if (automaticExport)
+            permissions.require(context.userId(), PermissionEnum.ASSET_EXPORT_CREATE);
+        var reference =
+                automaticExport
+                        ? snapshots.saveWithCsv(derived, context)
+                        : snapshots.save(derived, context, result.exportFile());
+        Optional<String> fileFormat = automaticExport ? Optional.of("csv") : format;
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("success", true);
         metadata.put(QuerySnapshotBo.METADATA_KEY, reference);
-        String text = "Result ID: " + derived.resultId() + "\n" + preview.format(derived.result());
-        if (format.isPresent()) {
-            String url = "/api/results/" + derived.resultId() + "/download";
+        metadata.put("displayedCompletely", completeDisplay.isPresent());
+        String text =
+                "Result ID: "
+                        + derived.resultId()
+                        + "\n"
+                        + completeDisplay.orElseGet(
+                                () ->
+                                        "计算完成，共 "
+                                                + derived.result().totalRows()
+                                                + " 行。结果超出聊天展示范围，完整结果已保存为文件，请下载查看。");
+        if (fileFormat.isPresent()) {
+            String url =
+                    "/api/results/"
+                            + derived.resultId()
+                            + "/download?format="
+                            + fileFormat.orElseThrow();
             metadata.put("downloadUrl", url);
-            metadata.put("outputFormat", format.orElseThrow());
+            metadata.put("outputFormat", fileFormat.orElseThrow());
             text += "\nDownload URL: " + url;
         }
-        return new ToolResultBo(text + "\n" + result.output(), metadata);
+        return new ToolResultBo(text, metadata);
     }
 }

@@ -375,22 +375,3 @@ CREATE TABLE IF NOT EXISTS `metric_clarification` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_metric_choice_user_session` (`user_id`, `session_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Pending metric choices';
-
--- Bounded analysis data and exports live in local files, never in conversation messages.
-CREATE TABLE IF NOT EXISTS `result_snapshot` (
-    `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    `user_id` INT NOT NULL,
-    `session_id` VARCHAR(255) NOT NULL,
-    `metadata_json` MEDIUMTEXT NOT NULL COMMENT 'Source, schema and row count; no row data',
-    `output_format` VARCHAR(8) DEFAULT NULL,
-    `byte_size` BIGINT NOT NULL,
-    `expires_at` DATETIME NOT NULL,
-    `creator_id` BIGINT DEFAULT NULL,
-    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `updater_id` BIGINT DEFAULT NULL,
-    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    `is_deleted` TINYINT NOT NULL DEFAULT 0,
-    PRIMARY KEY (`id`),
-    KEY `idx_result_expiry` (`expires_at`),
-    KEY `idx_result_owner_session` (`user_id`, `session_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Expiring SQL and Python result references';

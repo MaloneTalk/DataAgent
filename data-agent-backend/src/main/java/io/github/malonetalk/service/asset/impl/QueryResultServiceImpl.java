@@ -20,8 +20,10 @@ package io.github.malonetalk.service.asset.impl;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.ToolResultBlock;
+import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.infrastructure.result.ResultExportFileStore;
 import io.github.malonetalk.infrastructure.result.ResultSnapshotFileStore;
 import io.github.malonetalk.infrastructure.sql.SqlExecutor;
 import io.github.malonetalk.model.bo.AccessScope;
@@ -55,6 +57,7 @@ public class QueryResultServiceImpl implements QueryResultService {
     private final ResultSnapshotConverter converter;
     private final ResultSnapshotService snapshots;
     private final ResultSnapshotFileStore files;
+    private final ResultExportFileStore exports;
     private final SessionOwnershipService ownership;
 
     @Override
@@ -91,6 +94,8 @@ public class QueryResultServiceImpl implements QueryResultService {
             beforeLoad.accept(snapshot);
             return includeRows ? files.loadRows(snapshot) : snapshot;
         }
+        // 旧内联快照没有独立归属文件，必须以会话所有者校验补齐相同边界。
+        ownership.requireOwnership(AccessScope.ownedBy(context.userId()), context.sessionId());
         var block = find(resultId, QuerySnapshotBo.METADATA_KEY, messages);
         var reference = (Map<?, ?>) block.getMetadata().get(QuerySnapshotBo.METADATA_KEY);
         if (Boolean.TRUE.equals(reference.get("storedExternally"))) {
@@ -102,20 +107,28 @@ public class QueryResultServiceImpl implements QueryResultService {
         return includeRows ? converter.withLegacyRows(metadata, reference) : metadata;
     }
 
-    /** Authorizes the file using one metadata lookup without loading its rows. */
+    /** 使用文件元信息校验归属和当前权限，不为下载重新加载数据行。 */
     @Override
-    public Path resolveDownload(String resultId, UserContextBo user) {
-        var record = snapshots.requireOwned(resultId, user.userId());
-        ownership.requireOwnership(AccessScope.ownedBy(user.userId()), record.getSessionId());
+    public Path resolveDownload(String resultId, Optional<String> format, UserContextBo user) {
+        AccessScope scope =
+                Boolean.TRUE.equals(user.superAdmin())
+                        ? AccessScope.all()
+                        : AccessScope.ownedBy(user.userId());
+        var metadata = snapshots.requireAccessible(resultId, scope);
+        ownership.requireOwnership(scope, metadata.sessionId());
         var context =
                 ToolCallContext.builder()
-                        .sessionId(record.getSessionId())
+                        .sessionId(metadata.sessionId())
                         .userId(user.userId())
                         .datasourceIds(
                                 dataPermissions.accessibleDatasourceIds(user).stream().toList())
                         .build();
-        authorize(snapshots.describe(record), context);
-        return files.exportPath(record.getId(), Optional.ofNullable(record.getOutputFormat()));
+        authorize(snapshots.describe(metadata), context);
+        String selectedFormat =
+                format.filter(StringUtils::hasText)
+                        .or(() -> Optional.ofNullable(metadata.outputFormat()))
+                        .orElse("csv");
+        return exports.requireFile(resultId, selectedFormat);
     }
 
     private QuerySnapshotBo authorize(QuerySnapshotBo snapshot, ToolCallContext context) {
@@ -147,7 +160,10 @@ public class QueryResultServiceImpl implements QueryResultService {
         Set<String> names =
                 ChartPayloadBo.METADATA_KEY.equals(metadataKey)
                         ? Set.of("generate_chart")
-                        : Set.of("execute_sql", "execute_python");
+                        : Set.of(
+                                ToolCallConstants.PREVIEW_DATA,
+                                ToolCallConstants.LEGACY_EXECUTE_SQL,
+                                "execute_python");
         if (StringUtils.hasText(resultId)) {
             for (Msg message : messages) {
                 if (message.getRole() != MsgRole.TOOL) continue;

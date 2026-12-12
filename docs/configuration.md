@@ -85,9 +85,9 @@ export IO_GITHUB_MALONETALK_MODEL_THINKING_ENABLED="true"
 
 > **SQLite 特殊说明**：SQLite 是本地文件数据库，没有主机/端口概念。新增时无需填写主机/端口/数据库名，直接在「连接URL」中填写形如 `jdbc:sqlite:/path/to/db` 的文件路径即可。
 
-> **表格导出限制**：`export_table` 会把 SELECT 结果导出为 CSV，CSV 内容保存在元数据库中，单次最多 10000 行。当前大批量导出的流式读取按 MySQL 路径处理；PostgreSQL 虽可接入查询，但大批量导出前需在实现中补 cursor/事务设置（例如关闭 auto-commit），否则驱动可能一次性拉取结果集。
+> **表格导出限制**：`export_table` 必填 `result_id`、`title`，从已有且未截断的查询或 Python 快照生成 CSV，单次最多 10000 行，超限拒绝。CSV 作为同一 Result ID 的附件保存在结果目录，不新建导出 ID、不写数据库；导出不接收 SQL 或数据源参数，也不重新查询数据库。
 
-CSV 按 JDBC 类型转换：布尔、数值、字符和日期时间类型使用驱动提供的文本表示；`BINARY`、`VARBINARY`、`LONGVARBINARY` 和 `BLOB` 读取实际字节，输出为带 `0x` 前缀的小写十六进制（例如 `0x00ff`，空字节串为 `0x`）；`CLOB`、`NCLOB` 读取完整文本。SQL `NULL` 输出为空单元格。其他类型（如 `ARRAY`、`STRUCT`、`SQLXML`、`OTHER`）遇到数据时会终止导出并报错，需先在查询中显式转换为支持的标量类型。所有文本继续按 CSV 规则转义，并对可能触发电子表格公式的内容添加单引号前缀。
+导出遵从快照的列顺序和行顺序，`NULL` 输出为空单元格，小数保留原始精度，必要时使用科学计数法。CSV 使用 UTF-8 BOM，文本按 CSV 规则转义，并对可能触发电子表格公式的内容添加单引号前缀。若需要不同字段、筛选条件或类型转换，应先生成新的查询或 Python 结果，再导出该 Result ID。
 
 > 上述列表之外的 JDBC 数据库，需扩展 `DataSourceType` 枚举、添加驱动，并验证元数据、SQL 授权与分页行为（见 [contributing.md](contributing.md)）。
 
@@ -116,7 +116,7 @@ CSV 按 JDBC 类型转换：布尔、数值、字符和日期时间类型使用�
 
 物理对象读取不写入语义层，不能替代「同步表或视图」。它与 `/{id}/objects` 不同：后者只读已同步对象且用于角色授权。连接测试使用临时连接池，结束后关闭，不替换正在使用的查询连接池；驱动缺失仍返回明确的依赖安装提示。普通连接失败时检查响应内的 `success`，不能仅凭 HTTP 成功判断连接可用。
 
-普通查询最多返回 200 行、超时 30 秒；导出最多 10000 行、超时 120 秒。JDBC 驱动解决连接问题，实际 SQL 还需符合目标库方言及当前授权解析器支持范围，详见 [架构说明](architecture.md#7-agent-内置工具) 和 [权限规则](permissions.md#后端执行规则)。
+`preview_data` 执行只读 SELECT，超时 30 秒，模型最多看到 100 行、16000 字符的预览。完整有界结果保存在 `result_id` 中，`analysis-results.max-rows` 默认 10000 行、硬上限 50000 行。内置聊天的 Python、图表和导出复用未截断结果；`export_table` 最多导出 10000 行 CSV，不重新查询，也不对 REST / CLI 暴露。JDBC 驱动解决连接问题，实际 SQL 还需符合目标库方言及当前授权解析器支持范围，详见 [架构说明](architecture.md#7-agent-内置工具) 和 [权限规则](permissions.md#后端执行规则)。
 
 ## 5. Skill 加载源
 
@@ -231,4 +231,4 @@ export ADMIN_INIT_PASSWORD="你的管理员密码"
 
 ## 11. 图表
 
-图表复用 SQL 查询结果，不需要独立服务、绘图库进程或额外数据库配置。当前支持的类型、查询快照大小和系列数量上限由实现固定，见 [charts.md](charts.md)；没有可用于调整这些上限的配置键。Python 分析仍需另行准备运行环境。
+图表复用未截断的 SQL 或 Python 结果，不需要独立服务、绘图库进程或额外数据库配置。图表类型、绘图行数和系列数量上限由实现固定。`analysis-results.max-rows` 控制查询与 Python 结果的快照行数上限；SQL 预览另行限制为最多 100 行，Python 结果须同时满足不超过 100 行和完整文本不超过 16000 字符才完整展示，否则在具有导出权限时自动生成完整文件，仅返回摘要与链接。`analysis-results.directory` 必须可写并持久化，快照的 `metadata.json`、`rows.jsonl` 与附件同目录保存，默认 24 小时后到期；备份需包含完整结果目录。配置与历史引用兼容说明见 [charts.md](charts.md)。Python 分析仍需另行准备运行环境。

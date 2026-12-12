@@ -25,6 +25,7 @@ import io.github.malonetalk.agent.ChatTurnPreparationService;
 import io.github.malonetalk.enums.ChatStreamEventType;
 import io.github.malonetalk.exception.ErrorResponse;
 import io.github.malonetalk.exception.ExceptionResponseMapper;
+import io.github.malonetalk.helper.session.SessionChartHelper;
 import io.github.malonetalk.helper.session.SessionEventHelper;
 import io.github.malonetalk.infrastructure.execution.ChatExecutionRegistry;
 import io.github.malonetalk.infrastructure.execution.ChatExecutionRegistry.Execution;
@@ -61,6 +62,7 @@ public class AgentServiceImpl implements AgentService {
     private final ChatExecutionRegistry chatExecutions;
     private final ChatTurnPreparationService turnPreparation;
     private final AgentFactory agentFactory;
+    private final SessionChartHelper charts;
 
     @Override
     public void cancel(int userId, String sessionId, String executionId) {
@@ -118,6 +120,11 @@ public class AgentServiceImpl implements AgentService {
                             if (event.toolCall() != null || event.toolResult() != null)
                                 provenanceEvents.add(event);
                         })
+                // 先收集轻量证据，再补齐仅供 SSE 展示的图表行；完整数据不进入持久化输入。
+                .map(
+                        event ->
+                                charts.hydrate(
+                                        event, agent.getMemory().getMessages(), turn.context()))
                 .doOnComplete(
                         () ->
                                 saveProvenance(

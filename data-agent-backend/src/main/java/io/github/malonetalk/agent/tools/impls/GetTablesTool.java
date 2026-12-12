@@ -56,26 +56,19 @@ public class GetTablesTool implements DataAgentTool {
             converter = ToolResultBoConverter.class,
             description =
                     """
-                    Get synced semantic-layer tables and ordinary views, including name, object type, domain, \
-                    description, data granularity (what one row represents), business key columns and enabled relations. \
-                    Business keys are administrator declarations, not database-enforced or data-validated uniqueness guarantees.\
+                    读取已同步且当前有权访问的表和普通视图的语义定义，包括名称、对象类型、领域、说明、数据粒度、业务键和已启用关系。
+                    数据粒度说明一行代表什么；业务键是管理员声明，不等于数据库约束或经数据验证的唯一性保证。
+                    只返回定义，不读取真实数据行或计算指标。需要查看字段和连接方案时调用 get_table_schema，需要真实预览时调用 preview_data。
                     """)
     public ToolResultBo getTables(
             @ToolParam(
                             name = "datasource_id",
-                            description =
-                                    "Datasource id. Optional only when exactly one datasource is"
-                                            + " available.",
+                            description = "数据源ID；仅当本会话恰有一个可用数据源时可以省略。",
                             required = false)
                     Integer datasourceId,
             @ToolParam(
                             name = "domains",
-                            description =
-                                    """
-                                    Optional list of domain names. Only tables belonging to these \
-                                    domains will be returned. If not provided or empty, \
-                                    returns all tables.\
-                                    """,
+                            description = "可选的领域名称列表；仅返回这些领域内有权访问的表。省略或空列表表示不按领域筛选。",
                             required = false)
                     List<String> domains,
             ToolCallContext ctx) {

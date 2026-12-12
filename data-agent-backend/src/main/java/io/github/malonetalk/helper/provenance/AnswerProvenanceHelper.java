@@ -20,6 +20,7 @@ package io.github.malonetalk.helper.provenance;
 import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.entity.ColumnInfo;
 import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo;
@@ -53,7 +54,12 @@ import org.springframework.stereotype.Component;
 public class AnswerProvenanceHelper {
     private final SemanticMetadataQueryService semanticMetadata;
     private static final Set<String> TOOLS =
-            Set.of("execute_sql", "export_table", "get_metric_caliber", "execute_python");
+            Set.of(
+                    ToolCallConstants.PREVIEW_DATA,
+                    ToolCallConstants.LEGACY_EXECUTE_SQL,
+                    "export_table",
+                    "get_metric_caliber",
+                    "execute_python");
     private final ObjectMapper objectMapper;
     private final SqlLineageHelper lineageExtractor;
 
@@ -75,8 +81,10 @@ public class AnswerProvenanceHelper {
         for (ToolCallInfo call : calls.values()) {
             var result = Optional.ofNullable(results.get(call.id()));
             switch (call.name()) {
-                case "execute_sql", "export_table" ->
+                case ToolCallConstants.PREVIEW_DATA, ToolCallConstants.LEGACY_EXECUTE_SQL ->
                         evidence.addSql(call, metadata(result, SqlToolMetadataBo.class));
+                case "export_table" ->
+                        evidence.addExport(call, metadata(result, SqlToolMetadataBo.class));
                 case "get_metric_caliber" ->
                         metadata(result, MetricToolMetadataBo.class)
                                 .map(MetricToolMetadataBo::metrics)
@@ -129,6 +137,16 @@ public class AnswerProvenanceHelper {
         private final List<String> warnings = new ArrayList<>();
         private final Map<Integer, List<TableInfo>> tableCache = new LinkedHashMap<>();
         private final Map<Integer, List<ColumnInfo>> columnCache = new LinkedHashMap<>();
+
+        /** 按结果引用导出仅复用来源血缘，不计为新 SQL 查询；旧版 SQL 导出保留历史语义。 */
+        private void addExport(ToolCallInfo call, Optional<SqlToolMetadataBo> metadata) {
+            if (input(call, "result_id").isEmpty()) {
+                addSql(call, metadata);
+                return;
+            }
+            metadata.filter(value -> value.executedSql() != null)
+                    .ifPresent(value -> addLineage(value.executedSql(), value));
+        }
 
         private void addSql(ToolCallInfo call, Optional<SqlToolMetadataBo> metadata) {
             var sql = input(call, "sql");

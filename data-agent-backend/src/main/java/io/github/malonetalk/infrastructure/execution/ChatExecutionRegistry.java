@@ -118,6 +118,12 @@ public class ChatExecutionRegistry {
             return cancellation.asMono();
         }
 
+        /** 对结果导出等无需 JDBC 的处理步骤检查取消，避免取消后继续生成或发布文件。 */
+        public synchronized void checkCancelled() {
+            if (cancelled || closed || Thread.currentThread().isInterrupted())
+                throw BusinessErrorBuilder.forType(ErrorType.REQUEST_CANCELLED).toException();
+        }
+
         private synchronized QueryTask track(PreparedStatement statement) {
             if (cancelled || closed)
                 throw BusinessErrorBuilder.forType(ErrorType.REQUEST_CANCELLED).toException();

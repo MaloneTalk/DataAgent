@@ -17,6 +17,8 @@
  */
 package io.github.malonetalk.helper.asset;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
@@ -27,19 +29,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 /** 图表规格与结果数据的公共校验；只检查输入快照，不查询数据或替代来源 SQL 的重新授权。 */
 @Component
+@RequiredArgsConstructor
 public class ChartValidationHelper {
     private static final Set<String> CHART_TYPES = Set.of("bar", "line", "pie", "scatter");
     private static final int MAX_SERIES = 20;
+    private static final int MAX_CHART_BYTES = 256 * 1024;
+    private final ObjectMapper objectMapper;
 
     /** 校验图表类型、标题及字段配置；饼图仅允许单个度量且不允许额外分组。 */
     public void validateSpec(String resultId, ChartSpecBo spec) {
-        if (!StringUtils.hasText(resultId)
+        if (spec == null
+                || !StringUtils.hasText(resultId)
                 || !StringUtils.hasText(spec.chartType())
                 || !CHART_TYPES.contains(spec.chartType())
                 || !StringUtils.hasText(spec.title())
@@ -64,6 +71,19 @@ public class ChartValidationHelper {
         validateShape(spec, result);
         for (String field : spec.yFields()) validateNumbers(result, spec, field);
         validateDimensions(spec, result);
+    }
+
+    /** 对最终展示格式校验字节上限，防止图表响应或报告内嵌内容超过原有 256 KiB 边界。 */
+    public void validatePayload(Map<String, Object> payload) {
+        try {
+            if (objectMapper.writeValueAsBytes(payload).length > MAX_CHART_BYTES)
+                throw invalid("Chart data exceeds 256 KiB. Aggregate the data or export a file.");
+        } catch (JsonProcessingException exception) {
+            throw BusinessErrorBuilder.forType(ErrorType.OPERATION_FAILED)
+                    .message("Failed to serialize chart data.")
+                    .cause(exception)
+                    .toException();
+        }
     }
 
     private void validateShape(ChartSpecBo spec, QueryResult result) {

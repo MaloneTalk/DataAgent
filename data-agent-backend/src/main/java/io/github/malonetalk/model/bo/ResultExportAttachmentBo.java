@@ -15,15 +15,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.mapper;
+package io.github.malonetalk.model.bo;
 
-import io.github.malonetalk.model.po.ResultSnapshotPo;
-import org.apache.ibatis.annotations.Delete;
-import org.apache.ibatis.annotations.Mapper;
+import java.time.LocalDateTime;
 
-@Mapper
-public interface ResultSnapshotMapper extends AuditableMapper<ResultSnapshotPo> {
-    /** Expired temporary results do not need permanent soft-deleted metadata. */
-    @Delete("DELETE FROM result_snapshot WHERE id = #{id}")
-    int purgeById(String id);
-}
+/** 快照附件的展示信息；附件不产生新的结果身份，也不延长来源有效期。 */
+public record ResultExportAttachmentBo(String format, String title, LocalDateTime createdAt) {}

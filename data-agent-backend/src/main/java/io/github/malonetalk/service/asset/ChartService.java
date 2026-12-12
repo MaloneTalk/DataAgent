@@ -26,10 +26,10 @@ import java.util.List;
 /** 图表业务契约；实现与事务边界位于 impl 包。 */
 public interface ChartService {
 
-    /** 从已授权的查询结果生成图表数据，不执行新的 SQL。 */
+    /** 从已授权的查询结果生成图表并保存无数据行的文件描述，不执行新的 SQL。 */
     ChartPayloadBo generate(
             String resultId, ChartSpecBo spec, List<Msg> messages, ToolCallContext context);
 
-    /** 从会话中读取已有图表，并按当前权限重新验证其来源结果。 */
+    /** 读取图表文件描述（兼容旧会话引用），按当前归属与权限重新加载来源结果。 */
     ChartPayloadBo resolve(String resultId, List<Msg> messages, ToolCallContext context);
 }
