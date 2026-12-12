@@ -84,7 +84,6 @@ class RolePermissionServiceTest {
                     tables,
                     columns,
                     roles,
-                    permissions,
                     Mappers.getMapper(RoleConverter.class));
 
     @Test

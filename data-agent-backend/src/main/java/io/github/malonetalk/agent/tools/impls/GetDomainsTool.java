@@ -24,6 +24,7 @@ import io.github.malonetalk.agent.tools.RestTool;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
+import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
 import io.github.malonetalk.model.bo.ToolCallContext;
@@ -51,6 +52,7 @@ public class GetDomainsTool implements DataAgentTool {
     private final ToolExceptionMapper toolExceptionMapper;
 
     @RestTool
+    @RequirePermission(value = PermissionEnum.DATA_SCHEMA_READ, userId = "#ctx.userId()")
     @Tool(
             name = "get_domains",
             converter = ToolResultBoConverter.class,
@@ -68,7 +70,7 @@ public class GetDomainsTool implements DataAgentTool {
             ToolCallContext ctx) {
         return toolExceptionMapper.runResult(
                 () -> {
-                    var user = permissions.require(ctx.userId(), PermissionEnum.DATA_SCHEMA_READ);
+                    var user = permissions.user(ctx.userId());
                     var datasource = datasourceResolver.resolve(ctx, datasourceId);
                     var scope = dataPermissions.loadScope(user, datasource.getId());
                     var domains =

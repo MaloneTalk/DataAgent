@@ -19,6 +19,7 @@ package io.github.malonetalk.service.sql.impl;
 
 import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 
+import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
@@ -48,17 +49,19 @@ public class SqlPermissionServiceImpl implements SqlPermissionService {
     private final DataPermissionService data;
 
     @Override
+    @RequirePermission(value = PermissionEnum.ANALYSIS_SQL_EXECUTE, userId = "#userId")
     public AuthorizedSqlBo authorize(Integer userId, DatasourcePo datasource, Select select) {
         return authorize(userId, datasource, select, Map.of());
     }
 
     @Override
+    @RequirePermission(value = PermissionEnum.ANALYSIS_SQL_EXECUTE, userId = "#userId")
     public AuthorizedSqlBo authorize(
             Integer userId,
             DatasourcePo datasource,
             Select select,
             Map<String, Set<String>> previousColumns) {
-        var user = permissions.require(userId, PermissionEnum.ANALYSIS_SQL_EXECUTE);
+        var user = permissions.user(userId);
         var scope = data.loadScope(user, datasource.getId());
         if (scope.unrestricted()) {
             var columns =

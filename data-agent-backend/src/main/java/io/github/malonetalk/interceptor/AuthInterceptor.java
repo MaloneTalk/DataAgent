@@ -20,7 +20,6 @@ package io.github.malonetalk.interceptor;
 import io.github.malonetalk.annotation.LoginRequired;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
-import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.holder.UserContextHolder;
@@ -35,10 +34,10 @@ import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.AsyncHandlerInterceptor;
 
 /**
- * 鉴权拦截器：拦 /api/**，放行 /api/auth/login 与 /error。
+ * HTTP 认证入口：校验 JWT 并建立当前用户，覆盖 /api/**，放行登录与错误页。
  *
- * <p>方法/类上有 {@link RequirePermission} 且当前用户没有相应权限时返回
- * {@link ErrorCode#FORBIDDEN} (403)。未声明访问策略的接口默认拒绝。
+ * <p>保留未声明访问策略默认拒绝的入口规则；{@link RequirePermission} 的功能权限
+ * 由方法切面校验，用户上下文在请求结束或转入异步处理后清理。
  */
 @Component
 @AllArgsConstructor
@@ -62,10 +61,9 @@ public class AuthInterceptor implements AsyncHandlerInterceptor {
             RequirePermission required = method.getMethodAnnotation(RequirePermission.class);
             if (required == null)
                 required = method.getBeanType().getAnnotation(RequirePermission.class);
-            if (required != null && required.value().length > 0) {
-                if (required.anyOf()) permissions.requireAny(context, required.value());
-                else permissions.require(context, required.value());
-            } else if (!method.hasMethodAnnotation(LoginRequired.class)
+            boolean declaresPermission = required != null && required.value().length > 0;
+            if (!declaresPermission
+                    && !method.hasMethodAnnotation(LoginRequired.class)
                     && !method.getBeanType().isAnnotationPresent(LoginRequired.class)) {
                 throw BusinessErrorBuilder.forType(ErrorType.FORBIDDEN)
                         .message("Endpoint has no access policy.")

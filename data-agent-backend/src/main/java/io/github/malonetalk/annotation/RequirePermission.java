@@ -25,7 +25,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * 标记当前接口需要用户所拥有的权限。
+ * 声明调用方法前必须具备的功能权限，由权限切面执行。
  *
  * <p>可用于方法级覆盖类级行为。如果用户不具备相应的权限则返回 403。
  * 与 {@link ErrorCode#FORBIDDEN} 联动。
@@ -34,8 +34,17 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface RequirePermission {
 
+    /** 所需功能权限；业务入口必须至少声明一项。 */
     PermissionEnum[] value();
 
-    /** Defaults to requiring every permission; opt in explicitly for shared lookup endpoints. */
+    /** 默认要求全部权限；共享查询入口可显式选择满足任意一项。 */
     boolean anyOf() default false;
+
+    /**
+     * 从方法参数解析用户 ID 的 SpEL 表达式，例如 {@code #context.userId()} 或 {@code #userId}。
+     *
+     * <p>表达式必须返回正整数 Integer，身份及权限按该 ID 重新加载；仅 Controller 可留空，
+     * 使用 HTTP 认证入口建立的当前用户。Service 和异步入口必须显式指定，不能依赖 ThreadLocal。
+     */
+    String userId() default "";
 }

@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.service.permission.impl;
 
+import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
@@ -34,7 +35,6 @@ import io.github.malonetalk.model.dto.RoleDataScopeDto;
 import io.github.malonetalk.model.dto.SaveColumnPermissionRequest;
 import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
 import io.github.malonetalk.model.po.RoleHiddenColumn;
-import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.permission.RolePermissionService;
 import java.util.HashSet;
 import java.util.List;
@@ -56,7 +56,6 @@ public class RolePermissionServiceImpl implements RolePermissionService {
     private final RoleTablePermissionMapper roleTablePermissionMapper;
     private final RoleHiddenColumnMapper roleHiddenColumnMapper;
     private final SysRoleMapper roleMapper;
-    private final PermissionService permissions;
     private final RoleConverter converter;
 
     @Override
@@ -67,8 +66,9 @@ public class RolePermissionServiceImpl implements RolePermissionService {
 
     @Transactional
     @Override
+    @RequirePermission(value = PermissionEnum.SYS_ROLE_GRANT, userId = "#actor.userId()")
     public void saveCapabilities(UserContextBo actor, Integer roleId, Set<String> codes) {
-        requireGrantActor(actor, roleId);
+        lockGrantRole(roleId);
         codes.forEach(
                 code -> {
                     var permission =
@@ -102,8 +102,9 @@ public class RolePermissionServiceImpl implements RolePermissionService {
 
     @Transactional
     @Override
+    @RequirePermission(value = PermissionEnum.SYS_ROLE_GRANT, userId = "#actor.userId()")
     public void saveDataScope(UserContextBo actor, Integer roleId, RoleDataScopeDto request) {
-        requireGrantActor(actor, roleId);
+        lockGrantRole(roleId);
         validateTables(request.datasourceId(), request.tableNames());
         if (!new HashSet<>(request.tableNames()).equals(request.hiddenColumns().keySet())) {
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
@@ -123,9 +124,10 @@ public class RolePermissionServiceImpl implements RolePermissionService {
 
     @Transactional
     @Override
+    @RequirePermission(value = PermissionEnum.SYS_ROLE_GRANT, userId = "#actor.userId()")
     public void savePermissions(
             UserContextBo actor, Integer roleId, SaveTablePermissionRequest request) {
-        requireGrantActor(actor, roleId);
+        lockGrantRole(roleId);
         validateTables(request.datasourceId(), request.tableNames());
         var granted = new HashSet<>(request.tableNames());
         var retainedColumns =
@@ -144,9 +146,10 @@ public class RolePermissionServiceImpl implements RolePermissionService {
 
     @Transactional
     @Override
+    @RequirePermission(value = PermissionEnum.SYS_ROLE_GRANT, userId = "#actor.userId()")
     public void saveColumnPermissions(
             UserContextBo actor, Integer roleId, SaveColumnPermissionRequest request) {
-        requireGrantActor(actor, roleId);
+        lockGrantRole(roleId);
         boolean granted =
                 roleTablePermissionMapper
                         .selectByRoleAndDatasource(roleId, request.datasourceId())
@@ -230,8 +233,7 @@ public class RolePermissionServiceImpl implements RolePermissionService {
         roleHiddenColumnMapper.deleteByRoleId(roleId);
     }
 
-    private void requireGrantActor(UserContextBo actor, Integer roleId) {
-        permissions.requireSuperAdmin(actor);
+    private void lockGrantRole(Integer roleId) {
         if (roleMapper.lockById(roleId) == null)
             throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND).toException();
     }

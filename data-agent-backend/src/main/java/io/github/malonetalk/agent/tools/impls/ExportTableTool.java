@@ -23,6 +23,7 @@ import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
+import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.SqlToolMetadataBo;
 import io.github.malonetalk.model.bo.TableExportCommandBo;
@@ -33,7 +34,6 @@ import io.github.malonetalk.model.converter.ResultSnapshotConverter;
 import io.github.malonetalk.service.asset.QueryResultService;
 import io.github.malonetalk.service.asset.TableExportService;
 import io.github.malonetalk.service.metric.MetricClarificationService;
-import io.github.malonetalk.service.permission.PermissionService;
 import java.util.Map;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -44,13 +44,12 @@ public class ExportTableTool implements DataAgentTool {
 
     private final MetricClarificationService clarification;
 
-    private final PermissionService permissions;
-
     private final QueryResultService queryResults;
     private final TableExportService tableExportService;
     private final ToolExceptionMapper toolExceptionMapper;
     private final ResultSnapshotConverter converter;
 
+    @RequirePermission(value = PermissionEnum.ASSET_EXPORT_CREATE, userId = "#ctx.userId()")
     @Tool(
             name = "export_table",
             converter = ToolResultBoConverter.class,
@@ -77,7 +76,6 @@ public class ExportTableTool implements DataAgentTool {
         return toolExceptionMapper.runResult(
                 () -> {
                     clarification.requireResolved(ctx);
-                    permissions.require(ctx.userId(), PermissionEnum.ASSET_EXPORT_CREATE);
                     var snapshot = queryResults.resolve(resultId, memory.getMessages(), ctx);
                     var result =
                             tableExportService.create(

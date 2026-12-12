@@ -23,6 +23,7 @@ import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
+import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorCode;
@@ -58,6 +59,7 @@ public class ExecutePythonTool implements DataAgentTool {
     private final ResultPreviewConverter preview;
     private final PythonProcessRunner python;
 
+    @RequirePermission(value = PermissionEnum.ANALYSIS_PYTHON_EXECUTE, userId = "#ctx.userId()")
     @Tool(
             name = "execute_python",
             converter = ToolResultBoConverter.class,
@@ -109,7 +111,6 @@ public class ExecutePythonTool implements DataAgentTool {
             Memory memory,
             ToolCallContext context) {
         clarification.requireResolved(context);
-        permissions.require(context.userId(), PermissionEnum.ANALYSIS_PYTHON_EXECUTE);
         Optional<String> format = authorizeExportFormat(outputFormat, context);
         var started = python.tryStart();
         if (started.isEmpty())

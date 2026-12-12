@@ -23,6 +23,7 @@ import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
+import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.ToolCallContext;
@@ -30,7 +31,6 @@ import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.service.asset.ReportContentService;
 import io.github.malonetalk.service.asset.ReportService;
 import io.github.malonetalk.service.metric.MetricClarificationService;
-import io.github.malonetalk.service.permission.PermissionService;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -40,12 +40,11 @@ public class GenerateReportTool implements DataAgentTool {
 
     private final MetricClarificationService clarification;
 
-    private final PermissionService permissions;
-
     private final ReportService reportService;
     private final ReportContentService reportContent;
     private final ToolExceptionMapper toolExceptionMapper;
 
+    @RequirePermission(value = PermissionEnum.ASSET_REPORT_GENERATE, userId = "#ctx.userId()")
     @Tool(
             name = ToolCallConstants.GENERATE_REPORT,
             converter = ToolResultBoConverter.class,
@@ -80,7 +79,6 @@ public class GenerateReportTool implements DataAgentTool {
         return toolExceptionMapper.runResult(
                 () -> {
                     clarification.requireResolved(ctx);
-                    permissions.require(ctx.userId(), PermissionEnum.ASSET_REPORT_GENERATE);
                     return ToolResultBo.of(
                             ToolCallConstants.SUCCESS_PREFIX
                                     + reportService.create(

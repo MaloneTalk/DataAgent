@@ -20,6 +20,7 @@ package io.github.malonetalk.agent.impl;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.ToolUseBlock;
 import io.github.malonetalk.agent.ChatTurnPreparationService;
+import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
@@ -62,8 +63,9 @@ public class ChatTurnPreparationServiceImpl implements ChatTurnPreparationServic
     private final ChatMessageConverter messages;
 
     @Override
+    @RequirePermission(value = PermissionEnum.ANALYSIS_CHAT_USE, userId = "#command.userId()")
     public PreparedChatTurnBo prepare(ChatCommandBo command, Execution execution) {
-        var user = permissions.require(command.userId(), PermissionEnum.ANALYSIS_CHAT_USE);
+        var user = permissions.user(command.userId());
         ownership.requireOwnership(AccessScope.ownedBy(command.userId()), command.sessionId());
         List<ChatRequest.ToolResultInput> replies =
                 Optional.ofNullable(command.toolResults()).orElseGet(List::of);

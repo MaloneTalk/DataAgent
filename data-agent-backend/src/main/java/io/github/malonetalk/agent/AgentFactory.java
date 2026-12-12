@@ -27,7 +27,7 @@ import io.agentscope.core.tool.Toolkit;
 import io.github.malonetalk.agent.models.ModelFactory;
 import io.github.malonetalk.agent.models.ModelProperties;
 import io.github.malonetalk.agent.skill.SkillLoaderService;
-import io.github.malonetalk.agent.tools.DataAgentTool;
+import io.github.malonetalk.agent.tools.AgentToolInvoker;
 import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.service.metric.MetricClarificationService;
@@ -35,7 +35,6 @@ import io.github.malonetalk.service.tool.ToolRiskService;
 import io.github.malonetalk.utils.DateTimeUtils;
 import jakarta.annotation.PostConstruct;
 import java.time.LocalDate;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -45,7 +44,7 @@ import org.springframework.stereotype.Component;
 public class AgentFactory {
     private final ModelFactory modelFactory;
     private final ModelProperties modelProperties;
-    private final List<DataAgentTool> allToolBeans;
+    private final AgentToolInvoker toolInvoker;
     private final SkillLoaderService skillLoaderService;
     private final MetricClarificationService metricClarification;
     private final ToolRiskService toolRiskService;
@@ -56,7 +55,7 @@ public class AgentFactory {
     @PostConstruct
     public void init() {
         this.toolkit = new Toolkit();
-        allToolBeans.forEach(this.toolkit::registerTool);
+        toolInvoker.registerSdkTools(toolkit, toolExceptions);
         this.skillBox = skillLoaderService.createSkillBox(toolkit);
     }
 

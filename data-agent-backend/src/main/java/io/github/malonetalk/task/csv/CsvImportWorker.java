@@ -21,11 +21,7 @@ import static io.github.malonetalk.enums.CsvImportStatus.CLEANING;
 import static io.github.malonetalk.enums.CsvImportStatus.DATA_READY;
 import static io.github.malonetalk.enums.CsvImportStatus.IMPORTING;
 import static io.github.malonetalk.enums.CsvImportStatus.QUEUED;
-import static io.github.malonetalk.enums.CsvImportStatus.READY;
-import static io.github.malonetalk.enums.CsvImportStatus.SYNCING;
 import static io.github.malonetalk.enums.CsvImportStatus.SYNC_FAILED;
-import static io.github.malonetalk.enums.PermissionEnum.DATA_CSV_IMPORT;
-import static io.github.malonetalk.enums.PermissionEnum.SEMANTIC_TABLE_SYNC;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.enums.CsvImportStatus;
@@ -34,12 +30,9 @@ import io.github.malonetalk.exception.ExceptionResponseMapper;
 import io.github.malonetalk.mapper.CsvImportMapper;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.CsvImportPo;
-import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.properties.CsvImportProperties;
-import io.github.malonetalk.service.csv.CsvDatasourceService;
 import io.github.malonetalk.service.csv.CsvImportCleanupService;
-import io.github.malonetalk.service.csv.CsvImportPublishService;
-import io.github.malonetalk.service.csv.CsvTableImportService;
+import io.github.malonetalk.service.csv.CsvImportExecutionService;
 import io.github.malonetalk.service.csv.CsvTaskStateService;
 import io.github.malonetalk.service.permission.PermissionService;
 import jakarta.annotation.Resource;
@@ -58,9 +51,7 @@ public class CsvImportWorker {
     private final CsvImportProperties config;
     private final CsvImportMapper imports;
     private final CsvTaskStateService states;
-    private final CsvDatasourceService datasources;
-    private final CsvTableImportService tables;
-    private final CsvImportPublishService publisher;
+    private final CsvImportExecutionService execution;
     private final CsvImportCleanupService cleanup;
     private final PermissionService permissions;
     private final UserContextHolder holder;
@@ -94,36 +85,16 @@ public class CsvImportWorker {
         if (importing && !states.transition(task, QUEUED, IMPORTING)) return;
         try {
             var user =
-                    permissions.require(
+                    permissions.user(
                             Optional.ofNullable(task.getSubmittedBy())
-                                    .orElseGet(() -> Math.toIntExact(task.getCreatorId())),
-                            DATA_CSV_IMPORT,
-                            SEMANTIC_TABLE_SYNC);
+                                    .orElseGet(() -> Math.toIntExact(task.getCreatorId())));
             holder.set(user);
-            var datasource = datasources.requireActive();
-            if (importing && !importData(task, datasource)) return;
-            publish(task, datasource);
+            execution.execute(task, user);
         } catch (Exception e) {
             fail(task, e);
         } finally {
             holder.clear();
         }
-    }
-
-    private boolean importData(CsvImportPo task, DatasourcePo datasource) throws Exception {
-        long count =
-                tables.importTable(task, datasource, rows -> states.recordProgress(task, rows));
-        if (states.completeImport(task, count)) return true;
-        // 本批次失去状态所有权时只清理自己的物理表，不推进后续语义发布。
-        cleanup.discardStaleTable(task);
-        return false;
-    }
-
-    private void publish(CsvImportPo task, DatasourcePo datasource) {
-        if (!states.transition(task, DATA_READY, SYNCING)) return;
-        publisher.publish(task, publisher.snapshot(task, datasource));
-        task.setStatus(READY);
-        cleanup.removeFile(task);
     }
 
     private void fail(CsvImportPo task, Exception error) {

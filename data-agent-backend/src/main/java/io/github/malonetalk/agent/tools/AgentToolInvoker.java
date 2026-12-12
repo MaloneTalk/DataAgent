@@ -19,8 +19,14 @@ package io.github.malonetalk.agent.tools;
 
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.agentscope.core.memory.Memory;
+import io.agentscope.core.message.ToolResultBlock;
+import io.agentscope.core.tool.AgentTool;
 import io.agentscope.core.tool.Tool;
+import io.agentscope.core.tool.ToolCallParam;
+import io.agentscope.core.tool.ToolExecutionContext;
 import io.agentscope.core.tool.ToolParam;
+import io.agentscope.core.tool.Toolkit;
 import io.agentscope.core.util.JsonSchemaUtils;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
@@ -34,15 +40,20 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Mono;
 
-/** 反射调用通过 {@link RestTool} 暴露的工具方法，并直接返回 {@link ToolResultBo}。 */
+/** 共用工具参数绑定与元信息；REST 和 SDK 均调用 Spring 工具代理，保留权限切面。 */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -77,10 +88,20 @@ public class AgentToolInvoker {
                                                 .format(name)
                                                 .toException());
 
+        Object[] arguments =
+                arguments(tool, input, ToolExecutionContext.builder().register(context).build());
+        toolRiskService.requireAllowed(context, name, input == null ? Map.of() : input);
+        return invoke(tool, arguments);
+    }
+
+    /** 参数来自模型输入或受信任的执行上下文；上下文身份及记忆不暴露给模型填写。 */
+    private Object[] arguments(
+            ExposedTool tool, Map<String, Object> input, ToolExecutionContext context) {
         Object[] arguments = new Object[tool.method().getParameterCount()];
         for (BoundParameter parameter : tool.parameters()) {
-            if (parameter.type() == ToolCallContext.class) {
-                arguments[parameter.index()] = context;
+            if (parameter.name() == null) {
+                arguments[parameter.index()] =
+                        context == null ? null : context.get((Class<?>) parameter.type());
                 continue;
             }
             Object value = input == null ? null : input.get(parameter.name());
@@ -96,7 +117,11 @@ public class AgentToolInvoker {
             arguments[parameter.index()] = convertParameterValue(parameter, value);
         }
 
-        toolRiskService.requireAllowed(context, name, input == null ? Map.of() : input);
+        return arguments;
+    }
+
+    /** Method 来自用户类，接收者始终为 Spring Bean 代理，不能解包到原始对象。 */
+    private ToolResultBo invoke(ExposedTool tool, Object[] arguments) {
         try {
             Object result = tool.method().invoke(tool.bean(), arguments);
             if (result instanceof ToolResultBo toolResult) {
@@ -113,6 +138,69 @@ public class AgentToolInvoker {
         } catch (IllegalAccessException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /**
+     * 使用 SDK 的 AgentTool 扩展注册 Spring 工具；SDK 默认只扫描运行时类声明的方法，
+     * 无法读取 CGLIB 覆盖方法上原类的 @Tool 注解，因此在此显式关联原方法和代理 Bean。
+     */
+    public void registerSdkTools(Toolkit toolkit, ToolExceptionMapper exceptions) {
+        Set<String> names = new HashSet<>();
+        for (DataAgentTool bean : tools) {
+            for (Method method : AopUtils.getTargetClass(bean).getDeclaredMethods()) {
+                Tool annotation = method.getAnnotation(Tool.class);
+                if (annotation == null) {
+                    continue;
+                }
+                method.setAccessible(true);
+                var tool = new ExposedTool(bean, method, annotation, bindParameters(method));
+                if (!names.add(tool.name())) {
+                    throw new IllegalStateException("Duplicate SDK tool name: " + tool.name());
+                }
+                toolkit.registerAgentTool(sdkTool(tool, exceptions));
+            }
+        }
+    }
+
+    /** 只适配 SDK 的元信息与返回类型；实际执行和参数绑定继续复用同一个代理调用入口。 */
+    private AgentTool sdkTool(ExposedTool tool, ToolExceptionMapper exceptions) {
+        var definition = definition(tool);
+        var converter = BeanUtils.instantiateClass(tool.tool().converter());
+        return new AgentTool() {
+            @Override
+            public String getName() {
+                return definition.name();
+            }
+
+            @Override
+            public String getDescription() {
+                return definition.description();
+            }
+
+            @Override
+            public Map<String, Object> getParameters() {
+                return definition.parameters();
+            }
+
+            @Override
+            public Mono<ToolResultBlock> callAsync(ToolCallParam param) {
+                // 调度和挂起恢复仍由 SDK ToolExecutor 负责。
+                return Mono.fromCallable(
+                                () ->
+                                        exceptions.runResult(
+                                                () ->
+                                                        invoke(
+                                                                tool,
+                                                                arguments(
+                                                                        tool,
+                                                                        param.getInput(),
+                                                                        param.getContext()))))
+                        .map(
+                                result ->
+                                        converter.convert(
+                                                result, tool.method().getGenericReturnType()));
+            }
+        };
     }
 
     /** 参数转换失败只反馈字段名和修正方式，原始输入及 Jackson 内部错误保留在 cause 中。 */
@@ -148,7 +236,8 @@ public class AgentToolInvoker {
         List<BoundParameter> bound = new ArrayList<>(parameters.length);
         for (int index = 0; index < parameters.length; index++) {
             Parameter parameter = parameters[index];
-            if (parameter.getType() == ToolCallContext.class) {
+            if (parameter.getType() == ToolCallContext.class
+                    || parameter.getType() == Memory.class) {
                 bound.add(new BoundParameter(null, false, parameter.getType(), index, null));
                 continue;
             }
@@ -171,13 +260,20 @@ public class AgentToolInvoker {
     private AgentToolDefinitionBo definition(ExposedTool tool) {
         Map<String, Object> properties = new LinkedHashMap<>();
         List<String> required = new ArrayList<>();
+        Map<String, Object> definitions = new LinkedHashMap<>();
         for (BoundParameter parameter : tool.parameters()) {
-            if (parameter.type() == ToolCallContext.class) {
+            if (parameter.name() == null) {
                 continue;
             }
             Map<String, Object> schema = JsonSchemaUtils.generateSchemaFromType(parameter.type());
             if (parameter.description() != null && !parameter.description().isBlank()) {
                 schema.put("description", parameter.description());
+            }
+            // 嵌套模型的 $ref 从根文档解析，按 SDK 规则提升每个参数的定义。
+            for (String key : List.of("$defs", "definitions")) {
+                if (schema.remove(key) instanceof Map<?, ?> nested) {
+                    nested.forEach((name, value) -> definitions.put((String) name, value));
+                }
             }
             properties.put(parameter.name(), schema);
             if (parameter.required()) {
@@ -188,6 +284,9 @@ public class AgentToolInvoker {
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("type", "object");
         parameters.put("properties", properties);
+        if (!definitions.isEmpty()) {
+            parameters.put("$defs", definitions);
+        }
         if (!required.isEmpty()) {
             parameters.put("required", required);
         }

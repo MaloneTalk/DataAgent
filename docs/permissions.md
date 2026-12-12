@@ -79,15 +79,21 @@ Agent 的 `get_metric_caliber` 在确认和重读口径时重新检查当前定�
 
 ### 权限检查与 SQL 授权
 
-`PermissionEnum` 定义权限目录。HTTP 接口通过注解声明要求，Agent 工具和业务服务通过权限服务检查当前用户能力；登录和资源归属分别校验。
+`PermissionEnum` 定义权限目录。HTTP 接口、敏感工具和公共业务方法通过 `@RequirePermission` 声明固定功能权限，由方法级 AOP 调用 `PermissionService` 校验。JWT/PAT 解析、用户身份建立与请求结束清理由 HTTP 认证拦截器负责；表列权限、SQL 改写、资源归属和条件性业务校验仍由对应 Service 执行。
+
+Controller 上的权限声明使用认证入口建立的当前用户。Service、Agent 和异步入口必须用 `userId` 显式指定身份来源，例如 `@RequirePermission(value = ANALYSIS_SQL_EXECUTE, userId = "#userId")`；表达式只读取可信方法参数，必须返回正整数用户 ID。切面按此 ID 重读有效账号及当前权限，不能回退到 HTTP ThreadLocal。Service 接口继续定义业务契约，权限声明和实现在 `impl` 方法上；权限校验先于业务事务。
+
+权限异常沿用 HTTP/SSE 异常出口。工具调用入口通过 `ToolExceptionMapper` 将授权失败转换为原有的工具错误文本和 metadata，业务方法中的挂起、取消和其他错误处理保持原有协议。工具注册从原始类型读取方法定义，实际调用保留 Spring 代理，避免 SDK 扫描代理生成类时丢失工具注解。
+
+CSV Worker 仍负责调度、领取任务、加载提交人身份、审计上下文和失败补偿；领取后通过独立的 `CsvImportExecutionService` Bean 执行导入及发布，在任务线程中检查导入和语义同步权限。清理与补偿不受撤权阻断。Python 只有实际需要导出时才检查导出权限，指标澄清只有匹配待确认状态时才检查相应权限；这些条件性校验保留在业务分支中。
 
 所有 `/api/**` 业务接口必须显式声明 `@RequirePermission`，本人基础接口使用 `@LoginRequired`。登录接口单独放行。未声明策略的接口默认拒绝，即使是超级管理员也不能通过该接口。方法注解覆盖类注解，多权限默认要求全部满足；共享的数据源摘要接口显式声明 `anyOf = true`，允许具备任一相关页面权限的用户访问，结果仍按表授权过滤。
 
 Agent 工具通过可信的 `ToolCallContext.userId` 检查当前权限，不依赖请求线程的 ThreadLocal。敏感工具执行前查询数据库，异步请求切换和请求完成时清理上下文。客户端只能提交属于该会话的 `ask_user` 响应，不能伪造 SQL、Python 或报告生成结果。
 
-普通用户的 SQL 会把每个物理表替换成只投影可见列的派生表。因此 `SELECT *`、JOIN、子查询和 UNION 都不能读到隐藏列。显式引用隐藏列时拒绝执行，包括 WHERE、ORDER BY、GROUP BY 和 HAVING。跨库引用、CTE、不支持的 FROM 结构、未列入安全名单的函数均拒绝。语法和 SELECT 限制仍由 `SqlExecutor` 检查，导出复用同一授权处理。
+普通用户的 SQL 会把每个物理表替换成只投影可见列的派生表。因此 `SELECT *`、JOIN、子查询和 UNION 都不能读到隐藏列。显式引用隐藏列时拒绝执行，包括 WHERE、ORDER BY、GROUP BY 和 HAVING。跨库引用、CTE、不支持的 FROM 结构、未列入安全名单的函数均拒绝。语法和 SELECT 限制由 `SelectSqlPolicy` 提供，`SqlExecutionService` 编排授权与 JDBC 执行，导出复用同一授权处理。
 
-`SqlPermissionService` 编排 SQL 授权和改写，`SqlQueryScope` 维护查询作用域、来源列与输出别名，`SqlExpressionInspector` 检查表达式及嵌套查询。`preview_data` 展示最多 100 行预览，完整有界结果保存为 `result_id`，快照默认最多 10000 行；预览省略不等于快照截断。Python、图表、报告和导出读取快照时重新检查归属及当前数据权限，拒绝将 `truncated=true` 的结果作为完整输入。内置聊天的 `export_table(result_id, title)` 最多从已有快照导出 10000 行 CSV，不重新查询，也不对 REST / CLI 暴露。
+`SqlPermissionService` 编排 SQL 授权和改写，`SqlQueryScope` 维护查询作用域、来源列与输出别名，`SqlExpressionHelper` 检查表达式及嵌套查询。`preview_data` 展示最多 100 行预览，完整有界结果保存为 `result_id`，快照默认最多 10000 行；预览省略不等于快照截断。Python、图表、报告和导出读取快照时重新检查归属及当前数据权限，拒绝将 `truncated=true` 的结果作为完整输入。内置聊天的 `export_table(result_id, title)` 最多从已有快照导出 10000 行 CSV，不重新查询，也不对 REST / CLI 暴露。
 
 表列授权通过后，`SqlJoinValidationService` 继续校验原始 SQL 的 JOIN：只接受已启用、完整字段匹配且保持主表行粒度的多对一 / 一对一方向，并要求覆盖目标完整物理主键。此检查同样作用于超级管理员、外部工具和导出；关系查询返回 `ALLOWED` 也不能替代实际 SQL 校验。失败返回 `SQL_NOT_ALLOWED`，原因与 `Hint` 处理方式见 [多表查询操作与排障](semantic-layer.md#多表查询操作与排障)。
 

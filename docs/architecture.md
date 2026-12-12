@@ -51,7 +51,7 @@
 - 指标的计算方式、结果类型、单位、倍率和币种随 `get_metric_caliber` 一起提供给 Agent。后端在保存时校验并归一化这些属性，由 Agent 按口径生成 SQL 和解释结果；SQL 执行器不自动应用倍率、换汇或改写快照与比率计算。
 - 指标可配置 SQL 基础口径或 `metric.key` 派生公式；`MetricDefinitionService` 解析依赖闭包并检查来源表、循环、币种和字段权限。指标「拆解」返回定义依赖，实际计算仍由 Agent 展开口径后通过 `preview_data` 执行，见 [指标依赖拆解](semantic-layer.md#7-指标依赖拆解)。
 - Agent 工具链按 `get_domains` → `get_tables` → `get_table_schema`（多表场景同时查询关联路径） 递进取数：领域返回名称与描述，表返回领域、说明与已启用关系，字段返回同步后的类型、主键、索引提示与业务描述；传入 `target_tables` 时同时补齐候选路径、中间表和字段配对，并检查 JOIN 规则。
-- 权限由 HTTP 入口和敏感工具分别检查。普通用户的 SQL 在执行前按表白名单、隐藏列黑名单改写；查询和导出共用 SELECT 解析与授权路径。详细规则见 [permissions.md](permissions.md)。
+- HTTP 入口完成身份认证，固定功能权限由 `@RequirePermission` 方法切面检查；数据范围与归属仍由业务服务校验。普通用户的 SQL 在执行前按表白名单、隐藏列黑名单改写；查询和导出共用 SELECT 解析与授权路径。详细规则见 [permissions.md](permissions.md)。
 - `SqlJoinValidationService` 在授权后校验原始 JOIN 的启用关系、基数方向、完整配对及目标物理主键；不满足时返回原因与 `Hint`，查询和导出均不会执行。
 
 ### 会话与数据源协议
@@ -235,6 +235,12 @@ throw BusinessErrorBuilder.forType(ErrorType.TOOL_PARAMETER_MISSING)
 
 HTTP、SSE 和工具出口共同使用组装后的错误描述，分别映射为响应体、流事件和模型可见的工具结果；业务异常类型统一为 `BusinessException`。
 
+
+### 方法级功能授权
+
+`AuthInterceptor` 和 `AgentAuthInterceptor` 负责 JWT/PAT 认证、建立身份和清理上下文；`/api/**` 仍要求显式声明访问策略，未声明时默认拒绝。`MethodPermissionAspect` 统一执行固定功能权限，工具调用入口将权限异常转换为结构化错误结果。非 Controller 方法通过 `@RequirePermission.userId` 从参数显式取得用户 ID，异步执行不依赖 HTTP ThreadLocal。
+
+SQL 表列投影、会话和快照归属、业务状态及条件性权限继续保留在 Service。CSV 的导入与发布编排位于 `CsvImportExecutionServiceImpl`，Worker 在任务线程中调用其接口，避免同类私有调用绕过代理。权限切面先于事务执行；同一类内部调用不会再次经过代理，固定权限需声明在所有对外授权入口。
 
 ### 分层约束与验证
 
