@@ -26,22 +26,15 @@ preview_data
 
 `preview_data` 只允许 SELECT，超时 30 秒，展示最多 100 行、16000 字符的预览并返回 `result_id`。服务端保存完整有界结果，`analysis-results.max-rows` 默认 10000 行、硬上限 50000 行；预览省略后续行不等于快照被截断。
 
-检查结果的 `truncated`：为 `true` 时快照不完整，应调整 SQL 范围或聚合后重新查询。内置聊天可用 `execute_python(result_id, code)` 分析未截断的完整快照，也可用 `export_table(result_id, title)` 直接导出已有查询或 Python 结果，最多 10000 行，无需重新查询数据库。Python、图表、报告与导出均不属于这 6 个 REST 工具，外部 Agent 不应尝试经 CLI 调用。
-
-内置聊天的 Python 结果满足不超过 100 行、完整文本不超过 16000 字符时完整展示；否则自动导出完整文件，只返回摘要和下载链接，不截断单元格或截取部分行。自动导出同样检查 `asset:export:create`，缺少权限时返回错误。
+检查结果的 `truncated`：为 `true` 时快照不完整，应调整 SQL 范围或聚合后重新查询。快照绑定本次调用的用户与会话，不能跨会话复用。Python、图表、报告与导出只用于内置聊天，不属于 REST / CLI 工具范围。
 
 ## 2. 接入架构
 
 外部 Agent 通过 CLI 或直接发送 HTTP 请求访问 `/agent/**`：
 
 ```text
-外部 Agent / CLI
-    -> data-agent-cli
-    -> /agent/tools/{name}
-    -> AgentToolController
-    -> AgentToolInvoker
-    -> 现有 Tool Bean
-    -> PermissionService + DataPermissionService + SqlExecutor
+外部 Agent -> CLI 或 HTTP -> /agent/tools/{name}
+    -> PAT 认证 -> 工具适配器 -> 业务服务 -> JDBC / 快照
 ```
 
 主要组件：
@@ -52,7 +45,9 @@ preview_data
 | `AgentAuthInterceptor` | 校验 `/agent/**` 的 PAT，加载用户并检查启用状态 |
 | `AgentToolController` | 提供 `/agent/health`、`/agent/tools`、`/agent/tools/{name}`、`/agent/metric-choice` |
 | `DataAgentTool.restToolMethods()` + `@RestTool` | 声明哪些 `@Tool` 方法同时暴露为 REST 工具 |
-| `AgentToolInvoker` | 直接反射调用 Tool Bean，返回 `ToolResultBo` |
+| `AgentToolInvoker` | 通过 Spring 代理调用工具，保留方法级权限切面，返回 `ToolResultBo` |
+
+工具适配器将工作委托给业务服务。固定权限由 `@RequirePermission` 检查，表列授权和 SQL 校验由 Service 执行；异常统一转换为工具失败结果，`success=false` 不会记成操作成功。
 
 ## 3. 权限准备
 

@@ -26,7 +26,7 @@ description: 一句话描述这个 Skill 做什么。
 
 - `execute_python` 必填 `result_id`、`code`，按需读取完整快照为 `data`、`columns`，再将计算行赋给 `result`；结果不超过 100 行且完整文本不超过 16000 字符时完整展示，不截单元格，否则自动导出完整文件，仅返回摘要和下载链接
 - 自动导出同样要求 `asset:export:create`；缺少权限时应缩小计算结果或取得权限，不能越权导出，也不能截取一部分当完整结果返回。不要用 `print` 把数据带入会话
-- `export_table` 必填 `result_id`、`title`，直接将已有未截断查询或 Python 结果导出为 CSV，最多 10000 行；不传 SQL 或数据源，也不重新查询
+- `export_table` 必填 `result_id`、`title`，直接将本会话未截断结果导出为 CSV；行数上限由 `analysis-results.max-rows` 控制，默认 10000 行，不重新查询
 - Python 的可选 `output_format` 用于导出本次计算结果；只下载已有结果时直接用 `export_table`。导出和 Python 只用于内置聊天，不对 REST / CLI 暴露
 - 图表沿用 `result_id` 和顶层 snake_case 字段；可选 `options` 内使用 camelCase。`combo` 的 `lineFields` 指定右轴折线，其他指标使用左轴柱形；`heatmapYField` 指定第二类别；瀑布图 `totalField` 的 true / 1 表示绝对累计值，省略时全部为增减量。业务指标先计算再绘图，不让图表自动计算留存、相关性或归因
 ```

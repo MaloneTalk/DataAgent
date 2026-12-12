@@ -1,33 +1,43 @@
-# 代码规范
+# 前端开发约定
 
-## 提交代码前
+项目总约束见根目录 [AGENTS.md](../AGENTS.md)，功能分工见 [README.md](README.md)。
 
-在前端目录执行检查：
+## 保持职责清楚
+
+- 页面负责加载和交互编排，页面专用组件放在对应 `views/<模块>/components/`，跨页面组件放在 `components/`。
+- 列表复用 `usePagedList`，单数据源选择复用 `useDatasourceSelection`；不要复制分页、加载和过期请求处理逻辑。
+- 聊天请求与生命周期放在 `useAgentChat`；消息归并和内容解析放在纯函数 `chatReducer.ts`，展示组件只消费结果。
+- 图表配置按类型放在 `utils/chart/`，由 `chartOption.ts` 统一调用。
+- API 和 DTO/VO 类型放在 `api/`；共用状态放在 composable，全局身份和权限放在 Pinia store。
+- `request.ts` 只负责请求和错误转换，浏览器认证、跳转和提示通过 `configureAuthHooks` 在应用入口注入。
+
+## 代码风格
+
+- 使用 TypeScript 和 `<script setup lang="ts">`，接口类型与后端对齐，避免 `any`。
+- 组件使用 PascalCase，复杂组件和函数按实际职责拆分，不增加空转发层。
+- 路径别名 `@/` 指向 `src/`；组件样式优先使用 `<style scoped>`。
+- 前端权限控制只决定界面展示，数据请求仍必须经过后端授权。
+- 结果下载保留 `sessionId`；取消请求得到后端确认后再展示成功。
+- ESLint、Prettier 和 TypeScript 配置以仓库文件为准。新增源码保留许可证头。
+
+## 前端 CI
+
+使用 Node.js 22（至少 22.13），在前端目录执行：
 
 ```bash
+npm ci
 npm run lint:check
 npm run format:check
-npm test
 npm run build
 ```
 
-`build` 包含 TypeScript 类型检查。需要自动修复和格式化时，运行 `npm run lint`、`npm run format`，检查生成的改动后再执行上述命令。
+`lint:check`、`format:check` 只检查，不修改文件；`build` 执行 `vue-tsc -b` 和 Vite 构建。前端 CI 不执行测试，测试按任务要求单独处理。
 
-## 其他命令
+发现格式问题时只修复相关文件，例如：
 
-| 场景                  | npm                                          | pnpm                                           |
-| --------------------- | -------------------------------------------- | ---------------------------------------------- |
-| 仅检查不修改（CI 用） | `npm run lint:check && npm run format:check` | `pnpm run lint:check && pnpm run format:check` |
-| 单独类型检查          | `npx vue-tsc --noEmit`                       | `pnpm exec vue-tsc --noEmit`                   |
+```bash
+npx prettier --write src/views/example/Example.vue
+npx eslint src/views/example/Example.vue --fix
+```
 
-## 配置文件
-
-| 工具     | 用途                                                  | 配置文件           |
-| -------- | ----------------------------------------------------- | ------------------ |
-| Prettier | 代码格式化（单引号、分号、2 空格缩进、100 字符行宽）  | `.prettierrc`      |
-| ESLint   | 代码规范检查（Vue 3 + TypeScript + Prettier 兼容）    | `eslint.config.js` |
-| vue-tsc  | TypeScript 类型检查（strict 模式，已集成在 build 中） | `tsconfig.json`    |
-
-## 建议
-
-安装 ESLint 和 Prettier 编辑器插件，启用保存时自动格式化，可以减少手动运行命令的频率。
+检查修复差异后，重跑受影响的 CI 步骤。不要因为格式化而顺带改动无关业务。
