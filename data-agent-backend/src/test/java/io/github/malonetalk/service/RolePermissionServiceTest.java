@@ -28,6 +28,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.malonetalk.aop.MethodPermissionAspect;
+import io.github.malonetalk.aop.PermissionMethodAuthorizer;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
@@ -43,9 +45,11 @@ import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.dto.RoleDataScopeDto;
 import io.github.malonetalk.model.dto.SaveColumnPermissionRequest;
 import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
+import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.RoleHiddenColumn;
 import io.github.malonetalk.model.po.RoleTablePermission;
+import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.permission.RolePermissionService;
@@ -60,6 +64,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
@@ -89,21 +94,39 @@ class RolePermissionServiceTest {
     @Test
     void everyGrantTypeUsesTheSameSuperAdminGuard() {
         var actor = UserContextBo.builder().userId(7).superAdmin(false).build();
-        assertThrows(BusinessException.class, () -> service.saveCapabilities(actor, 2, Set.of()));
+        var users = mock(SysUserMapper.class);
+        var stored = new SysUserPo();
+        stored.setId(7);
+        stored.setStatus(1);
+        stored.setSuperAdmin(false);
+        when(users.selectAuthProjection(7)).thenReturn(stored);
+        var authorization =
+                new PermissionServiceImpl(
+                        users, capabilities, Mappers.getMapper(UserConverter.class));
+        // 授权已由切面承担，此用例必须调用代理以验证非管理员在写入前被拒绝。
+        var factory = new AspectJProxyFactory(service);
+        factory.setProxyTargetClass(true);
+        factory.addAspect(
+                new MethodPermissionAspect(
+                        new PermissionMethodAuthorizer(authorization, new UserContextHolder())));
+        RolePermissionService authorizedService = factory.getProxy();
+        assertThrows(
+                BusinessException.class,
+                () -> authorizedService.saveCapabilities(actor, 2, Set.of()));
         assertThrows(
                 BusinessException.class,
                 () ->
-                        service.saveDataScope(
+                        authorizedService.saveDataScope(
                                 actor, 2, new RoleDataScopeDto(1, List.of(), Map.of())));
         assertThrows(
                 BusinessException.class,
                 () ->
-                        service.savePermissions(
+                        authorizedService.savePermissions(
                                 actor, 2, new SaveTablePermissionRequest(1, List.of())));
         assertThrows(
                 BusinessException.class,
                 () ->
-                        service.saveColumnPermissions(
+                        authorizedService.saveColumnPermissions(
                                 actor, 2, new SaveColumnPermissionRequest(1, "orders", List.of())));
         verifyNoInteractions(capabilities, tables, columns, roles);
     }

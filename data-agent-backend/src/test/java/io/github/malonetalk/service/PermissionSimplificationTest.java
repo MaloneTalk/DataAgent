@@ -27,6 +27,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.github.malonetalk.aop.MethodPermissionAspect;
+import io.github.malonetalk.aop.PermissionMethodAuthorizer;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
@@ -39,6 +41,7 @@ import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.UserConverter;
+import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.CsvImportPo;
 import io.github.malonetalk.model.po.DatasourcePo;
@@ -63,6 +66,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 class PermissionSimplificationTest {
     private final SysUserMapper users = mock(SysUserMapper.class);
@@ -109,8 +113,7 @@ class PermissionSimplificationTest {
     }
 
     @Test
-    void sharedSqlGateLoadsIdentityOnceAndStillRejectsRevocationAndHiddenColumns()
-            throws Exception {
+    void sharedSqlGateChecksCurrentIdentityAndRejectsRevocationAndHiddenColumns() throws Exception {
         var stored = new SysUserPo();
         stored.setStatus(1);
         when(users.selectAuthProjection(7)).thenReturn(stored);
@@ -129,11 +132,18 @@ class PermissionSimplificationTest {
         DatasourcePo datasource = new DatasourcePo();
         datasource.setId(1);
         datasource.setType("mysql");
-        SqlPermissionService sql =
-                new SqlPermissionServiceImpl(
-                        new SemanticMetadataQueryServiceImpl(mock(TableInfoMapper.class), metadata),
-                        permissions,
-                        data);
+        var factory =
+                new AspectJProxyFactory(
+                        new SqlPermissionServiceImpl(
+                                new SemanticMetadataQueryServiceImpl(
+                                        mock(TableInfoMapper.class), metadata),
+                                permissions,
+                                data));
+        factory.setProxyTargetClass(true);
+        factory.addAspect(
+                new MethodPermissionAspect(
+                        new PermissionMethodAuthorizer(permissions, new UserContextHolder())));
+        SqlPermissionService sql = factory.getProxy();
 
         assertTrue(
                 sql.authorize(
@@ -143,7 +153,8 @@ class PermissionSimplificationTest {
                         .select()
                         .toString()
                         .contains("SELECT `id` FROM `orders`"));
-        verify(users).selectAuthProjection(7);
+        // 功能授权切面与表列授权分别读取当前身份，不能用构造实现类绕过前者。
+        verify(users, times(2)).selectAuthProjection(7);
         assertThrows(
                 BusinessException.class,
                 () ->

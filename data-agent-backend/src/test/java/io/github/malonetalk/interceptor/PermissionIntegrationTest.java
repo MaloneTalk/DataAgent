@@ -40,6 +40,9 @@ import io.github.malonetalk.agent.impl.AgentServiceImpl;
 import io.github.malonetalk.annotation.LoginRequired;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.aop.BaseVoResponseAdvice;
+import io.github.malonetalk.aop.MethodPermissionAspect;
+import io.github.malonetalk.aop.PermissionMethodAuthorizer;
+import io.github.malonetalk.config.MethodPermissionConfig;
 import io.github.malonetalk.config.WebMvcConfig;
 import io.github.malonetalk.controller.AgentController;
 import io.github.malonetalk.controller.AgentSessionController;
@@ -64,6 +67,7 @@ import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.service.metric.MetricClarificationService;
+import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.permission.RolePermissionService;
 import io.github.malonetalk.service.permission.SysRoleService;
 import io.github.malonetalk.service.permission.impl.PermissionServiceImpl;
@@ -82,6 +86,7 @@ import java.util.Set;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -133,10 +138,14 @@ class PermissionIntegrationTest {
                 agent, "ownership", new SessionOwnershipServiceImpl(ownership, permissions));
         var mvc =
                 MockMvcBuilders.standaloneSetup(
-                                new AgentController(agent, holder),
-                                new AgentSessionController(
-                                        sessions,
-                                        new SessionOwnershipServiceImpl(ownership, permissions),
+                                authorize(new AgentController(agent, holder), permissions, holder),
+                                authorize(
+                                        new AgentSessionController(
+                                                sessions,
+                                                new SessionOwnershipServiceImpl(
+                                                        ownership, permissions),
+                                                holder),
+                                        permissions,
                                         holder))
                         .addInterceptors(new AuthInterceptor(permissions, jwt, holder))
                         .setControllerAdvice(
@@ -183,10 +192,13 @@ class PermissionIntegrationTest {
                         Mappers.getMapper(UserConverter.class));
         var mvc =
                 MockMvcBuilders.standaloneSetup(
-                                new SysRoleController(
-                                        mock(SysRoleService.class),
-                                        Mappers.getMapper(RoleConverter.class),
-                                        grants,
+                                authorize(
+                                        new SysRoleController(
+                                                mock(SysRoleService.class),
+                                                Mappers.getMapper(RoleConverter.class),
+                                                grants,
+                                                holder),
+                                        permissions,
                                         holder))
                         .addInterceptors(new AuthInterceptor(permissions, jwt, holder))
                         .setControllerAdvice(
@@ -248,6 +260,9 @@ class PermissionIntegrationTest {
             context.setServletContext(new MockServletContext());
             context.register(
                     MvcConfiguration.class,
+                    MethodPermissionConfig.class,
+                    MethodPermissionAspect.class,
+                    PermissionMethodAuthorizer.class,
                     WebMvcConfig.class,
                     AuthInterceptor.class,
                     TestController.class,
@@ -334,6 +349,15 @@ class PermissionIntegrationTest {
                 }
             }
         }
+    }
+
+    /** standalone MockMvc 不自动创建 Spring 代理，需显式装配运行时的权限切面。 */
+    private <T> T authorize(T controller, PermissionService permissions, UserContextHolder users) {
+        var factory = new AspectJProxyFactory(controller);
+        factory.setProxyTargetClass(true);
+        factory.addAspect(
+                new MethodPermissionAspect(new PermissionMethodAuthorizer(permissions, users)));
+        return factory.getProxy();
     }
 
     @Configuration
