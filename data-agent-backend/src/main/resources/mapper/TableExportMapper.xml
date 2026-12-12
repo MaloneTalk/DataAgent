@@ -2,14 +2,6 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="io.github.malonetalk.mapper.TableExportMapper">
 
-    <insert id="insert" parameterType="io.github.malonetalk.entity.TableExport">
-        INSERT INTO table_export (
-            id, title, row_count, session_id, csv_content, create_time
-        ) VALUES (
-            #{id}, #{title}, #{rowCount}, #{sessionId}, #{csvContent}, #{createTime}
-        )
-    </insert>
-
     <select id="selectPage" resultType="io.github.malonetalk.entity.TableExport">
         SELECT te.id, te.title, te.row_count, te.session_id, te.create_time
         FROM table_export te
@@ -26,21 +18,5 @@
         </where>
         ORDER BY te.create_time DESC
     </select>
-
-    <select id="selectById" resultType="io.github.malonetalk.entity.TableExport">
-        SELECT id, title, row_count, session_id, create_time
-        FROM table_export
-        WHERE id = #{id}
-    </select>
-
-    <select id="selectDownloadById" resultType="io.github.malonetalk.entity.TableExport">
-        SELECT id, title, row_count, session_id, csv_content, create_time
-        FROM table_export
-        WHERE id = #{id}
-    </select>
-
-    <delete id="deleteById">
-        DELETE FROM table_export WHERE id = #{id}
-    </delete>
 
 </mapper>

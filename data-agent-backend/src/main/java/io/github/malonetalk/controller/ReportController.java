@@ -19,12 +19,13 @@ package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.common.Result;
-import io.github.malonetalk.dto.ReportPageQuery;
-import io.github.malonetalk.dto.ReportResponse;
-import io.github.malonetalk.dto.pagination.PageResponse;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.service.ReportService;
-import io.github.malonetalk.utils.RequestAssert;
+import io.github.malonetalk.model.bo.PageResponse;
+import io.github.malonetalk.model.bo.ReportResponse;
+import io.github.malonetalk.model.dto.ReportPageQuery;
+import io.github.malonetalk.service.asset.ReportQueryService;
+import io.github.malonetalk.service.asset.ReportService;
+import io.github.malonetalk.utils.RequestAssertUtils;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -39,17 +40,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class ReportController {
 
     private final ReportService reportService;
+    private final ReportQueryService queries;
 
     @GetMapping
     @RequirePermission(PermissionEnum.ASSET_REPORT_READ)
     public Result<PageResponse<ReportResponse>> findReports(@Valid ReportPageQuery query) {
-        return Result.success(reportService.getReportPage(query));
+        return Result.success(queries.getReportPage(query));
     }
 
     @DeleteMapping("/{id}")
     @RequirePermission(PermissionEnum.ASSET_REPORT_DELETE)
     public Result<Boolean> delete(@PathVariable Integer id) {
-        RequestAssert.requireNonNegative(id, "id must be non-negative.");
+        RequestAssertUtils.requireNonNegative(id, "id must be non-negative.");
         reportService.deleteById(id);
         return Result.success(true);
     }

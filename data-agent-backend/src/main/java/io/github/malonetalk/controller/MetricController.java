@@ -29,8 +29,9 @@ import io.github.malonetalk.model.vo.BatchQueryVo;
 import io.github.malonetalk.model.vo.BooleanVo;
 import io.github.malonetalk.model.vo.MetricDependencyGraphVo;
 import io.github.malonetalk.model.vo.MetricInfoVo;
-import io.github.malonetalk.service.MetricDefinitionService;
-import io.github.malonetalk.service.MetricService;
+import io.github.malonetalk.service.metric.MetricDefinitionService;
+import io.github.malonetalk.service.metric.MetricQueryService;
+import io.github.malonetalk.service.metric.MetricService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import lombok.AllArgsConstructor;
@@ -51,6 +52,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class MetricController {
 
     private final MetricService metricService;
+    private final MetricQueryService metricQueries;
     private final MetricConverter metricConverter;
     private final MetricDefinitionService definitions;
 
@@ -78,19 +80,19 @@ public class MetricController {
     @GetMapping("/{id}/dependencies")
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_READ)
     public MetricDependencyGraphVo dependencies(@PathVariable @Positive Integer id) {
-        return definitions.graph(id);
+        return metricConverter.toGraphVo(definitions.graph(id));
     }
 
     @GetMapping("/{id}")
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_READ)
     public MetricInfoVo getById(@PathVariable @Positive(message = "id 必须为正数") Integer id) {
-        return metricConverter.toVo(metricService.getById(id));
+        return metricConverter.toVo(metricQueries.getById(id));
     }
 
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_READ)
     public BatchQueryVo<MetricInfoVo> list(@Valid MetricQueryDto dto) {
-        IPage<MetricInfoVo> page = metricService.page(dto).convert(metricConverter::toVo);
+        IPage<MetricInfoVo> page = metricQueries.page(dto).convert(metricConverter::toVo);
         return BatchQueryConverter.toVo(page);
     }
 }

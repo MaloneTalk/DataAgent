@@ -17,12 +17,11 @@
  */
 package io.github.malonetalk.convertor;
 
-import io.github.malonetalk.dto.prompt.ColumnPromptResponse;
-import io.github.malonetalk.dto.prompt.TablePromptResponse;
-import io.github.malonetalk.dto.prompt.TableRelationPromptResponse;
 import io.github.malonetalk.entity.ColumnInfo;
 import io.github.malonetalk.entity.TableInfo;
-import io.github.malonetalk.service.semantic.SemanticAvailabilityHelper;
+import io.github.malonetalk.model.bo.ColumnPromptResponse;
+import io.github.malonetalk.model.bo.TablePromptResponse;
+import io.github.malonetalk.model.bo.TableRelationPromptResponse;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.List;
 
@@ -32,9 +31,6 @@ public final class PromptConverter {
     private PromptConverter() {}
 
     public static ColumnPromptResponse mapColumnPrompt(ColumnInfo column) {
-        if (!SemanticAvailabilityHelper.isColumnAvailable(column)) {
-            return null;
-        }
         return ColumnPromptResponse.builder()
                 .name(column.getColumnName())
                 .type(SemanticUtils.trimToNull(column.getTypeName()))
@@ -49,9 +45,6 @@ public final class PromptConverter {
             TableInfo table,
             List<TableRelationPromptResponse> resolvedRelations,
             List<String> businessKeyColumns) {
-        if (!SemanticAvailabilityHelper.isTableAvailable(table)) {
-            return null;
-        }
         return TablePromptResponse.builder()
                 .name(table.getTableName())
                 .objectType(table.getObjectType())

@@ -19,6 +19,7 @@ package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
+import io.github.malonetalk.model.converter.CsvImportConverter;
 import io.github.malonetalk.model.dto.CsvImportConfirmDto;
 import io.github.malonetalk.model.dto.CsvParseOptions;
 import io.github.malonetalk.model.vo.BooleanVo;
@@ -45,6 +46,7 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 public class CsvImportController {
     private final CsvImportService service;
+    private final CsvImportConverter converter;
 
     @PostMapping("/preview")
     @RequirePermission(PermissionEnum.DATA_CSV_IMPORT)
@@ -55,21 +57,22 @@ public class CsvImportController {
             @RequestParam(defaultValue = "true") boolean header,
             @RequestParam(defaultValue = "true") boolean emptyAsNull)
             throws Exception {
-        return service.preview(
-                file,
-                CsvParseOptions.builder()
-                        .encoding(encoding)
-                        .delimiter(delimiter)
-                        .header(header)
-                        .emptyAsNull(emptyAsNull)
-                        .build());
+        return converter.toVo(
+                service.preview(
+                        file,
+                        CsvParseOptions.builder()
+                                .encoding(encoding)
+                                .delimiter(delimiter)
+                                .header(header)
+                                .emptyAsNull(emptyAsNull)
+                                .build()));
     }
 
     @PutMapping("/{id}/preview")
     @RequirePermission(PermissionEnum.DATA_CSV_IMPORT)
     public CsvImportVo repreview(
             @PathVariable String id, @Valid @RequestBody CsvParseOptions options) throws Exception {
-        return service.repreview(id, options);
+        return converter.toVo(service.repreview(id, options));
     }
 
     @PostMapping("/{id}/confirm")
@@ -77,7 +80,7 @@ public class CsvImportController {
     @RequirePermission({PermissionEnum.DATA_CSV_IMPORT, PermissionEnum.SEMANTIC_TABLE_SYNC})
     public CsvImportVo confirm(
             @PathVariable String id, @Valid @RequestBody CsvImportConfirmDto request) {
-        return service.confirm(id, request);
+        return converter.toVo(service.confirm(id, request));
     }
 
     @GetMapping("/{id}")
@@ -89,7 +92,7 @@ public class CsvImportController {
             },
             anyOf = true)
     public CsvImportVo get(@PathVariable String id) {
-        return service.get(id);
+        return converter.toVo(service.get(id));
     }
 
     @GetMapping
@@ -103,7 +106,7 @@ public class CsvImportController {
     public CsvImportPageVo list(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int pageSize) {
-        return service.list(page, pageSize);
+        return converter.toVo(service.list(page, pageSize));
     }
 
     @PostMapping("/{id}/sync")

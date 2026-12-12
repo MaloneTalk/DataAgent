@@ -17,25 +17,26 @@
  */
 package io.github.malonetalk.mapper;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.entity.McpServer;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
 
 @Mapper
-public interface McpServerMapper {
+public interface McpServerMapper extends AuditableMapper<McpServer> {
 
-    List<McpServer> selectAll();
+    default List<McpServer> selectAll() {
+        return selectList(Wrappers.<McpServer>lambdaQuery().orderByDesc(McpServer::getCreateTime));
+    }
 
-    McpServer selectById(@Param("id") Integer id);
+    default McpServer selectByName(String name) {
+        return selectOne(Wrappers.<McpServer>lambdaQuery().eq(McpServer::getName, name));
+    }
 
-    McpServer selectByName(@Param("name") String name);
-
-    int insert(McpServer mcpServer);
-
-    int update(McpServer mcpServer);
-
-    int deleteById(@Param("id") Integer id);
-
-    List<McpServer> selectByStatus(@Param("status") String status);
+    default List<McpServer> selectByStatus(String status) {
+        return selectList(
+                Wrappers.<McpServer>lambdaQuery()
+                        .eq(McpServer::getStatus, status)
+                        .orderByDesc(McpServer::getCreateTime));
+    }
 }

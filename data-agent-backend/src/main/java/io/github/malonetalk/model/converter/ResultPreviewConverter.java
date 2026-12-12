@@ -19,9 +19,9 @@ package io.github.malonetalk.model.converter;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.malonetalk.agent.datasource.QueryResult;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.model.bo.QueryResult;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -51,59 +51,72 @@ public class ResultPreviewConverter {
                                 + "Columns:\n");
         try {
             for (String column : result.columns()) {
-                int nulls = 0;
-                String type = "unknown";
-                BigDecimal min = null;
-                BigDecimal max = null;
-                for (var row : result.rows()) {
-                    Object value = row.get(column);
-                    if (value == null) {
-                        nulls++;
-                    } else {
-                        type =
-                                value instanceof Number
-                                        ? "number"
-                                        : value instanceof Boolean ? "boolean" : "string";
-                        if (value instanceof Number) {
-                            try {
-                                BigDecimal number = new BigDecimal(value.toString());
-                                min = min == null ? number : min.min(number);
-                                max = max == null ? number : max.max(number);
-                            } catch (NumberFormatException ignored) {
-                                // Nonfinite database values are not numeric statistics.
-                            }
-                        }
-                    }
-                }
-                Map<String, Object> stats = new LinkedHashMap<>();
-                stats.put("name", column);
-                stats.put("type", type);
-                stats.put("null_count", nulls);
-                if (min != null) {
-                    stats.put("min", min);
-                    stats.put("max", max);
-                }
+                var stats = columnStatistics(result, column);
                 text.append(objectMapper.writeValueAsString(stats)).append('\n');
                 if (text.length() > MAX_CHARS) return bounded(text);
             }
             text.append("Rows:\n");
             for (var row : result.rows().stream().limit(MAX_ROWS).toList()) {
-                Map<String, Object> preview = new LinkedHashMap<>();
-                row.forEach(
-                        (key, value) ->
-                                preview.put(
-                                        key,
-                                        value instanceof String string && string.length() > 256
-                                                ? string.substring(0, 256) + "…"
-                                                : value));
+                var preview = previewRow(row);
                 text.append(objectMapper.writeValueAsString(preview)).append('\n');
                 if (text.length() > MAX_CHARS) return bounded(text);
             }
             return text.toString();
         } catch (JsonProcessingException exception) {
-            throw BusinessException.of(
-                    ErrorCode.OPERATION_FAILED, "Failed to format result preview.", exception);
+            throw BusinessErrorBuilder.forType(ErrorType.OPERATION_FAILED)
+                    .message("Failed to format result preview.")
+                    .cause(exception)
+                    .toException();
         }
+    }
+
+    /** 统计完整快照，而不是已经被截断为展示行数的预览。 */
+    private Map<String, Object> columnStatistics(QueryResult result, String column) {
+        int nulls = 0;
+        String type = "unknown";
+        BigDecimal min = null;
+        BigDecimal max = null;
+        for (var row : result.rows()) {
+            Object value = row.get(column);
+            if (value == null) {
+                nulls++;
+            } else {
+                type =
+                        value instanceof Number
+                                ? "number"
+                                : value instanceof Boolean ? "boolean" : "string";
+                if (value instanceof Number) {
+                    try {
+                        BigDecimal number = new BigDecimal(value.toString());
+                        min = min == null ? number : min.min(number);
+                        max = max == null ? number : max.max(number);
+                    } catch (NumberFormatException ignored) {
+                        // Nonfinite database values are not numeric statistics.
+                    }
+                }
+            }
+        }
+        Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("name", column);
+        stats.put("type", type);
+        stats.put("null_count", nulls);
+        if (min != null) {
+            stats.put("min", min);
+            stats.put("max", max);
+        }
+        return stats;
+    }
+
+    private Map<String, Object> previewRow(Map<String, Object> row) {
+        Map<String, Object> preview = new LinkedHashMap<>();
+        row.forEach(
+                (key, value) ->
+                        preview.put(
+                                key,
+                                value instanceof String string && string.length() > 256
+                                        ? string.substring(0, 256) + "…"
+                                        : value));
+        return preview;
     }
 
     private String bounded(StringBuilder text) {

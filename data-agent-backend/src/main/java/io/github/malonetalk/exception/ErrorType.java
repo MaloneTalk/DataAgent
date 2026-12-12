@@ -1,0 +1,377 @@
+/*
+ * Copyright (C) 2026 github.com/MaloneTalk
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * limitations under the License.
+ */
+package io.github.malonetalk.exception;
+
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
+/** 组合数字状态、业务标识、失败原因与恢复建议的错误模板；不同场景可以共用同一个业务码。 */
+@Getter
+@RequiredArgsConstructor
+public enum ErrorType {
+    BAD_REQUEST(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.BAD_REQUEST,
+            ErrorMessages.INVALID_REQUEST_PARAMETERS,
+            ErrorHints.CORRECT_REQUEST_PARAMETERS),
+
+    UNAUTHORIZED(
+            ErrorStatusCodes.UNAUTHORIZED,
+            ErrorCode.UNAUTHORIZED,
+            ErrorMessages.UNAUTHORIZED,
+            ErrorHints.PROVIDE_VALID_CREDENTIALS),
+
+    VALIDATION_FAILED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.VALIDATION_FAILED,
+            ErrorMessages.INVALID_REQUEST_PARAMETERS,
+            ErrorHints.CORRECT_REQUEST_PARAMETERS),
+
+    SQL_NOT_ALLOWED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.SQL_NOT_ALLOWED,
+            ErrorMessages.SQL_NOT_ALLOWED,
+            ErrorHints.USE_AUTHORIZED_SQL),
+
+    RESOURCE_NOT_FOUND(
+            ErrorStatusCodes.NOT_FOUND,
+            ErrorCode.RESOURCE_NOT_FOUND,
+            ErrorMessages.RESOURCE_NOT_FOUND,
+            ErrorHints.REFRESH_AVAILABLE_RESOURCES),
+
+    FORBIDDEN(
+            ErrorStatusCodes.FORBIDDEN,
+            ErrorCode.FORBIDDEN,
+            ErrorMessages.FORBIDDEN,
+            ErrorHints.REQUEST_AUTHORIZED_ACCESS),
+
+    REQUEST_CANCELLED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.REQUEST_CANCELLED,
+            ErrorMessages.REQUEST_CANCELLED,
+            ErrorHints.WAIT_FOR_NEW_INSTRUCTION),
+
+    REQUEST_TIMEOUT(
+            ErrorStatusCodes.GATEWAY_TIMEOUT,
+            ErrorCode.REQUEST_TIMEOUT,
+            ErrorMessages.REQUEST_TIMEOUT,
+            ErrorHints.VERIFY_COMPLETION_BEFORE_RETRY),
+
+    QUERY_TIMEOUT(
+            ErrorStatusCodes.GATEWAY_TIMEOUT,
+            ErrorCode.QUERY_TIMEOUT,
+            ErrorMessages.QUERY_TIMEOUT,
+            ErrorHints.REDUCE_QUERY_WORKLOAD),
+
+    PYTHON_EXECUTION_FAILED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.PYTHON_EXECUTION_FAILED,
+            ErrorMessages.PYTHON_EXECUTION_FAILED,
+            ErrorHints.CORRECT_PYTHON_RESULT),
+
+    PYTHON_CAPACITY_EXCEEDED(
+            ErrorStatusCodes.TOO_MANY_REQUESTS,
+            ErrorCode.PYTHON_CAPACITY_EXCEEDED,
+            ErrorMessages.PYTHON_CAPACITY_EXCEEDED,
+            ErrorHints.WAIT_FOR_PYTHON_CAPACITY),
+
+    SQL_SYNTAX_UNSUPPORTED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.SQL_SYNTAX_UNSUPPORTED,
+            ErrorMessages.SQL_SYNTAX_UNSUPPORTED,
+            ErrorHints.SIMPLIFY_SQL_DIALECT),
+
+    SQL_TERMINATION_UNCONFIRMED(
+            ErrorStatusCodes.SERVICE_UNAVAILABLE,
+            ErrorCode.SQL_TERMINATION_UNCONFIRMED,
+            ErrorMessages.SQL_TERMINATION_UNCONFIRMED,
+            ErrorHints.CONFIRM_DATABASE_TERMINATION),
+
+    MODEL_EXECUTION_FAILED(
+            ErrorStatusCodes.BAD_GATEWAY,
+            ErrorCode.MODEL_EXECUTION_FAILED,
+            ErrorMessages.MODEL_EXECUTION_FAILED,
+            ErrorHints.CHECK_MODEL_SERVICE),
+
+    TABLE_HIDDEN(
+            ErrorStatusCodes.FORBIDDEN,
+            ErrorCode.TABLE_HIDDEN,
+            ErrorMessages.TABLE_HIDDEN,
+            ErrorHints.REQUEST_AUTHORIZED_ACCESS),
+
+    NO_ACTIVE_DATASOURCE(
+            ErrorStatusCodes.NOT_FOUND,
+            ErrorCode.NO_ACTIVE_DATASOURCE,
+            ErrorMessages.NO_ACTIVE_DATASOURCE,
+            ErrorHints.SELECT_AVAILABLE_DATASOURCE),
+
+    UNSUPPORTED_DATASOURCE_TYPE(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.UNSUPPORTED_DATASOURCE_TYPE,
+            ErrorMessages.UNSUPPORTED_DATASOURCE_TYPE,
+            ErrorHints.USE_SUPPORTED_DATASOURCE),
+
+    JDBC_DRIVER_NOT_FOUND(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.JDBC_DRIVER_NOT_FOUND,
+            ErrorMessages.JDBC_DRIVER_NOT_FOUND,
+            ErrorHints.INSTALL_JDBC_DRIVER),
+
+    INVALID_RELATION_TYPE(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.INVALID_RELATION_TYPE,
+            ErrorMessages.INVALID_RELATION_TYPE,
+            ErrorHints.USE_SUPPORTED_RELATION_TYPE),
+
+    DATA_CONFLICT(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.DATA_CONFLICT,
+            ErrorMessages.DATA_CONFLICT,
+            ErrorHints.REFRESH_OPERATION_STATE),
+
+    METRIC_CLARIFICATION_REQUIRED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.METRIC_CLARIFICATION_REQUIRED,
+            ErrorMessages.METRIC_CLARIFICATION_REQUIRED,
+            ErrorHints.CONFIRM_METRIC_SELECTION),
+
+    BOUND_DATASOURCE_UNAVAILABLE(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.BOUND_DATASOURCE_UNAVAILABLE,
+            ErrorMessages.BOUND_DATASOURCE_UNAVAILABLE,
+            ErrorHints.SELECT_AVAILABLE_DATASOURCE),
+
+    METHOD_NOT_ALLOWED(
+            ErrorStatusCodes.METHOD_NOT_ALLOWED,
+            ErrorCode.METHOD_NOT_ALLOWED,
+            ErrorMessages.METHOD_NOT_ALLOWED,
+            ErrorHints.USE_SUPPORTED_HTTP_METHOD),
+
+    UNSUPPORTED_MEDIA_TYPE(
+            ErrorStatusCodes.UNSUPPORTED_MEDIA_TYPE,
+            ErrorCode.UNSUPPORTED_MEDIA_TYPE,
+            ErrorMessages.UNSUPPORTED_MEDIA_TYPE,
+            ErrorHints.USE_SUPPORTED_CONTENT_TYPE),
+
+    NOT_ACCEPTABLE(
+            ErrorStatusCodes.NOT_ACCEPTABLE,
+            ErrorCode.NOT_ACCEPTABLE,
+            ErrorMessages.NOT_ACCEPTABLE,
+            ErrorHints.USE_SUPPORTED_ACCEPT_TYPE),
+
+    PAYLOAD_TOO_LARGE(
+            ErrorStatusCodes.PAYLOAD_TOO_LARGE,
+            ErrorCode.PAYLOAD_TOO_LARGE,
+            ErrorMessages.PAYLOAD_TOO_LARGE,
+            ErrorHints.REDUCE_PAYLOAD_SIZE),
+
+    CSV_NOT_CONFIGURED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.CSV_NOT_CONFIGURED,
+            ErrorMessages.CSV_NOT_CONFIGURED,
+            ErrorHints.CONFIGURE_CSV_DATASOURCE),
+
+    CSV_DATASOURCE_DISABLED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.CSV_DATASOURCE_DISABLED,
+            ErrorMessages.CSV_DATASOURCE_DISABLED,
+            ErrorHints.ENABLE_CSV_DATASOURCE),
+
+    CSV_FILE_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.CSV_FILE_INVALID,
+            ErrorMessages.CSV_FILE_INVALID,
+            ErrorHints.CORRECT_CSV_FILE),
+
+    CSV_SCHEMA_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.CSV_SCHEMA_INVALID,
+            ErrorMessages.CSV_SCHEMA_INVALID,
+            ErrorHints.CORRECT_CSV_COLUMN_TYPES),
+
+    CSV_TASK_NOT_FOUND(
+            ErrorStatusCodes.NOT_FOUND,
+            ErrorCode.CSV_TASK_NOT_FOUND,
+            ErrorMessages.CSV_TASK_NOT_FOUND,
+            ErrorHints.REFRESH_AVAILABLE_RESOURCES),
+
+    CSV_TASK_STATE_CONFLICT(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.CSV_TASK_STATE_CONFLICT,
+            ErrorMessages.CSV_TASK_STATE_CONFLICT,
+            ErrorHints.REFRESH_OPERATION_STATE),
+
+    CSV_TABLE_NOT_READY(
+            ErrorStatusCodes.FORBIDDEN,
+            ErrorCode.CSV_TABLE_NOT_READY,
+            ErrorMessages.CSV_TABLE_NOT_READY,
+            ErrorHints.WAIT_FOR_CSV_PUBLICATION),
+
+    CSV_TABLE_REFERENCED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.CSV_TABLE_REFERENCED,
+            ErrorMessages.CSV_TABLE_REFERENCED,
+            ErrorHints.REMOVE_CSV_REFERENCES),
+
+    CSV_DELETE_FAILED(
+            ErrorStatusCodes.INTERNAL_SERVER_ERROR,
+            ErrorCode.CSV_DELETE_FAILED,
+            ErrorMessages.CSV_DELETE_FAILED,
+            ErrorHints.INSPECT_CSV_CLEANUP),
+
+    SCHEMA_READ_FAILED(
+            ErrorStatusCodes.SERVICE_UNAVAILABLE,
+            ErrorCode.SCHEMA_READ_FAILED,
+            ErrorMessages.SCHEMA_READ_FAILED,
+            ErrorHints.RESTORE_SCHEMA_ACCESS),
+
+    MODEL_PROVIDER_UNAVAILABLE(
+            ErrorStatusCodes.SERVICE_UNAVAILABLE,
+            ErrorCode.MODEL_PROVIDER_UNAVAILABLE,
+            ErrorMessages.MODEL_PROVIDER_UNAVAILABLE,
+            ErrorHints.CHECK_MODEL_CONFIGURATION),
+
+    MODEL_AUTHENTICATION_FAILED(
+            ErrorStatusCodes.SERVICE_UNAVAILABLE,
+            ErrorCode.MODEL_AUTHENTICATION_FAILED,
+            ErrorMessages.MODEL_AUTHENTICATION_FAILED,
+            ErrorHints.CHECK_MODEL_CONFIGURATION),
+
+    DATA_SERVICE_UNAVAILABLE(
+            ErrorStatusCodes.SERVICE_UNAVAILABLE,
+            ErrorCode.DATA_SERVICE_UNAVAILABLE,
+            ErrorMessages.DATA_SERVICE_UNAVAILABLE,
+            ErrorHints.WAIT_FOR_DATA_SERVICE),
+
+    OPERATION_FAILED(
+            ErrorStatusCodes.INTERNAL_SERVER_ERROR,
+            ErrorCode.OPERATION_FAILED,
+            ErrorMessages.OPERATION_FAILED,
+            ErrorHints.INSPECT_OPERATION_STATE),
+
+    SQL_EXECUTION_FAILED(
+            ErrorStatusCodes.INTERNAL_SERVER_ERROR,
+            ErrorCode.SQL_EXECUTION_FAILED,
+            ErrorMessages.SQL_EXECUTION_FAILED,
+            ErrorHints.INSPECT_SQL_EXECUTION),
+
+    DATA_ACCESS_FAILED(
+            ErrorStatusCodes.INTERNAL_SERVER_ERROR,
+            ErrorCode.DATA_ACCESS_FAILED,
+            ErrorMessages.DATA_ACCESS_FAILED,
+            ErrorHints.INSPECT_OPERATION_STATE),
+
+    INTERNAL_ERROR(
+            ErrorStatusCodes.INTERNAL_SERVER_ERROR,
+            ErrorCode.INTERNAL_ERROR,
+            ErrorMessages.INTERNAL_ERROR,
+            ErrorHints.INSPECT_OPERATION_STATE),
+
+    /** 结果快照过期、文件缺失或历史引用失效。 */
+    RESULT_UNAVAILABLE(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.BAD_REQUEST,
+            ErrorMessages.RESULT_UNAVAILABLE,
+            ErrorHints.RECREATE_RESULT_SNAPSHOT),
+
+    /** 结果快照超过配置的行数或文件大小限制。 */
+    RESULT_LIMIT_EXCEEDED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.BAD_REQUEST,
+            ErrorMessages.RESULT_LIMIT_EXCEEDED,
+            ErrorHints.REDUCE_RESULT_SNAPSHOT),
+
+    /** Python 超时场景，建议先减少输入或计算量。 */
+    PYTHON_TIMEOUT(
+            ErrorStatusCodes.GATEWAY_TIMEOUT,
+            ErrorCode.REQUEST_TIMEOUT,
+            ErrorMessages.REQUEST_TIMEOUT,
+            ErrorHints.PYTHON_TIMEOUT),
+
+    /** Python 取消场景，只有用户要求恢复时才重新执行。 */
+    PYTHON_CANCELLED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.REQUEST_CANCELLED,
+            ErrorMessages.REQUEST_CANCELLED,
+            ErrorHints.PYTHON_CANCELLED),
+
+    /** Python 结果超限场景，需先减少结果行列。 */
+    PYTHON_RESULT_LIMIT(
+            ErrorStatusCodes.PAYLOAD_TOO_LARGE,
+            ErrorCode.PAYLOAD_TOO_LARGE,
+            ErrorMessages.PAYLOAD_TOO_LARGE,
+            ErrorHints.PYTHON_RESULT_LIMIT),
+
+    /** Python 分析失败场景，依据诊断修正代码、输入和 result 格式。 */
+    PYTHON_ANALYSIS_FAILED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.PYTHON_EXECUTION_FAILED,
+            ErrorMessages.PYTHON_EXECUTION_FAILED,
+            ErrorHints.PYTHON_ANALYSIS_FAILED),
+
+    /** Python 并发许可用尽场景，等待正在执行的任务完成。 */
+    PYTHON_BUSY(
+            ErrorStatusCodes.TOO_MANY_REQUESTS,
+            ErrorCode.PYTHON_CAPACITY_EXCEEDED,
+            ErrorMessages.PYTHON_CAPACITY_EXCEEDED,
+            ErrorHints.PYTHON_BUSY),
+
+    /** 工具未注册；message 的 %s 为请求的工具名。 */
+    TOOL_NOT_FOUND(
+            ErrorStatusCodes.NOT_FOUND,
+            ErrorCode.RESOURCE_NOT_FOUND,
+            ErrorMessages.TOOL_NOT_FOUND,
+            ErrorHints.TOOL_NOT_FOUND),
+
+    /** 缺少工具必填参数；message 与 hint 的 %s 均为字段名。 */
+    TOOL_PARAMETER_MISSING(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.BAD_REQUEST,
+            ErrorMessages.TOOL_PARAMETER_MISSING,
+            ErrorHints.TOOL_PARAMETER_MISSING),
+
+    /** 工具参数类型不匹配；message 与 hint 的 %s 均为字段名。 */
+    TOOL_PARAMETER_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.BAD_REQUEST,
+            ErrorMessages.TOOL_PARAMETER_INVALID,
+            ErrorHints.TOOL_PARAMETER_INVALID);
+
+    /** 响应中的数字 code；HTTP 出口同时使用它设置响应状态。 */
+    private final int code;
+
+    /** 稳定的业务标识；同一标识可以拥有不同场景模板。 */
+    private final ErrorCode errorCode;
+
+    /** 模板的默认失败原因，组装具体错误时可由业务上下文覆盖。 */
+    private final String message;
+
+    /** 模板的默认恢复建议，组装具体错误时可由业务上下文覆盖。 */
+    private final String hint;
+
+    /**
+     * 按业务码获取同名默认模板；每个 ErrorCode 必须有同名 ErrorType。
+     *
+     * <p>例如 BAD_REQUEST 返回通用参数错误，不会隐式选择共用该业务码的结果快照模板。
+     *
+     * @param errorCode 非空的业务错误标识
+     */
+    public static ErrorType defaultFor(ErrorCode errorCode) {
+        return valueOf(errorCode.name());
+    }
+}

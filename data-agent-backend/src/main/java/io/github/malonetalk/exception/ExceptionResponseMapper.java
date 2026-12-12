@@ -45,7 +45,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-/** 将已知异常统一映射为 ErrorCode 和对外提示，供 HTTP、SSE、agent tool 共用。 */
+/** 识别已有异常的错误类型，交由公共 Builder 组装；已构建的业务异常直接复用完整错误信息。 */
 @Component
 @Slf4j
 public class ExceptionResponseMapper {
@@ -70,27 +70,32 @@ public class ExceptionResponseMapper {
                 return mapped;
             }
         }
-        return fallback == null ? of(ErrorCode.INTERNAL_ERROR) : fallback;
+        return fallback == null
+                ? BusinessErrorBuilder.forType(ErrorType.INTERNAL_ERROR).build()
+                : fallback;
     }
 
     /** 识别单层异常；认不出返回 null，由 resolve 继续沿 cause 链查找。 */
     private ErrorResponse map(Throwable current) {
         if (current instanceof BusinessException businessException) {
-            return fromBusinessException(businessException);
+            return businessException.getErrorResponse();
         }
         if (current instanceof AuthenticationException) {
-            return of(ErrorCode.MODEL_AUTHENTICATION_FAILED);
+            return BusinessErrorBuilder.forType(ErrorType.MODEL_AUTHENTICATION_FAILED).build();
         }
         if (current instanceof CancellationException || current instanceof InterruptedException) {
-            return of(ErrorCode.REQUEST_CANCELLED);
+            return BusinessErrorBuilder.forType(ErrorType.REQUEST_CANCELLED).build();
         }
         if (current instanceof SQLException sqlException) {
-            return of(sqlErrorCode(sqlException));
+            return BusinessErrorBuilder.forType(ErrorType.defaultFor(sqlErrorCode(sqlException)))
+                    .build();
         }
-        if (current instanceof QueryTimeoutException) return of(ErrorCode.QUERY_TIMEOUT);
+        if (current instanceof QueryTimeoutException)
+            return BusinessErrorBuilder.forType(ErrorType.QUERY_TIMEOUT).build();
         if (current instanceof TimeoutException
                 || current instanceof SocketTimeoutException
-                || current instanceof HttpTimeoutException) return of(ErrorCode.REQUEST_TIMEOUT);
+                || current instanceof HttpTimeoutException)
+            return BusinessErrorBuilder.forType(ErrorType.REQUEST_TIMEOUT).build();
         if (current instanceof ModelException
                 || current instanceof OpenAIException
                 || current instanceof DashScopeHttpException
@@ -102,43 +107,44 @@ public class ExceptionResponseMapper {
             else if (current instanceof OllamaHttpException e) status = e.getStatusCode();
             else if (current instanceof HttpTransportException e) status = e.getStatusCode();
             if (Integer.valueOf(408).equals(status) || Integer.valueOf(504).equals(status))
-                return of(ErrorCode.REQUEST_TIMEOUT);
-            return of(ErrorCode.MODEL_EXECUTION_FAILED);
+                return BusinessErrorBuilder.forType(ErrorType.REQUEST_TIMEOUT).build();
+            return BusinessErrorBuilder.forType(ErrorType.MODEL_EXECUTION_FAILED).build();
         }
         // Multipart limits are enforced before controller validation runs.
         if (current instanceof MaxUploadSizeExceededException) {
-            return of(ErrorCode.PAYLOAD_TOO_LARGE);
+            return BusinessErrorBuilder.forType(ErrorType.PAYLOAD_TOO_LARGE).build();
         }
         if (current instanceof IllegalArgumentException) {
             // 未迁移的裸参数断言统一视为请求参数错误，避免落成 500；
             // 原始 message 可能含连接串等内部细节，只进日志不进响应体。
             log.debug("IllegalArgumentException mapped to BAD_REQUEST: {}", current.getMessage());
-            return of(ErrorCode.BAD_REQUEST);
+            return BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST).build();
         }
         if (current instanceof DataIntegrityViolationException) {
-            return of(ErrorCode.DATA_CONFLICT);
+            return BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT).build();
         }
         if (current instanceof TransientDataAccessException) {
-            return of(ErrorCode.DATA_SERVICE_UNAVAILABLE);
+            return BusinessErrorBuilder.forType(ErrorType.DATA_SERVICE_UNAVAILABLE).build();
         }
         if (current instanceof DataAccessException) {
-            return of(ErrorCode.DATA_ACCESS_FAILED);
+            return BusinessErrorBuilder.forType(ErrorType.DATA_ACCESS_FAILED).build();
         }
         if (current instanceof NoResourceFoundException) {
-            return of(ErrorCode.RESOURCE_NOT_FOUND);
+            return BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND).build();
         }
         if (current instanceof HttpRequestMethodNotSupportedException) {
-            return of(ErrorCode.METHOD_NOT_ALLOWED);
+            return BusinessErrorBuilder.forType(ErrorType.METHOD_NOT_ALLOWED).build();
         }
         if (current instanceof HttpMediaTypeNotSupportedException) {
-            return of(ErrorCode.UNSUPPORTED_MEDIA_TYPE);
+            return BusinessErrorBuilder.forType(ErrorType.UNSUPPORTED_MEDIA_TYPE).build();
         }
         if (current instanceof HttpMediaTypeNotAcceptableException) {
-            return of(ErrorCode.NOT_ACCEPTABLE);
+            return BusinessErrorBuilder.forType(ErrorType.NOT_ACCEPTABLE).build();
         }
         return null;
     }
 
+    /** 依据 SQLState、厂商错误码与关联异常区分超时、取消、权限和语法错误。 */
     public static ErrorCode sqlErrorCode(SQLException exception) {
         // SQLException's iterator includes both causes and chained SQL exceptions.
         for (Throwable current : exception) {
@@ -165,21 +171,6 @@ public class ExceptionResponseMapper {
         return ErrorCode.SQL_EXECUTION_FAILED;
     }
 
-    /** 使用错误码默认文案构造响应错误信息。 */
-    public ErrorResponse of(ErrorCode errorCode) {
-        return of(errorCode, errorCode.getDefaultMessage());
-    }
-
-    /** 使用调用方指定文案构造响应错误信息，空文案回退到错误码默认文案。 */
-    public ErrorResponse of(ErrorCode errorCode, String message) {
-        return new ErrorResponse(errorCode, defaultIfBlank(message, errorCode.getDefaultMessage()));
-    }
-
-    /** 保留业务异常携带的错误码，同时统一处理空 message 的回退。 */
-    private ErrorResponse fromBusinessException(BusinessException exception) {
-        return of(exception.getErrorCode(), exception.getMessage());
-    }
-
     /** 统一日志策略：5xx 记完整堆栈，4xx 记一行摘要；HTTP、SSE、tool 三出口共用。 */
     public void logMapped(Logger logger, Throwable exception, ErrorResponse errorResponse) {
         logMapped(logger, exception, errorResponse, "Mapped");
@@ -197,10 +188,5 @@ public class ExceptionResponseMapper {
                     errorResponse.errorCode(),
                     errorResponse.message());
         }
-    }
-
-    /** 对外错误文案不能是空值，避免前端拿到不可展示的 message。 */
-    private String defaultIfBlank(String value, String defaultValue) {
-        return value == null || value.isBlank() ? defaultValue : value;
     }
 }

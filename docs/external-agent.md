@@ -160,7 +160,34 @@ curl -X POST http://localhost:8080/agent/tools/get_tables \
   -d '{"datasource_id":1,"domains":["sales"]}'
 ```
 
-接口返回统一 JSON 外层，工具调用的 `data` 包含 `text`、`metadata` 和 `traceId`。工具内部失败可能仍以 HTTP 200 返回，此时 `data.metadata.errorCode` 和 `message` 表示失败，不能只检查 HTTP 状态或外层 `code`。CLI 会识别该类结果并以退出码 `5` 结束。
+接口返回统一 JSON 外层，工具调用的 `data` 包含 `text`、`metadata` 和 `traceId`。PAT 鉴权失败、请求 JSON 无法解析等进入工具服务前的错误使用对应 HTTP 状态，响应包含数字 `code`、业务 `errorCode`、失败原因 `message` 和恢复建议 `hint`，并保留 `data` 字段。`/agent/health`、`/agent/tools`、`/agent/metric-choice` 的失败也使用这一 HTTP 错误结构。
+
+`POST /agent/tools/{name}` 进入工具服务后，会话上下文建立、工具查找、工具参数转换、风险检查和实际执行失败均返回结构化工具结果。HTTP 状态及外层 `code` 仍为 `200`，外层 `errorCode` 为 `null`；内层 `data.metadata` 包含错误的数字 `code`、业务 `errorCode`、`message`、`hint` 及 `success: false`。`data.text` 是相同四个错误字段组成的 JSON 字符串，使 Agent 模型也能读取失败原因与处理建议。
+
+例如，已通过 PAT 鉴权但缺少必填工具参数时，HTTP 200 响应为：
+
+```json
+{
+  "code": 200,
+  "errorCode": null,
+  "message": "success",
+  "data": {
+    "text": "{\"code\":400,\"errorCode\":\"BAD_REQUEST\",\"message\":\"Missing parameter: sql\",\"hint\":\"Read the tool parameter schema and provide the required field: sql\"}",
+    "metadata": {
+      "code": 400,
+      "errorCode": "BAD_REQUEST",
+      "message": "Missing parameter: sql",
+      "hint": "Read the tool parameter schema and provide the required field: sql",
+      "success": false
+    },
+    "traceId": null
+  }
+}
+```
+
+客户端先处理 HTTP 错误，再检查工具结果的 `metadata.errorCode`，不能仅依据 HTTP 200 或外层 `code` 判断成功。CLI 保留这一判断并以退出码 `5` 表示工具失败。程序分支使用稳定业务码；`message` 用于展示失败原因，`hint` 用于决定如何修正调用，二者可能随具体场景变化。
+
+服务端分别通过 `ErrorStatusCodes`、`ErrorCode`、`ErrorMessages`、`ErrorHints` 维护这四个字段，由 `ErrorType` 选择可复用的场景模板，再通过统一的 `BusinessErrorBuilder` 组装。例如，工具缺少参数仍使用 `BAD_REQUEST`，但原因和建议包含具体字段名。业务代码使用通用 `BusinessException`，HTTP 与工具输出消费同一份错误描述；维护工具时的用法见 [错误定义与组装](architecture.md#错误定义与组装)。
 
 `tools describe` 从 `GET /agent/tools` 的目录中筛选工具和参数定义。
 

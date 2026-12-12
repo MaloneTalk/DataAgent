@@ -28,20 +28,20 @@ import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.github.malonetalk.convertor.SemanticConverter;
-import io.github.malonetalk.dto.semantic.TableSemanticPageQuery;
-import io.github.malonetalk.dto.semantic.TableSemanticUpdateRequest;
 import io.github.malonetalk.entity.ColumnInfo;
 import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.dto.TableSemanticPageQuery;
+import io.github.malonetalk.model.dto.TableSemanticUpdateRequest;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.DatasourcePo;
-import io.github.malonetalk.service.DataPermissionService;
-import io.github.malonetalk.service.DatasourceService;
-import io.github.malonetalk.service.DatasourceWriteLockService;
-import io.github.malonetalk.service.semantic.table.TableSemanticServiceImpl;
+import io.github.malonetalk.service.datasource.DatasourceQueryService;
+import io.github.malonetalk.service.datasource.DatasourceWriteLockService;
+import io.github.malonetalk.service.permission.DataPermissionService;
+import io.github.malonetalk.service.semantic.impl.TableSemanticServiceImpl;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -62,7 +62,7 @@ class BusinessKeyColumnNameTest {
     private static final DataPermissionScopeBo SCOPE =
             new DataPermissionScopeBo(true, Map.of(), Map.of());
 
-    @Mock private DatasourceService datasourceService;
+    @Mock private DatasourceQueryService datasourceService;
     @Mock private DataPermissionService dataPermissions;
     @Mock private UserContextHolder holder;
     @Mock private TableInfoMapper tableInfoMapper;

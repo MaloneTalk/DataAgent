@@ -18,15 +18,14 @@
 package io.github.malonetalk.agent.tools.impls;
 
 import io.agentscope.core.tool.Tool;
-import io.agentscope.core.util.JsonUtils;
-import io.github.malonetalk.agent.ToolCallContext;
 import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.RestTool;
-import io.github.malonetalk.agent.tools.ToolCallConstants;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
+import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.model.bo.DatasourceInfoBo;
+import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import java.util.List;
@@ -64,7 +63,8 @@ public class GetDatasourcesTool implements DataAgentTool {
                                                             datasource.getDatabaseName(),
                                                             datasource.getDescription()))
                                     .toList();
-                    return ToolResultBo.of(JsonUtils.getJsonCodec().toJson(infos));
+                    return ToolResultBo.of(
+                            io.agentscope.core.util.JsonUtils.getJsonCodec().toJson(infos));
                 });
     }
 }

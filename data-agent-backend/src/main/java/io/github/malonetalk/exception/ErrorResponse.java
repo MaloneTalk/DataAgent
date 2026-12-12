@@ -17,9 +17,11 @@
  */
 package io.github.malonetalk.exception;
 
-public record ErrorResponse(ErrorCode errorCode, String message) {
+/** 不可变错误描述：code 为数值状态，errorCode 为业务标识，message 为原因，hint 为下一步操作。 */
+public record ErrorResponse(int code, ErrorCode errorCode, String message, String hint) {
 
+    /** 判断是否应按服务端故障记录完整异常堆栈。 */
     public boolean isServerError() {
-        return errorCode.getHttpStatus().is5xxServerError();
+        return code >= 500 && code < 600;
     }
 }

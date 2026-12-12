@@ -19,22 +19,21 @@ package io.github.malonetalk.agent.tools.impls;
 
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
-import io.agentscope.core.util.JsonUtils;
-import io.github.malonetalk.agent.ToolCallContext;
 import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.RestTool;
-import io.github.malonetalk.agent.tools.ToolCallConstants;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
-import io.github.malonetalk.dto.prompt.TablePromptResponse;
+import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
+import io.github.malonetalk.model.bo.TablePromptResponse;
+import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.po.DatasourcePo;
-import io.github.malonetalk.service.DataPermissionService;
-import io.github.malonetalk.service.PermissionService;
-import io.github.malonetalk.service.semantic.table.TableSemanticService;
+import io.github.malonetalk.service.permission.DataPermissionService;
+import io.github.malonetalk.service.permission.PermissionService;
+import io.github.malonetalk.service.semantic.TableSemanticService;
 import java.util.List;
 import java.util.Map;
 import lombok.AllArgsConstructor;
@@ -94,7 +93,7 @@ public class GetTablesTool implements DataAgentTool {
                                     .map(t -> filterTable(t, scope))
                                     .toList();
                     return new ToolResultBo(
-                            JsonUtils.getJsonCodec().toJson(visible)
+                            io.agentscope.core.util.JsonUtils.getJsonCodec().toJson(visible)
                                     + ToolCallConstants.METRIC_CALIBER_REMINDER,
                             Map.of(
                                     "datasourceId", dataSource.getId(),

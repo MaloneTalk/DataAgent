@@ -17,7 +17,6 @@
  */
 package io.github.malonetalk.model.bo;
 
-import io.github.malonetalk.dto.semantic.SyncTableResult;
 import java.util.List;
 
 /** 同步统计及待批量标记为物理缺失的表名、列 ID。 */

@@ -17,12 +17,13 @@
  */
 package io.github.malonetalk.common;
 
-import io.github.malonetalk.exception.ErrorCode;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import io.github.malonetalk.exception.ErrorResponse;
 import java.io.Serializable;
 import lombok.Data;
 import org.springframework.http.HttpStatus;
 
-/** 统一 API 响应体；错误响应通过 errorCode 暴露稳定业务码，message 暴露展示文案。 */
+/** 兼容旧 API 的响应体；字段校验仍通过 data 返回错误列表，错误字段与 ResultVo 保持一致。 */
 @Data
 @Deprecated
 public class Result<T> implements Serializable {
@@ -30,6 +31,11 @@ public class Result<T> implements Serializable {
     private Integer code;
     private String errorCode;
     private String message;
+
+    /** 错误恢复建议；成功响应不输出此字段。 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String hint;
+
     private T data;
 
     public Result() {}
@@ -64,10 +70,11 @@ public class Result<T> implements Serializable {
         return new Result<>(200, message, data);
     }
 
-    /** 错误响应统一从 ErrorCode 派生 HTTP code 和业务 errorCode。 */
-    public static <T> Result<T> error(ErrorCode errorCode, String message, T data) {
+    /** 复制已构造的完整错误描述；data 仍可承载旧 API 的字段校验列表。 */
+    public static <T> Result<T> error(ErrorResponse error, T data) {
         Result<T> result =
-                new Result<>(errorCode.getHttpStatus().value(), errorCode.getCode(), message, data);
+                new Result<>(error.code(), error.errorCode().name(), error.message(), data);
+        result.setHint(error.hint());
         return result;
     }
 }

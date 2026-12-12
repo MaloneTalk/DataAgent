@@ -25,12 +25,15 @@ import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.tool.ToolSuspendException;
 import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
-import io.github.malonetalk.exception.BusinessException;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.exception.ExceptionResponseMapper;
+import io.github.malonetalk.model.bo.AgentErrorBo;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 class ToolResultBoConverterTest {
 
@@ -52,10 +55,16 @@ class ToolResultBoConverterTest {
         ToolResultBo result =
                 mapper.runResult(
                         () -> {
-                            throw BusinessException.of(ErrorCode.BAD_REQUEST, "bad");
+                            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                                    .message("bad")
+                                    .toException();
                         });
 
-        assertEquals("bad", result.text());
+        var error = JsonMapper.builder().build().readValue(result.text(), AgentErrorBo.class);
+        assertEquals(400, error.code());
+        assertEquals(ErrorCode.BAD_REQUEST.getCode(), error.errorCode());
+        assertEquals("bad", error.message());
+        assertEquals(ErrorType.BAD_REQUEST.getHint(), error.hint());
         assertEquals(
                 ErrorCode.BAD_REQUEST.getCode(),
                 result.metadata().get(ToolExceptionMapper.METADATA_ERROR_CODE));

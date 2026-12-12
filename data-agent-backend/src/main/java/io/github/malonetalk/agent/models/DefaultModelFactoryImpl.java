@@ -18,8 +18,8 @@
 package io.github.malonetalk.agent.models;
 
 import io.agentscope.core.model.Model;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -56,14 +56,15 @@ public class DefaultModelFactoryImpl implements ModelFactory {
     @Override
     public Model getInstance(ModelConfig config) {
         if (!StringUtils.hasText(config.getProvider())) {
-            throw BusinessException.of(
-                    ErrorCode.MODEL_PROVIDER_UNAVAILABLE, "Model provider should not be empty.");
+            throw BusinessErrorBuilder.forType(ErrorType.MODEL_PROVIDER_UNAVAILABLE)
+                    .message("Model provider should not be empty.")
+                    .toException();
         }
         ModelProvider provider = providerMap.get(config.getProvider());
         if (provider == null) {
-            throw BusinessException.of(
-                    ErrorCode.MODEL_PROVIDER_UNAVAILABLE,
-                    "Unsupported model provider: " + config.getProvider());
+            throw BusinessErrorBuilder.forType(ErrorType.MODEL_PROVIDER_UNAVAILABLE)
+                    .message("Unsupported model provider: " + config.getProvider())
+                    .toException();
         }
         return provider.createModel(config);
     }

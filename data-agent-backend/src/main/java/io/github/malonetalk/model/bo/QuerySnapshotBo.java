@@ -17,7 +17,6 @@
  */
 package io.github.malonetalk.model.bo;
 
-import io.github.malonetalk.agent.datasource.QueryResult;
 import lombok.Builder;
 
 /** Internal query data. New conversation metadata contains only its external result reference. */

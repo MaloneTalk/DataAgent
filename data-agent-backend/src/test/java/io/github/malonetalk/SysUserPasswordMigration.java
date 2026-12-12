@@ -20,7 +20,7 @@ package io.github.malonetalk;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.malonetalk.model.bo.SysUserBo;
 import io.github.malonetalk.model.dto.BaseBatchQueryDto;
-import io.github.malonetalk.service.SysUserService;
+import io.github.malonetalk.service.permission.SysUserService;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;

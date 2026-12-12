@@ -17,27 +17,45 @@
  */
 package io.github.malonetalk.entity;
 
-import java.time.LocalDateTime;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
+import io.github.malonetalk.model.po.BasePo;
 import java.util.List;
 import java.util.Optional;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 @Data
-public class TableInfo {
+@EqualsAndHashCode(callSuper = true)
+@TableName(
+        value = "table_info",
+        autoResultMap = true,
+        excludeProperty = {"creatorId", "updaterId", "isDeleted"})
+public class TableInfo extends BasePo {
 
+    @TableId(type = IdType.AUTO)
     private Integer id;
+
     private String tableName;
-    private String objectType = "TABLE";
+    private String objectType;
     private String physicalTableDescription;
     private String tableDescription;
     private String dataGranularity;
+
+    @TableField(
+            value = "business_key_columns_json",
+            typeHandler = JacksonTypeHandler.class,
+            updateStrategy = FieldStrategy.NEVER)
     private List<String> businessKeyColumns;
+
     private String domain;
     private Integer datasourceId;
     private Boolean isVisible;
     private Boolean physicalStatus;
-    private LocalDateTime createTime;
-    private LocalDateTime updateTime;
 
     public List<String> getBusinessKeyColumns() {
         return Optional.ofNullable(businessKeyColumns).orElseGet(List::of);

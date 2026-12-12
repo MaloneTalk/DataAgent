@@ -18,23 +18,30 @@
 package io.github.malonetalk.mapper;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.entity.TableExport;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 @Mapper
-public interface TableExportMapper {
-
-    int insert(TableExport tableExport);
+public interface TableExportMapper extends AuditableMapper<TableExport> {
 
     IPage<TableExport> selectPage(
             IPage<TableExport> page,
             @Param("sessionId") String sessionId,
             @Param("userId") Integer userId);
 
-    TableExport selectById(@Param("id") String id);
-
-    TableExport selectDownloadById(@Param("id") String id);
-
-    int deleteById(@Param("id") String id);
+    /** csvContent 默认不参与查询；只有下载路径显式加载 BLOB，避免列表和详情读取大字段。 */
+    default TableExport selectDownloadById(String id) {
+        return selectOne(
+                Wrappers.<TableExport>query()
+                        .select(
+                                "id",
+                                "title",
+                                "row_count",
+                                "session_id",
+                                "csv_content",
+                                "create_time")
+                        .eq("id", id));
+    }
 }

@@ -17,17 +17,14 @@
  */
 package io.github.malonetalk.convertor;
 
-import io.github.malonetalk.entity.ColumnInfo;
 import io.github.malonetalk.entity.TableInfo;
+import io.github.malonetalk.model.bo.JoinPathPresentationBo;
 import io.github.malonetalk.model.bo.JoinPathResultBo;
 import io.github.malonetalk.model.bo.JoinPathResultBo.Candidate;
 import io.github.malonetalk.model.bo.JoinPathResultBo.JoinPolicyStatus;
 import io.github.malonetalk.model.bo.JoinPathResultBo.JoinStep;
 import io.github.malonetalk.model.bo.JoinPathResultBo.LookupStatus;
-import io.github.malonetalk.model.bo.JoinPathResultBo.SearchResult;
 import io.github.malonetalk.model.bo.JoinPathResultBo.TableContext;
-import io.github.malonetalk.service.semantic.relation.JoinPathService;
-import io.github.malonetalk.service.semantic.relation.JoinRelationPolicy;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -38,14 +35,12 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class JoinPathConverter {
-    private final JoinRelationPolicy policy;
 
-    public JoinPathResultBo toResult(
-            TableInfo base,
-            Set<Integer> targets,
-            Map<Integer, TableInfo> tables,
-            List<ColumnInfo> columns,
-            SearchResult result) {
+    public JoinPathResultBo toResult(JoinPathPresentationBo presentation) {
+        var base = presentation.base();
+        var targets = presentation.targets();
+        var tables = presentation.tables();
+        var result = presentation.result();
         return JoinPathResultBo.builder()
                 .status(
                         result.plans().isEmpty()
@@ -55,9 +50,16 @@ public class JoinPathConverter {
                 .targetTables(targets.stream().map(id -> tables.get(id).getTableName()).toList())
                 .candidates(
                         result.plans().stream()
-                                .map(plan -> toCandidate(base, targets, tables, columns, plan))
+                                .map(
+                                        plan ->
+                                                toCandidate(
+                                                        base,
+                                                        targets,
+                                                        tables,
+                                                        presentation.problems(),
+                                                        plan))
                                 .toList())
-                .maxHops(JoinPathService.MAX_HOPS)
+                .maxHops(presentation.maxHops())
                 .truncated(result.truncated())
                 .build();
     }
@@ -66,16 +68,13 @@ public class JoinPathConverter {
             TableInfo base,
             Set<Integer> targets,
             Map<Integer, TableInfo> tables,
-            List<ColumnInfo> columns,
+            Map<JoinStep, List<String>> problems,
             List<JoinStep> plan) {
         Set<Integer> ids = new LinkedHashSet<>();
         ids.add(base.getId());
         plan.forEach(step -> ids.add(step.toTableId()));
         var warnings =
-                plan.stream()
-                        .flatMap(step -> policy.problems(step, columns).stream())
-                        .distinct()
-                        .toList();
+                plan.stream().flatMap(step -> problems.get(step).stream()).distinct().toList();
         return Candidate.builder()
                 .tables(ids.stream().map(tables::get).map(this::toTable).toList())
                 .intermediateTables(

@@ -20,15 +20,18 @@ package io.github.malonetalk.model.converter;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.malonetalk.agent.datasource.QueryResult;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.ChartPayloadBo;
+import io.github.malonetalk.model.bo.ChartSpecBo;
+import io.github.malonetalk.model.bo.QueryResult;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -78,14 +81,16 @@ public class ChartConverter {
         var metadata = toMetadata((Object) chart.toBuilder().rows(rows).build());
         try {
             if (objectMapper.writeValueAsBytes(metadata).length > MAX_CHART_BYTES) {
-                throw BusinessException.of(
-                        ErrorCode.BAD_REQUEST,
-                        "Chart data exceeds 256 KiB. Aggregate the data or export a file.");
+                throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                        .message("Chart data exceeds 256 KiB. Aggregate the data or export a file.")
+                        .toException();
             }
             return metadata;
         } catch (JsonProcessingException exception) {
-            throw BusinessException.of(
-                    ErrorCode.OPERATION_FAILED, "Failed to serialize chart data.", exception);
+            throw BusinessErrorBuilder.forType(ErrorType.OPERATION_FAILED)
+                    .message("Failed to serialize chart data.")
+                    .cause(exception)
+                    .toException();
         }
     }
 
@@ -102,5 +107,29 @@ public class ChartConverter {
                                         ? value
                                         : value.toString()));
         return converted;
+    }
+
+    /** 仅投影被图表使用的字段；授权和数据规则由调用方完成。 */
+    public ChartPayloadBo toPayload(
+            String resultId, String sourceResultId, ChartSpecBo spec, QueryResult result) {
+        Set<String> fields = new LinkedHashSet<>();
+        fields.add(spec.xField());
+        fields.addAll(spec.yFields());
+        if (StringUtils.hasText(spec.seriesField())) fields.add(spec.seriesField());
+        var rows =
+                result.rows().stream()
+                        .map(
+                                row -> {
+                                    Map<String, Object> values = new LinkedHashMap<>();
+                                    fields.forEach(field -> values.put(field, row.get(field)));
+                                    return values;
+                                })
+                        .toList();
+        return ChartPayloadBo.builder()
+                .resultId(resultId)
+                .sourceResultId(sourceResultId)
+                .spec(spec)
+                .rows(rows)
+                .build();
     }
 }

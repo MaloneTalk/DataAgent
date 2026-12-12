@@ -19,13 +19,14 @@ package io.github.malonetalk.interceptor;
 
 import io.github.malonetalk.annotation.LoginRequired;
 import io.github.malonetalk.annotation.RequirePermission;
-import io.github.malonetalk.exception.BusinessException;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.holder.UserContextHolder;
-import io.github.malonetalk.service.PermissionService;
+import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.utils.BearerTokenUtils;
-import io.github.malonetalk.utils.JwtUtil;
+import io.github.malonetalk.utils.JwtUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.AllArgsConstructor;
@@ -44,7 +45,7 @@ import org.springframework.web.servlet.AsyncHandlerInterceptor;
 public class AuthInterceptor implements AsyncHandlerInterceptor {
 
     private final PermissionService permissions;
-    private final JwtUtil jwtUtil;
+    private final JwtUtils jwtUtil;
     private final UserContextHolder userContextHolder;
 
     @Override
@@ -56,7 +57,7 @@ public class AuthInterceptor implements AsyncHandlerInterceptor {
 
         try {
             if (!(handler instanceof HandlerMethod method)) {
-                throw BusinessException.of(ErrorCode.FORBIDDEN);
+                throw BusinessErrorBuilder.forType(ErrorType.FORBIDDEN).toException();
             }
             RequirePermission required = method.getMethodAnnotation(RequirePermission.class);
             if (required == null)
@@ -66,7 +67,9 @@ public class AuthInterceptor implements AsyncHandlerInterceptor {
                 else permissions.require(context, required.value());
             } else if (!method.hasMethodAnnotation(LoginRequired.class)
                     && !method.getBeanType().isAnnotationPresent(LoginRequired.class)) {
-                throw BusinessException.of(ErrorCode.FORBIDDEN, "Endpoint has no access policy.");
+                throw BusinessErrorBuilder.forType(ErrorType.FORBIDDEN)
+                        .message("Endpoint has no access policy.")
+                        .toException();
             }
             return true;
         } catch (RuntimeException ex) {

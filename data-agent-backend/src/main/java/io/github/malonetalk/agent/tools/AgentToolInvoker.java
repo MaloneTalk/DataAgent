@@ -22,12 +22,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
 import io.agentscope.core.util.JsonSchemaUtils;
-import io.github.malonetalk.agent.ToolCallContext;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.AgentToolDefinitionBo;
+import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
-import io.github.malonetalk.service.ToolRiskService;
+import io.github.malonetalk.service.tool.ToolRiskService;
 import jakarta.annotation.PostConstruct;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -73,9 +73,9 @@ public class AgentToolInvoker {
                 Optional.ofNullable(exposed.get(name))
                         .orElseThrow(
                                 () ->
-                                        BusinessException.of(
-                                                ErrorCode.RESOURCE_NOT_FOUND,
-                                                "Tool not found: " + name));
+                                        BusinessErrorBuilder.forType(ErrorType.TOOL_NOT_FOUND)
+                                                .format(name)
+                                                .toException());
 
         Object[] arguments = new Object[tool.method().getParameterCount()];
         for (BoundParameter parameter : tool.parameters()) {
@@ -86,14 +86,14 @@ public class AgentToolInvoker {
             Object value = input == null ? null : input.get(parameter.name());
             if (value == null) {
                 if (parameter.required()) {
-                    throw BusinessException.of(
-                            ErrorCode.BAD_REQUEST, "Missing parameter: " + parameter.name());
+                    throw BusinessErrorBuilder.forType(ErrorType.TOOL_PARAMETER_MISSING)
+                            .format(parameter.name())
+                            .toException();
                 }
                 arguments[parameter.index()] = null;
                 continue;
             }
-            JavaType javaType = objectMapper.getTypeFactory().constructType(parameter.type());
-            arguments[parameter.index()] = objectMapper.convertValue(value, javaType);
+            arguments[parameter.index()] = convertParameterValue(parameter, value);
         }
 
         toolRiskService.requireAllowed(context, name, input == null ? Map.of() : input);
@@ -112,6 +112,19 @@ public class AgentToolInvoker {
             throw new IllegalStateException(cause);
         } catch (IllegalAccessException e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    /** 参数转换失败只反馈字段名和修正方式，原始输入及 Jackson 内部错误保留在 cause 中。 */
+    private Object convertParameterValue(BoundParameter parameter, Object value) {
+        JavaType javaType = objectMapper.getTypeFactory().constructType(parameter.type());
+        try {
+            return objectMapper.convertValue(value, javaType);
+        } catch (IllegalArgumentException exception) {
+            throw BusinessErrorBuilder.forType(ErrorType.TOOL_PARAMETER_INVALID)
+                    .format(parameter.name())
+                    .cause(exception)
+                    .toException();
         }
     }
 

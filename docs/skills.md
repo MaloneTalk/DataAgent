@@ -46,7 +46,7 @@ cd data-agent-backend
 mvn spring-boot:run "-Dspring-boot.run.arguments=--io.github.malonetalk.skill.filesystem[0].path=../skills"
 ```
 
-启动日志会显示解析后的绝对路径及 `Registered skill` 记录，可据此确认是否加载成功。`AgentService.init()` 在启动时创建工具箱与 SkillBox；新增或修改本地 Skill 后需重启后端。
+启动日志会显示解析后的绝对路径及 `Registered skill` 记录，可据此确认是否加载成功。`AgentFactory.init()` 在启动时创建工具箱与 SkillBox；新增或修改本地 Skill 后需重启后端。
 
 Docker 镜像将仓库 `skills/` 复制到 `/app/skills`，默认路径可直接使用；修改后需重新构建后端镜像。更多来源与 Git、Nacos 配置见 [configuration.md](configuration.md#5-skill-加载源)。
 

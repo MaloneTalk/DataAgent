@@ -19,23 +19,22 @@ package io.github.malonetalk.agent.tools.impls;
 
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
-import io.agentscope.core.util.JsonUtils;
-import io.github.malonetalk.agent.ToolCallContext;
 import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.RestTool;
-import io.github.malonetalk.agent.tools.ToolCallConstants;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
-import io.github.malonetalk.dto.prompt.ColumnPromptResponse;
+import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.enums.PermissionEnum;
+import io.github.malonetalk.helper.semantic.TableSchemaHelper;
+import io.github.malonetalk.model.bo.ColumnPromptResponse;
+import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.po.DatasourcePo;
-import io.github.malonetalk.service.DataPermissionService;
-import io.github.malonetalk.service.PermissionService;
-import io.github.malonetalk.service.semantic.column.ColumnSemanticService;
-import io.github.malonetalk.service.semantic.relation.JoinPathService;
-import io.github.malonetalk.utils.SemanticUtils;
+import io.github.malonetalk.service.permission.DataPermissionService;
+import io.github.malonetalk.service.permission.PermissionService;
+import io.github.malonetalk.service.semantic.ColumnSemanticService;
+import io.github.malonetalk.service.semantic.JoinPathService;
 import java.util.List;
 import java.util.Map;
 import lombok.AllArgsConstructor;
@@ -100,12 +99,15 @@ public class GetTableSchemaTool implements DataAgentTool {
                                     .stream()
                                     .filter(c -> scope.canColumn(authorizedTable, c.name()))
                                     .toList();
-                    String schema = SemanticUtils.formatTableSchema(authorizedTable, columns);
+                    String schema = TableSchemaHelper.formatTableSchema(authorizedTable, columns);
                     if (targetTables != null && !targetTables.isEmpty()) {
                         var plans =
                                 joinPaths.findPaths(
                                         datasource, authorizedTable, targetTables, scope);
-                        schema += "\nJOIN plans:\n" + JsonUtils.getJsonCodec().toJson(plans);
+                        schema +=
+                                "\nJOIN plans:\n"
+                                        + io.agentscope.core.util.JsonUtils.getJsonCodec()
+                                                .toJson(plans);
                     }
                     return new ToolResultBo(
                             schema + ToolCallConstants.METRIC_CALIBER_REMINDER,

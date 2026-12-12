@@ -17,91 +17,38 @@
  */
 package io.github.malonetalk.service.csv;
 
-import static io.github.malonetalk.enums.CsvImportStatus.READY;
-import static io.github.malonetalk.enums.CsvImportStatus.SYNCING;
-import static io.github.malonetalk.enums.DatasourceSourceType.CSV;
-import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
-
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
-import io.github.malonetalk.mapper.CsvImportMapper;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.po.CsvImportPo;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.spi.TableAvailabilityPolicy;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
 
-@Service
-@RequiredArgsConstructor
-public class CsvAccessService {
-    private final CsvImportMapper imports;
+/** CSV 表发布可见性，供权限和查询层通过接口读取就绪状态。 */
+public interface CsvAccessService extends TableAvailabilityPolicy {
 
-    public boolean managed(DatasourcePo datasource) {
-        return CSV.name().equals(datasource.getSourceType());
-    }
+    /** 判断数据源是否由 CSV 导入管理；普通外部数据源不受 CSV 就绪状态限制。 */
+    boolean managed(DatasourcePo datasource);
 
-    public List<CsvImportPo> ready(DatasourcePo datasource) {
-        return imports.selectList(
-                Wrappers.<CsvImportPo>lambdaQuery()
-                        .eq(CsvImportPo::getDatasourceId, datasource.getId())
-                        .eq(CsvImportPo::getStatus, READY));
-    }
+    /** 读取当前数据源已发布为 READY 的导入任务，供就绪表过滤使用。 */
+    List<CsvImportPo> ready(DatasourcePo datasource);
 
-    public DataPermissionScopeBo restrict(DatasourcePo datasource, DataPermissionScopeBo scope) {
-        if (!managed(datasource)) return scope;
-        Map<String, String> tables =
-                ready(datasource).stream()
-                        .filter(row -> scope.canTable(row.getPhysicalTableName()))
-                        .collect(
-                                Collectors.toMap(
-                                        row -> normalizeIdentifier(row.getPhysicalTableName()),
-                                        CsvImportPo::getPhysicalTableName));
-        return new DataPermissionScopeBo(false, tables, scope.hiddenColumns());
-    }
+    /** 返回已就绪物理表的规范化名称集合，不包含尚在导入或同步的表。 */
+    Set<String> readyTableNames(DatasourcePo datasource);
 
-    public Predicate<String> readyFilter(DatasourcePo datasource) {
-        if (!managed(datasource)) return table -> true;
-        Set<String> names =
-                ready(datasource).stream()
-                        .map(row -> normalizeIdentifier(row.getPhysicalTableName()))
-                        .collect(Collectors.toSet());
-        return table -> names.contains(normalizeIdentifier(table));
-    }
+    /** 将已有授权范围与已就绪 CSV 表取交集；仅收窄权限，不授予新表权限。 */
+    DataPermissionScopeBo restrict(DatasourcePo datasource, DataPermissionScopeBo scope);
 
-    public boolean isReady(DatasourcePo datasource, String table) {
-        if (!managed(datasource)) return true;
-        return imports.selectCount(
-                        Wrappers.<CsvImportPo>lambdaQuery()
-                                .eq(CsvImportPo::getDatasourceId, datasource.getId())
-                                .eq(CsvImportPo::getPhysicalTableName, table)
-                                .eq(CsvImportPo::getStatus, READY))
-                > 0;
-    }
+    /** 为本次读取生成就绪表过滤器；任务状态变化后必须重新获取。 */
+    Predicate<String> readyFilter(DatasourcePo datasource);
 
-    public void requireReady(DatasourcePo datasource, String table) {
-        if (!isReady(datasource, table))
-            throw BusinessException.of(ErrorCode.CSV_TABLE_NOT_READY, "CSV 表尚未就绪或不属于当前数据源。");
-    }
+    /** 检查表是否可供分析使用；非 CSV 数据源直接视为不受发布状态约束。 */
+    boolean isReady(DatasourcePo datasource, String table);
 
-    public void requireImportTable(DatasourcePo datasource, CsvImportPo task) {
-        if (!managed(datasource)
-                || !datasource.getId().equals(task.getDatasourceId())
-                || task.getStatus() != SYNCING
-                || imports.selectCount(
-                                Wrappers.<CsvImportPo>lambdaQuery()
-                                        .eq(CsvImportPo::getId, task.getId())
-                                        .eq(CsvImportPo::getAttemptId, task.getAttemptId())
-                                        .eq(CsvImportPo::getStatus, task.getStatus())
-                                        .eq(
-                                                CsvImportPo::getPhysicalTableName,
-                                                task.getPhysicalTableName()))
-                        != 1)
-            throw BusinessException.of(ErrorCode.CSV_TASK_STATE_CONFLICT, "CSV 任务不能同步。");
-    }
+    /** 要求 CSV 表已发布且属于指定数据源，否则拒绝读取。 */
+    void requireReady(DatasourcePo datasource, String table);
+
+    /** 验证同步任务的状态、批次及物理表归属，允许发布流程读取尚未公开的表。 */
+    void requireImportTable(DatasourcePo datasource, CsvImportPo task);
 }

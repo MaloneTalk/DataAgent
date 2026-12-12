@@ -17,8 +17,8 @@
  */
 package io.github.malonetalk.convertor;
 
-import io.github.malonetalk.dto.ReportResponse;
 import io.github.malonetalk.entity.Report;
+import io.github.malonetalk.model.bo.ReportResponse;
 import org.mapstruct.Mapper;
 
 @Mapper(componentModel = "spring")

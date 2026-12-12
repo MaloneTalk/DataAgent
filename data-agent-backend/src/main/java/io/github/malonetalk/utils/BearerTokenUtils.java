@@ -26,6 +26,11 @@ public final class BearerTokenUtils {
 
     private BearerTokenUtils() {}
 
+    /**
+     * 忽略 Bearer 前缀大小写，并裁剪请求头及 token 首尾空白；缺少有效 Bearer 内容时返回 null。
+     *
+     * @throws NullPointerException 请求对象为 null
+     */
     public static String extract(HttpServletRequest request) {
         String header = request.getHeader("Authorization");
         if (header == null || header.isBlank()) {

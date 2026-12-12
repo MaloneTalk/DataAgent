@@ -37,6 +37,7 @@ import io.github.malonetalk.mapper.RoleCapabilityMapper;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
+import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.po.CsvImportPo;
@@ -44,7 +45,15 @@ import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.RoleHiddenColumn;
 import io.github.malonetalk.model.po.RoleTablePermission;
 import io.github.malonetalk.model.po.SysUserPo;
-import io.github.malonetalk.service.csv.CsvAccessService;
+import io.github.malonetalk.service.csv.impl.CsvAccessServiceImpl;
+import io.github.malonetalk.service.datasource.DatasourceQueryService;
+import io.github.malonetalk.service.permission.DataPermissionService;
+import io.github.malonetalk.service.permission.PermissionService;
+import io.github.malonetalk.service.permission.impl.DataPermissionServiceImpl;
+import io.github.malonetalk.service.permission.impl.PermissionServiceImpl;
+import io.github.malonetalk.service.semantic.impl.SemanticMetadataQueryServiceImpl;
+import io.github.malonetalk.service.sql.SqlPermissionService;
+import io.github.malonetalk.service.sql.impl.SqlPermissionServiceImpl;
 import java.util.List;
 import java.util.Optional;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
@@ -63,11 +72,12 @@ class PermissionSimplificationTest {
     private final RoleHiddenColumnMapper columns = mock(RoleHiddenColumnMapper.class);
     private final ColumnSemanticInfoMapper metadata = mock(ColumnSemanticInfoMapper.class);
     private final PermissionService permissions =
-            new PermissionService(users, capabilities, converter);
-    private final DatasourceService datasources = mock(DatasourceService.class);
+            new PermissionServiceImpl(users, capabilities, converter);
+    private final DatasourceQueryService datasources = mock(DatasourceQueryService.class);
     private final CsvImportMapper imports = mock(CsvImportMapper.class);
     private final DataPermissionService data =
-            new DataPermissionService(tables, columns, datasources, new CsvAccessService(imports));
+            new DataPermissionServiceImpl(
+                    tables, columns, datasources, new CsvAccessServiceImpl(imports));
     private final UserContextBo user =
             UserContextBo.builder().userId(7).roleId(2).superAdmin(false).build();
 
@@ -80,7 +90,7 @@ class PermissionSimplificationTest {
     void authRejectsMissingOrInactiveUsers() {
         var mapper = mock(SysUserMapper.class);
         var converter = mock(UserConverter.class);
-        var service = new PermissionService(mapper, capabilities, converter);
+        var service = new PermissionServiceImpl(mapper, capabilities, converter);
         assertEquals(
                 ErrorCode.UNAUTHORIZED,
                 assertThrows(BusinessException.class, () -> service.user(7)).getErrorCode());
@@ -119,7 +129,11 @@ class PermissionSimplificationTest {
         DatasourcePo datasource = new DatasourcePo();
         datasource.setId(1);
         datasource.setType("mysql");
-        SqlPermissionService sql = new SqlPermissionService(permissions, data, metadata);
+        SqlPermissionService sql =
+                new SqlPermissionServiceImpl(
+                        new SemanticMetadataQueryServiceImpl(mock(TableInfoMapper.class), metadata),
+                        permissions,
+                        data);
 
         assertTrue(
                 sql.authorize(

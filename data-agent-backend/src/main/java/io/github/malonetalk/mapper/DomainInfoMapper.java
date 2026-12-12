@@ -18,31 +18,44 @@
 package io.github.malonetalk.mapper;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import io.github.malonetalk.dto.DomainPageQuery;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.entity.DomainInfo;
+import io.github.malonetalk.model.dto.DomainPageQuery;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
 
 @Mapper
-public interface DomainInfoMapper {
+public interface DomainInfoMapper extends AuditableMapper<DomainInfo> {
 
-    int insert(DomainInfo domainInfo);
+    default List<DomainInfo> selectAll() {
+        return selectList(
+                Wrappers.<DomainInfo>lambdaQuery()
+                        .orderByAsc(DomainInfo::getName, DomainInfo::getId));
+    }
 
-    int update(DomainInfo domainInfo);
+    default IPage<DomainInfo> selectPage(
+            IPage<DomainInfo> page, DomainPageQuery query, boolean sortDescending) {
+        return selectPage(
+                page,
+                Wrappers.<DomainInfo>lambdaQuery()
+                        .apply(
+                                query.keyword() != null && !query.keyword().isEmpty(),
+                                "LOWER(name) LIKE CONCAT('%', LOWER({0}), '%')",
+                                query.keyword())
+                        .orderBy(true, !sortDescending, DomainInfo::getName, DomainInfo::getId));
+    }
 
-    int deleteByIds(@Param("ids") List<Integer> ids);
+    default DomainInfo selectByIdForUpdate(Integer id) {
+        return selectOne(
+                Wrappers.<DomainInfo>lambdaQuery()
+                        .eq(DomainInfo::getId, id)
+                        .last("LIMIT 1 FOR UPDATE"));
+    }
 
-    List<DomainInfo> selectAll();
-
-    IPage<DomainInfo> selectPage(
-            IPage<DomainInfo> page,
-            @Param("query") DomainPageQuery query,
-            @Param("sortDescending") boolean sortDescending);
-
-    DomainInfo selectById(@Param("id") Integer id);
-
-    DomainInfo selectByIdForUpdate(@Param("id") Integer id);
-
-    DomainInfo selectByName(@Param("name") String name);
+    default DomainInfo selectByName(String name) {
+        return selectOne(
+                Wrappers.<DomainInfo>lambdaQuery()
+                        .apply("LOWER(name) = LOWER({0})", name)
+                        .last("LIMIT 1"));
+    }
 }

@@ -23,23 +23,30 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import io.github.malonetalk.agent.datasource.DynamicDataSourceManager;
-import io.github.malonetalk.agent.datasource.SqlExecutor;
 import io.github.malonetalk.entity.ColumnInfo;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.infrastructure.datasource.DynamicDataSourceManager;
+import io.github.malonetalk.infrastructure.sql.SqlExecutor;
 import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.CsvImportMapper;
 import io.github.malonetalk.mapper.RoleCapabilityMapper;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
+import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.RoleHiddenColumn;
 import io.github.malonetalk.model.po.RoleTablePermission;
 import io.github.malonetalk.model.po.SysUserPo;
-import io.github.malonetalk.service.csv.CsvAccessService;
+import io.github.malonetalk.service.csv.impl.CsvAccessServiceImpl;
+import io.github.malonetalk.service.datasource.DatasourceQueryService;
+import io.github.malonetalk.service.permission.impl.DataPermissionServiceImpl;
+import io.github.malonetalk.service.permission.impl.PermissionServiceImpl;
+import io.github.malonetalk.service.semantic.impl.SemanticMetadataQueryServiceImpl;
+import io.github.malonetalk.service.sql.SqlJoinValidationService;
+import io.github.malonetalk.service.sql.impl.SqlPermissionServiceImpl;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -58,7 +65,7 @@ class SqlAuthorizationRegressionTest {
     @BeforeEach
     void setup() {
         var users = mock(SysUserMapper.class);
-        var datasources = mock(DatasourceService.class);
+        var datasources = mock(DatasourceQueryService.class);
         when(datasources.findById(1)).thenReturn(Optional.of(datasource));
         var capabilities = mock(RoleCapabilityMapper.class);
         var tables = mock(RoleTablePermissionMapper.class);
@@ -82,15 +89,15 @@ class SqlAuthorizationRegressionTest {
         id.setColumnName("id");
         when(metadata.selectByDatasourceIdAndTableName(1, "orders")).thenReturn(List.of(id));
         var permissions =
-                new SqlPermissionService(
-                        new PermissionService(
+                new SqlPermissionServiceImpl(
+                        new SemanticMetadataQueryServiceImpl(mock(TableInfoMapper.class), metadata),
+                        new PermissionServiceImpl(
                                 users, capabilities, Mappers.getMapper(UserConverter.class)),
-                        new DataPermissionService(
+                        new DataPermissionServiceImpl(
                                 tables,
                                 columns,
                                 datasources,
-                                new CsvAccessService(mock(CsvImportMapper.class))),
-                        metadata);
+                                new CsvAccessServiceImpl(mock(CsvImportMapper.class))));
         executor =
                 new SqlExecutor(
                         mock(DynamicDataSourceManager.class),

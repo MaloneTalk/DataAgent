@@ -26,19 +26,20 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.malonetalk.agent.ToolCallContext;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.enums.Status;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
+import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.po.DatasourcePo;
-import io.github.malonetalk.service.DataPermissionService;
-import io.github.malonetalk.service.DatasourceService;
-import io.github.malonetalk.service.PermissionService;
 import io.github.malonetalk.service.csv.CsvAccessService;
+import io.github.malonetalk.service.datasource.DatasourceQueryService;
+import io.github.malonetalk.service.permission.DataPermissionService;
+import io.github.malonetalk.service.permission.PermissionService;
+import io.github.malonetalk.service.permission.impl.DataPermissionServiceImpl;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -46,10 +47,10 @@ import org.junit.jupiter.api.Test;
 class ToolDatasourceResolverTest {
 
     private final PermissionService permissions = mock(PermissionService.class);
-    private final DatasourceService datasources = mock(DatasourceService.class);
+    private final DatasourceQueryService datasources = mock(DatasourceQueryService.class);
     private final DataPermissionService dataPermissions =
             spy(
-                    new DataPermissionService(
+                    new DataPermissionServiceImpl(
                             mock(RoleTablePermissionMapper.class),
                             mock(RoleHiddenColumnMapper.class),
                             datasources,

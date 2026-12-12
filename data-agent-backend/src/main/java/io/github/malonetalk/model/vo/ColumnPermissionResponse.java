@@ -19,4 +19,5 @@ package io.github.malonetalk.model.vo;
 
 import java.util.List;
 
-public record ColumnPermissionResponse(String tableName, List<String> columnNames) {}
+public record ColumnPermissionResponse(String tableName, List<String> columnNames)
+        implements BaseVo {}

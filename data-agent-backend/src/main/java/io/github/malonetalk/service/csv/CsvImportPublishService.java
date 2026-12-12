@@ -17,68 +17,16 @@
  */
 package io.github.malonetalk.service.csv;
 
-import static io.github.malonetalk.enums.CsvImportStatus.READY;
-import static io.github.malonetalk.enums.CsvImportStatus.SYNCING;
-
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import io.github.malonetalk.agent.datasource.SchemaReader;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
-import io.github.malonetalk.mapper.CsvImportMapper;
 import io.github.malonetalk.model.bo.TableSyncSourceBo;
-import io.github.malonetalk.model.converter.SemanticSyncConverter;
 import io.github.malonetalk.model.po.CsvImportPo;
 import io.github.malonetalk.model.po.DatasourcePo;
-import io.github.malonetalk.service.DatasourceWriteLockService;
-import io.github.malonetalk.service.semantic.sync.SemanticSyncApplyService;
-import java.util.List;
-import java.util.Optional;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-@Service
-@RequiredArgsConstructor
-public class CsvImportPublishService {
-    private final CsvImportMapper imports;
-    private final SchemaReader schemaReader;
-    private final SemanticSyncApplyService semanticSync;
-    private final SemanticSyncConverter converter;
-    private final DatasourceWriteLockService datasourceLocks;
+/** 导入数据到语义层的发布能力。 */
+public interface CsvImportPublishService {
 
-    public TableSyncSourceBo snapshot(CsvImportPo task, DatasourcePo datasource) {
-        // Read the external database before opening the metadata publication transaction.
-        var columns = schemaReader.getImportTableSchema(datasource, task);
-        if (columns.isEmpty())
-            throw BusinessException.of(ErrorCode.CSV_SCHEMA_INVALID, "导入表没有可同步的字段。");
-        return converter.toCsvTable(task, columns);
-    }
+    /** 读取导入库的实际表结构并生成语义同步输入；外部读取不占用元数据库发布事务。 */
+    TableSyncSourceBo snapshot(CsvImportPo task, DatasourcePo datasource);
 
-    @Transactional
-    public void publish(CsvImportPo task, TableSyncSourceBo snapshot) {
-        datasourceLocks.lock(task.getDatasourceId());
-        Optional.ofNullable(
-                        imports.selectOne(
-                                Wrappers.<CsvImportPo>lambdaQuery()
-                                        .eq(CsvImportPo::getId, task.getId())
-                                        .last("FOR UPDATE")))
-                .filter(
-                        current ->
-                                current.getStatus() == SYNCING
-                                        && task.getAttemptId().equals(current.getAttemptId())
-                                        && task.getPhysicalTableName()
-                                                .equals(current.getPhysicalTableName()))
-                .orElseThrow(
-                        () ->
-                                BusinessException.of(
-                                        ErrorCode.CSV_TASK_STATE_CONFLICT, "CSV 任务状态已变化，请刷新后重试。"));
-        // Semantic metadata and READY become visible in one business-database transaction.
-        semanticSync.applyTableSync(task.getDatasourceId(), List.of(snapshot), List.of());
-        imports.update(
-                Wrappers.<CsvImportPo>lambdaUpdate()
-                        .eq(CsvImportPo::getId, task.getId())
-                        .eq(CsvImportPo::getAttemptId, task.getAttemptId())
-                        .set(CsvImportPo::getStatus, READY)
-                        .set(CsvImportPo::getErrorMessage, ""));
-    }
+    /** 校验当前同步批次，在同一事务中发布语义元数据并将任务标记为 READY。 */
+    void publish(CsvImportPo task, TableSyncSourceBo snapshot);
 }

@@ -12,18 +12,6 @@
         <result column="update_time" property="updateTime"/>
     </resultMap>
 
-    <insert id="insert" parameterType="io.github.malonetalk.entity.Report"
-            useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO report (
-            content, title, session_id,
-            create_time, update_time
-        ) VALUES (
-            #{content}, #{title}, #{sessionId},
-            #{createTime}, #{updateTime}
-        )
-    </insert>
-
-
     <select id="selectPage" resultMap="BaseResultMap">
         SELECT * FROM report
         <where>
@@ -48,15 +36,5 @@
             </otherwise>
         </choose>
     </select>
-
-    <select id="selectById" resultMap="BaseResultMap">
-        SELECT * FROM report WHERE id = #{id} AND is_deleted = 0
-    </select>
-
-    <update id="deleteById">
-        UPDATE report
-        SET is_deleted = 1, update_time = NOW()
-        WHERE id = #{id} AND is_deleted = 0
-    </update>
 
 </mapper>

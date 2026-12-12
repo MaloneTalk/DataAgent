@@ -18,8 +18,9 @@
 package io.github.malonetalk.mapper;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import io.github.malonetalk.dto.semantic.ColumnSemanticPageQuery;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.entity.ColumnInfo;
+import io.github.malonetalk.model.dto.ColumnSemanticPageQuery;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
@@ -27,7 +28,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 @Mapper
-public interface ColumnSemanticInfoMapper {
+public interface ColumnSemanticInfoMapper extends AuditableMapper<ColumnInfo> {
 
     List<ColumnInfo> selectByDatasourceId(@Param("datasourceId") Integer datasourceId);
 
@@ -54,18 +55,47 @@ public interface ColumnSemanticInfoMapper {
             @Param("tableName") String tableName,
             @Param("columnName") String columnName);
 
-    int insert(ColumnInfo columnInfo);
-
     int batchUpsertPhysicalCache(@Param("columns") List<ColumnInfo> columns);
 
-    int updateSemanticFields(ColumnInfo columnInfo);
+    default int updateSemanticFields(ColumnInfo column) {
+        return update(
+                Wrappers.<ColumnInfo>update()
+                        .eq("id", column.getId())
+                        .set("column_description", column.getColumnDescription())
+                        .set("semantic_type", column.getSemanticType())
+                        .set(column.getIsVisible() != null, "is_visible", column.getIsVisible()));
+    }
 
-    int updatePhysicalCacheFields(ColumnInfo columnInfo);
+    default int updatePhysicalCacheFields(ColumnInfo column) {
+        return update(
+                Wrappers.<ColumnInfo>update()
+                        .eq("id", column.getId())
+                        .set(column.getColumnName() != null, "column_name", column.getColumnName())
+                        .set("physical_column_description", column.getPhysicalColumnDescription())
+                        .set("type_name", column.getTypeName())
+                        .set("primary_key", column.getPrimaryKey())
+                        .set("index_info", column.getIndexInfo())
+                        .set(
+                                column.getPhysicalStatus() != null,
+                                "physical_status",
+                                column.getPhysicalStatus()));
+    }
 
-    int fillSemanticDescriptionIfBlank(
-            @Param("id") Integer id, @Param("description") String description);
+    default int fillSemanticDescriptionIfBlank(Integer id, String description) {
+        return update(
+                Wrappers.<ColumnInfo>update()
+                        .eq("id", id)
+                        .and(q -> q.isNull("column_description").or().eq("column_description", ""))
+                        .set("column_description", description));
+    }
 
-    int markPhysicalMissingByIds(@Param("ids") List<Integer> ids, @Param("now") LocalDateTime now);
+    default int markPhysicalMissingByIds(List<Integer> ids, LocalDateTime now) {
+        return update(
+                Wrappers.<ColumnInfo>update()
+                        .in("id", ids)
+                        .and(q -> q.isNull("physical_status").or().ne("physical_status", 0))
+                        .set("physical_status", 0));
+    }
 
     int resetSemanticFieldsByIds(
             @Param("datasourceId") Integer datasourceId, @Param("ids") List<Integer> ids);

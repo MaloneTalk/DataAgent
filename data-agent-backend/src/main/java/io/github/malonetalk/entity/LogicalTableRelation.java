@@ -17,23 +17,39 @@
  */
 package io.github.malonetalk.entity;
 
-import java.time.LocalDateTime;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import io.github.malonetalk.model.po.BasePo;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 @Data
-public class LogicalTableRelation {
+@EqualsAndHashCode(callSuper = true)
+@TableName(
+        value = "logical_table_relation",
+        autoResultMap = true,
+        excludeProperty = {"creatorId", "updaterId", "isDeleted"})
+public class LogicalTableRelation extends BasePo {
 
+    @TableId(type = IdType.AUTO)
     private Integer id;
+
     private Integer datasourceId;
     private Integer sourceTableId;
+
+    @TableField(exist = false)
     private String sourceTableName;
+
     private String sourceColumnNamesJson;
     private Integer targetTableId;
+
+    @TableField(exist = false)
     private String targetTableName;
+
     private String targetColumnNamesJson;
     private String relationType;
     private String description;
     private Boolean isEnabled;
-    private LocalDateTime createTime;
-    private LocalDateTime updateTime;
 }

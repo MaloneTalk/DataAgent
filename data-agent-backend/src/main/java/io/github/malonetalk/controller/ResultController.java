@@ -19,10 +19,10 @@ package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.holder.UserContextHolder;
-import io.github.malonetalk.service.QueryResultService;
+import io.github.malonetalk.service.asset.QueryResultService;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -71,9 +71,11 @@ public class ResultController {
                                     .toString())
                     .body(new InputStreamResource(Files.newInputStream(file)));
         } catch (NoSuchFileException exception) {
-            throw BusinessException.of(
-                    ErrorCode.BAD_REQUEST,
-                    "Result file expired or is unavailable. Execute the source query again.");
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message(
+                            "Result file expired or is unavailable. Execute the source query"
+                                    + " again.")
+                    .toException();
         }
     }
 }

@@ -17,7 +17,6 @@
  */
 package io.github.malonetalk.model.bo;
 
-import io.github.malonetalk.dto.TableExportResponse;
 import java.util.Map;
 import java.util.Set;
 

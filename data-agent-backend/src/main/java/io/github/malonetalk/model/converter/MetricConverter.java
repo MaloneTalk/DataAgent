@@ -21,7 +21,9 @@ import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_DIS
 
 import io.github.malonetalk.entity.ColumnInfo;
 import io.github.malonetalk.entity.TableInfo;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.MetricCandidateBo;
+import io.github.malonetalk.model.bo.MetricDependencyGraphBo.Node;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.ToolResultBo;
@@ -29,8 +31,6 @@ import io.github.malonetalk.model.dto.MetricCreateDto;
 import io.github.malonetalk.model.dto.MetricUpdateDto;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.MetricInfoPo;
-import io.github.malonetalk.model.vo.AnswerProvenanceVo.MetricUse;
-import io.github.malonetalk.model.vo.MetricDependencyGraphVo.Node;
 import io.github.malonetalk.model.vo.MetricInfoVo;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +44,9 @@ import org.mapstruct.ReportingPolicy;
 
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.IGNORE)
 public interface MetricConverter {
+
+    io.github.malonetalk.model.vo.MetricDependencyGraphVo toGraphVo(
+            io.github.malonetalk.model.bo.MetricDependencyGraphBo graph);
 
     MetricInfoBo toBo(MetricInfoPo po);
 

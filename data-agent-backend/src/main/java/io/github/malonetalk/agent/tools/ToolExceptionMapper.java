@@ -20,23 +20,33 @@ package io.github.malonetalk.agent.tools;
 import io.agentscope.core.tool.ToolSuspendException;
 import io.github.malonetalk.exception.ErrorResponse;
 import io.github.malonetalk.exception.ExceptionResponseMapper;
+import io.github.malonetalk.model.bo.AgentErrorBo;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectWriter;
+import tools.jackson.databind.json.JsonMapper;
 
-/** 将 agent tool 内部异常转换为带错误元数据的 ToolResultBo，避免异常打断整条 SSE 流。 */
+/** 将工具异常统一转换为模型文本和错误元数据，使模型与客户端获得相同的失败原因和处理建议。 */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class ToolExceptionMapper {
 
+    public static final String METADATA_CODE = "code";
     public static final String METADATA_ERROR_CODE = "errorCode";
     public static final String METADATA_ERROR_MESSAGE = "message";
+    public static final String METADATA_ERROR_HINT = "hint";
+
+    // 错误契约仅包含标量字段；固定写入器避免响应配置改变模型接收的结构，且可安全并发复用。
+    private static final ObjectWriter ERROR_WRITER =
+            JsonMapper.builder().build().writerFor(AgentErrorBo.class);
 
     private final ExceptionResponseMapper exceptionResponseMapper;
 
+    /** 执行一次工具调用；普通异常转为结构化失败，交互挂起继续交由 SDK 处理。 */
     public ToolResultBo runResult(ToolAction action) {
         try {
             return action.run();
@@ -46,22 +56,37 @@ public class ToolExceptionMapper {
         } catch (Exception exception) {
             ErrorResponse errorResponse = exceptionResponseMapper.resolve(exception);
             exceptionResponseMapper.logMapped(log, exception, errorResponse);
-            return toToolError(errorResponse);
+            return failure(errorResponse);
         }
     }
 
-    private ToolResultBo toToolError(ErrorResponse errorResponse) {
+    /** 将异常或显式失败结果输出为同一错误契约，保留 success=false 供现有工具消费者识别。 */
+    public ToolResultBo failure(ErrorResponse errorResponse) {
+        AgentErrorBo error =
+                new AgentErrorBo(
+                        errorResponse.code(),
+                        errorResponse.errorCode().name(),
+                        errorResponse.message(),
+                        errorResponse.hint());
         return new ToolResultBo(
-                errorResponse.message(),
+                ERROR_WRITER.writeValueAsString(error),
                 Map.of(
+                        METADATA_CODE,
+                        error.code(),
                         METADATA_ERROR_CODE,
-                        errorResponse.errorCode().getCode(),
+                        error.errorCode(),
                         METADATA_ERROR_MESSAGE,
-                        errorResponse.message()));
+                        error.message(),
+                        METADATA_ERROR_HINT,
+                        error.hint(),
+                        "success",
+                        false));
     }
 
+    /** 允许工具实现保留受检异常，由统一入口负责映射和记录。 */
     @FunctionalInterface
     public interface ToolAction {
+        /** 执行工具业务并返回结果，失败时抛出原异常以保留错误分类。 */
         ToolResultBo run() throws Exception;
     }
 }

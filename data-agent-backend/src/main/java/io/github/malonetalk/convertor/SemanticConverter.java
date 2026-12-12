@@ -17,25 +17,28 @@
  */
 package io.github.malonetalk.convertor;
 
-import io.github.malonetalk.dto.semantic.ColumnSemanticResponse;
-import io.github.malonetalk.dto.semantic.RelationWorkspaceColumnResponse;
-import io.github.malonetalk.dto.semantic.RelationWorkspaceTableResponse;
-import io.github.malonetalk.dto.semantic.TableSemanticResponse;
 import io.github.malonetalk.entity.ColumnInfo;
 import io.github.malonetalk.entity.TableInfo;
-import io.github.malonetalk.service.semantic.SemanticAvailabilityHelper;
+import io.github.malonetalk.model.bo.ColumnSemanticResponse;
+import io.github.malonetalk.model.bo.RelationWorkspaceColumnResponse;
+import io.github.malonetalk.model.bo.RelationWorkspaceTableResponse;
+import io.github.malonetalk.model.bo.SemanticStatusBo;
+import io.github.malonetalk.model.bo.TableSemanticResponse;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.List;
-import java.util.Set;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 @Component
 public class SemanticConverter {
 
     public TableSemanticResponse toResponse(
-            TableInfo tableInfo, Set<String> physicalColumnNames, boolean canReadKey) {
+            TableInfo tableInfo,
+            SemanticStatusBo status,
+            Optional<String> businessKeyInvalidReason,
+            boolean canReadKey) {
         Boolean isVisible = tableInfo.getIsVisible();
-        boolean hasPhysicalTable = SemanticAvailabilityHelper.hasPhysicalTable(tableInfo);
+        boolean hasPhysicalTable = status.physical();
         return TableSemanticResponse.builder()
                 .id(tableInfo.getId())
                 .tableName(tableInfo.getTableName())
@@ -46,21 +49,16 @@ public class SemanticConverter {
                 .tableDescription(SemanticUtils.trimToNull(tableInfo.getTableDescription()))
                 .dataGranularity(SemanticUtils.trimToNull(tableInfo.getDataGranularity()))
                 .businessKeyColumns(canReadKey ? tableInfo.getBusinessKeyColumns() : null)
-                .businessKeyInvalidReason(
-                        canReadKey
-                                ? SemanticAvailabilityHelper.businessKeyInvalidReason(
-                                                tableInfo, physicalColumnNames)
-                                        .orElse(null)
-                                : null)
+                .businessKeyInvalidReason(canReadKey ? businessKeyInvalidReason.orElse(null) : null)
                 .isVisible(isVisible)
                 .hasPhysicalTable(hasPhysicalTable)
-                .invalidReason(SemanticAvailabilityHelper.tableInvalidReason(tableInfo))
+                .invalidReason(status.invalidReason().orElse(null))
                 .updateTime(tableInfo.getUpdateTime())
                 .build();
     }
 
-    public ColumnSemanticResponse toResponse(ColumnInfo columnInfo) {
-        boolean hasPhysicalColumn = SemanticAvailabilityHelper.hasPhysicalColumn(columnInfo);
+    public ColumnSemanticResponse toResponse(ColumnInfo columnInfo, SemanticStatusBo status) {
+        boolean hasPhysicalColumn = status.physical();
         return ColumnSemanticResponse.builder()
                 .id(columnInfo.getId())
                 .columnName(columnInfo.getColumnName())
@@ -73,14 +71,16 @@ public class SemanticConverter {
                 .indexInfo(SemanticUtils.trimToNull(columnInfo.getIndexInfo()))
                 .isVisible(columnInfo.getIsVisible())
                 .hasPhysicalColumn(hasPhysicalColumn)
-                .effective(SemanticAvailabilityHelper.isColumnAvailable(columnInfo))
-                .invalidReason(SemanticAvailabilityHelper.columnInvalidReason(columnInfo))
+                .effective(status.available())
+                .invalidReason(status.invalidReason().orElse(null))
                 .updateTime(columnInfo.getUpdateTime())
                 .build();
     }
 
     public RelationWorkspaceTableResponse toWorkspaceTable(
-            TableInfo tableInfo, List<ColumnInfo> columns) {
+            TableInfo tableInfo,
+            List<RelationWorkspaceColumnResponse> columns,
+            SemanticStatusBo status) {
         return RelationWorkspaceTableResponse.builder()
                 .tableName(tableInfo.getTableName())
                 .objectType(tableInfo.getObjectType())
@@ -89,13 +89,14 @@ public class SemanticConverter {
                         SemanticUtils.firstNonBlank(
                                 tableInfo.getTableDescription(),
                                 tableInfo.getPhysicalTableDescription()))
-                .operable(SemanticAvailabilityHelper.isTableAvailable(tableInfo))
-                .invalidReason(SemanticAvailabilityHelper.tableInvalidReason(tableInfo))
-                .columns(columns.stream().map(this::toWorkspaceColumn).toList())
+                .operable(status.available())
+                .invalidReason(status.invalidReason().orElse(null))
+                .columns(columns)
                 .build();
     }
 
-    public RelationWorkspaceColumnResponse toWorkspaceColumn(ColumnInfo columnInfo) {
+    public RelationWorkspaceColumnResponse toWorkspaceColumn(
+            ColumnInfo columnInfo, SemanticStatusBo status) {
         return RelationWorkspaceColumnResponse.builder()
                 .columnName(columnInfo.getColumnName())
                 .description(
@@ -104,8 +105,8 @@ public class SemanticConverter {
                                 columnInfo.getPhysicalColumnDescription()))
                 .typeName(SemanticUtils.trimToNull(columnInfo.getTypeName()))
                 .primaryKey(columnInfo.getPrimaryKey())
-                .operable(SemanticAvailabilityHelper.isColumnAvailable(columnInfo))
-                .invalidReason(SemanticAvailabilityHelper.columnInvalidReason(columnInfo))
+                .operable(status.available())
+                .invalidReason(status.invalidReason().orElse(null))
                 .build();
     }
 }

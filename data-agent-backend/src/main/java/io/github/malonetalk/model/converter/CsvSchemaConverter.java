@@ -20,8 +20,8 @@ package io.github.malonetalk.model.converter;
 import static io.github.malonetalk.common.CsvLimits.MAX_COLUMNS;
 import static io.github.malonetalk.common.CsvLimits.MAX_NAME_LENGTH;
 
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.dto.CsvColumnDto;
 import io.github.malonetalk.utils.DateTimeUtils;
 import java.math.BigDecimal;
@@ -37,8 +37,9 @@ import org.springframework.stereotype.Component;
 public class CsvSchemaConverter {
     public void validate(List<CsvColumnDto> columns, int expected) {
         if (columns.size() != expected || expected < 1 || expected > MAX_COLUMNS) {
-            throw BusinessException.of(
-                    ErrorCode.CSV_SCHEMA_INVALID, "字段数量与文件不一致，最多允许 " + MAX_COLUMNS + " 列。");
+            throw BusinessErrorBuilder.forType(ErrorType.CSV_SCHEMA_INVALID)
+                    .message("字段数量与文件不一致，最多允许 " + MAX_COLUMNS + " 列。")
+                    .toException();
         }
         int rowBytes = 0;
         for (int i = 0; i < columns.size(); i++) {
@@ -47,16 +48,17 @@ public class CsvSchemaConverter {
                     || column.name() == null
                     || column.name().isBlank()
                     || column.name().length() > MAX_NAME_LENGTH) {
-                throw BusinessException.of(
-                        ErrorCode.CSV_SCHEMA_INVALID,
-                        "字段必须按原文件顺序提交，并填写不超过 " + MAX_NAME_LENGTH + " 字的名称。");
+                throw BusinessErrorBuilder.forType(ErrorType.CSV_SCHEMA_INVALID)
+                        .message("字段必须按原文件顺序提交，并填写不超过 " + MAX_NAME_LENGTH + " 字的名称。")
+                        .toException();
             }
             sqlType(column);
             rowBytes += "VARCHAR".equals(column.type()) ? column.length() * 4 + 2 : 32;
         }
         if (rowBytes > 60000)
-            throw BusinessException.of(
-                    ErrorCode.CSV_SCHEMA_INVALID, "VARCHAR 字段总长度过大，请将部分字段改为 TEXT。");
+            throw BusinessErrorBuilder.forType(ErrorType.CSV_SCHEMA_INVALID)
+                    .message("VARCHAR 字段总长度过大，请将部分字段改为 TEXT。")
+                    .toException();
     }
 
     public String sqlType(CsvColumnDto column) {
@@ -65,8 +67,9 @@ public class CsvSchemaConverter {
             case "BOOLEAN" -> "TINYINT(1)";
             case "VARCHAR" -> {
                 if (column.length() == null || column.length() < 1 || column.length() > 4000)
-                    throw BusinessException.of(
-                            ErrorCode.CSV_SCHEMA_INVALID, "VARCHAR 长度必须在 1 到 4000 之间。");
+                    throw BusinessErrorBuilder.forType(ErrorType.CSV_SCHEMA_INVALID)
+                            .message("VARCHAR 长度必须在 1 到 4000 之间。")
+                            .toException();
                 yield "VARCHAR(" + column.length() + ")";
             }
             case "DECIMAL" -> {
@@ -77,10 +80,15 @@ public class CsvSchemaConverter {
                         || column.scale() < 0
                         || column.scale() > 30
                         || column.scale() > column.precision())
-                    throw BusinessException.of(ErrorCode.CSV_SCHEMA_INVALID, "DECIMAL 精度或小数位数无效。");
+                    throw BusinessErrorBuilder.forType(ErrorType.CSV_SCHEMA_INVALID)
+                            .message("DECIMAL 精度或小数位数无效。")
+                            .toException();
                 yield "DECIMAL(" + column.precision() + "," + column.scale() + ")";
             }
-            default -> throw BusinessException.of(ErrorCode.CSV_SCHEMA_INVALID, "不支持的字段类型。");
+            default ->
+                    throw BusinessErrorBuilder.forType(ErrorType.CSV_SCHEMA_INVALID)
+                            .message("不支持的字段类型。")
+                            .toException();
         };
     }
 
@@ -91,15 +99,17 @@ public class CsvSchemaConverter {
                 switch (column.type()) {
                     case "VARCHAR" -> {
                         if (raw.codePointCount(0, raw.length()) > column.length())
-                            throw BusinessException.of(
-                                    ErrorCode.CSV_SCHEMA_INVALID,
-                                    "文本超过 VARCHAR 长度，请改为 TEXT 或增加长度。");
+                            throw BusinessErrorBuilder.forType(ErrorType.CSV_SCHEMA_INVALID)
+                                    .message("文本超过 VARCHAR 长度，请改为 TEXT 或增加长度。")
+                                    .toException();
                         yield raw;
                     }
                     case "TEXT" -> raw;
                     case "BIGINT" -> {
                         if (!text.matches("[+-]?[0-9]+"))
-                            throw BusinessException.of(ErrorCode.CSV_SCHEMA_INVALID, "不是有效整数。");
+                            throw BusinessErrorBuilder.forType(ErrorType.CSV_SCHEMA_INVALID)
+                                    .message("不是有效整数。")
+                                    .toException();
                         yield Long.valueOf(text);
                     }
                     case "DECIMAL" -> {
@@ -107,20 +117,24 @@ public class CsvSchemaConverter {
                                 new BigDecimal(text)
                                         .setScale(column.scale(), RoundingMode.UNNECESSARY);
                         if (number.precision() > column.precision())
-                            throw BusinessException.of(
-                                    ErrorCode.CSV_SCHEMA_INVALID, "数值超过 DECIMAL 精度。");
+                            throw BusinessErrorBuilder.forType(ErrorType.CSV_SCHEMA_INVALID)
+                                    .message("数值超过 DECIMAL 精度。")
+                                    .toException();
                         yield number;
                     }
                     case "BOOLEAN" -> {
                         if (!Set.of("true", "false").contains(text.toLowerCase(Locale.ROOT)))
-                            throw BusinessException.of(
-                                    ErrorCode.CSV_SCHEMA_INVALID, "布尔值必须为 true 或 false。");
+                            throw BusinessErrorBuilder.forType(ErrorType.CSV_SCHEMA_INVALID)
+                                    .message("布尔值必须为 true 或 false。")
+                                    .toException();
                         yield Boolean.parseBoolean(text);
                     }
                     case "DATE" -> DateTimeUtils.parseMysqlDate(text);
                     case "DATETIME" -> DateTimeUtils.parseMysqlDateTime(text);
                     default ->
-                            throw BusinessException.of(ErrorCode.CSV_SCHEMA_INVALID, "不支持的字段类型。");
+                            throw BusinessErrorBuilder.forType(ErrorType.CSV_SCHEMA_INVALID)
+                                    .message("不支持的字段类型。")
+                                    .toException();
                 };
         return Optional.of(value);
     }

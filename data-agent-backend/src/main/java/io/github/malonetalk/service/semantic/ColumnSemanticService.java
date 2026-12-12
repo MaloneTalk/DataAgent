@@ -1,0 +1,44 @@
+/*
+ * Copyright (C) 2026 github.com/MaloneTalk
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * limitations under the License.
+ */
+package io.github.malonetalk.service.semantic;
+
+import io.github.malonetalk.model.bo.ColumnPromptResponse;
+import io.github.malonetalk.model.bo.ColumnSemanticResponse;
+import io.github.malonetalk.model.bo.PageResponse;
+import io.github.malonetalk.model.dto.ColumnSemanticPageQuery;
+import io.github.malonetalk.model.dto.ColumnSemanticUpdateRequest;
+import java.util.List;
+
+/** 列语义业务契约；实现与事务边界位于 impl 包。 */
+public interface ColumnSemanticService {
+
+    /** 按用户可见范围分页查询表的列语义。 */
+    PageResponse<ColumnSemanticResponse> getColumnPage(ColumnSemanticPageQuery query);
+
+    /** 校验字段归属和权限后更新列语义，不覆盖物理元数据。 */
+    void updateColumnSemantic(String tableName, ColumnSemanticUpdateRequest request);
+
+    /** 组合物理字段与业务描述，返回用户可见的表结构提示。 */
+    List<ColumnPromptResponse> getMergedTableSchema(Integer datasourceId, String tableName);
+
+    /** 恢复指定字段的语义信息，保留物理元数据。 */
+    void resetColumnSemantic(Integer datasourceId, String tableName, String columnName);
+
+    /** 批量恢复指定字段的语义信息，返回实际处理数量。 */
+    int resetColumnSemantics(Integer datasourceId, String tableName, List<String> columnNames);
+}

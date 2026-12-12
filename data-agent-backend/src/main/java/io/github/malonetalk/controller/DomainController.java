@@ -19,16 +19,16 @@ package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.common.Result;
-import io.github.malonetalk.dto.DomainCreateRequest;
-import io.github.malonetalk.dto.DomainPageQuery;
-import io.github.malonetalk.dto.DomainUpdateRequest;
-import io.github.malonetalk.dto.pagination.PageResponse;
 import io.github.malonetalk.entity.DomainInfo;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.model.bo.PageResponse;
+import io.github.malonetalk.model.dto.DomainCreateRequest;
+import io.github.malonetalk.model.dto.DomainPageQuery;
+import io.github.malonetalk.model.dto.DomainUpdateRequest;
 import io.github.malonetalk.service.semantic.DomainService;
-import io.github.malonetalk.utils.RequestAssert;
+import io.github.malonetalk.utils.RequestAssertUtils;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -66,7 +66,9 @@ public class DomainController {
         requireNonNegativeId(id);
         DomainInfo domain = domainService.findById(id);
         if (domain == null) {
-            throw BusinessException.of(ErrorCode.RESOURCE_NOT_FOUND, "Domain not found.");
+            throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
+                    .message("Domain not found.")
+                    .toException();
         }
         return Result.success(domain);
     }
@@ -94,6 +96,6 @@ public class DomainController {
     }
 
     private void requireNonNegativeId(Integer id) {
-        RequestAssert.requireNonNegative(id, "id must be non-negative.");
+        RequestAssertUtils.requireNonNegative(id, "id must be non-negative.");
     }
 }

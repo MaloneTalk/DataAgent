@@ -17,8 +17,8 @@
  */
 package io.github.malonetalk.model.converter;
 
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
@@ -82,13 +82,15 @@ public class JdbcCsvValueConverter {
                 }
             }
             default ->
-                    throw BusinessException.of(
-                            ErrorCode.BAD_REQUEST,
-                            "CSV export does not support JDBC type "
-                                    + metaData.getColumnTypeName(column)
-                                    + " for column "
-                                    + metaData.getColumnLabel(column)
-                                    + ". Cast it to a supported scalar type before exporting.");
+                    throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                            .message(
+                                    "CSV export does not support JDBC type "
+                                            + metaData.getColumnTypeName(column)
+                                            + " for column "
+                                            + metaData.getColumnLabel(column)
+                                            + ". Cast it to a supported scalar type before"
+                                            + " exporting.")
+                            .toException();
         };
     }
 }

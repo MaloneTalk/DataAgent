@@ -18,26 +18,22 @@
 package io.github.malonetalk.model.converter;
 
 import io.github.malonetalk.common.SemanticConstants;
-import io.github.malonetalk.dto.semantic.BindLogicalTableRelationRequest;
-import io.github.malonetalk.dto.semantic.LogicalTableRelationResponse;
-import io.github.malonetalk.dto.semantic.UpdateLogicalTableRelationRequest;
-import io.github.malonetalk.entity.ColumnInfo;
 import io.github.malonetalk.entity.LogicalTableRelation;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.enums.LogicalTableRelationType;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.model.bo.JoinPathResultBo.ColumnPair;
 import io.github.malonetalk.model.bo.JoinPathResultBo.JoinStep;
-import io.github.malonetalk.service.semantic.relation.JoinRelationPolicy;
-import io.github.malonetalk.service.semantic.relation.LogicalTableRelationHelper;
-import io.github.malonetalk.utils.RequestAssert;
+import io.github.malonetalk.model.bo.LogicalTableRelationResponse;
+import io.github.malonetalk.model.bo.RelationStatusBo;
+import io.github.malonetalk.model.dto.BindLogicalTableRelationRequest;
+import io.github.malonetalk.model.dto.UpdateLogicalTableRelationRequest;
+import io.github.malonetalk.utils.RequestAssertUtils;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.util.List;
-import java.util.Map;
 import org.mapstruct.BeanMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -52,7 +48,7 @@ import org.springframework.beans.factory.annotation.Autowired;
         imports = SemanticUtils.class,
         unmappedTargetPolicy = ReportingPolicy.ERROR)
 public abstract class LogicalRelationConverter {
-    @Autowired protected LogicalTableRelationHelper relationHelper;
+    @Autowired protected RelationColumnConverter relationHelper;
 
     @BeanMapping(ignoreByDefault = true)
     @Mapping(target = "datasourceId", source = "request.datasourceId")
@@ -69,11 +65,7 @@ public abstract class LogicalRelationConverter {
             @MappingTarget LogicalTableRelation relation);
 
     public LogicalTableRelationResponse toResponse(
-            LogicalTableRelation relation,
-            Map<Integer, TableInfo> tables,
-            List<ColumnInfo> columns,
-            JoinRelationPolicy joinPolicy) {
-        var invalidReason = joinPolicy.invalidReason(relation, tables, columns);
+            LogicalTableRelation relation, RelationStatusBo status) {
         return LogicalTableRelationResponse.builder()
                 .id(relation.getId())
                 .datasourceId(relation.getDatasourceId())
@@ -87,15 +79,9 @@ public abstract class LogicalRelationConverter {
                 .relationType(relationType(relation))
                 .description(relation.getDescription())
                 .enabled(relation.getIsEnabled())
-                .invalidReason(invalidReason.orElse(null))
-                .forwardJoinWarnings(
-                        invalidReason
-                                .map(List::of)
-                                .orElseGet(() -> joinPolicy.problems(relation, true, columns)))
-                .reverseJoinWarnings(
-                        invalidReason
-                                .map(List::of)
-                                .orElseGet(() -> joinPolicy.problems(relation, false, columns)))
+                .invalidReason(status.invalidReason().orElse(null))
+                .forwardJoinWarnings(status.forwardWarnings())
+                .reverseJoinWarnings(status.reverseWarnings())
                 .createTime(relation.getCreateTime())
                 .updateTime(relation.getUpdateTime())
                 .build();
@@ -119,7 +105,7 @@ public abstract class LogicalRelationConverter {
 
     @Named("relationTypeCode")
     protected String relationTypeCode(LogicalTableRelationType type) {
-        RequestAssert.requireNonNull(type, "relationType 不能为空。");
+        RequestAssertUtils.requireNonNull(type, "relationType 不能为空。");
         return type.getCode();
     }
 

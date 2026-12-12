@@ -20,7 +20,8 @@ package io.github.malonetalk.agent;
 import io.agentscope.core.hook.Hook;
 import io.agentscope.core.hook.HookEvent;
 import io.agentscope.core.hook.PreActingEvent;
-import io.github.malonetalk.service.ToolRiskService;
+import io.github.malonetalk.model.bo.ToolCallContext;
+import io.github.malonetalk.service.tool.ToolRiskService;
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Mono;
 

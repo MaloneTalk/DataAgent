@@ -19,4 +19,5 @@ package io.github.malonetalk.model.vo;
 
 import java.util.List;
 
-public record TablePermissionResponse(Integer datasourceId, List<String> tableNames) {}
+public record TablePermissionResponse(Integer datasourceId, List<String> tableNames)
+        implements BaseVo {}

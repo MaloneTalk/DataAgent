@@ -18,7 +18,7 @@
 package io.github.malonetalk.config;
 
 import io.github.malonetalk.model.bo.SysUserBo;
-import io.github.malonetalk.service.SysUserService;
+import io.github.malonetalk.service.permission.SysUserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

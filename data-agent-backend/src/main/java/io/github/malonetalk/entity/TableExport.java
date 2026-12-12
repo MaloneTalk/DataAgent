@@ -17,16 +17,29 @@
  */
 package io.github.malonetalk.entity;
 
-import java.time.LocalDateTime;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import io.github.malonetalk.model.po.BasePo;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 @Data
-public class TableExport {
+@EqualsAndHashCode(callSuper = true)
+@TableName(
+        value = "table_export",
+        autoResultMap = true,
+        excludeProperty = {"creatorId", "updaterId", "updateTime", "isDeleted"})
+public class TableExport extends BasePo {
 
+    @TableId(type = IdType.INPUT)
     private String id;
+
     private String title;
     private Integer rowCount;
     private String sessionId;
+
+    @TableField(select = false)
     private byte[] csvContent;
-    private LocalDateTime createTime;
 }

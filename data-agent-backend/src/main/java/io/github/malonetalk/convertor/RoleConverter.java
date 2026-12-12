@@ -17,12 +17,20 @@
  */
 package io.github.malonetalk.convertor;
 
+import io.github.malonetalk.model.bo.RoleBo;
 import io.github.malonetalk.model.po.SysRole;
-import io.github.malonetalk.model.vo.RoleResponse;
 import org.mapstruct.Mapper;
 
 @Mapper(componentModel = "spring")
 public interface RoleConverter {
 
-    RoleResponse toResponse(SysRole role);
+    io.github.malonetalk.model.vo.RoleResponse toVo(io.github.malonetalk.model.bo.RoleBo value);
+
+    io.github.malonetalk.model.vo.TablePermissionResponse toVo(
+            io.github.malonetalk.model.bo.TablePermissionBo value);
+
+    io.github.malonetalk.model.vo.ColumnPermissionResponse toVo(
+            io.github.malonetalk.model.bo.ColumnPermissionBo value);
+
+    RoleBo toResponse(SysRole role);
 }
