@@ -20,12 +20,12 @@ package io.github.malonetalk.service.csv.impl;
 import static io.github.malonetalk.common.CsvLimits.MAX_COLUMNS;
 import static io.github.malonetalk.common.CsvLimits.MAX_NAME_LENGTH;
 
-import io.github.malonetalk.config.CsvImportConfig;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.CsvPreviewBo;
 import io.github.malonetalk.model.converter.CsvSchemaConverter;
 import io.github.malonetalk.model.dto.CsvParseOptions;
+import io.github.malonetalk.properties.CsvImportProperties;
 import io.github.malonetalk.service.csv.CsvFileService;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -58,7 +58,7 @@ public class CsvFileServiceImpl implements CsvFileService {
     private static final int MAX_CELL_BYTES = 16 * 1024;
     private static final int INFERENCE_ROWS = 1000;
     private static final int PREVIEW_ROWS = 20;
-    private final CsvImportConfig config;
+    private final CsvImportProperties config;
     private final CsvSchemaConverter converter;
 
     @Override

@@ -17,8 +17,10 @@
  */
 package io.github.malonetalk.model.bo;
 
+import io.github.malonetalk.model.vo.BaseVo;
 import java.util.List;
 
 public record RelationWorkspaceResponse(
         PageResponse<RelationWorkspaceTableResponse> nodes,
-        List<LogicalTableRelationResponse> relations) {}
+        List<LogicalTableRelationResponse> relations)
+        implements BaseVo {}

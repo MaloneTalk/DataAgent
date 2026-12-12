@@ -17,8 +17,6 @@
  */
 package io.github.malonetalk.service.metric.impl;
 
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
@@ -34,8 +32,9 @@ import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.MetricConverter;
-import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.MetricInfoPo;
+import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.metric.MetricDefinitionService;
 import io.github.malonetalk.service.permission.DataPermissionService;
 import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
@@ -63,7 +62,6 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
     private final MetricConverter converter;
     private final JsonUtils json;
     private final DataPermissionService permissions;
-    private final UserContextHolder users;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Override
@@ -104,7 +102,7 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Override
-    public MetricDependencyGraphBo graph(Integer metricId) {
+    public MetricDependencyGraphBo graph(Integer metricId, UserContextBo user) {
         MetricInfoPo metric =
                 Optional.ofNullable(metrics.selectById(metricId))
                         .orElseThrow(
@@ -114,7 +112,7 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
                                                 .toException());
         var snapshot = snapshot(metric.getDatasourceId(), Optional.empty());
         var resolution = resolver(snapshot).resolve(metric.getMetricKey());
-        var scope = permissions.loadGrantedScope(users.checkAndGet(), metric.getDatasourceId());
+        var scope = permissions.loadGrantedScope(user, metric.getDatasourceId());
         requireReadable(resolution, scope);
         var graph = resolution.graph();
         var directUsers =
@@ -130,13 +128,12 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
 
     /** Call while holding the datasource write lock, before committing definition changes. */
     @Override
-    public MetricResolutionBo validateMetric(MetricInfoPo candidate) {
+    public MetricResolutionBo validateMetric(MetricInfoPo candidate, UserContextBo user) {
         var snapshot = snapshot(candidate.getDatasourceId(), Optional.of(candidate));
         var resolution = resolver(snapshot).resolve(candidate.getMetricKey());
         if (resolution.tableName().isPresent()) {
             requireReadable(
-                    resolution,
-                    permissions.loadGrantedScope(users.checkAndGet(), candidate.getDatasourceId()));
+                    resolution, permissions.loadGrantedScope(user, candidate.getDatasourceId()));
         }
         Optional.ofNullable(candidate.getId())
                 .ifPresent(ignored -> validateAffected(snapshot, candidate.getMetricKey()));

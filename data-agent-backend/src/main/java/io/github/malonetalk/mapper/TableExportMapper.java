@@ -19,7 +19,7 @@ package io.github.malonetalk.mapper;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import io.github.malonetalk.entity.TableExport;
+import io.github.malonetalk.model.po.TableExport;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 

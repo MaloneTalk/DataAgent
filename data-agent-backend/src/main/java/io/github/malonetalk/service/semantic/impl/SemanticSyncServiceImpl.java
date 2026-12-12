@@ -17,8 +17,6 @@
  */
 package io.github.malonetalk.service.semantic.impl;
 
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.infrastructure.datasource.SchemaReader;
@@ -34,7 +32,9 @@ import io.github.malonetalk.model.converter.SemanticSyncConverter;
 import io.github.malonetalk.model.dto.PhysicalTableCandidatePageQuery;
 import io.github.malonetalk.model.dto.RefreshPhysicalStatusRequest;
 import io.github.malonetalk.model.dto.SyncTableSemanticsRequest;
+import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.DatasourceWriteLockService;
 import io.github.malonetalk.service.semantic.SemanticSyncApplyService;
@@ -201,7 +201,9 @@ public class SemanticSyncServiceImpl implements SemanticSyncService {
 
     private Map<String, PhysicalTableInfo> loadPhysicalTableIndex(DatasourcePo datasource) {
         Map<String, PhysicalTableInfo> result = new LinkedHashMap<>();
+        var ready = csvAccess.readyFilter(datasource);
         for (PhysicalTableInfo table : schemaReader.getTables(datasource)) {
+            if (!ready.test(table.tableName())) continue;
             String tableName =
                     SemanticUtils.normalizeObjectName(
                             table.tableName(), "Missing physical tableName.");
@@ -212,6 +214,7 @@ public class SemanticSyncServiceImpl implements SemanticSyncService {
 
     private TableSyncSourceBo readTableSyncSource(
             DatasourcePo datasource, PhysicalTableInfo physicalTable) {
+        csvAccess.requireReady(datasource, physicalTable.tableName());
         return converter.toTable(
                 physicalTable.tableName(),
                 physicalTable.remarks(),

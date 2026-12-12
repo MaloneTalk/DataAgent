@@ -17,7 +17,6 @@
  */
 package io.github.malonetalk.service.csv.impl;
 
-import io.github.malonetalk.config.CsvImportConfig;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.csv.CsvTableSqlHelper;
@@ -27,6 +26,7 @@ import io.github.malonetalk.model.converter.CsvSchemaConverter;
 import io.github.malonetalk.model.dto.CsvColumnDto;
 import io.github.malonetalk.model.po.CsvImportPo;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.properties.CsvImportProperties;
 import io.github.malonetalk.service.csv.CsvFileService;
 import io.github.malonetalk.service.csv.CsvTableImportService;
 import io.github.malonetalk.utils.CsvPhysicalNameUtils;
@@ -50,7 +50,7 @@ public class CsvTableImportServiceImpl implements CsvTableImportService {
     private static final int MAX_BATCH_ROWS = 1000;
     private static final long MAX_BATCH_BYTES = 1024 * 1024;
 
-    private final CsvImportConfig config;
+    private final CsvImportProperties config;
     private final CsvFileService files;
     private final CsvSchemaConverter converter;
     private final CsvImportConverter importConverter;

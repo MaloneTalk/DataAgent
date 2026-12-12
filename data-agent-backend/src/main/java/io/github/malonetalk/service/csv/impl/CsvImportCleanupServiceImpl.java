@@ -30,10 +30,10 @@ import static io.github.malonetalk.enums.CsvImportStatus.SYNCING;
 import static io.github.malonetalk.enums.CsvImportStatus.SYNC_FAILED;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import io.github.malonetalk.config.CsvImportConfig;
 import io.github.malonetalk.exception.ExceptionResponseMapper;
 import io.github.malonetalk.mapper.CsvImportMapper;
 import io.github.malonetalk.model.po.CsvImportPo;
+import io.github.malonetalk.properties.CsvImportProperties;
 import io.github.malonetalk.service.csv.CsvDatasourceService;
 import io.github.malonetalk.service.csv.CsvFileService;
 import io.github.malonetalk.service.csv.CsvImportCleanupService;
@@ -54,7 +54,7 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class CsvImportCleanupServiceImpl implements CsvImportCleanupService {
-    private final CsvImportConfig config;
+    private final CsvImportProperties config;
     private final CsvImportMapper imports;
     private final CsvTaskStateService states;
     private final CsvDatasourceService datasources;

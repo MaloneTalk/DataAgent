@@ -18,10 +18,10 @@
 package io.github.malonetalk.service.asset.impl;
 
 import io.agentscope.core.message.Msg;
-import io.github.malonetalk.config.properties.ResultSnapshotProperties;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.asset.ChartValidationHelper;
+import io.github.malonetalk.helper.asset.ToolResultHistory;
 import io.github.malonetalk.infrastructure.result.ChartSnapshotFileStore;
 import io.github.malonetalk.model.bo.ChartPayloadBo;
 import io.github.malonetalk.model.bo.ChartSnapshotBo;
@@ -29,12 +29,14 @@ import io.github.malonetalk.model.bo.ChartSpecBo;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.converter.ChartConverter;
+import io.github.malonetalk.properties.ResultSnapshotProperties;
 import io.github.malonetalk.service.asset.ChartService;
 import io.github.malonetalk.service.asset.QueryResultService;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -81,7 +83,9 @@ public class ChartServiceImpl implements ChartService {
     /** 旧图表只沿用规格与来源，丢弃历史内联数据，展示前重新授权并读取来源快照。 */
     private ChartPayloadBo resolveLegacy(
             String resultId, List<Msg> messages, ToolCallContext context) {
-        var block = results.find(resultId, ChartPayloadBo.METADATA_KEY, messages);
+        var block =
+                ToolResultHistory.find(
+                        resultId, ChartPayloadBo.METADATA_KEY, messages, Set.of("generate_chart"));
         var reference = (Map<?, ?>) block.getMetadata().get(ChartPayloadBo.METADATA_KEY);
         if (Boolean.TRUE.equals(reference.get("storedExternally")))
             throw BusinessErrorBuilder.forType(ErrorType.RESULT_UNAVAILABLE).toException();

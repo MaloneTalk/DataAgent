@@ -19,13 +19,13 @@ package io.github.malonetalk.service.sql.impl;
 
 import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 
-import io.github.malonetalk.entity.ColumnInfo;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
 import io.github.malonetalk.model.bo.AuthorizedSqlBo;
+import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.permission.DataPermissionService;
 import io.github.malonetalk.service.permission.PermissionService;

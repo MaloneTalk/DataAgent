@@ -20,7 +20,6 @@ package io.github.malonetalk.service.sql.impl;
 import static io.github.malonetalk.helper.sql.SqlExpressionHelper.hasDatabaseQualifier;
 import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 
-import io.github.malonetalk.entity.ColumnInfo;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
@@ -28,6 +27,7 @@ import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
 import io.github.malonetalk.helper.sql.SqlExpressionHelper;
 import io.github.malonetalk.infrastructure.datasource.DataSourceType;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
+import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
 import java.util.HashMap;

@@ -18,17 +18,18 @@
 package io.github.malonetalk.service.metric;
 
 import io.github.malonetalk.model.bo.MetricInfoBo;
+import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.dto.MetricCreateDto;
 import io.github.malonetalk.model.dto.MetricUpdateDto;
 
 /** 指标定义的事务写入能力。 */
 public interface MetricService {
 
-    /** 在数据源写锁内归一化并校验指标定义和 CSV 就绪引用，保存新指标。 */
-    MetricInfoBo create(MetricCreateDto dto);
+    /** 在数据源写锁内规范化指标定义，按传入用户校验来源表列权限及 CSV 引用就绪状态，保存并返回新指标。 */
+    MetricInfoBo create(MetricCreateDto dto, UserContextBo user);
 
-    /** 取得数据源锁并重读当前记录，校验新定义及依赖后原子保存修改。 */
-    MetricInfoBo update(Integer id, MetricUpdateDto dto);
+    /** 取得数据源锁并重读指标，按传入用户权限校验新定义及依赖后原子保存修改，返回更新后的指标。 */
+    MetricInfoBo update(Integer id, MetricUpdateDto dto, UserContextBo user);
 
     /** 在数据源写锁内确认没有派生指标引用后删除指定指标。 */
     void delete(Integer id);

@@ -19,9 +19,6 @@ package io.github.malonetalk.service.semantic.impl;
 
 import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 
-import io.github.malonetalk.convertor.JoinPathConverter;
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.semantic.JoinRelationHelper;
@@ -31,7 +28,10 @@ import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.JoinPathPresentationBo;
 import io.github.malonetalk.model.bo.JoinPathResultBo;
 import io.github.malonetalk.model.bo.JoinPathResultBo.JoinStep;
+import io.github.malonetalk.model.converter.JoinPathConverter;
+import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.semantic.JoinPathService;
 import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
 import io.github.malonetalk.spi.TableAvailabilityPolicy;

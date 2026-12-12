@@ -19,8 +19,8 @@ package io.github.malonetalk.mapper;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.model.dto.TableSemanticPageQuery;
+import io.github.malonetalk.model.po.TableInfo;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;

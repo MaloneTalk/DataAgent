@@ -17,9 +17,9 @@
  */
 package io.github.malonetalk.model.bo;
 
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.model.bo.JoinPathResultBo.JoinStep;
 import io.github.malonetalk.model.bo.JoinPathResultBo.SearchResult;
+import io.github.malonetalk.model.po.TableInfo;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;

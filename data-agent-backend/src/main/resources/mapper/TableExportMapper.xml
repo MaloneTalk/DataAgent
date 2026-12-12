@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="io.github.malonetalk.mapper.TableExportMapper">
 
-    <select id="selectPage" resultType="io.github.malonetalk.entity.TableExport">
+    <select id="selectPage" resultType="io.github.malonetalk.model.po.TableExport">
         SELECT te.id, te.title, te.row_count, te.session_id, te.create_time
         FROM table_export te
         <where>

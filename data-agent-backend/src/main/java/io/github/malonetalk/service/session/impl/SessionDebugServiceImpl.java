@@ -17,10 +17,10 @@
  */
 package io.github.malonetalk.service.session.impl;
 
-import io.github.malonetalk.helper.session.SessionAccessHelper;
 import io.github.malonetalk.model.bo.SessionDebugMessageBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.SessionDebugConverter;
+import io.github.malonetalk.service.permission.SessionOwnershipService;
 import io.github.malonetalk.service.session.SessionDebugService;
 import io.github.malonetalk.service.session.SessionService;
 import java.util.List;
@@ -34,7 +34,7 @@ public class SessionDebugServiceImpl implements SessionDebugService {
     private final SessionService sessions;
 
     /** 调试与历史采用相同会话读取范围，证据查询不复用该策略。 */
-    private final SessionAccessHelper access;
+    private final SessionOwnershipService access;
 
     private final SessionDebugConverter converter;
 

@@ -17,10 +17,10 @@
  */
 package io.github.malonetalk.service.semantic;
 
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.model.bo.SemanticSyncDiffBo;
 import io.github.malonetalk.model.bo.TableSyncSourceBo;
+import io.github.malonetalk.model.po.ColumnInfo;
+import io.github.malonetalk.model.po.TableInfo;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;

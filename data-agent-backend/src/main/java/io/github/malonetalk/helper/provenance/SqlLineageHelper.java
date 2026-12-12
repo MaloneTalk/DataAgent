@@ -19,10 +19,10 @@ package io.github.malonetalk.helper.provenance;
 
 import static io.github.malonetalk.utils.SqlIdentifierUtils.unqualifiedKey;
 
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.TableUse;
 import io.github.malonetalk.model.converter.SqlLineageConverter;
+import io.github.malonetalk.model.po.ColumnInfo;
+import io.github.malonetalk.model.po.TableInfo;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;

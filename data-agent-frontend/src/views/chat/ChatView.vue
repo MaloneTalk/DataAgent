@@ -136,6 +136,7 @@
   async function handleSend(text: string) {
     if (!canChat.value) return;
     const sid = await ensureSession();
+    if (sessionId.value !== sid) return;
     sendMessage(text);
     if (!activeSessionId.value) {
       router.replace(`/chat/${sid}`);

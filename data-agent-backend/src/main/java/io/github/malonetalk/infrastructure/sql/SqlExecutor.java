@@ -27,23 +27,17 @@ import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.infrastructure.datasource.DynamicDataSourceManager;
 import io.github.malonetalk.infrastructure.execution.ChatExecutionRegistry;
-import io.github.malonetalk.infrastructure.execution.ChatExecutionRegistry.Execution;
-import io.github.malonetalk.infrastructure.execution.ChatExecutionRegistry.QueryTask;
-import io.github.malonetalk.model.bo.AuthorizedSqlBo;
+import io.github.malonetalk.model.bo.ExecutionHandle;
+import io.github.malonetalk.model.bo.ExecutionHandle.QueryHandle;
 import io.github.malonetalk.model.bo.QueryResult;
-import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.converter.JdbcQueryResultConverter;
 import io.github.malonetalk.model.po.DatasourcePo;
-import io.github.malonetalk.service.sql.SqlJoinValidationService;
-import io.github.malonetalk.service.sql.SqlPermissionService;
 import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -58,21 +52,17 @@ public class SqlExecutor {
     private static final int QUERY_TIMEOUT_SECONDS = 30;
 
     private final DynamicDataSourceManager dynamicDataSourceManager;
-    private final SqlPermissionService sqlPermissions;
-    private final SqlJoinValidationService joinValidation;
 
-    public SqlExecution executeDetailed(
-            DatasourcePo datasource, String sql, ToolCallContext ctx, int maxRows, long maxBytes) {
-        var authorized = authorizeSelect(datasource, sql, ctx.userId());
-        String validatedSql = applyRowLimit(authorized.select(), maxRows);
-
+    public QueryResult execute(
+            DatasourcePo datasource,
+            String validatedSql,
+            Optional<ExecutionHandle> execution,
+            int maxRows,
+            long maxBytes) {
         javax.sql.DataSource ds = dynamicDataSourceManager.getOrCreateDataSource(datasource);
 
         try (Connection conn = ds.getConnection()) {
-            return new SqlExecution(
-                    validatedSql,
-                    doExecute(conn, validatedSql, datasource, ctx.execution(), maxRows, maxBytes),
-                    authorized.authorizedColumns());
+            return doExecute(conn, validatedSql, datasource, execution, maxRows, maxBytes);
         } catch (SQLException e) {
             log.error("SQL execution failed: {}", e.getMessage(), e);
             throw BusinessErrorBuilder.forType(ErrorType.defaultFor(sqlErrorCode(e)))
@@ -87,33 +77,11 @@ public class SqlExecutor {
         }
     }
 
-    public record SqlExecution(
-            String executedSql, QueryResult result, Map<String, Set<String>> authorizedColumns) {}
-
     static String truncate(String message) {
         if (message == null || message.isBlank()) {
             return "unknown database error";
         }
         return message.length() > 200 ? message.substring(0, 200) + "..." : message;
-    }
-
-    public AuthorizedSqlBo authorizeSelect(DatasourcePo datasource, String sql, Integer userId) {
-        var authorized = sqlPermissions.authorize(userId, datasource, parseAllowedSelect(sql));
-        // Authorization rewrites the AST; validate the original query only after access is checked.
-        joinValidation.validate(datasource.getId(), parseAllowedSelect(sql));
-        return authorized;
-    }
-
-    public AuthorizedSqlBo authorizeSelect(
-            DatasourcePo datasource,
-            String sql,
-            Integer userId,
-            Map<String, Set<String>> previousColumns) {
-        var authorized =
-                sqlPermissions.authorize(
-                        userId, datasource, parseAllowedSelect(sql), previousColumns);
-        joinValidation.validate(datasource.getId(), parseAllowedSelect(sql));
-        return authorized;
     }
 
     public String validateSelectSql(String sql) {
@@ -129,7 +97,7 @@ public class SqlExecutor {
             Connection conn,
             String sql,
             DatasourcePo datasource,
-            Optional<Execution> execution,
+            Optional<ExecutionHandle> execution,
             int maxRows,
             long maxBytes)
             throws SQLException, IOException {
@@ -157,7 +125,7 @@ public class SqlExecutor {
     public <T> T executeStatement(
             DatasourcePo datasource,
             PreparedStatement statement,
-            Optional<Execution> execution,
+            Optional<ExecutionHandle> execution,
             SqlAction<T> action)
             throws SQLException, IOException {
         Connection connection = statement.getConnection();
@@ -184,7 +152,7 @@ public class SqlExecutor {
     private void finishStatement(
             Connection connection,
             PreparedStatement statement,
-            QueryTask task,
+            QueryHandle task,
             DatasourcePo datasource,
             boolean verify) {
         boolean interrupted = Thread.interrupted();
@@ -217,6 +185,6 @@ public class SqlExecutor {
 
     @FunctionalInterface
     public interface SqlAction<T> {
-        T run(QueryTask task) throws SQLException, IOException;
+        T run(QueryHandle task) throws SQLException, IOException;
     }
 }

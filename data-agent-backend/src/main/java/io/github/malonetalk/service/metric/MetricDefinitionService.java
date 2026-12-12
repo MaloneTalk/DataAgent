@@ -37,11 +37,11 @@ public interface MetricDefinitionService {
     Map<MetricChoiceBo, MetricInfoBo> availableChoices(
             Integer datasourceId, List<String> metricKeys, UserContextBo user);
 
-    /** 读取指标定义依赖图及当前用户可见的直接使用方。 */
-    MetricDependencyGraphBo graph(Integer metricId);
+    /** 校验传入用户对指标来源表列的权限，返回依赖图及该用户可见的直接使用方；指标不存在时拒绝查询。 */
+    MetricDependencyGraphBo graph(Integer metricId, UserContextBo user);
 
-    /** 在调用方持有数据源写锁时校验待保存定义及受影响的依赖，不写入指标记录。 */
-    MetricResolutionBo validateMetric(MetricInfoPo candidate);
+    /** 在调用方持有数据源写锁时，按传入用户权限校验待保存定义及受影响的依赖，返回解析结果，不写入指标记录。 */
+    MetricResolutionBo validateMetric(MetricInfoPo candidate, UserContextBo user);
 
     /** 检查指标是否仍被其他派生定义引用；存在引用时拒绝删除。 */
     void requireUnreferenced(MetricInfoPo metric);

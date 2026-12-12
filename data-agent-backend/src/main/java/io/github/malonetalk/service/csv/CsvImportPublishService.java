@@ -24,9 +24,9 @@ import io.github.malonetalk.model.po.DatasourcePo;
 /** 导入数据到语义层的发布能力。 */
 public interface CsvImportPublishService {
 
-    /** 读取导入库的实际表结构并生成语义同步输入；外部读取不占用元数据库发布事务。 */
+    /** 先验证 task 是当前有效的 SYNCING 批次，再读取所属导入库实际表结构并生成同步输入；表无字段时拒绝，外部读取不占用发布事务。 */
     TableSyncSourceBo snapshot(CsvImportPo task, DatasourcePo datasource);
 
-    /** 校验当前同步批次，在同一事务中发布语义元数据并将任务标记为 READY。 */
+    /** 锁定数据源并核对当前 SYNCING 批次及物理表名称，将 snapshot 语义元数据与 READY 状态在同一事务中发布；过期批次拒绝写入。 */
     void publish(CsvImportPo task, TableSyncSourceBo snapshot);
 }

@@ -17,10 +17,6 @@
  */
 package io.github.malonetalk.service.semantic.impl;
 
-import io.github.malonetalk.convertor.PromptConverter;
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.LogicalTableRelation;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.enums.LogicalTableRelationType;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
@@ -31,8 +27,12 @@ import io.github.malonetalk.mapper.LogicalTableRelationMapper;
 import io.github.malonetalk.model.bo.ColumnPromptResponse;
 import io.github.malonetalk.model.bo.TablePromptResponse;
 import io.github.malonetalk.model.bo.TableRelationPromptResponse;
+import io.github.malonetalk.model.converter.PromptConverter;
 import io.github.malonetalk.model.converter.RelationColumnConverter;
+import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.model.po.LogicalTableRelation;
+import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.semantic.SemanticMergeService;
 import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
 import io.github.malonetalk.spi.TableAvailabilityPolicy;

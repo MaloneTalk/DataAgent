@@ -19,8 +19,6 @@ package io.github.malonetalk.service.semantic.impl;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import io.github.malonetalk.entity.LogicalTableRelation;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.semantic.JoinRelationHelper;
@@ -31,12 +29,14 @@ import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.LogicalTableRelationResponse;
 import io.github.malonetalk.model.bo.PageResponse;
+import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.LogicalRelationConverter;
 import io.github.malonetalk.model.dto.BindLogicalTableRelationRequest;
 import io.github.malonetalk.model.dto.RelationSemanticPageQuery;
 import io.github.malonetalk.model.dto.UpdateLogicalTableRelationEnabledRequest;
 import io.github.malonetalk.model.dto.UpdateLogicalTableRelationRequest;
-import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.po.LogicalTableRelation;
+import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.DatasourceWriteLockService;
 import io.github.malonetalk.service.permission.DataPermissionService;
@@ -60,7 +60,6 @@ public class RelationSemanticServiceImpl implements RelationSemanticService {
 
     private final DatasourceQueryService datasourceService;
     private final DataPermissionService dataPermissions;
-    private final UserContextHolder holder;
     private final TableInfoMapper tableInfoMapper;
     private final ColumnSemanticInfoMapper columnSemanticInfoMapper;
     private final LogicalTableRelationMapper logicalTableRelationMapper;
@@ -72,7 +71,7 @@ public class RelationSemanticServiceImpl implements RelationSemanticService {
 
     @Override
     public PageResponse<LogicalTableRelationResponse> getRelationPage(
-            RelationSemanticPageQuery query) {
+            RelationSemanticPageQuery query, UserContextBo user) {
         requireDatasource(query.datasourceId());
         String normalizedTableName =
                 SemanticUtils.normalizeObjectName(query.tableName(), "tableName");
@@ -91,7 +90,7 @@ public class RelationSemanticServiceImpl implements RelationSemanticService {
                                 query.enabled(),
                                 query.sortOrder()),
                         sortDescending,
-                        dataPermissions.roleScope(holder.checkAndGet()).orElse(null));
+                        dataPermissions.roleScope(user).orElse(null));
         if (page.getTotal() == 0L) {
             return PageResponse.empty(pageNumber, pageSize);
         }
@@ -102,10 +101,10 @@ public class RelationSemanticServiceImpl implements RelationSemanticService {
     @Transactional
     @Override
     public LogicalTableRelationResponse createRelationSemantic(
-            String tableName, BindLogicalTableRelationRequest request) {
+            String tableName, BindLogicalTableRelationRequest request, UserContextBo user) {
         datasourceLocks.lock(request.datasourceId());
         // Load CSV READY visibility only after taking the same lock as import deletion.
-        var scope = dataPermissions.loadScope(holder.checkAndGet(), request.datasourceId());
+        var scope = dataPermissions.loadScope(user, request.datasourceId());
         LogicalTableRelation relation = relationConverter.toRelation(tableName, request);
         validation.validate(relation, scope);
         LocalDateTime now = LocalDateTime.now();
@@ -118,9 +117,9 @@ public class RelationSemanticServiceImpl implements RelationSemanticService {
     @Transactional
     @Override
     public LogicalTableRelationResponse updateRelationSemantic(
-            String tableName, UpdateLogicalTableRelationRequest request) {
+            String tableName, UpdateLogicalTableRelationRequest request, UserContextBo user) {
         datasourceLocks.lock(request.datasourceId());
-        var scope = dataPermissions.loadScope(holder.checkAndGet(), request.datasourceId());
+        var scope = dataPermissions.loadScope(user, request.datasourceId());
         LogicalTableRelation existing =
                 requireRelation(request.datasourceId(), tableName, request.relationId(), scope);
         relationConverter.updateRelation(tableName, request, existing);
@@ -133,10 +132,12 @@ public class RelationSemanticServiceImpl implements RelationSemanticService {
     @Transactional
     @Override
     public boolean updateRelationSemanticEnabled(
-            String tableName, UpdateLogicalTableRelationEnabledRequest request) {
+            String tableName,
+            UpdateLogicalTableRelationEnabledRequest request,
+            UserContextBo user) {
         datasourceLocks.lock(request.datasourceId());
         RequestAssertUtils.requireNonNull(request.enabled(), "enabled cannot be null.");
-        var scope = dataPermissions.loadScope(holder.checkAndGet(), request.datasourceId());
+        var scope = dataPermissions.loadScope(user, request.datasourceId());
         LogicalTableRelation relation =
                 requireRelation(request.datasourceId(), tableName, request.relationId(), scope);
         if (Boolean.TRUE.equals(request.enabled())) {
@@ -154,9 +155,9 @@ public class RelationSemanticServiceImpl implements RelationSemanticService {
     @Transactional
     @Override
     public boolean deleteRelationSemantic(
-            Integer datasourceId, String tableName, Integer relationId) {
+            Integer datasourceId, String tableName, Integer relationId, UserContextBo user) {
         requireDatasource(datasourceId);
-        var scope = dataPermissions.loadScope(holder.checkAndGet(), datasourceId);
+        var scope = dataPermissions.loadScope(user, datasourceId);
         LogicalTableRelation relation = requireRelation(datasourceId, tableName, relationId, scope);
         return logicalTableRelationMapper.deleteById(
                         relationId, datasourceId, relation.getSourceTableId())
@@ -166,13 +167,13 @@ public class RelationSemanticServiceImpl implements RelationSemanticService {
     @Transactional
     @Override
     public int deleteRelationSemantics(
-            Integer datasourceId, String tableName, List<Integer> relationIds) {
+            Integer datasourceId, String tableName, List<Integer> relationIds, UserContextBo user) {
         requireDatasource(datasourceId);
         String normalizedTableName = SemanticUtils.normalizeObjectName(tableName, "tableName");
         if (relationIds == null || relationIds.isEmpty()) {
             return 0;
         }
-        var scope = dataPermissions.loadScope(holder.checkAndGet(), datasourceId);
+        var scope = dataPermissions.loadScope(user, datasourceId);
         scope.requireTable(normalizedTableName);
         TableInfo sourceTable =
                 Optional.ofNullable(

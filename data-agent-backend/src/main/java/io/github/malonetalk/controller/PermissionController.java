@@ -18,11 +18,10 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
-import io.github.malonetalk.common.Result;
 import io.github.malonetalk.enums.PermissionEnum;
+import io.github.malonetalk.model.vo.ListVo;
 import io.github.malonetalk.model.vo.PermissionVo;
 import java.util.Arrays;
-import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,8 +31,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class PermissionController {
     @RequirePermission(PermissionEnum.SYS_ROLE_READ)
     @GetMapping("/permissions")
-    public Result<List<PermissionVo>> catalog() {
-        return Result.success(
+    public ListVo<PermissionVo> catalog() {
+        return new ListVo<>(
                 Arrays.stream(PermissionEnum.values())
                         .map(
                                 p ->

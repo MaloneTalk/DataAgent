@@ -17,7 +17,6 @@
  */
 package io.github.malonetalk.service.csv.impl;
 
-import io.github.malonetalk.config.CsvImportConfig;
 import io.github.malonetalk.enums.DatasourceSourceType;
 import io.github.malonetalk.enums.Status;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
@@ -25,6 +24,7 @@ import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.infrastructure.datasource.DataSourceType;
 import io.github.malonetalk.mapper.DatasourceMapper;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.properties.CsvImportProperties;
 import io.github.malonetalk.service.csv.CsvDatasourceService;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +34,7 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class CsvDatasourceServiceImpl implements CsvDatasourceService {
-    private final CsvImportConfig config;
+    private final CsvImportProperties config;
     private final DatasourceMapper datasources;
 
     @Override

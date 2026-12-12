@@ -32,9 +32,10 @@ import io.github.malonetalk.model.vo.DatasourceVo;
 import io.github.malonetalk.model.vo.ListVo;
 import io.github.malonetalk.model.vo.PhysicalTableInfoVo;
 import io.github.malonetalk.service.datasource.DatasourceInspectionService;
-import io.github.malonetalk.service.datasource.DatasourceMetadataQueryService;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.DatasourceService;
+import io.github.malonetalk.service.permission.DatasourceOptionService;
+import io.github.malonetalk.service.semantic.SemanticObjectQueryService;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -55,7 +56,8 @@ public class DatasourceController {
     private final DatasourceService dataSourceService;
     private final DatasourceQueryService queries;
     private final DatasourceInspectionService datasourceInspectionService;
-    private final DatasourceMetadataQueryService metadata;
+    private final SemanticObjectQueryService metadata;
+    private final DatasourceOptionService datasourceOptions;
     private final UserContextHolder holder;
     private final DatasourceConverter datasourceConverter;
 
@@ -162,7 +164,7 @@ public class DatasourceController {
     public ListVo<DatasourceOptionVo> options() {
         var user = holder.checkAndGet();
         return new ListVo<>(
-                metadata.options(user).stream()
+                datasourceOptions.options(user).stream()
                         .map(
                                 ds ->
                                         new DatasourceOptionVo(

@@ -28,7 +28,6 @@ import static io.github.malonetalk.enums.PermissionEnum.DATA_CSV_IMPORT;
 import static io.github.malonetalk.enums.PermissionEnum.SEMANTIC_TABLE_SYNC;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import io.github.malonetalk.config.CsvImportConfig;
 import io.github.malonetalk.enums.CsvImportStatus;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ExceptionResponseMapper;
@@ -36,6 +35,7 @@ import io.github.malonetalk.mapper.CsvImportMapper;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.CsvImportPo;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.properties.CsvImportProperties;
 import io.github.malonetalk.service.csv.CsvDatasourceService;
 import io.github.malonetalk.service.csv.CsvImportCleanupService;
 import io.github.malonetalk.service.csv.CsvImportPublishService;
@@ -55,7 +55,7 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class CsvImportWorker {
-    private final CsvImportConfig config;
+    private final CsvImportProperties config;
     private final CsvImportMapper imports;
     private final CsvTaskStateService states;
     private final CsvDatasourceService datasources;

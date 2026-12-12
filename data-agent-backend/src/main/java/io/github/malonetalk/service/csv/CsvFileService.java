@@ -28,7 +28,7 @@ import org.springframework.web.multipart.MultipartFile;
 /** CSV 暂存文件与解析能力，不负责导入任务的状态编排。 */
 public interface CsvFileService {
 
-    /** 校验上传体积并保存 CSV 原文件，返回用于确认导入时完整性校验的 SHA-256。 */
+    /** 按任务 id 保存受体积限制的 CSV 原文件，返回 SHA-256 供确认导入时校验完整性；不创建导入任务记录。 */
     String save(String id, MultipartFile file) throws Exception;
 
     /** 重新读取原文件并校验哈希，防止预览后文件被修改再进入导入。 */
@@ -46,6 +46,6 @@ public interface CsvFileService {
     /** 解析预览行并推断字段结构，校验文件格式但不创建数据库表。 */
     CsvPreviewBo preview(String id, CsvParseOptions options) throws IOException;
 
-    /** 校验一行的列数及字段限制，并返回批量写入所需的字节量估计。 */
+    /** 校验 record 的实际列数与预期 columns 一致且字段未超限制，返回该行字节量估计，供导入批次大小控制。 */
     long validateAndMeasure(CSVRecord record, int columns);
 }

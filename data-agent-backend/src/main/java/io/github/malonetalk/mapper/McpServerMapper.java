@@ -18,7 +18,7 @@
 package io.github.malonetalk.mapper;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import io.github.malonetalk.entity.McpServer;
+import io.github.malonetalk.model.po.McpServer;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 

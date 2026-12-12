@@ -18,10 +18,12 @@
 package io.github.malonetalk.service.semantic;
 
 import io.github.malonetalk.model.bo.RelationWorkspaceResponse;
+import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.dto.RelationWorkspacePageQuery;
 
 /** 语义关系画布查询入口，按同一用户权限范围组织表、列和边。 */
 public interface RelationWorkspaceService {
     /** 返回分页表节点及两端均在本页可见的关系；空页不继续读取列和关系。 */
-    RelationWorkspaceResponse getRelationWorkspace(RelationWorkspacePageQuery query);
+    RelationWorkspaceResponse getRelationWorkspace(
+            RelationWorkspacePageQuery query, UserContextBo user);
 }

@@ -18,11 +18,11 @@
 package io.github.malonetalk.service.semantic.impl;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.dto.TableSemanticPageQuery;
+import io.github.malonetalk.model.po.ColumnInfo;
+import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
 import java.util.List;
 import java.util.Optional;

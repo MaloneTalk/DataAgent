@@ -17,15 +17,15 @@
  */
 package io.github.malonetalk.service.asset.impl;
 
-import io.github.malonetalk.entity.Report;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.ReportMapper;
-import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.bo.AccessScope;
+import io.github.malonetalk.model.po.Report;
 import io.github.malonetalk.service.asset.ReportQueryService;
 import io.github.malonetalk.service.asset.ReportService;
-import io.github.malonetalk.service.session.SessionOwnershipService;
+import io.github.malonetalk.service.permission.SessionOwnershipService;
 import io.github.malonetalk.utils.RequestAssertUtils;
 import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
@@ -37,7 +37,6 @@ import org.springframework.stereotype.Service;
 public class ReportServiceImpl implements ReportService {
 
     private final ReportMapper reportMapper;
-    private final UserContextHolder holder;
     private final SessionOwnershipService sessions;
     private final ReportQueryService queries;
 
@@ -62,9 +61,9 @@ public class ReportServiceImpl implements ReportService {
     }
 
     @Override
-    public void deleteById(Integer id) {
+    public void deleteById(Integer id, AccessScope scope) {
         RequestAssertUtils.requireNonNull(id, "id cannot be null.");
-        sessions.requireOwnership(holder.requireAccessScope(), queries.findById(id).sessionId());
+        sessions.requireOwnership(scope, queries.findById(id).sessionId());
         int affected = reportMapper.deleteById(id);
         if (affected == 0) {
             throw reportNotFound(id);

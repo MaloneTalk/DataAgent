@@ -17,13 +17,13 @@
  */
 package io.github.malonetalk.service.semantic.impl;
 
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.helper.semantic.SemanticColumnIndexHelper;
 import io.github.malonetalk.model.bo.ColumnSyncSourceBo;
 import io.github.malonetalk.model.bo.SemanticSyncDiffBo;
 import io.github.malonetalk.model.bo.SyncTableResult;
 import io.github.malonetalk.model.bo.TableSyncSourceBo;
+import io.github.malonetalk.model.po.ColumnInfo;
+import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.semantic.SemanticSyncDiffService;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.ArrayList;

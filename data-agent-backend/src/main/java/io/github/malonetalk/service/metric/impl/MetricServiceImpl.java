@@ -23,6 +23,7 @@ import io.github.malonetalk.helper.metric.MetricValueHelper;
 import io.github.malonetalk.mapper.MetricInfoMapper;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
+import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.MetricConverter;
 import io.github.malonetalk.model.dto.MetricCreateDto;
 import io.github.malonetalk.model.dto.MetricUpdateDto;
@@ -62,7 +63,7 @@ public class MetricServiceImpl implements MetricService {
 
     @Transactional
     @Override
-    public MetricInfoBo create(MetricCreateDto dto) {
+    public MetricInfoBo create(MetricCreateDto dto, UserContextBo user) {
         DatasourcePo datasource = datasourceLocks.lock(dto.datasourceId());
         Integer dsId = datasource.getId();
         String key = SemanticUtils.normalizeObjectName(dto.metricKey(), "指标 key 不能为空");
@@ -75,7 +76,7 @@ public class MetricServiceImpl implements MetricService {
         po.setAliases(MetricAliasUtils.canonicalize(po.getAliases()));
         values.normalize(po);
         normalizeDefinition(po);
-        var resolution = definitions.validateMetric(po);
+        var resolution = definitions.validateMetric(po, user);
         requireReadyCsvReferences(po, datasource, resolution);
         metricInfoMapper.insert(po);
         return metricConverter.toBo(po);
@@ -83,7 +84,7 @@ public class MetricServiceImpl implements MetricService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @Override
-    public MetricInfoBo update(Integer id, MetricUpdateDto dto) {
+    public MetricInfoBo update(Integer id, MetricUpdateDto dto, UserContextBo user) {
         if (id == null) {
             throw new IllegalArgumentException("id 不能为空");
         }
@@ -107,7 +108,7 @@ public class MetricServiceImpl implements MetricService {
             po.setName(null);
         }
         normalizeDefinition(po);
-        var resolution = definitions.validateMetric(po);
+        var resolution = definitions.validateMetric(po, user);
         requireReadyCsvReferences(po, datasource, resolution);
         metricInfoMapper.updateById(po);
         return metricConverter.toBo(po);

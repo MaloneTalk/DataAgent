@@ -27,6 +27,7 @@ import io.github.malonetalk.model.dto.BaseBatchQueryDto;
 import io.github.malonetalk.model.dto.ResetPasswordDto;
 import io.github.malonetalk.model.dto.UserCreateDto;
 import io.github.malonetalk.model.dto.UserUpdateDto;
+import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.vo.BatchQueryVo;
 import io.github.malonetalk.model.vo.BooleanVo;
 import io.github.malonetalk.model.vo.UserVo;
@@ -58,6 +59,7 @@ public class SysUserController {
 
     private final SysUserService sysUserService;
     private final UserConverter userConverter;
+    private final UserContextHolder holder;
 
     @GetMapping
     @RequirePermission(PermissionEnum.SYS_USER_READ)
@@ -69,13 +71,13 @@ public class SysUserController {
     @PostMapping
     @RequirePermission(PermissionEnum.SYS_USER_CREATE)
     public UserVo create(@Valid @RequestBody UserCreateDto dto) {
-        return userConverter.toVo(sysUserService.create(dto));
+        return userConverter.toVo(sysUserService.create(holder.checkAndGet(), dto));
     }
 
     @PutMapping("/{id}")
     @RequirePermission(PermissionEnum.SYS_USER_UPDATE)
     public UserVo update(@PathVariable Integer id, @Valid @RequestBody UserUpdateDto dto) {
-        return userConverter.toVo(sysUserService.update(id, dto));
+        return userConverter.toVo(sysUserService.update(holder.checkAndGet(), id, dto));
     }
 
     /** 管理员重置用户密码（不需旧密码）。 */
@@ -83,7 +85,7 @@ public class SysUserController {
     @RequirePermission(PermissionEnum.SYS_USER_RESET_PASSWORD)
     public BooleanVo resetPassword(
             @PathVariable Integer id, @Valid @RequestBody ResetPasswordDto dto) {
-        sysUserService.resetPassword(id, dto.newPassword());
+        sysUserService.resetPassword(holder.checkAndGet(), id, dto.newPassword());
         return BooleanVo.TRUE;
     }
 
@@ -92,14 +94,14 @@ public class SysUserController {
     @RequirePermission(PermissionEnum.SYS_USER_SET_STATUS)
     public BooleanVo updateStatus(
             @PathVariable Integer id, @RequestParam @Min(0) @Max(1) Integer status) {
-        sysUserService.updateStatus(id, status);
+        sysUserService.updateStatus(holder.checkAndGet(), id, status);
         return BooleanVo.TRUE;
     }
 
     @RequirePermission(PermissionEnum.SYS_USER_ASSIGN_ROLE)
     @PutMapping("/{id}/role")
     public BooleanVo assignRole(@PathVariable Integer id, @RequestBody @Valid AssignRoleDto dto) {
-        sysUserService.assignRole(id, dto.roleId());
+        sysUserService.assignRole(holder.checkAndGet(), id, dto.roleId());
         return BooleanVo.TRUE;
     }
 }

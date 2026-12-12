@@ -19,7 +19,6 @@ package io.github.malonetalk.service.provenance.impl;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import io.github.malonetalk.helper.provenance.AnswerProvenanceHelper;
 import io.github.malonetalk.mapper.AnswerProvenanceMapper;
 import io.github.malonetalk.mapper.UserSessionMapper;
 import io.github.malonetalk.model.bo.AccessScope;

@@ -25,6 +25,7 @@ import io.github.malonetalk.model.converter.MetricConverter;
 import io.github.malonetalk.model.dto.MetricCreateDto;
 import io.github.malonetalk.model.dto.MetricQueryDto;
 import io.github.malonetalk.model.dto.MetricUpdateDto;
+import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.vo.BatchQueryVo;
 import io.github.malonetalk.model.vo.BooleanVo;
 import io.github.malonetalk.model.vo.MetricDependencyGraphVo;
@@ -50,6 +51,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @RequestMapping("/api/metric")
 public class MetricController {
+    private final UserContextHolder users;
 
     private final MetricService metricService;
     private final MetricQueryService metricQueries;
@@ -59,7 +61,7 @@ public class MetricController {
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_CREATE)
     public MetricInfoVo create(@Valid @RequestBody MetricCreateDto dto) {
-        return metricConverter.toVo(metricService.create(dto));
+        return metricConverter.toVo(metricService.create(dto, users.checkAndGet()));
     }
 
     @PutMapping("/{id}")
@@ -67,7 +69,7 @@ public class MetricController {
     public MetricInfoVo update(
             @PathVariable @Positive(message = "id 必须为正数") Integer id,
             @Valid @RequestBody MetricUpdateDto dto) {
-        return metricConverter.toVo(metricService.update(id, dto));
+        return metricConverter.toVo(metricService.update(id, dto, users.checkAndGet()));
     }
 
     @DeleteMapping("/{id}")
@@ -80,7 +82,7 @@ public class MetricController {
     @GetMapping("/{id}/dependencies")
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_READ)
     public MetricDependencyGraphVo dependencies(@PathVariable @Positive Integer id) {
-        return metricConverter.toGraphVo(definitions.graph(id));
+        return metricConverter.toGraphVo(definitions.graph(id, users.checkAndGet()));
     }
 
     @GetMapping("/{id}")

@@ -17,7 +17,6 @@
 
 import axios from 'axios';
 import type { AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
-import { ElMessage } from 'element-plus';
 
 interface ApiResponse<T = unknown> {
   code: number;
@@ -51,14 +50,35 @@ export class ApiError extends Error {
   }
 }
 
+interface AuthHooks {
+  getToken: () => string | null;
+  onUnauthorized: (message: string) => void;
+  onForbidden: () => void;
+  showError: (message: string) => void;
+}
+
+let authHooks: AuthHooks = {
+  getToken: () => null,
+  onUnauthorized: () => {},
+  onForbidden: () => {},
+  showError: () => {},
+};
+
+export function configureAuthHooks(hooks: AuthHooks) {
+  authHooks = hooks;
+}
+
+export function getAuthToken() {
+  return authHooks.getToken();
+}
+
 const service: AxiosInstance = axios.create({
   baseURL: '/api',
   timeout: 30000,
 });
 
 service.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-  // 直接读 localStorage 避免与 user store 循环依赖；store 写入时同步写 localStorage。
-  const token = localStorage.getItem('token');
+  const token = getAuthToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -66,12 +86,8 @@ service.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 });
 
 /** SSE/原生 fetch 链路复用：401 时清凭证并跳登录。 */
-export function handleUnauthorized() {
-  localStorage.removeItem('token');
-  localStorage.removeItem('userInfo');
-  if (window.location.pathname !== '/login') {
-    window.location.href = '/login';
-  }
+export function handleUnauthorized(message: string) {
+  authHooks.onUnauthorized(message);
 }
 
 service.interceptors.response.use(
@@ -113,10 +129,10 @@ export function handleApiError(
     errorCode: response?.errorCode,
     details: response?.data,
   });
-  if (responseStatus === 401 && window.location.pathname !== '/login') {
-    handleUnauthorized();
+  if (responseStatus === 401) {
+    handleUnauthorized(error.message);
   } else {
-    if (responseStatus === 403) window.dispatchEvent(new Event('permissions-changed'));
+    if (responseStatus === 403) authHooks.onForbidden();
     showApiError(error);
   }
   return error;
@@ -134,7 +150,7 @@ function resolveMessage(
 
 function showApiError(error: ApiError) {
   if (!isFieldValidationErrors(error.details)) {
-    ElMessage.error(error.message);
+    authHooks.showError(error.message);
   }
 }
 

@@ -33,8 +33,10 @@ import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.infrastructure.datasource.DynamicDataSourceManager;
 import io.github.malonetalk.model.bo.AuthorizedSqlBo;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.service.sql.SqlExecutionService;
 import io.github.malonetalk.service.sql.SqlJoinValidationService;
 import io.github.malonetalk.service.sql.SqlPermissionService;
+import io.github.malonetalk.service.sql.impl.SqlExecutionServiceImpl;
 import java.util.Map;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.statement.select.ParenthesedSelect;
@@ -47,11 +49,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 class SqlExecutorTest {
 
     private final SqlPermissionService permissions = mock(SqlPermissionService.class);
-    private final SqlExecutor executor =
-            new SqlExecutor(
-                    mock(DynamicDataSourceManager.class),
-                    permissions,
-                    mock(SqlJoinValidationService.class));
+    private final SqlExecutor executor = new SqlExecutor(mock(DynamicDataSourceManager.class));
+    private final SqlExecutionService executionService =
+            new SqlExecutionServiceImpl(
+                    executor, permissions, mock(SqlJoinValidationService.class));
 
     @Test
     void sharedSelectEntryPassesParsedSelectToDataAuthorization() {
@@ -60,7 +61,8 @@ class SqlExecutorTest {
                 .thenAnswer(invocation -> new AuthorizedSqlBo(invocation.getArgument(2), Map.of()));
         assertEquals(
                 "SELECT id FROM orders",
-                executor.authorizeSelect(datasource, "SELECT id FROM orders;", 7)
+                executionService
+                        .authorizeSelect(datasource, "SELECT id FROM orders;", 7)
                         .select()
                         .toString());
         verify(permissions).authorize(eq(7), same(datasource), any(Select.class));
@@ -70,7 +72,9 @@ class SqlExecutorTest {
     void sharedSelectEntryRejectsWritesBeforeAuthorization() {
         assertThrows(
                 BusinessException.class,
-                () -> executor.authorizeSelect(new DatasourcePo(), "DELETE FROM orders", 7));
+                () ->
+                        executionService.authorizeSelect(
+                                new DatasourcePo(), "DELETE FROM orders", 7));
         verifyNoInteractions(permissions);
     }
 

@@ -25,10 +25,10 @@ import java.util.List;
 /** 语义提示合并业务契约；实现与事务边界位于 impl 包。 */
 public interface SemanticMergeService {
 
-    /** 合并指定领域中当前用户可见的表和关联关系提示。 */
+    /** 合并指定领域中已发布且语义可用的表、业务键和有效关系提示；调用方负责用户数据权限裁剪。 */
     List<TablePromptResponse> listVisibleTablesByDomains(
             DatasourcePo datasource, List<String> domains);
 
-    /** 组合指定数据源的物理字段与语义信息。 */
+    /** 校验表已同步、物理存在且语义可见后，合并可用字段的物理和业务描述；不代替用户授权检查。 */
     List<ColumnPromptResponse> getTableSchema(DatasourcePo datasource, String tableName);
 }

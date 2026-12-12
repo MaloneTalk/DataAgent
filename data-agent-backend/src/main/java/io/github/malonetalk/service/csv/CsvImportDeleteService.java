@@ -22,9 +22,9 @@ import io.github.malonetalk.model.po.CsvImportPo;
 /** CSV 删除的两阶段元数据事务，外部文件和物理表清理由调用方协调。 */
 public interface CsvImportDeleteService {
 
-    /** 在数据源锁内检查跨域引用并登记 DELETING；返回删除前快照，供事务外清理物理表和文件。 */
+    /** 在数据源锁内检查任务状态及跨域引用并登记 DELETING，返回删除前快照供事务外清理；用户删除权限和任务可见性由调用方先校验。 */
     CsvImportPo begin(String id);
 
-    /** 重新校验删除预留状态，在同一事务中清理权限、语义元数据和导入记录。 */
+    /** 要求物理表和文件已清理，重新验证 task 的删除预留状态后，在同一事务中清理表列授权、语义元数据和任务记录。 */
     void finish(CsvImportPo task);
 }

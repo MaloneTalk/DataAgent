@@ -20,6 +20,7 @@ package io.github.malonetalk.service.semantic;
 import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.TablePromptResponse;
 import io.github.malonetalk.model.bo.TableSemanticResponse;
+import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.dto.TableSemanticPageQuery;
 import io.github.malonetalk.model.dto.TableSemanticUpdateRequest;
 import java.util.List;
@@ -28,23 +29,24 @@ import java.util.List;
 public interface TableSemanticService {
 
     /** 按用户可见范围分页查询表语义，并补充业务键有效性。 */
-    PageResponse<TableSemanticResponse> getTablePage(TableSemanticPageQuery query);
+    PageResponse<TableSemanticResponse> getTablePage(
+            TableSemanticPageQuery query, UserContextBo user);
 
     /** 读取当前用户可见的表名。 */
-    List<String> listTableNames(Integer datasourceId);
+    List<String> listTableNames(Integer datasourceId, UserContextBo user);
 
     /** 读取当前用户可见表对应的领域名称。 */
-    List<String> listAvailableDomains(Integer datasourceId);
+    List<String> listAvailableDomains(Integer datasourceId, UserContextBo user);
 
     /** 读取指定领域内合并后的表语义提示。 */
     List<TablePromptResponse> listMergedTablesByDomains(Integer datasourceId, List<String> domains);
 
     /** 在数据源写锁保护下更新表描述、领域及业务键等语义。 */
-    void updateTableSemantic(TableSemanticUpdateRequest request);
+    void updateTableSemantic(TableSemanticUpdateRequest request, UserContextBo user);
 
     /** 恢复物理描述、默认领域和可见性，清除粒度与业务键；物理已缺失的表删除记录。 */
-    void resetTableSemantic(Integer datasourceId, String tableName);
+    void resetTableSemantic(Integer datasourceId, String tableName, UserContextBo user);
 
     /** 按同一重置规则批量处理表语义，并返回实际更新或删除的记录数。 */
-    int resetTableSemantics(Integer datasourceId, List<String> tableNames);
+    int resetTableSemantics(Integer datasourceId, List<String> tableNames, UserContextBo user);
 }

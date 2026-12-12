@@ -37,18 +37,18 @@ public interface CsvAccessService extends TableAvailabilityPolicy {
     /** 返回已就绪物理表的规范化名称集合，不包含尚在导入或同步的表。 */
     Set<String> readyTableNames(DatasourcePo datasource);
 
-    /** 将已有授权范围与已就绪 CSV 表取交集；仅收窄权限，不授予新表权限。 */
+    /** 将已有授权与 READY 状态的 CSV 表取交集，即使超级管理员也只能分析已发布表；非托管数据源原样返回授权范围。 */
     DataPermissionScopeBo restrict(DatasourcePo datasource, DataPermissionScopeBo scope);
 
-    /** 为本次读取生成就绪表过滤器；任务状态变化后必须重新获取。 */
+    /** 为一次元数据读取捕获 READY 表名集合并返回过滤器；非托管数据源全部通过，导入状态变化后须重新获取。 */
     Predicate<String> readyFilter(DatasourcePo datasource);
 
     /** 检查表是否可供分析使用；非 CSV 数据源直接视为不受发布状态约束。 */
     boolean isReady(DatasourcePo datasource, String table);
 
-    /** 要求 CSV 表已发布且属于指定数据源，否则拒绝读取。 */
+    /** 要求 CSV 表已发布且属于指定托管数据源，否则抛出表未就绪错误；普通外部数据源不受此发布状态检查限制。 */
     void requireReady(DatasourcePo datasource, String table);
 
-    /** 验证同步任务的状态、批次及物理表归属，允许发布流程读取尚未公开的表。 */
+    /** 要求任务属于当前 CSV 数据源且为数据库中仍有效的 SYNCING 批次，校验物理表名称后允许发布流程读取尚未公开的表。 */
     void requireImportTable(DatasourcePo datasource, CsvImportPo task);
 }

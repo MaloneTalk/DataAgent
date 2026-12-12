@@ -22,12 +22,12 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.ColumnSyncSourceBo;
 import io.github.malonetalk.model.bo.TableSyncSourceBo;
 import io.github.malonetalk.model.converter.SemanticSyncConverter;
+import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.semantic.impl.SemanticSyncApplyServiceImpl;
 import io.github.malonetalk.service.semantic.impl.SemanticSyncDiffServiceImpl;
 import java.util.List;

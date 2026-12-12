@@ -17,7 +17,6 @@
  */
 package io.github.malonetalk.model.bo;
 
-import io.github.malonetalk.infrastructure.execution.ChatExecutionRegistry.Execution;
 import java.util.List;
 import java.util.Optional;
 import lombok.Builder;
@@ -31,7 +30,7 @@ public record ToolCallContext(
         String sessionId,
         Integer userId,
         List<Integer> datasourceIds,
-        Optional<Execution> execution) {
+        Optional<ExecutionHandle> execution) {
 
     public ToolCallContext {
         datasourceIds = datasourceIds == null ? List.of() : List.copyOf(datasourceIds);

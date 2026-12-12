@@ -22,9 +22,6 @@ import static io.github.malonetalk.common.SemanticConstants.DEFAULT_DOMAIN;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import io.github.malonetalk.convertor.SemanticConverter;
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
@@ -34,9 +31,12 @@ import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.TablePromptResponse;
 import io.github.malonetalk.model.bo.TableSemanticResponse;
+import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.converter.SemanticConverter;
 import io.github.malonetalk.model.dto.TableSemanticPageQuery;
 import io.github.malonetalk.model.dto.TableSemanticUpdateRequest;
-import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.po.ColumnInfo;
+import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.DatasourceWriteLockService;
 import io.github.malonetalk.service.permission.DataPermissionService;
@@ -62,7 +62,6 @@ public class TableSemanticServiceImpl implements TableSemanticService {
 
     private final DatasourceQueryService datasourceService;
     private final DataPermissionService dataPermissions;
-    private final UserContextHolder holder;
     private final TableInfoMapper tableInfoMapper;
     private final ColumnSemanticInfoMapper columnSemanticInfoMapper;
     private final DatasourceWriteLockService datasourceLocks;
@@ -71,7 +70,8 @@ public class TableSemanticServiceImpl implements TableSemanticService {
 
     @Transactional(readOnly = true)
     @Override
-    public PageResponse<TableSemanticResponse> getTablePage(TableSemanticPageQuery query) {
+    public PageResponse<TableSemanticResponse> getTablePage(
+            TableSemanticPageQuery query, UserContextBo user) {
         SemanticUtils.requireDatasourceId(query.datasourceId());
         int pageNumber = PageResponse.resolvePage(query.page());
         int pageSize = PageResponse.resolvePageSize(query.pageSize());
@@ -79,7 +79,6 @@ public class TableSemanticServiceImpl implements TableSemanticService {
             return PageResponse.empty(pageNumber, pageSize);
         }
         boolean sortDescending = SemanticUtils.isDescendingSort(query.sortOrder());
-        var user = holder.checkAndGet();
         IPage<TableInfo> page =
                 tableInfoMapper.selectPageByDatasourceId(
                         new Page<>(pageNumber, pageSize),
@@ -148,12 +147,12 @@ public class TableSemanticServiceImpl implements TableSemanticService {
     }
 
     @Override
-    public List<String> listTableNames(Integer datasourceId) {
+    public List<String> listTableNames(Integer datasourceId, UserContextBo user) {
         SemanticUtils.requireDatasourceId(datasourceId);
         if (datasourceService.findById(datasourceId).isEmpty()) {
             return List.of();
         }
-        var scope = dataPermissions.loadScope(holder.checkAndGet(), datasourceId);
+        var scope = dataPermissions.loadScope(user, datasourceId);
         return tableInfoMapper.selectByDatasourceId(datasourceId).stream()
                 .filter(table -> scope.canTable(table.getTableName()))
                 .map(TableInfo::getTableName)
@@ -165,12 +164,12 @@ public class TableSemanticServiceImpl implements TableSemanticService {
     }
 
     @Override
-    public List<String> listAvailableDomains(Integer datasourceId) {
+    public List<String> listAvailableDomains(Integer datasourceId, UserContextBo user) {
         SemanticUtils.requireDatasourceId(datasourceId);
         if (datasourceService.findById(datasourceId).isEmpty()) {
             return List.of();
         }
-        var scope = dataPermissions.loadScope(holder.checkAndGet(), datasourceId);
+        var scope = dataPermissions.loadScope(user, datasourceId);
         return tableInfoMapper.selectByDatasourceId(datasourceId).stream()
                 .filter(table -> scope.canTable(table.getTableName()))
                 .map(TableInfo::getDomain)
@@ -196,14 +195,14 @@ public class TableSemanticServiceImpl implements TableSemanticService {
 
     @Transactional
     @Override
-    public void updateTableSemantic(TableSemanticUpdateRequest request) {
+    public void updateTableSemantic(TableSemanticUpdateRequest request, UserContextBo user) {
         SemanticUtils.requireDatasourceId(request.datasourceId());
         datasourceLocks.lock(request.datasourceId());
         String tableName =
                 SemanticUtils.requireTrimmed(
                         request.tableName(), "Missing tableName for table semantic update.");
         String normalizedTableName = tableName.toLowerCase(Locale.ROOT);
-        var scope = dataPermissions.loadScope(holder.checkAndGet(), request.datasourceId());
+        var scope = dataPermissions.loadScope(user, request.datasourceId());
         scope.requireTable(normalizedTableName);
         TableInfo existing =
                 tableInfoMapper.selectByDatasourceIdAndTableName(
@@ -288,13 +287,13 @@ public class TableSemanticServiceImpl implements TableSemanticService {
 
     @Transactional
     @Override
-    public void resetTableSemantic(Integer datasourceId, String tableName) {
+    public void resetTableSemantic(Integer datasourceId, String tableName, UserContextBo user) {
         SemanticUtils.requireDatasourceId(datasourceId);
         datasourceLocks.lock(datasourceId);
         String normalizedTableName =
                 SemanticUtils.requireTrimmed(
                         tableName, "Missing tableName for table semantic reset.");
-        var scope = dataPermissions.loadScope(holder.checkAndGet(), datasourceId);
+        var scope = dataPermissions.loadScope(user, datasourceId);
         scope.requireTable(normalizedTableName);
         TableInfo existing =
                 tableInfoMapper.selectByDatasourceIdAndTableName(datasourceId, normalizedTableName);
@@ -308,7 +307,8 @@ public class TableSemanticServiceImpl implements TableSemanticService {
 
     @Transactional
     @Override
-    public int resetTableSemantics(Integer datasourceId, List<String> tableNames) {
+    public int resetTableSemantics(
+            Integer datasourceId, List<String> tableNames, UserContextBo user) {
         SemanticUtils.requireDatasourceId(datasourceId);
         datasourceLocks.lock(datasourceId);
         if (tableNames == null || tableNames.isEmpty()) {
@@ -323,7 +323,7 @@ public class TableSemanticServiceImpl implements TableSemanticService {
                                                 "Missing tableName for batch table semantic"
                                                         + " reset."))
                         .collect(Collectors.toCollection(LinkedHashSet::new));
-        var scope = dataPermissions.loadScope(holder.checkAndGet(), datasourceId);
+        var scope = dataPermissions.loadScope(user, datasourceId);
         normalizedNames.forEach(scope::requireTable);
         List<TableInfo> matchedTables =
                 tableInfoMapper.selectByDatasourceIdAndTableNames(

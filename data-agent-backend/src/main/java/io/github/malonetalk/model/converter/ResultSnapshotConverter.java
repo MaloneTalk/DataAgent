@@ -17,17 +17,22 @@
  */
 package io.github.malonetalk.model.converter;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.malonetalk.model.bo.QueryResult;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.ResultSnapshotMetadataBo;
 import io.github.malonetalk.model.bo.SqlToolMetadataBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
+import io.github.malonetalk.model.po.DatasourcePo;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -36,6 +41,56 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class ResultSnapshotConverter {
     private final ObjectMapper objectMapper;
+
+    public SqlToolMetadataBo toSqlMetadata(
+            DatasourcePo datasource,
+            String executedSql,
+            QueryResult result,
+            Map<String, Set<String>> authorizedColumns) {
+        return SqlToolMetadataBo.builder()
+                .datasourceId(datasource.getId())
+                .datasourceName(datasource.getName())
+                .databaseName(datasource.getDatabaseName())
+                .executedSql(executedSql)
+                .authorizedColumns(authorizedColumns)
+                .returnedRows(result.rows().size())
+                .truncated(result.truncated())
+                .build();
+    }
+
+    public QuerySnapshotBo querySnapshot(String sql, QueryResult result) {
+        List<Map<String, Object>> rows = result.rows().stream().map(this::jsonRow).toList();
+        return QuerySnapshotBo.builder()
+                .resultId(UUID.randomUUID().toString())
+                .originalSql(sql)
+                .result(
+                        new QueryResult(
+                                result.columns(), rows, result.totalRows(), result.truncated()))
+                .queriedAt(Instant.now().toString())
+                .build();
+    }
+
+    private Map<String, Object> jsonRow(Map<String, Object> row) {
+        Map<String, Object> converted = new LinkedHashMap<>();
+        row.forEach(
+                (field, value) ->
+                        converted.put(
+                                field,
+                                value == null
+                                                || value instanceof String
+                                                || value instanceof Number
+                                                || value instanceof Boolean
+                                        ? value
+                                        : value.toString()));
+        return converted;
+    }
+
+    /** Public tool metadata excludes column grants retained privately in snapshot provenance. */
+    public Map<String, Object> toPublicMetadata(SqlToolMetadataBo metadata) {
+        Map<String, Object> result = objectMapper.convertValue(metadata, new TypeReference<>() {});
+        result.remove("authorizedColumns");
+        return result;
+    }
 
     /** 生成不含数据行的文件描述，保留后续权限重验和派生结果所需的来源信息。 */
     public ResultSnapshotMetadataBo toMetadata(

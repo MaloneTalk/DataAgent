@@ -28,9 +28,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.malonetalk.convertor.RoleConverter;
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
@@ -41,19 +38,20 @@ import io.github.malonetalk.mapper.SysRoleMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.converter.RoleConverter;
 import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.dto.RoleDataScopeDto;
 import io.github.malonetalk.model.dto.SaveColumnPermissionRequest;
 import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
-import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.RoleHiddenColumn;
 import io.github.malonetalk.model.po.RoleTablePermission;
+import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.permission.RolePermissionService;
 import io.github.malonetalk.service.permission.impl.PermissionServiceImpl;
 import io.github.malonetalk.service.permission.impl.RolePermissionServiceImpl;
 import io.github.malonetalk.service.permission.impl.SysRoleServiceImpl;
-import io.github.malonetalk.service.semantic.impl.SemanticMetadataQueryServiceImpl;
 import java.sql.Connection;
 import java.util.Arrays;
 import java.util.List;
@@ -78,42 +76,45 @@ class RolePermissionServiceTest {
     private final PermissionService permissions =
             new PermissionServiceImpl(
                     mock(SysUserMapper.class), capabilities, mock(UserConverter.class));
-    private final UserContextHolder holder = new UserContextHolder();
     private final RolePermissionService service =
             new RolePermissionServiceImpl(
-                    new SemanticMetadataQueryServiceImpl(tableMetadata, columnMetadata),
+                    tableMetadata,
+                    columnMetadata,
                     capabilities,
                     tables,
                     columns,
                     roles,
                     permissions,
-                    holder,
                     Mappers.getMapper(RoleConverter.class));
 
     @Test
     void everyGrantTypeUsesTheSameSuperAdminGuard() {
-        holder.set(UserContextBo.builder().userId(7).superAdmin(false).build());
-        assertThrows(BusinessException.class, () -> service.saveCapabilities(2, Set.of()));
+        var actor = UserContextBo.builder().userId(7).superAdmin(false).build();
+        assertThrows(BusinessException.class, () -> service.saveCapabilities(actor, 2, Set.of()));
         assertThrows(
                 BusinessException.class,
-                () -> service.saveDataScope(2, new RoleDataScopeDto(1, List.of(), Map.of())));
+                () ->
+                        service.saveDataScope(
+                                actor, 2, new RoleDataScopeDto(1, List.of(), Map.of())));
         assertThrows(
                 BusinessException.class,
-                () -> service.savePermissions(2, new SaveTablePermissionRequest(1, List.of())));
+                () ->
+                        service.savePermissions(
+                                actor, 2, new SaveTablePermissionRequest(1, List.of())));
         assertThrows(
                 BusinessException.class,
                 () ->
                         service.saveColumnPermissions(
-                                2, new SaveColumnPermissionRequest(1, "orders", List.of())));
+                                actor, 2, new SaveColumnPermissionRequest(1, "orders", List.of())));
         verifyNoInteractions(capabilities, tables, columns, roles);
     }
 
     @Test
     void emptyScopeStillRevokesGrants() {
-        holder.set(UserContextBo.builder().userId(1).superAdmin(true).build());
+        var actor = UserContextBo.builder().userId(1).superAdmin(true).build();
         when(roles.lockById(2)).thenReturn(2);
-        service.saveCapabilities(2, Set.of());
-        service.saveDataScope(2, new RoleDataScopeDto(1, List.of(), Map.of()));
+        service.saveCapabilities(actor, 2, Set.of());
+        service.saveDataScope(actor, 2, new RoleDataScopeDto(1, List.of(), Map.of()));
         verify(capabilities).deleteByRoleId(2);
         verify(tables).deleteByRoleAndDatasource(2, 1);
         verify(columns).deleteByRoleAndDatasource(2, 1);
@@ -123,18 +124,20 @@ class RolePermissionServiceTest {
 
     @Test
     void invalidCapabilitiesAreRejectedBeforeRemovingPreviousGrants() {
-        holder.set(UserContextBo.builder().userId(1).superAdmin(true).build());
+        var actor = UserContextBo.builder().userId(1).superAdmin(true).build();
         when(roles.lockById(2)).thenReturn(2);
-        assertThrows(BusinessException.class, () -> service.saveCapabilities(2, Set.of("unknown")));
         assertThrows(
                 BusinessException.class,
-                () -> service.saveCapabilities(2, Set.of("sys:role:grant")));
+                () -> service.saveCapabilities(actor, 2, Set.of("unknown")));
+        assertThrows(
+                BusinessException.class,
+                () -> service.saveCapabilities(actor, 2, Set.of("sys:role:grant")));
         verify(capabilities, never()).deleteByRoleId(2);
     }
 
     @Test
     void everyPermissionExceptAuthorizationManagementCanBeGranted() {
-        holder.set(UserContextBo.builder().userId(1).superAdmin(true).build());
+        var actor = UserContextBo.builder().userId(1).superAdmin(true).build();
         when(roles.lockById(2)).thenReturn(2);
         Set<String> codes =
                 Arrays.stream(PermissionEnum.values())
@@ -142,7 +145,7 @@ class RolePermissionServiceTest {
                         .map(PermissionEnum::getCode)
                         .collect(Collectors.toSet());
 
-        service.saveCapabilities(2, codes);
+        service.saveCapabilities(actor, 2, codes);
 
         verify(capabilities).deleteByRoleId(2);
         codes.forEach(code -> verify(capabilities).insert(2, code));
@@ -164,7 +167,7 @@ class RolePermissionServiceTest {
 
     @Test
     void legacyTableSavePreservesHiddenColumnsOfRetainedTables() {
-        holder.set(UserContextBo.builder().userId(1).superAdmin(true).build());
+        var actor = UserContextBo.builder().userId(1).superAdmin(true).build();
         when(roles.lockById(2)).thenReturn(2);
         TableInfo orderTable = new TableInfo();
         orderTable.setTableName("orders");
@@ -176,7 +179,7 @@ class RolePermissionServiceTest {
         removed.setTableName("removed");
         when(columns.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(retained, removed));
 
-        service.savePermissions(2, new SaveTablePermissionRequest(1, List.of("orders")));
+        service.savePermissions(actor, 2, new SaveTablePermissionRequest(1, List.of("orders")));
 
         var order = inOrder(roles, tables, columns);
         order.verify(roles).lockById(2);
@@ -189,7 +192,7 @@ class RolePermissionServiceTest {
 
     @Test
     void legacyColumnSaveLeavesTableGrantsAndOtherTablesUntouched() {
-        holder.set(UserContextBo.builder().userId(1).superAdmin(true).build());
+        var actor = UserContextBo.builder().userId(1).superAdmin(true).build();
         when(roles.lockById(2)).thenReturn(2);
         RoleTablePermission grant = new RoleTablePermission();
         grant.setTableName("orders");
@@ -200,7 +203,7 @@ class RolePermissionServiceTest {
         when(columnMetadata.selectByDatasourceId(1)).thenReturn(List.of(phone));
 
         service.saveColumnPermissions(
-                2, new SaveColumnPermissionRequest(1, "orders", List.of("phone")));
+                actor, 2, new SaveColumnPermissionRequest(1, "orders", List.of("phone")));
 
         verify(columns).deleteByRoleDatasourceAndTable(2, 1, "orders");
         verify(columns)
@@ -219,19 +222,21 @@ class RolePermissionServiceTest {
 
     @Test
     void legacyColumnSaveRejectsUngrantedTablesBeforeWriting() {
-        holder.set(UserContextBo.builder().userId(1).superAdmin(true).build());
+        var actor = UserContextBo.builder().userId(1).superAdmin(true).build();
         when(roles.lockById(2)).thenReturn(2);
         assertThrows(
                 BusinessException.class,
                 () ->
                         service.saveColumnPermissions(
-                                2, new SaveColumnPermissionRequest(1, "orders", List.of("phone"))));
+                                actor,
+                                2,
+                                new SaveColumnPermissionRequest(1, "orders", List.of("phone"))));
         verifyNoInteractions(columns);
     }
 
     @Test
     void crossTableFailureRollsBackTheServiceTransaction() throws Exception {
-        holder.set(UserContextBo.builder().userId(1).superAdmin(true).build());
+        var actor = UserContextBo.builder().userId(1).superAdmin(true).build();
         when(roles.lockById(2)).thenReturn(2);
         var dataSource = mock(javax.sql.DataSource.class);
         var connection = mock(Connection.class);
@@ -255,7 +260,7 @@ class RolePermissionServiceTest {
                 IllegalStateException.class,
                 () ->
                         transactionalService.saveDataScope(
-                                2, new RoleDataScopeDto(1, List.of(), Map.of())));
+                                actor, 2, new RoleDataScopeDto(1, List.of(), Map.of())));
 
         verify(tables).deleteByRoleAndDatasource(2, 1);
         verify(connection).rollback();

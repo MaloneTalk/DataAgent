@@ -18,13 +18,13 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
-import io.github.malonetalk.common.Result;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.TableExportResource;
 import io.github.malonetalk.model.bo.TableExportResponse;
 import io.github.malonetalk.model.dto.TableExportPageQuery;
 import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.vo.ScalarVo;
 import io.github.malonetalk.service.asset.TableExportService;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
@@ -48,10 +48,8 @@ public class TableExportController {
 
     @GetMapping
     @RequirePermission(PermissionEnum.ASSET_EXPORT_READ)
-    public Result<PageResponse<TableExportResponse>> findExports(
-            @Valid TableExportPageQuery query) {
-        return Result.success(
-                tableExportService.getExportPage(query, userContextHolder.requireAccessScope()));
+    public PageResponse<TableExportResponse> findExports(@Valid TableExportPageQuery query) {
+        return tableExportService.getExportPage(query, userContextHolder.requireAccessScope());
     }
 
     @GetMapping("/{id}/download")
@@ -72,10 +70,10 @@ public class TableExportController {
 
     @DeleteMapping("/results/{resultId}/{format}")
     @RequirePermission(PermissionEnum.ASSET_EXPORT_DELETE)
-    public Result<Boolean> deleteAttachment(
+    public ScalarVo<Boolean> deleteAttachment(
             @PathVariable String resultId, @PathVariable String format) {
         tableExportService.deleteAttachment(
                 resultId, format, userContextHolder.requireAccessScope());
-        return Result.success(true);
+        return new ScalarVo<>(true);
     }
 }

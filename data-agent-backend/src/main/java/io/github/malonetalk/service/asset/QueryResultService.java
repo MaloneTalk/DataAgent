@@ -18,34 +18,33 @@
 package io.github.malonetalk.service.asset;
 
 import io.agentscope.core.message.Msg;
-import io.agentscope.core.message.ToolResultBlock;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
-import io.github.malonetalk.model.bo.UserContextBo;
-import java.nio.file.Path;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Consumer;
 
 /** 可信查询结果业务契约；实现与事务边界位于 impl 包。 */
 public interface QueryResultService {
 
-    /** 解析并授权当前会话的结果引用；需要加载行时先执行读取前约束。 */
+    /**
+     * 按 Result ID 优先读取外部快照，缺失时兼容解析 messages 中的旧内联结果。
+     * 校验当前会话归属、有效期、来源数据源及表列权限，拒绝截断结果，返回包含完整已保存数据行的快照。
+     */
     QuerySnapshotBo resolve(String resultId, List<Msg> messages, ToolCallContext context);
 
-    /** 解析并授权当前会话的结果引用；需要加载行时先执行读取前约束。 */
+    /**
+     * 按与普通 resolve 相同的归属和数据权限规则解析结果，在读取数据行之前调用 beforeLoad。
+     * 回调接收不含数据行的授权描述，可据行数等约束拒绝读取；回调抛出异常时不加载完整结果。
+     */
     QuerySnapshotBo resolve(
             String resultId,
             List<Msg> messages,
             ToolCallContext context,
             Consumer<QuerySnapshotBo> beforeLoad);
 
-    /** 重新校验来源权限并返回结果描述，不加载完整数据行。 */
+    /**
+     * 解析当前会话的外部或旧内联结果并重新校验来源权限，返回 SQL、来源、行数和有效期等描述。
+     * 不加载数据行；与完整解析一样拒绝越权、过期及截断结果，供报告来源追溯使用。
+     */
     QuerySnapshotBo resolveMetadata(String resultId, List<Msg> messages, ToolCallContext context);
-
-    /** 校验快照归属和当前数据权限后选择附件；省略格式时沿用 Python 原始输出或 CSV。 */
-    Path resolveDownload(String resultId, Optional<String> format, UserContextBo user);
-
-    /** 在当前会话的成功工具消息中查找指定结果引用。 */
-    ToolResultBlock find(String resultId, String metadataKey, List<Msg> messages);
 }

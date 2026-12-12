@@ -23,20 +23,19 @@ import io.agentscope.core.session.Session;
 import io.agentscope.core.session.mysql.MysqlSession;
 import io.agentscope.core.state.SessionKey;
 import io.agentscope.core.state.SimpleSessionKey;
-import io.github.malonetalk.helper.session.SessionChartHelper;
 import io.github.malonetalk.helper.session.SessionIdHelper;
 import io.github.malonetalk.mapper.UserSessionMapper;
 import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.SessionInfo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.TurnItem;
+import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.SessionHistoryConverter;
 import io.github.malonetalk.model.converter.SessionSummaryConverter;
-import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.service.metric.MetricClarificationService;
+import io.github.malonetalk.service.permission.SessionOwnershipService;
 import io.github.malonetalk.service.provenance.AnswerProvenanceService;
 import io.github.malonetalk.service.session.SessionDatasourceService;
-import io.github.malonetalk.service.session.SessionOwnershipService;
 import io.github.malonetalk.service.session.SessionService;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -64,7 +63,6 @@ public class SessionServiceImpl implements SessionService {
     private final SessionHistoryConverter sessionHistoryConverter;
     private final SessionSummaryConverter sessionSummaryConverter;
     private final SessionChartHelper charts;
-    private final UserContextHolder users;
 
     @Getter(lazy = true)
     private final MysqlSession session =
@@ -108,14 +106,15 @@ public class SessionServiceImpl implements SessionService {
     }
 
     @Override
-    public List<TurnItem> getSessionHistory(String sessionId, AccessScope scope) {
+    public List<TurnItem> getSessionHistory(
+            String sessionId, AccessScope scope, UserContextBo viewer) {
         ownership.requireOwnership(scope, sessionId);
         var messages = loadMessages(sessionId);
         var context =
                 ToolCallContext.builder()
                         .sessionId(sessionId)
                         // READ_ALL 可查看会话轨迹，但不能借用原所有者身份读取快照数据。
-                        .userId(users.checkAndGet().userId())
+                        .userId(viewer.userId())
                         .datasourceIds(sessionDatasourceService.findDatasourceIds(sessionId))
                         .build();
         return charts.hydrate(sessionHistoryConverter.toTurns(messages), messages, context);

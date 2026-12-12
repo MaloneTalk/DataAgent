@@ -18,19 +18,20 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
-import io.github.malonetalk.common.Result;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.TableSemanticResponse;
 import io.github.malonetalk.model.dto.BatchResetTableSemanticRequest;
 import io.github.malonetalk.model.dto.TableSemanticPageQuery;
 import io.github.malonetalk.model.dto.TableSemanticUpdateRequest;
+import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.vo.ListVo;
+import io.github.malonetalk.model.vo.ScalarVo;
 import io.github.malonetalk.service.semantic.TableSemanticService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -46,53 +47,52 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/semantic/tables")
 @RequiredArgsConstructor
 public class TableSemanticController {
+    private final UserContextHolder users;
 
     private final TableSemanticService tableSemanticService;
 
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_READ)
-    public Result<PageResponse<TableSemanticResponse>> findAllTables(
-            @Valid TableSemanticPageQuery query) {
-        return Result.success(tableSemanticService.getTablePage(query));
+    public PageResponse<TableSemanticResponse> findAllTables(@Valid TableSemanticPageQuery query) {
+        return tableSemanticService.getTablePage(query, users.checkAndGet());
     }
 
     @GetMapping("/names")
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_READ)
-    public Result<List<String>> listTableNames(
-            @RequestParam @NotNull @Min(1) Integer datasourceId) {
-        return Result.success(tableSemanticService.listTableNames(datasourceId));
+    public ListVo<String> listTableNames(@RequestParam @NotNull @Min(1) Integer datasourceId) {
+        return new ListVo<>(tableSemanticService.listTableNames(datasourceId, users.checkAndGet()));
     }
 
     @GetMapping("/domains")
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_READ)
-    public Result<List<String>> listTableDomains(
-            @RequestParam @NotNull @Min(1) Integer datasourceId) {
-        return Result.success(tableSemanticService.listAvailableDomains(datasourceId));
+    public ListVo<String> listTableDomains(@RequestParam @NotNull @Min(1) Integer datasourceId) {
+        return new ListVo<>(
+                tableSemanticService.listAvailableDomains(datasourceId, users.checkAndGet()));
     }
 
     @PutMapping
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_UPDATE)
-    public Result<Boolean> updateTableSemantic(
+    public ScalarVo<Boolean> updateTableSemantic(
             @Valid @RequestBody TableSemanticUpdateRequest request) {
-        tableSemanticService.updateTableSemantic(request);
-        return Result.success(true);
+        tableSemanticService.updateTableSemantic(request, users.checkAndGet());
+        return new ScalarVo<>(true);
     }
 
     @DeleteMapping
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_UPDATE)
-    public Result<Boolean> resetTableSemantic(
+    public ScalarVo<Boolean> resetTableSemantic(
             @RequestParam @NotNull @Min(1) Integer datasourceId,
             @RequestParam @NotBlank String tableName) {
-        tableSemanticService.resetTableSemantic(datasourceId, tableName);
-        return Result.success(true);
+        tableSemanticService.resetTableSemantic(datasourceId, tableName, users.checkAndGet());
+        return new ScalarVo<>(true);
     }
 
     @DeleteMapping("/batch")
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_UPDATE)
-    public Result<Integer> resetTableSemantics(
+    public ScalarVo<Integer> resetTableSemantics(
             @Valid @RequestBody BatchResetTableSemanticRequest request) {
-        return Result.success(
+        return new ScalarVo<>(
                 tableSemanticService.resetTableSemantics(
-                        request.datasourceId(), request.tableNames()));
+                        request.datasourceId(), request.tableNames(), users.checkAndGet()));
     }
 }

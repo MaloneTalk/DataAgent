@@ -17,11 +17,11 @@
  */
 package io.github.malonetalk.service.mcp.impl;
 
-import io.github.malonetalk.entity.McpServer;
 import io.github.malonetalk.enums.Status;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.McpServerMapper;
+import io.github.malonetalk.model.po.McpServer;
 import io.github.malonetalk.service.mcp.McpServerService;
 import java.time.LocalDateTime;
 import java.util.List;

@@ -17,8 +17,6 @@
  */
 package io.github.malonetalk.agent.tools.impls;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.agentscope.core.memory.Memory;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
@@ -31,6 +29,7 @@ import io.github.malonetalk.model.bo.TableExportCommandBo;
 import io.github.malonetalk.model.bo.TableExportResponse;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
+import io.github.malonetalk.model.converter.ResultSnapshotConverter;
 import io.github.malonetalk.service.asset.QueryResultService;
 import io.github.malonetalk.service.asset.TableExportService;
 import io.github.malonetalk.service.metric.MetricClarificationService;
@@ -50,7 +49,7 @@ public class ExportTableTool implements DataAgentTool {
     private final QueryResultService queryResults;
     private final TableExportService tableExportService;
     private final ToolExceptionMapper toolExceptionMapper;
-    private final ObjectMapper objectMapper;
+    private final ResultSnapshotConverter converter;
 
     @Tool(
             name = "export_table",
@@ -58,7 +57,7 @@ public class ExportTableTool implements DataAgentTool {
             description =
                     """
                     根据本会话 preview_data 或 execute_python 返回的 result_id，直接将已有完整快照导出为 CSV 文件。
-                    导出全部已保存行，不只导出聊天预览的前100行；最多10000行，截断或超出导出上限的快照会被拒绝。
+                    导出全部已保存行，不只导出聊天预览的前100行；行数受服务端配置限制，截断或超出导出上限的快照会被拒绝。
                     此工具不接收 SQL 或 datasource_id，不重新查询数据库，也不执行数据计算；会重新验证会话归属及当前表列权限。
                     需要先计算时调用 execute_python(result_id)，再将其返回的新 Result ID 传给本工具。
                     若计算时就需要 XLSX 或 JSON，可使用 execute_python 的 output_format；已有结果直接下载 CSV 使用本工具。
@@ -99,9 +98,7 @@ public class ExportTableTool implements DataAgentTool {
                                     .returnedRows(export.rowCount())
                                     .truncated(false)
                                     .build();
-                    Map<String, Object> resultMetadata =
-                            objectMapper.convertValue(
-                                    metadata, new TypeReference<Map<String, Object>>() {});
+                    Map<String, Object> resultMetadata = converter.toPublicMetadata(metadata);
                     resultMetadata.put("resultId", snapshot.resultId());
                     resultMetadata.put("rowCount", export.rowCount());
                     resultMetadata.put("sourceResultId", snapshot.resultId());

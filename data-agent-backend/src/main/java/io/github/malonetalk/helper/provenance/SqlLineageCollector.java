@@ -19,7 +19,7 @@ package io.github.malonetalk.helper.provenance;
 
 import static io.github.malonetalk.utils.SqlIdentifierUtils.unqualifiedKey;
 
-import io.github.malonetalk.entity.ColumnInfo;
+import io.github.malonetalk.model.po.ColumnInfo;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;

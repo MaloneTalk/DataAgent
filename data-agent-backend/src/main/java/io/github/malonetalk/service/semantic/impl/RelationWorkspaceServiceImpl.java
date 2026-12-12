@@ -19,10 +19,6 @@ package io.github.malonetalk.service.semantic.impl;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import io.github.malonetalk.convertor.SemanticConverter;
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.LogicalTableRelation;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.semantic.JoinRelationHelper;
@@ -36,9 +32,12 @@ import io.github.malonetalk.model.bo.RelationWorkspaceResponse;
 import io.github.malonetalk.model.bo.RelationWorkspaceTableResponse;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.LogicalRelationConverter;
+import io.github.malonetalk.model.converter.SemanticConverter;
 import io.github.malonetalk.model.dto.RelationWorkspacePageQuery;
 import io.github.malonetalk.model.dto.TableSemanticPageQuery;
-import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.po.ColumnInfo;
+import io.github.malonetalk.model.po.LogicalTableRelation;
+import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.permission.DataPermissionService;
 import io.github.malonetalk.service.semantic.RelationWorkspaceService;
@@ -58,7 +57,6 @@ public class RelationWorkspaceServiceImpl implements RelationWorkspaceService {
     private final SemanticMetadataQueryService semanticMetadata;
     private final DatasourceQueryService datasourceService;
     private final DataPermissionService dataPermissions;
-    private final UserContextHolder holder;
     private final LogicalTableRelationMapper logicalTableRelationMapper;
     private final LogicalTableRelationHelper logicalTableRelationHelper;
     private final SemanticConverter semanticConverter;
@@ -66,14 +64,14 @@ public class RelationWorkspaceServiceImpl implements RelationWorkspaceService {
     private final JoinRelationHelper joinPolicy;
 
     @Override
-    public RelationWorkspaceResponse getRelationWorkspace(RelationWorkspacePageQuery query) {
+    public RelationWorkspaceResponse getRelationWorkspace(
+            RelationWorkspacePageQuery query, UserContextBo user) {
         RequestAssertUtils.requireNonNull(query.datasourceId(), "datasourceId cannot be null.");
         if (datasourceService.findById(query.datasourceId()).isEmpty()) {
             throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
                     .message("Datasource does not exist: " + query.datasourceId())
                     .toException();
         }
-        var user = holder.checkAndGet();
         int pageNumber = PageResponse.resolvePage(query.page());
         int pageSize = PageResponse.resolvePageSize(query.pageSize());
         IPage<TableInfo> page = loadTablePage(query, pageNumber, pageSize, user);

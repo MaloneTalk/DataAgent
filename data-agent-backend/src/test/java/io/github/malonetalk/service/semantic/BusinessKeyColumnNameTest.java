@@ -27,17 +27,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import io.github.malonetalk.convertor.SemanticConverter;
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.converter.SemanticConverter;
 import io.github.malonetalk.model.dto.TableSemanticPageQuery;
 import io.github.malonetalk.model.dto.TableSemanticUpdateRequest;
-import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.DatasourceWriteLockService;
 import io.github.malonetalk.service.permission.DataPermissionService;
@@ -47,7 +46,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -65,7 +63,6 @@ class BusinessKeyColumnNameTest {
 
     @Mock private DatasourceQueryService datasourceService;
     @Mock private DataPermissionService dataPermissions;
-    @Mock private UserContextHolder holder;
     @Mock private TableInfoMapper tableInfoMapper;
     @Mock private ColumnSemanticInfoMapper columnMapper;
     @Mock private DatasourceWriteLockService datasourceLocks;
@@ -74,11 +71,6 @@ class BusinessKeyColumnNameTest {
     @Spy private SemanticConverter converter = Mappers.getMapper(SemanticConverter.class);
 
     @InjectMocks private TableSemanticServiceImpl service;
-
-    @BeforeEach
-    void setUser() {
-        when(holder.checkAndGet()).thenReturn(USER);
-    }
 
     @ParameterizedTest
     @ValueSource(strings = {"a\"b", "a`b"})
@@ -94,16 +86,17 @@ class BusinessKeyColumnNameTest {
                         .tableName("orders")
                         .isVisible(true);
 
-        service.updateTableSemantic(request.businessKeyColumns(List.of("ab")).build());
+        service.updateTableSemantic(request.businessKeyColumns(List.of("ab")).build(), USER);
         assertEquals(List.of("ab"), table.getBusinessKeyColumns());
 
-        service.updateTableSemantic(request.businessKeyColumns(List.of(quotedName)).build());
+        service.updateTableSemantic(request.businessKeyColumns(List.of(quotedName)).build(), USER);
         assertEquals(List.of(quotedName), table.getBusinessKeyColumns());
 
         service.updateTableSemantic(
                 request.businessKeyColumns(
                                 List.of(" AB ", " " + quotedName.toUpperCase(Locale.ROOT) + " "))
-                        .build());
+                        .build(),
+                USER);
         assertEquals(List.of("ab", quotedName), table.getBusinessKeyColumns());
         verify(tableInfoMapper, times(3)).updateSemanticFields(table);
     }
@@ -121,10 +114,10 @@ class BusinessKeyColumnNameTest {
                 .thenReturn(List.of(column("ab")), List.of(column("ab"), column(quotedName)));
         var query = new TableSemanticPageQuery(7, 1, 20, null, null);
 
-        assertNotNull(service.getTablePage(query).items().get(0).businessKeyInvalidReason());
+        assertNotNull(service.getTablePage(query, USER).items().get(0).businessKeyInvalidReason());
 
         table.setBusinessKeyColumns(List.of("ab", quotedName));
-        var response = service.getTablePage(query).items().get(0);
+        var response = service.getTablePage(query, USER).items().get(0);
         assertEquals(List.of("ab", quotedName), response.businessKeyColumns());
         assertNull(response.businessKeyInvalidReason());
     }

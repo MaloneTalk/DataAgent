@@ -20,12 +20,12 @@ package io.github.malonetalk.infrastructure.result;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.malonetalk.config.properties.ResultSnapshotProperties;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.QueryResult;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.ResultSnapshotMetadataBo;
+import io.github.malonetalk.properties.ResultSnapshotProperties;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -33,32 +33,33 @@ import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
 import org.springframework.util.FileSystemUtils;
 
 /** 有行数和字节上限的快照文件存储；元信息与数据都存文件，访问权限由 Service 校验。 */
-@Service
+@Component
 @Slf4j
 @RequiredArgsConstructor
 public class ResultSnapshotFileStore {
-    private static final Set<String> FORMATS = Set.of("csv", "xlsx", "json");
     private final ResultSnapshotProperties properties;
     private final ObjectMapper objectMapper;
 
     /** 先写临时文件，再发布完整文件名；metadata.json 发布前不能对外读取快照。 */
-    public long writeRows(Path directory, QueryResult result) throws IOException {
+    public long writeRows(Path directory, QueryResult result, Runnable checkActive)
+            throws IOException {
         Path part = directory.resolve("rows.part");
         long bytes = 0;
         try (var writer = Files.newBufferedWriter(part, StandardCharsets.UTF_8)) {
             for (var row : result.rows()) {
+                checkActive.run();
                 String line = objectMapper.writeValueAsString(row);
                 bytes += line.getBytes(StandardCharsets.UTF_8).length + 1L;
                 if (bytes > properties.getMaxBytes())
@@ -133,21 +134,7 @@ public class ResultSnapshotFileStore {
         }
     }
 
-    public String copyExport(Path file, Path directory) throws IOException {
-        String name = file.getFileName().toString();
-        String format = name.startsWith("result.") ? name.substring(7) : "";
-        if (!FORMATS.contains(format) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
-                    .message("Invalid result export file.")
-                    .toException();
-        }
-        if (Files.size(file) > properties.getMaxBytes())
-            throw BusinessErrorBuilder.forType(ErrorType.RESULT_LIMIT_EXCEEDED).toException();
-        Files.copy(file, directory.resolve(name));
-        return format;
-    }
-
-    public QuerySnapshotBo loadRows(QuerySnapshotBo snapshot) {
+    public QuerySnapshotBo loadRows(QuerySnapshotBo snapshot, Runnable checkActive) {
         Path file = directory(snapshot.resultId()).resolve("rows.jsonl");
         try {
             if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
@@ -162,6 +149,7 @@ public class ResultSnapshotFileStore {
             try (var lines = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
                 String line;
                 while ((line = lines.readLine()) != null) {
+                    checkActive.run();
                     if (rows.size() >= properties.getMaxRows())
                         throw BusinessErrorBuilder.forType(ErrorType.RESULT_LIMIT_EXCEEDED)
                                 .toException();
@@ -186,6 +174,15 @@ public class ResultSnapshotFileStore {
                     .cause(exception)
                     .toException();
         }
+    }
+
+    public void createDirectory(Path directory) throws IOException {
+        Files.createDirectories(directory.getParent());
+        Files.createDirectory(directory);
+    }
+
+    public Instant lastModified(Path directory) throws IOException {
+        return Files.getLastModifiedTime(directory, LinkOption.NOFOLLOW_LINKS).toInstant();
     }
 
     public Path directory(String resultId) {

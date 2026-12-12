@@ -19,16 +19,16 @@ package io.github.malonetalk.service.asset.impl;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import io.github.malonetalk.convertor.ReportConverter;
-import io.github.malonetalk.entity.Report;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.ReportMapper;
+import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.ReportResponse;
+import io.github.malonetalk.model.converter.ReportConverter;
 import io.github.malonetalk.model.dto.ReportPageQuery;
-import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.po.Report;
 import io.github.malonetalk.service.asset.ReportQueryService;
 import io.github.malonetalk.utils.RequestAssertUtils;
 import io.github.malonetalk.utils.SemanticUtils;
@@ -41,11 +41,10 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class ReportQueryServiceImpl implements ReportQueryService {
     private final ReportMapper reportMapper;
-    private final UserContextHolder holder;
     private final ReportConverter reportConverter;
 
     @Override
-    public PageResponse<ReportResponse> getReportPage(ReportPageQuery query) {
+    public PageResponse<ReportResponse> getReportPage(ReportPageQuery query, AccessScope scope) {
         int pageNumber = PageResponse.resolvePage(query.page());
         int pageSize = PageResponse.resolvePageSize(query.pageSize());
         boolean sortDescending = SemanticUtils.isDescendingSort(query.sortOrder());
@@ -59,7 +58,7 @@ public class ReportQueryServiceImpl implements ReportQueryService {
                                 SemanticUtils.trimToNull(query.keyword()),
                                 query.sortOrder()),
                         sortDescending,
-                        holder.requireAccessScope().userId().orElse(null));
+                        scope.userId().orElse(null));
         List<ReportResponse> responses =
                 page.getRecords().stream().map(reportConverter::toResponse).toList();
         return PageResponse.of(responses, page.getTotal(), pageNumber, pageSize);

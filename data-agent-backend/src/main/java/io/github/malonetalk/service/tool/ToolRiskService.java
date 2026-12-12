@@ -23,6 +23,6 @@ import java.util.Map;
 /** 工具风险控制业务契约；实现与事务边界位于 impl 包。 */
 public interface ToolRiskService {
 
-    /** 按工具类型、参数及调用上下文检查风险和功能权限。 */
+    /** 工具调用的风险规则扩展入口，接收身份上下文、工具名和参数；当前实现允许全部调用，功能权限由调用入口另行校验。 */
     void requireAllowed(ToolCallContext context, String toolName, Map<String, Object> input);
 }

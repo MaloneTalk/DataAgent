@@ -25,19 +25,11 @@ import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.common.ToolCallConstants;
-import io.github.malonetalk.config.properties.ResultSnapshotProperties;
-import io.github.malonetalk.infrastructure.sql.SqlExecutor;
-import io.github.malonetalk.infrastructure.sql.SqlExecutor.SqlExecution;
-import io.github.malonetalk.model.bo.QuerySnapshotBo;
-import io.github.malonetalk.model.bo.SqlToolMetadataBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
-import io.github.malonetalk.model.converter.ChartConverter;
-import io.github.malonetalk.model.converter.ResultPreviewConverter;
 import io.github.malonetalk.model.po.DatasourcePo;
-import io.github.malonetalk.service.asset.ResultSnapshotService;
+import io.github.malonetalk.service.asset.QueryPreviewService;
 import io.github.malonetalk.service.metric.MetricClarificationService;
-import java.util.Map;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -49,12 +41,8 @@ public class PreviewDataTool implements DataAgentTool {
     private final MetricClarificationService clarification;
 
     private final ToolDatasourceResolver datasourceResolver;
-    private final SqlExecutor sqlExecutor;
     private final ToolExceptionMapper toolExceptionMapper;
-    private final ChartConverter chartConverter;
-    private final ResultSnapshotService snapshots;
-    private final ResultSnapshotProperties properties;
-    private final ResultPreviewConverter preview;
+    private final QueryPreviewService previews;
 
     /** 在当前会话权限内执行查询，以 Result ID 保存结果并返回有限预览和统计。 */
     @RestTool
@@ -93,36 +81,7 @@ public class PreviewDataTool implements DataAgentTool {
                 () -> {
                     clarification.requireResolved(ctx);
                     DatasourcePo datasource = datasourceResolver.resolve(ctx, datasourceId);
-                    SqlExecution execution =
-                            sqlExecutor.executeDetailed(
-                                    datasource,
-                                    sql,
-                                    ctx,
-                                    properties.getMaxRows(),
-                                    properties.getMaxBytes());
-                    var metadata =
-                            SqlToolMetadataBo.builder()
-                                    .datasourceId(datasource.getId())
-                                    .datasourceName(datasource.getName())
-                                    .databaseName(datasource.getDatabaseName())
-                                    .executedSql(execution.executedSql())
-                                    .authorizedColumns(execution.authorizedColumns())
-                                    .returnedRows(execution.result().rows().size())
-                                    .truncated(execution.result().truncated())
-                                    .build();
-                    Map<String, Object> resultMetadata = chartConverter.toMetadata(metadata);
-                    resultMetadata.remove("authorizedColumns");
-                    var snapshot =
-                            chartConverter.querySnapshot(sql, execution.result()).toBuilder()
-                                    .source(metadata)
-                                    .build();
-                    resultMetadata.put(QuerySnapshotBo.METADATA_KEY, snapshots.save(snapshot, ctx));
-                    return new ToolResultBo(
-                            "Result ID: "
-                                    + snapshot.resultId()
-                                    + "\n以下仅展示前 100 行；Result ID 引用全部已保存行，展示省略不表示快照截断。\n"
-                                    + preview.format(snapshot.result()),
-                            resultMetadata);
+                    return previews.preview(datasource, sql, ctx);
                 });
     }
 }

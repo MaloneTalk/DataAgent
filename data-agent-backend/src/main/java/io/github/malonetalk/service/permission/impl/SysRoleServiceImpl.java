@@ -18,12 +18,12 @@
 package io.github.malonetalk.service.permission.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import io.github.malonetalk.convertor.RoleConverter;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.SysRoleMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.model.bo.RoleBo;
+import io.github.malonetalk.model.converter.RoleConverter;
 import io.github.malonetalk.model.dto.RoleRequest;
 import io.github.malonetalk.model.po.SysRole;
 import io.github.malonetalk.model.po.SysUserPo;

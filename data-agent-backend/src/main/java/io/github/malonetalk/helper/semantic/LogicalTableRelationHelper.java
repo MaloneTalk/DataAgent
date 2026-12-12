@@ -17,13 +17,13 @@
  */
 package io.github.malonetalk.helper.semantic;
 
-import io.github.malonetalk.entity.LogicalTableRelation;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.JoinPathResultBo.ColumnPair;
 import io.github.malonetalk.model.converter.RelationColumnConverter;
+import io.github.malonetalk.model.po.LogicalTableRelation;
 import java.util.List;
 import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;

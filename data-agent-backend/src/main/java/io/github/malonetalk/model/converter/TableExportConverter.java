@@ -17,10 +17,10 @@
  */
 package io.github.malonetalk.model.converter;
 
-import io.github.malonetalk.entity.TableExport;
 import io.github.malonetalk.model.bo.ResultExportAttachmentBo;
 import io.github.malonetalk.model.bo.ResultSnapshotMetadataBo;
 import io.github.malonetalk.model.bo.TableExportResponse;
+import io.github.malonetalk.model.po.TableExport;
 import org.springframework.stereotype.Component;
 
 /** 统一新快照附件与历史导出的展示结构，保留两种标识和下载路径的差别。 */

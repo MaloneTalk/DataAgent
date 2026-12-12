@@ -25,6 +25,7 @@ import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.infrastructure.datasource.SchemaReader;
 import io.github.malonetalk.mapper.CsvImportMapper;
+import io.github.malonetalk.model.bo.PhysicalTableInfo;
 import io.github.malonetalk.model.bo.TableSyncSourceBo;
 import io.github.malonetalk.model.converter.SemanticSyncConverter;
 import io.github.malonetalk.model.po.CsvImportPo;
@@ -32,6 +33,7 @@ import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.csv.CsvImportPublishService;
 import io.github.malonetalk.service.datasource.DatasourceWriteLockService;
 import io.github.malonetalk.service.semantic.SemanticSyncApplyService;
+import io.github.malonetalk.spi.TableAvailabilityPolicy;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -46,11 +48,16 @@ public class CsvImportPublishServiceImpl implements CsvImportPublishService {
     private final SemanticSyncApplyService semanticSync;
     private final SemanticSyncConverter converter;
     private final DatasourceWriteLockService datasourceLocks;
+    private final TableAvailabilityPolicy csvAccess;
 
     @Override
     public TableSyncSourceBo snapshot(CsvImportPo task, DatasourcePo datasource) {
         // Read the external database before opening the metadata publication transaction.
-        var columns = schemaReader.getImportTableSchema(datasource, task);
+        csvAccess.requireImportTable(datasource, task);
+        var columns =
+                schemaReader.getTableSchema(
+                        datasource,
+                        new PhysicalTableInfo(task.getPhysicalTableName(), null, "TABLE"));
         if (columns.isEmpty())
             throw BusinessErrorBuilder.forType(ErrorType.CSV_SCHEMA_INVALID)
                     .message("导入表没有可同步的字段。")

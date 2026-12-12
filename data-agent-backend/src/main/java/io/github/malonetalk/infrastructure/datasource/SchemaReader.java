@@ -22,9 +22,7 @@ import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.PhysicalColumnInfo;
 import io.github.malonetalk.model.bo.PhysicalTableInfo;
 import io.github.malonetalk.model.converter.JdbcColumnMetadataConverter;
-import io.github.malonetalk.model.po.CsvImportPo;
 import io.github.malonetalk.model.po.DatasourcePo;
-import io.github.malonetalk.spi.TableAvailabilityPolicy;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
@@ -50,14 +48,12 @@ public class SchemaReader {
 
     private final DynamicDataSourceManager dynamicDataSourceManager;
     private final JdbcColumnMetadataConverter columnMetadataConverter;
-    private final TableAvailabilityPolicy csvAccess;
 
     public List<PhysicalTableInfo> getTables(DatasourcePo datasource) {
         javax.sql.DataSource ds = dynamicDataSourceManager.getOrCreateDataSource(datasource);
 
         try (Connection conn = ds.getConnection()) {
-            var ready = csvAccess.readyFilter(datasource);
-            return getTables(conn).stream().filter(table -> ready.test(table.tableName())).toList();
+            return getTables(conn);
         } catch (SQLException e) {
             log.error("Failed to read tables: {}", e.getMessage(), e);
             throw BusinessErrorBuilder.forType(ErrorType.SCHEMA_READ_FAILED).cause(e).toException();
@@ -66,14 +62,7 @@ public class SchemaReader {
 
     public List<PhysicalColumnInfo> getTableSchema(
             DatasourcePo datasource, PhysicalTableInfo table) {
-        csvAccess.requireReady(datasource, table.tableName());
         return readTableSchema(datasource, table.tableName(), "VIEW".equals(table.objectType()));
-    }
-
-    public List<PhysicalColumnInfo> getImportTableSchema(
-            DatasourcePo datasource, CsvImportPo task) {
-        csvAccess.requireImportTable(datasource, task);
-        return readTableSchema(datasource, task.getPhysicalTableName(), false);
     }
 
     private List<PhysicalColumnInfo> readTableSchema(
@@ -97,9 +86,7 @@ public class SchemaReader {
             return Map.of();
         }
         Map<String, Set<String>> columnNamesByTable = new LinkedHashMap<>();
-        var ready = csvAccess.readyFilter(datasource);
         for (String tableName : tableNames) {
-            if (!ready.test(tableName)) continue;
             columnNamesByTable.putIfAbsent(tableName, new LinkedHashSet<>());
         }
 

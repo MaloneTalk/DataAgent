@@ -17,7 +17,7 @@
  */
 package io.github.malonetalk.helper.semantic;
 
-import io.github.malonetalk.entity.ColumnInfo;
+import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.LinkedHashMap;
 import java.util.List;

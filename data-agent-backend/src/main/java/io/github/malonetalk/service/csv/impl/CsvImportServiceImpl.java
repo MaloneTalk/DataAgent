@@ -31,19 +31,19 @@ import static io.github.malonetalk.enums.CsvImportStatus.SYNC_FAILED;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import io.github.malonetalk.config.CsvImportConfig;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.CsvImportMapper;
 import io.github.malonetalk.model.bo.CsvImportBo;
 import io.github.malonetalk.model.bo.CsvImportPageBo;
+import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.CsvImportConverter;
 import io.github.malonetalk.model.converter.CsvSchemaConverter;
 import io.github.malonetalk.model.dto.CsvImportConfirmDto;
 import io.github.malonetalk.model.dto.CsvParseOptions;
-import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.CsvImportPo;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.properties.CsvImportProperties;
 import io.github.malonetalk.service.csv.CsvDatasourceService;
 import io.github.malonetalk.service.csv.CsvFileService;
 import io.github.malonetalk.service.csv.CsvImportDeleteService;
@@ -65,19 +65,19 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 @RequiredArgsConstructor
 public class CsvImportServiceImpl implements CsvImportService {
-    private final CsvImportConfig config;
+    private final CsvImportProperties config;
     private final CsvImportMapper imports;
     private final CsvDatasourceService datasources;
     private final CsvFileService files;
     private final CsvSchemaConverter schema;
     private final CsvImportConverter converter;
-    private final UserContextHolder holder;
     private final DataPermissionService dataPermissions;
     private final CsvImportDeleteService deletion;
     private final CsvTableImportService tables;
 
     @Override
-    public CsvImportBo preview(MultipartFile file, CsvParseOptions options) throws Exception {
+    public CsvImportBo preview(UserContextBo user, MultipartFile file, CsvParseOptions options)
+            throws Exception {
         DatasourcePo datasource = datasources.requireActive();
         String filename = Optional.ofNullable(file.getOriginalFilename()).orElse("");
         if (!filename.toLowerCase(Locale.ROOT).endsWith(".csv") || filename.length() > 255)
@@ -97,6 +97,8 @@ public class CsvImportServiceImpl implements CsvImportService {
                             file.getSize(),
                             options,
                             preview);
+            task.setCreatorId(user.userId().longValue());
+            task.setUpdaterId(user.userId().longValue());
             task.setStatus(PREVIEWED);
             task.setExpiresAt(LocalDateTime.now().plusHours(24));
             imports.insert(task);
@@ -108,8 +110,9 @@ public class CsvImportServiceImpl implements CsvImportService {
     }
 
     @Override
-    public CsvImportBo repreview(String id, CsvParseOptions options) throws Exception {
-        CsvImportPo task = accessible(id);
+    public CsvImportBo repreview(UserContextBo user, String id, CsvParseOptions options)
+            throws Exception {
+        CsvImportPo task = accessible(user, id);
         requirePreviewable(task);
         var preview = files.preview(id, options);
         int updated =
@@ -125,31 +128,31 @@ public class CsvImportServiceImpl implements CsvImportService {
             throw BusinessErrorBuilder.forType(ErrorType.CSV_TASK_STATE_CONFLICT)
                     .message("任务状态已变化，请刷新后重试。")
                     .toException();
-        return converter.toBo(accessible(id), preview.rows());
+        return converter.toBo(accessible(user, id), preview.rows());
     }
 
     @Override
-    public CsvImportBo confirm(String id, CsvImportConfirmDto request) {
+    public CsvImportBo confirm(UserContextBo user, String id, CsvImportConfirmDto request) {
         datasources.requireActive();
-        CsvImportPo task = accessible(id);
+        CsvImportPo task = accessible(user, id);
         var submitted = Set.of(QUEUED, IMPORTING, DATA_READY, SYNCING, READY, SYNC_FAILED);
         if (submitted.contains(task.getStatus())) return converter.toBo(task, List.of());
         requirePreviewable(task);
         schema.validate(request.columns(), converter.columns(task.getColumnsJson()).size());
-        int updated = queueImport(task, request);
+        int updated = queueImport(user, task, request);
         if (updated != 1) {
             // Concurrent confirmations reuse the winning submission without creating another batch.
-            CsvImportPo current = accessible(id);
+            CsvImportPo current = accessible(user, id);
             if (submitted.contains(current.getStatus())) return converter.toBo(current, List.of());
             throw BusinessErrorBuilder.forType(ErrorType.CSV_TASK_STATE_CONFLICT)
                     .message("任务状态已变化，请刷新后重试。")
                     .toException();
         }
-        return get(id);
+        return get(user, id);
     }
 
     /** 一次条件更新完成新批次登记；只有旧状态和 attempt 同时匹配时才允许入队。 */
-    private int queueImport(CsvImportPo task, CsvImportConfirmDto request) {
+    private int queueImport(UserContextBo user, CsvImportPo task, CsvImportConfirmDto request) {
         String attemptId = UUID.randomUUID().toString().replace("-", "");
         return imports.update(
                 Wrappers.<CsvImportPo>lambdaUpdate()
@@ -167,22 +170,21 @@ public class CsvImportServiceImpl implements CsvImportService {
                                 CsvImportPo::getPhysicalTableName,
                                 CsvPhysicalNameUtils.table(attemptId))
                         .set(CsvImportPo::getAttemptId, attemptId)
-                        .set(CsvImportPo::getSubmittedBy, holder.checkAndGet().userId())
+                        .set(CsvImportPo::getSubmittedBy, user.userId())
                         .set(CsvImportPo::getProcessedRows, 0)
                         .set(CsvImportPo::getRowCount, 0)
                         .set(CsvImportPo::getErrorMessage, ""));
     }
 
     @Override
-    public CsvImportBo get(String id) {
-        return converter.toBo(accessible(id), List.of());
+    public CsvImportBo get(UserContextBo user, String id) {
+        return converter.toBo(accessible(user, id), List.of());
     }
 
     @Override
-    public CsvImportPageBo list(int page, int pageSize) {
+    public CsvImportPageBo list(UserContextBo user, int page, int pageSize) {
         int size = Math.min(100, Math.max(1, pageSize));
         int number = Math.max(1, page);
-        var user = holder.checkAndGet();
         var query = Wrappers.<CsvImportPo>lambdaQuery();
         if (!Boolean.TRUE.equals(user.superAdmin())) {
             var scope = dataPermissions.loadGrantedScope(user, config.getDatasourceId());
@@ -208,8 +210,8 @@ public class CsvImportServiceImpl implements CsvImportService {
     }
 
     @Override
-    public void retrySync(String id) {
-        CsvImportPo task = accessible(id);
+    public void retrySync(UserContextBo user, String id) {
+        CsvImportPo task = accessible(user, id);
         if (!Set.of(DATA_READY, SYNC_FAILED).contains(task.getStatus()))
             throw BusinessErrorBuilder.forType(ErrorType.CSV_TASK_STATE_CONFLICT)
                     .message("该任务无需重试同步。")
@@ -227,7 +229,7 @@ public class CsvImportServiceImpl implements CsvImportService {
                                 .set(
                                         CsvImportPo::getAttemptId,
                                         UUID.randomUUID().toString().replace("-", ""))
-                                .set(CsvImportPo::getSubmittedBy, holder.checkAndGet().userId())
+                                .set(CsvImportPo::getSubmittedBy, user.userId())
                                 .set(CsvImportPo::getErrorMessage, ""));
         if (updated != 1)
             throw BusinessErrorBuilder.forType(ErrorType.CSV_TASK_STATE_CONFLICT)
@@ -236,8 +238,8 @@ public class CsvImportServiceImpl implements CsvImportService {
     }
 
     @Override
-    public void delete(String id) throws Exception {
-        accessible(id);
+    public void delete(UserContextBo user, String id) throws Exception {
+        accessible(user, id);
         CsvImportPo task = deletion.begin(id);
         try {
             if (!Set.of(PREVIEWED, IMPORT_FAILED, EXPIRED).contains(task.getStatus()))
@@ -258,7 +260,7 @@ public class CsvImportServiceImpl implements CsvImportService {
         }
     }
 
-    private CsvImportPo accessible(String id) {
+    private CsvImportPo accessible(UserContextBo user, String id) {
         CsvImportPo task =
                 Optional.ofNullable(imports.selectById(id))
                         .orElseThrow(
@@ -266,7 +268,6 @@ public class CsvImportServiceImpl implements CsvImportService {
                                         BusinessErrorBuilder.forType(ErrorType.CSV_TASK_NOT_FOUND)
                                                 .message("导入记录不存在。")
                                                 .toException());
-        var user = holder.checkAndGet();
         if (!Boolean.TRUE.equals(user.superAdmin())
                 && !Long.valueOf(user.userId()).equals(task.getCreatorId())) {
             if (!dataPermissions

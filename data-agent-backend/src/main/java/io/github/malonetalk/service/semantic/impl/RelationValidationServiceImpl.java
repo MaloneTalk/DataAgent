@@ -19,8 +19,6 @@ package io.github.malonetalk.service.semantic.impl;
 
 import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 
-import io.github.malonetalk.entity.LogicalTableRelation;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.enums.LogicalTableRelationType;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
@@ -30,6 +28,8 @@ import io.github.malonetalk.helper.semantic.LogicalTableRelationHelper;
 import io.github.malonetalk.mapper.LogicalTableRelationMapper;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.JoinPathResultBo.ColumnPair;
+import io.github.malonetalk.model.po.LogicalTableRelation;
+import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.semantic.RelationValidationService;
 import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
 import java.util.Map;

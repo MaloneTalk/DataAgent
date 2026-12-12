@@ -18,6 +18,7 @@
 package io.github.malonetalk.model.bo;
 
 import io.github.malonetalk.enums.LogicalTableRelationType;
+import io.github.malonetalk.model.vo.BaseVo;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.Builder;
@@ -38,4 +39,5 @@ public record LogicalTableRelationResponse(
         List<String> forwardJoinWarnings,
         List<String> reverseJoinWarnings,
         LocalDateTime createTime,
-        LocalDateTime updateTime) {}
+        LocalDateTime updateTime)
+        implements BaseVo {}

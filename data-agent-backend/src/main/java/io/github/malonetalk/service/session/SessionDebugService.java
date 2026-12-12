@@ -24,6 +24,6 @@ import java.util.List;
 /** 会话调试业务契约；实现与事务边界位于 impl 包。 */
 public interface SessionDebugService {
 
-    /** 验证会话调试权限与可见范围，返回独立于 SDK 的调试消息。 */
+    /** 按 user 的会话读取范围校验归属，返回独立于 SDK 类型的调试消息；调用入口须事先检查会话调试权限。 */
     List<SessionDebugMessageBo> messages(String sessionId, UserContextBo user);
 }

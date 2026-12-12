@@ -23,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import io.github.malonetalk.entity.ColumnInfo;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.infrastructure.datasource.DynamicDataSourceManager;
@@ -36,6 +35,7 @@ import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.converter.UserConverter;
+import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.RoleHiddenColumn;
 import io.github.malonetalk.model.po.RoleTablePermission;
@@ -45,7 +45,9 @@ import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.permission.impl.DataPermissionServiceImpl;
 import io.github.malonetalk.service.permission.impl.PermissionServiceImpl;
 import io.github.malonetalk.service.semantic.impl.SemanticMetadataQueryServiceImpl;
+import io.github.malonetalk.service.sql.SqlExecutionService;
 import io.github.malonetalk.service.sql.SqlJoinValidationService;
+import io.github.malonetalk.service.sql.impl.SqlExecutionServiceImpl;
 import io.github.malonetalk.service.sql.impl.SqlPermissionServiceImpl;
 import java.util.List;
 import java.util.Map;
@@ -60,7 +62,7 @@ import org.mapstruct.factory.Mappers;
 
 class SqlAuthorizationRegressionTest {
     private final DatasourcePo datasource = new DatasourcePo();
-    private SqlExecutor executor;
+    private SqlExecutionService executor;
 
     @BeforeEach
     void setup() {
@@ -99,8 +101,8 @@ class SqlAuthorizationRegressionTest {
                                 datasources,
                                 new CsvAccessServiceImpl(mock(CsvImportMapper.class))));
         executor =
-                new SqlExecutor(
-                        mock(DynamicDataSourceManager.class),
+                new SqlExecutionServiceImpl(
+                        new SqlExecutor(mock(DynamicDataSourceManager.class)),
                         permissions,
                         mock(SqlJoinValidationService.class));
         datasource.setId(1);

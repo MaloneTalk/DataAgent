@@ -17,8 +17,8 @@
  */
 package io.github.malonetalk.service.semantic;
 
-import io.github.malonetalk.entity.LogicalTableRelation;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
+import io.github.malonetalk.model.po.LogicalTableRelation;
 
 /** 逻辑关系写入前的完整性校验，调用方拥有写事务和数据源锁。 */
 public interface RelationValidationService {

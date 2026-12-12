@@ -24,6 +24,9 @@ import java.util.List;
 /** 报告引用内容业务契约；实现与事务边界位于 impl 包。 */
 public interface ReportContentService {
 
-    /** 解析报告中的图表和结果引用，重新授权并替换为可信内容。 */
+    /**
+     * 将正文中的图表和结果占位符解析为当前会话中已重新授权的图表或表格，并追加来源追溯信息。
+     * 拒绝裸图表配置、格式错误或缺少有效引用的正文；内联结果表最多 200 行，messages 用于兼容旧会话引用。
+     */
     String resolve(String markdown, List<Msg> messages, ToolCallContext context);
 }

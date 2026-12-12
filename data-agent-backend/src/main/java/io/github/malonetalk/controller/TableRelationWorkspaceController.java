@@ -18,10 +18,10 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
-import io.github.malonetalk.common.Result;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.RelationWorkspaceResponse;
 import io.github.malonetalk.model.dto.RelationWorkspacePageQuery;
+import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.service.semantic.RelationWorkspaceService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -33,12 +33,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/semantic/tables/relations/workspace")
 @RequiredArgsConstructor
 public class TableRelationWorkspaceController {
+    private final UserContextHolder users;
 
     private final RelationWorkspaceService relationWorkspaceService;
 
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_READ)
-    public Result<RelationWorkspaceResponse> getWorkspace(@Valid RelationWorkspacePageQuery query) {
-        return Result.success(relationWorkspaceService.getRelationWorkspace(query));
+    public RelationWorkspaceResponse getWorkspace(@Valid RelationWorkspacePageQuery query) {
+        return relationWorkspaceService.getRelationWorkspace(query, users.checkAndGet());
     }
 }

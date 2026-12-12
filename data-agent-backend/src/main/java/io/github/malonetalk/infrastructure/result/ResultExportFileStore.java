@@ -18,13 +18,15 @@
 package io.github.malonetalk.infrastructure.result;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.malonetalk.config.properties.ResultSnapshotProperties;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.QueryResult;
+import io.github.malonetalk.model.bo.ResultDownloadBo;
 import io.github.malonetalk.model.bo.ResultExportAttachmentBo;
+import io.github.malonetalk.model.bo.ResultExportFormat;
 import io.github.malonetalk.model.bo.ResultSnapshotMetadataBo;
 import io.github.malonetalk.model.converter.ResultCsvConverter;
+import io.github.malonetalk.properties.ResultSnapshotProperties;
 import java.io.BufferedWriter;
 import java.io.FilterOutputStream;
 import java.io.IOException;
@@ -33,15 +35,16 @@ import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.stereotype.Component;
 
 /** 管理快照初始附件及后续导出；不写数据库，不改变数据行、来源权限或快照有效期。 */
@@ -49,11 +52,42 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 @Slf4j
 public class ResultExportFileStore {
-    private static final Set<String> FORMATS = Set.of("csv", "xlsx", "json");
     private final ResultSnapshotFileStore snapshots;
     private final ResultSnapshotProperties properties;
     private final ResultCsvConverter converter;
     private final ObjectMapper objectMapper;
+
+    public String copyExport(Path file, String resultId) throws IOException {
+        Path directory = requireExistingDirectory(resultId);
+        String name = file.getFileName().toString();
+        String format = name.startsWith("result.") ? name.substring(7) : "";
+        if (!ResultExportFormat.SUPPORTED.contains(format)
+                || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("Invalid result export file.")
+                    .toException();
+        }
+        if (Files.size(file) > properties.getMaxBytes())
+            throw BusinessErrorBuilder.forType(ErrorType.RESULT_LIMIT_EXCEEDED).toException();
+        Files.copy(file, directory.resolve(name));
+        return format;
+    }
+
+    public ResultDownloadBo openDownload(String resultId, String format) {
+        Path file = requireFile(resultId, format);
+        try {
+            long size = Files.size(file);
+            return new ResultDownloadBo(
+                    new InputStreamResource(Files.newInputStream(file)), size, format);
+        } catch (NoSuchFileException exception) {
+            throw unavailable();
+        } catch (IOException exception) {
+            throw BusinessErrorBuilder.forType(ErrorType.OPERATION_FAILED)
+                    .message("Failed to open result export.")
+                    .cause(exception)
+                    .toException();
+        }
+    }
 
     /** 在元信息发布前生成初始 CSV；沿用快照行数上限，调用方负责随后发布元信息或清理目录。 */
     public void writeInitialCsv(String resultId, QueryResult result, Runnable checkCancelled)
@@ -122,7 +156,7 @@ public class ResultExportFileStore {
                         directory.resolve("metadata.json"), LinkOption.NOFOLLOW_LINKS))
             return List.of();
         List<ResultExportAttachmentBo> attachments = new ArrayList<>();
-        for (String format : FORMATS) {
+        for (String format : ResultExportFormat.SUPPORTED) {
             Path file = directory.resolve("result." + format);
             if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) continue;
             Path description = directory.resolve("export-" + format + ".json");
@@ -187,7 +221,7 @@ public class ResultExportFileStore {
     }
 
     private void requireFormat(String format) {
-        if (format == null || !FORMATS.contains(format))
+        if (format == null || !ResultExportFormat.SUPPORTED.contains(format))
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                     .message("Export format must be csv, xlsx or json.")
                     .toException();

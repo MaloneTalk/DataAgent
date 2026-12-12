@@ -18,13 +18,14 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
-import io.github.malonetalk.common.Result;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.ColumnSemanticResponse;
 import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.dto.BatchResetColumnSemanticRequest;
 import io.github.malonetalk.model.dto.ColumnSemanticPageQuery;
 import io.github.malonetalk.model.dto.ColumnSemanticUpdateRequest;
+import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.vo.ScalarVo;
 import io.github.malonetalk.service.semantic.ColumnSemanticService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -46,47 +47,52 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/semantic/tables/columns/{tableName}")
 @RequiredArgsConstructor
 public class TableColumnSemanticController {
+    private final UserContextHolder users;
 
     private final ColumnSemanticService columnSemanticService;
 
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_COLUMN_READ)
-    public Result<PageResponse<ColumnSemanticResponse>> findAllColumns(
+    public PageResponse<ColumnSemanticResponse> findAllColumns(
             @PathVariable @NotBlank String tableName, @Valid ColumnSemanticPageQuery query) {
-        return Result.success(
-                columnSemanticService.getColumnPage(
-                        new ColumnSemanticPageQuery(
-                                query.datasourceId(), tableName,
-                                query.page(), query.pageSize(),
-                                query.keyword(), query.sortOrder())));
+        return columnSemanticService.getColumnPage(
+                new ColumnSemanticPageQuery(
+                        query.datasourceId(), tableName,
+                        query.page(), query.pageSize(),
+                        query.keyword(), query.sortOrder()),
+                users.checkAndGet());
     }
 
     @PutMapping
     @RequirePermission(PermissionEnum.SEMANTIC_COLUMN_UPDATE)
-    public Result<Boolean> updateColumnSemantic(
+    public ScalarVo<Boolean> updateColumnSemantic(
             @PathVariable @NotBlank String tableName,
             @Valid @RequestBody ColumnSemanticUpdateRequest request) {
-        columnSemanticService.updateColumnSemantic(tableName, request);
-        return Result.success(true);
+        columnSemanticService.updateColumnSemantic(tableName, request, users.checkAndGet());
+        return new ScalarVo<>(true);
     }
 
     @DeleteMapping
     @RequirePermission(PermissionEnum.SEMANTIC_COLUMN_UPDATE)
-    public Result<Boolean> resetColumnSemantic(
+    public ScalarVo<Boolean> resetColumnSemantic(
             @PathVariable @NotBlank String tableName,
             @RequestParam @NotNull @Min(1) Integer datasourceId,
             @RequestParam @NotBlank String columnName) {
-        columnSemanticService.resetColumnSemantic(datasourceId, tableName, columnName);
-        return Result.success(true);
+        columnSemanticService.resetColumnSemantic(
+                datasourceId, tableName, columnName, users.checkAndGet());
+        return new ScalarVo<>(true);
     }
 
     @DeleteMapping("/batch")
     @RequirePermission(PermissionEnum.SEMANTIC_COLUMN_UPDATE)
-    public Result<Integer> resetColumnSemantics(
+    public ScalarVo<Integer> resetColumnSemantics(
             @PathVariable @NotBlank String tableName,
             @Valid @RequestBody BatchResetColumnSemanticRequest request) {
-        return Result.success(
+        return new ScalarVo<>(
                 columnSemanticService.resetColumnSemantics(
-                        request.datasourceId(), tableName, request.columnNames()));
+                        request.datasourceId(),
+                        tableName,
+                        request.columnNames(),
+                        users.checkAndGet()));
     }
 }

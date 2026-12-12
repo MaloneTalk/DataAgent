@@ -18,7 +18,6 @@
 package io.github.malonetalk.model.converter;
 
 import io.github.malonetalk.common.SemanticConstants;
-import io.github.malonetalk.entity.LogicalTableRelation;
 import io.github.malonetalk.enums.LogicalTableRelationType;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.model.bo.JoinPathResultBo.ColumnPair;
@@ -27,6 +26,7 @@ import io.github.malonetalk.model.bo.LogicalTableRelationResponse;
 import io.github.malonetalk.model.bo.RelationStatusBo;
 import io.github.malonetalk.model.dto.BindLogicalTableRelationRequest;
 import io.github.malonetalk.model.dto.UpdateLogicalTableRelationRequest;
+import io.github.malonetalk.model.po.LogicalTableRelation;
 import io.github.malonetalk.utils.RequestAssertUtils;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.lang.annotation.ElementType;

@@ -16,7 +16,8 @@
  -->
 
 <script setup lang="ts">
-  import { computed, nextTick, reactive, ref, watch } from 'vue';
+  import { computed, nextTick, ref, watch } from 'vue';
+  import { usePagedList } from '@/composables/usePagedList';
   import { ElMessage } from 'element-plus';
   import {
     getPhysicalTableCandidatePage,
@@ -40,15 +41,25 @@
     set: value => emit('update:modelValue', value),
   });
 
-  const loading = ref(false);
   const submitting = ref(false);
   const keyword = ref('');
-  const rows = ref<PhysicalTableCandidateResponse[]>([]);
   const selectedTableNameSet = ref<Set<string>>(new Set());
-  const page = reactive({
-    page: 1,
-    pageSize: 10,
-    total: 0,
+  const {
+    rows,
+    page,
+    loading,
+    loadPage: loadCandidates,
+    invalidate,
+    handlePageChange,
+    handleSizeChange,
+  } = usePagedList<PhysicalTableCandidateResponse>(async pagination => {
+    if (props.datasourceId === null) return { items: [], total: 0 };
+    return getPhysicalTableCandidatePage({
+      datasourceId: props.datasourceId,
+      ...pagination,
+      keyword: keyword.value.trim() || undefined,
+      sortOrder: 'asc',
+    });
   });
   const syncTableRef = ref();
 
@@ -61,7 +72,9 @@
     page.total = 0;
   };
 
+  let restoringSelection = false;
   const syncCurrentPageSelection = async () => {
+    restoringSelection = true;
     await nextTick();
     syncTableRef.value?.clearSelection?.();
     rows.value.forEach(row => {
@@ -70,50 +83,16 @@
         selectedTableNameSet.value.has(row.tableName.trim().toLowerCase()),
       );
     });
+    restoringSelection = false;
   };
 
-  const loadCandidates = async () => {
-    if (props.datasourceId === null) {
-      rows.value = [];
-      page.total = 0;
-      return;
-    }
-    loading.value = true;
-    try {
-      const pageData = await getPhysicalTableCandidatePage({
-        datasourceId: props.datasourceId,
-        page: page.page,
-        pageSize: page.pageSize,
-        keyword: keyword.value.trim() || undefined,
-        sortOrder: 'asc',
-      });
-      rows.value = pageData.items;
-      page.total = pageData.total;
-      await syncCurrentPageSelection();
-    } catch (err) {
-      rows.value = [];
-      page.total = 0;
-      ElMessage.error((err as Error).message);
-    } finally {
-      loading.value = false;
-    }
-  };
+  watch(rows, syncCurrentPageSelection);
 
   const handleSelectionChange = (selection: PhysicalTableCandidateResponse[]) => {
+    if (restoringSelection) return;
     const currentPageNames = rows.value.map(item => item.tableName.trim().toLowerCase());
     currentPageNames.forEach(name => selectedTableNameSet.value.delete(name));
     selection.forEach(item => selectedTableNameSet.value.add(item.tableName.trim().toLowerCase()));
-  };
-
-  const handlePageChange = async (currentPage: number) => {
-    page.page = currentPage;
-    await loadCandidates();
-  };
-
-  const handleSizeChange = async (pageSize: number) => {
-    page.pageSize = pageSize;
-    page.page = 1;
-    await loadCandidates();
   };
 
   const handleConfirm = async () => {
@@ -142,6 +121,7 @@
     () => props.modelValue,
     async currentVisible => {
       if (!currentVisible) {
+        invalidate();
         return;
       }
       resetState();
@@ -157,9 +137,9 @@
         v-model="keyword"
         clearable
         placeholder="按表或视图名搜索"
-        @keyup.enter="loadCandidates"
+        @keyup.enter="handlePageChange(1)"
       />
-      <el-button @click="loadCandidates">查询</el-button>
+      <el-button @click="handlePageChange(1)">查询</el-button>
     </div>
 
     <el-table

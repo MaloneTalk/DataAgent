@@ -24,15 +24,15 @@ import java.util.List;
 /** 角色业务契约；实现与事务边界位于 impl 包。 */
 public interface SysRoleService {
 
-    /** 读取全部业务记录。 */
+    /** 返回全部角色的名称和描述等业务信息，供角色管理及用户角色选择使用；入口负责读取或分配角色权限。 */
     List<RoleBo> listAll();
 
-    /** 校验业务输入并创建角色记录。 */
+    /** 检查角色名称未被占用后创建角色，返回持久化后的角色信息；新角色不自动获得功能或数据权限。 */
     RoleBo create(RoleRequest request);
 
-    /** 校验业务约束并更新角色记录。 */
+    /** 要求角色存在且新名称未被其他角色占用，更新名称和描述后返回角色信息；不修改其授权。 */
     RoleBo update(Integer id, RoleRequest request);
 
-    /** 检查关联约束后删除角色记录。 */
+    /** 锁定角色并确认没有用户引用后，在同一事务内清除其所有授权并删除角色；仍被使用时拒绝删除。 */
     void delete(Integer id);
 }

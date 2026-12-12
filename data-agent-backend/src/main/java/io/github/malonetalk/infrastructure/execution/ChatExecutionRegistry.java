@@ -19,6 +19,8 @@ package io.github.malonetalk.infrastructure.execution;
 
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.model.bo.ExecutionHandle;
+import io.github.malonetalk.model.bo.ExecutionHandle.QueryHandle;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -93,13 +95,14 @@ public class ChatExecutionRegistry {
     }
 
     /** 将 JDBC 语句纳入执行取消链；没有聊天执行上下文时仍返回可关闭的独立查询句柄。 */
-    public static QueryTask track(Optional<Execution> execution, PreparedStatement statement) {
+    public static QueryHandle track(
+            Optional<? extends ExecutionHandle> execution, PreparedStatement statement) {
         return execution
-                .map(value -> value.track(statement))
+                .map(value -> (QueryHandle) value.track(statement))
                 .orElseGet(() -> new QueryTask(statement, Optional.empty()));
     }
 
-    public final class Execution implements AutoCloseable {
+    public final class Execution implements ExecutionHandle, AutoCloseable {
         private final String sessionId;
         private final String executionId;
         private final Set<QueryTask> tasks = new HashSet<>();
@@ -124,7 +127,7 @@ public class ChatExecutionRegistry {
                 throw BusinessErrorBuilder.forType(ErrorType.REQUEST_CANCELLED).toException();
         }
 
-        private synchronized QueryTask track(PreparedStatement statement) {
+        public synchronized QueryTask track(PreparedStatement statement) {
             if (cancelled || closed)
                 throw BusinessErrorBuilder.forType(ErrorType.REQUEST_CANCELLED).toException();
             var task = new QueryTask(statement, Optional.of(this));
@@ -179,7 +182,7 @@ public class ChatExecutionRegistry {
         }
     }
 
-    public static final class QueryTask implements AutoCloseable {
+    public static final class QueryTask implements QueryHandle {
         private final PreparedStatement statement;
         private final Optional<Execution> execution;
         private final CountDownLatch finished = new CountDownLatch(1);

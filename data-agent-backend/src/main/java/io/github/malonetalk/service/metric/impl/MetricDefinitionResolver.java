@@ -21,8 +21,6 @@ import static io.github.malonetalk.helper.sql.SqlExpressionHelper.hasDatabaseQua
 import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 import static org.springframework.util.StringUtils.hasText;
 
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.enums.MetricValueType;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
@@ -37,7 +35,9 @@ import io.github.malonetalk.model.bo.MetricDependencyGraphBo.Node;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.converter.MetricConverter;
+import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.MetricInfoPo;
+import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.utils.JsonUtils;
 import io.github.malonetalk.utils.Sha256Utils;
 import java.math.BigDecimal;

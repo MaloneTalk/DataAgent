@@ -20,9 +20,6 @@ package io.github.malonetalk.service.semantic.impl;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import io.github.malonetalk.convertor.SemanticConverter;
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
@@ -31,10 +28,13 @@ import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.ColumnPromptResponse;
 import io.github.malonetalk.model.bo.ColumnSemanticResponse;
 import io.github.malonetalk.model.bo.PageResponse;
+import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.converter.SemanticConverter;
 import io.github.malonetalk.model.dto.ColumnSemanticPageQuery;
 import io.github.malonetalk.model.dto.ColumnSemanticUpdateRequest;
-import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.permission.DataPermissionService;
 import io.github.malonetalk.service.semantic.ColumnSemanticService;
@@ -58,14 +58,14 @@ public class ColumnSemanticServiceImpl implements ColumnSemanticService {
 
     private final DatasourceQueryService datasourceService;
     private final DataPermissionService dataPermissions;
-    private final UserContextHolder holder;
     private final TableInfoMapper tableInfoMapper;
     private final ColumnSemanticInfoMapper columnSemanticInfoMapper;
     private final SemanticMergeService semanticMergeService;
     private final SemanticConverter semanticConverter;
 
     @Override
-    public PageResponse<ColumnSemanticResponse> getColumnPage(ColumnSemanticPageQuery query) {
+    public PageResponse<ColumnSemanticResponse> getColumnPage(
+            ColumnSemanticPageQuery query, UserContextBo user) {
         SemanticUtils.requireDatasourceId(query.datasourceId());
         String normalizedTableName =
                 SemanticUtils.requireTrimmed(
@@ -87,7 +87,7 @@ public class ColumnSemanticServiceImpl implements ColumnSemanticService {
                                 SemanticUtils.trimToNull(query.keyword()),
                                 query.sortOrder()),
                         sortDescending,
-                        dataPermissions.roleScope(holder.checkAndGet()).orElse(null));
+                        dataPermissions.roleScope(user).orElse(null));
         List<ColumnSemanticResponse> responses =
                 page.getRecords().stream()
                         .map(
@@ -99,7 +99,8 @@ public class ColumnSemanticServiceImpl implements ColumnSemanticService {
     }
 
     @Override
-    public void updateColumnSemantic(String tableName, ColumnSemanticUpdateRequest request) {
+    public void updateColumnSemantic(
+            String tableName, ColumnSemanticUpdateRequest request, UserContextBo user) {
         requireDatasource(request.datasourceId());
         String normalizedTableName =
                 SemanticUtils.normalizeObjectName(
@@ -109,7 +110,7 @@ public class ColumnSemanticServiceImpl implements ColumnSemanticService {
                         request.columnName(), "Missing columnName for column semantic update.");
         String normalizedColumnName = columnName.toLowerCase(Locale.ROOT);
         requireColumnAccess(
-                request.datasourceId(), normalizedTableName, List.of(normalizedColumnName));
+                request.datasourceId(), normalizedTableName, List.of(normalizedColumnName), user);
         ColumnInfo existing =
                 columnSemanticInfoMapper.selectByDatasourceIdAndTableNameAndColumnName(
                         request.datasourceId(), normalizedTableName, normalizedColumnName);
@@ -146,9 +147,10 @@ public class ColumnSemanticServiceImpl implements ColumnSemanticService {
 
     @Transactional
     @Override
-    public void resetColumnSemantic(Integer datasourceId, String tableName, String columnName) {
+    public void resetColumnSemantic(
+            Integer datasourceId, String tableName, String columnName, UserContextBo user) {
         requireDatasource(datasourceId);
-        requireColumnAccess(datasourceId, tableName, List.of(columnName));
+        requireColumnAccess(datasourceId, tableName, List.of(columnName), user);
         ColumnInfo existing =
                 columnSemanticInfoMapper.selectByDatasourceIdAndTableNameAndColumnName(
                         datasourceId, tableName, columnName);
@@ -163,7 +165,7 @@ public class ColumnSemanticServiceImpl implements ColumnSemanticService {
     @Transactional
     @Override
     public int resetColumnSemantics(
-            Integer datasourceId, String tableName, List<String> columnNames) {
+            Integer datasourceId, String tableName, List<String> columnNames, UserContextBo user) {
         requireDatasource(datasourceId);
         String normalizedTableName =
                 SemanticUtils.requireTrimmed(
@@ -180,7 +182,7 @@ public class ColumnSemanticServiceImpl implements ColumnSemanticService {
                                                 "Missing columnName for batch column semantic"
                                                         + " reset."))
                         .collect(Collectors.toCollection(LinkedHashSet::new));
-        requireColumnAccess(datasourceId, normalizedTableName, normalizedColumnNames);
+        requireColumnAccess(datasourceId, normalizedTableName, normalizedColumnNames, user);
         List<ColumnInfo> matchedColumns =
                 columnSemanticInfoMapper
                         .selectByDatasourceIdAndTableName(datasourceId, normalizedTableName)
@@ -252,8 +254,8 @@ public class ColumnSemanticServiceImpl implements ColumnSemanticService {
     }
 
     private void requireColumnAccess(
-            Integer datasourceId, String table, Collection<String> columns) {
-        var scope = dataPermissions.loadScope(holder.checkAndGet(), datasourceId);
+            Integer datasourceId, String table, Collection<String> columns, UserContextBo user) {
+        var scope = dataPermissions.loadScope(user, datasourceId);
         if (!scope.canColumns(table, columns)) {
             throw BusinessErrorBuilder.forType(ErrorType.FORBIDDEN).toException();
         }

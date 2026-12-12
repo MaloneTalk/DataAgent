@@ -30,6 +30,7 @@ import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.infrastructure.python.PythonProcessRunner;
 import io.github.malonetalk.model.bo.PythonExecutionResultBo;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
+import io.github.malonetalk.model.bo.ResultExportFormat;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.converter.ResultPreviewConverter;
@@ -41,7 +42,6 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -50,7 +50,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 @Component
 public class ExecutePythonTool implements DataAgentTool {
-    private static final Set<String> OUTPUT_FORMATS = Set.of("csv", "xlsx", "json");
     private final MetricClarificationService clarification;
     private final PermissionService permissions;
     private final ToolExceptionMapper toolExceptionMapper;
@@ -132,7 +131,7 @@ public class ExecutePythonTool implements DataAgentTool {
                         .filter(value -> !value.isEmpty())
                         .map(value -> value.toLowerCase(Locale.ROOT));
         if (format.isPresent()) {
-            if (!OUTPUT_FORMATS.contains(format.orElseThrow()))
+            if (!ResultExportFormat.SUPPORTED.contains(format.orElseThrow()))
                 throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                         .message("output_format must be csv, xlsx or json.")
                         .toException();

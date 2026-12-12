@@ -19,31 +19,33 @@ package io.github.malonetalk.service.csv;
 
 import io.github.malonetalk.model.bo.CsvImportBo;
 import io.github.malonetalk.model.bo.CsvImportPageBo;
+import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.dto.CsvImportConfirmDto;
 import io.github.malonetalk.model.dto.CsvParseOptions;
 import org.springframework.web.multipart.MultipartFile;
 
-/** 面向用户的 CSV 上传、确认、查询、重试和删除业务入口。 */
+/** 面向用户的 CSV 任务入口；user 必须来自已认证入口，功能权限由入口检查，服务再校验任务归属或表授权。 */
 public interface CsvImportService {
 
-    /** 保存并预览新上传文件，登记待确认任务；失败时补偿删除暂存文件。 */
-    CsvImportBo preview(MultipartFile file, CsvParseOptions options) throws Exception;
+    /** 验证已启用的 CSV 托管数据源并保存上传文件，登记以 user 为创建人的 PREVIEWED 任务，返回字段及样例行；失败时补偿删除暂存文件。 */
+    CsvImportBo preview(UserContextBo user, MultipartFile file, CsvParseOptions options)
+            throws Exception;
 
-    /** 在任务仍可预览时重新解析原文件，并以状态条件更新解析选项与字段。 */
-    CsvImportBo repreview(String id, CsvParseOptions options) throws Exception;
+    /** 校验 user 可访问任务且状态为 PREVIEWED 或 IMPORT_FAILED、文件尚未过期，按新 options 重新预览并有条件更新解析配置。 */
+    CsvImportBo repreview(UserContextBo user, String id, CsvParseOptions options) throws Exception;
 
-    /** 校验字段后原子登记新导入批次；重复或并发确认返回已提交任务，不重复建批次。 */
-    CsvImportBo confirm(String id, CsvImportConfirmDto request);
+    /** 校验 user 的任务访问权、待确认状态及字段配置，原子登记以 user 为提交人的新 QUEUED 批次；重复或并发确认复用已提交结果。 */
+    CsvImportBo confirm(UserContextBo user, String id, CsvImportConfirmDto request);
 
-    /** 读取当前用户有权查看的导入任务详情，不重新解析文件内容。 */
-    CsvImportBo get(String id);
+    /** 要求 user 为超级管理员、任务创建者或具有当前物理表授权后返回任务详情；不重新解析 CSV，也不返回预览行。 */
+    CsvImportBo get(UserContextBo user, String id);
 
-    /** 按创建者和当前表授权范围分页列出可见的导入任务。 */
-    CsvImportPageBo list(int page, int pageSize);
+    /** 按创建时间倒序返回 user 自建或具有表授权的任务，超级管理员可见全部；页码至少为 1，每页数量限制在 1 至 100。 */
+    CsvImportPageBo list(UserContextBo user, int page, int pageSize);
 
-    /** 为可重试任务登记新的同步批次，保留已导入的物理数据和原始创建者。 */
-    void retrySync(String id);
+    /** 校验 user 可访问处于 DATA_READY 或 SYNC_FAILED 的任务，登记新的同步批次及提交人；保留已导入物理表和原创建者。 */
+    void retrySync(UserContextBo user, String id);
 
-    /** 协调删除预留、事务外文件及物理表清理和最终元数据删除；失败保留可恢复状态。 */
-    void delete(String id) throws Exception;
+    /** 校验 user 的任务访问权后，协调删除预留、事务外物理表及文件清理和元数据删除；清理失败记录 DELETE_FAILED，便于重试。 */
+    void delete(UserContextBo user, String id) throws Exception;
 }

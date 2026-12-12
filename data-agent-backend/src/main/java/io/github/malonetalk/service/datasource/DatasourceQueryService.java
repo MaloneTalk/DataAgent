@@ -25,21 +25,21 @@ import java.util.Optional;
 /** 数据源查询业务契约；实现与事务边界位于 impl 包。 */
 public interface DatasourceQueryService {
 
-    /** 读取指定 ID 的记录；不存在时抛出资源不存在异常。 */
+    /** 按 ID 读取数据源完整连接配置；不存在时抛出资源不存在错误，调用方负责访问授权及所需启停状态检查。 */
     DatasourcePo requireById(Integer id);
 
-    /** 查询全部业务记录，保持业务定义的排序。 */
+    /** 按创建时间倒序返回全部数据源配置，包含启用和停用记录；不按当前用户授权过滤。 */
     List<DatasourcePo> findAll();
 
-    /** 按 ID 查询记录，返回约定的业务数据。 */
+    /** 按 ID 查找数据源连接配置，ID 为空或记录不存在时返回 empty；不检查当前用户权限和数据源启用状态。 */
     Optional<DatasourcePo> findById(Integer id);
 
-    /** 按状态查询业务记录。 */
+    /** 按持久化状态编码筛选数据源并按创建时间倒序返回；用于获取启用或停用数据源，不执行用户权限过滤。 */
     List<DatasourcePo> findByStatus(String status);
 
-    /** 批量读取指定 ID 中已启用的数据源；空集合直接返回空结果。 */
+    /** 返回候选 ID 集合中已启用的数据源配置，忽略不存在或停用的记录；空集合直接返回空结果，不能扩大为全量查询。 */
     List<DatasourcePo> findActiveByIds(Collection<Integer> ids);
 
-    /** 按数据源类型查询记录。 */
+    /** 按数据源类型编码筛选配置并按创建时间倒序返回，保留原启停状态；调用方负责授权范围过滤。 */
     List<DatasourcePo> findByType(String type);
 }

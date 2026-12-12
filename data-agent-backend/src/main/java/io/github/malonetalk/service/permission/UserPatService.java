@@ -26,15 +26,15 @@ import java.util.Optional;
 /** 个人访问令牌业务契约；实现与事务边界位于 impl 包。 */
 public interface UserPatService {
 
-    /** 创建本人访问令牌；只在创建结果中返回一次明文。 */
+    /** 为入口已确认的本人 userId 创建访问令牌，校验名称、有效期及活跃令牌数量上限；仅创建结果返回一次明文。 */
     UserPatCreateResultBo create(Integer userId, UserPatCreateDto request);
 
-    /** 列出指定用户的个人访问令牌，不返回令牌明文。 */
+    /** 按创建时间倒序列出本人令牌的前缀、有效期、吊销和使用时间；入口须绑定本人 userId，不返回明文或哈希。 */
     List<UserPatBo> list(Integer userId);
 
-    /** 吊销本人持有的指定令牌。 */
+    /** 校验令牌属于 userId 后登记吊销时间；重复吊销幂等，令牌不存在或属于他人时统一返回资源不存在。 */
     void revoke(Integer userId, Long id);
 
-    /** 验证令牌有效性并更新使用信息；无效凭据返回 empty。 */
+    /** 校验令牌格式、哈希、有效期和吊销状态，成功时返回令牌业务信息并节流更新使用时间；无效令牌返回 empty，账号状态由认证入口另查。 */
     Optional<UserPatBo> authenticate(String rawToken);
 }

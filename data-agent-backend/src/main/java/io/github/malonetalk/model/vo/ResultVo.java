@@ -55,7 +55,12 @@ public class ResultVo<T extends BaseVo> implements Serializable {
 
     /** 复制已构造的完整错误描述，不重新选择状态或文案；错误响应的 data 恒为 null。 */
     public static <T extends BaseVo> ResultVo<T> error(ErrorResponse error) {
+        return error(error, null);
+    }
+
+    /** 字段校验失败保留 data 中的错误数组。 */
+    public static <T extends BaseVo> ResultVo<T> error(ErrorResponse error, T data) {
         return new ResultVo<>(
-                error.code(), error.errorCode().name(), error.message(), error.hint(), null);
+                error.code(), error.errorCode().name(), error.message(), error.hint(), data);
     }
 }

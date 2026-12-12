@@ -19,12 +19,12 @@ package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.helper.session.SessionAccessHelper;
 import io.github.malonetalk.model.bo.SessionInfo;
 import io.github.malonetalk.model.bo.TurnItem;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.vo.ListVo;
 import io.github.malonetalk.model.vo.ScalarVo;
+import io.github.malonetalk.service.permission.SessionOwnershipService;
 import io.github.malonetalk.service.session.SessionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -40,14 +40,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/agent")
 public class AgentSessionController {
     private final SessionService sessions;
-    private final SessionAccessHelper access;
+    private final SessionOwnershipService access;
     private final UserContextHolder users;
 
     @GetMapping("/session/{sessionId}/history")
     @RequirePermission(PermissionEnum.ANALYSIS_SESSION_READ)
     public ListVo<TurnItem> getSessionHistory(@PathVariable String sessionId) {
         return new ListVo<>(
-                sessions.getSessionHistory(sessionId, access.readScope(users.checkAndGet())));
+                sessions.getSessionHistory(
+                        sessionId, access.readScope(users.checkAndGet()), users.checkAndGet()));
     }
 
     @GetMapping("/sessions")

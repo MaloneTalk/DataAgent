@@ -22,6 +22,6 @@ import io.github.malonetalk.spi.TableDeletionParticipant;
 /** 表列授权清理业务契约；实现与事务边界位于 impl 包。 */
 public interface TablePermissionCleanupService extends TableDeletionParticipant {
 
-    /** 清理本领域持有的表元数据；由删除协调者提供事务和锁边界。 */
+    /** 删除指定数据源及物理表对应的角色表授权与隐藏列；由表删除协调者提供事务、数据源锁和访问授权。 */
     void removeMetadata(Integer datasourceId, String tableName);
 }

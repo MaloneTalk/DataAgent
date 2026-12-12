@@ -22,6 +22,7 @@ import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.converter.CsvImportConverter;
 import io.github.malonetalk.model.dto.CsvImportConfirmDto;
 import io.github.malonetalk.model.dto.CsvParseOptions;
+import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.vo.BooleanVo;
 import io.github.malonetalk.model.vo.CsvImportPageVo;
 import io.github.malonetalk.model.vo.CsvImportVo;
@@ -47,6 +48,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class CsvImportController {
     private final CsvImportService service;
     private final CsvImportConverter converter;
+    private final UserContextHolder holder;
 
     @PostMapping("/preview")
     @RequirePermission(PermissionEnum.DATA_CSV_IMPORT)
@@ -59,6 +61,7 @@ public class CsvImportController {
             throws Exception {
         return converter.toVo(
                 service.preview(
+                        holder.checkAndGet(),
                         file,
                         CsvParseOptions.builder()
                                 .encoding(encoding)
@@ -72,7 +75,7 @@ public class CsvImportController {
     @RequirePermission(PermissionEnum.DATA_CSV_IMPORT)
     public CsvImportVo repreview(
             @PathVariable String id, @Valid @RequestBody CsvParseOptions options) throws Exception {
-        return converter.toVo(service.repreview(id, options));
+        return converter.toVo(service.repreview(holder.checkAndGet(), id, options));
     }
 
     @PostMapping("/{id}/confirm")
@@ -80,7 +83,7 @@ public class CsvImportController {
     @RequirePermission({PermissionEnum.DATA_CSV_IMPORT, PermissionEnum.SEMANTIC_TABLE_SYNC})
     public CsvImportVo confirm(
             @PathVariable String id, @Valid @RequestBody CsvImportConfirmDto request) {
-        return converter.toVo(service.confirm(id, request));
+        return converter.toVo(service.confirm(holder.checkAndGet(), id, request));
     }
 
     @GetMapping("/{id}")
@@ -92,7 +95,7 @@ public class CsvImportController {
             },
             anyOf = true)
     public CsvImportVo get(@PathVariable String id) {
-        return converter.toVo(service.get(id));
+        return converter.toVo(service.get(holder.checkAndGet(), id));
     }
 
     @GetMapping
@@ -106,21 +109,21 @@ public class CsvImportController {
     public CsvImportPageVo list(
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int pageSize) {
-        return converter.toVo(service.list(page, pageSize));
+        return converter.toVo(service.list(holder.checkAndGet(), page, pageSize));
     }
 
     @PostMapping("/{id}/sync")
     @ResponseStatus(HttpStatus.ACCEPTED)
     @RequirePermission({PermissionEnum.DATA_CSV_IMPORT, PermissionEnum.SEMANTIC_TABLE_SYNC})
     public BooleanVo sync(@PathVariable String id) {
-        service.retrySync(id);
+        service.retrySync(holder.checkAndGet(), id);
         return BooleanVo.TRUE;
     }
 
     @DeleteMapping("/{id}")
     @RequirePermission(PermissionEnum.DATA_CSV_DELETE)
     public BooleanVo delete(@PathVariable String id) throws Exception {
-        service.delete(id);
+        service.delete(holder.checkAndGet(), id);
         return BooleanVo.TRUE;
     }
 }

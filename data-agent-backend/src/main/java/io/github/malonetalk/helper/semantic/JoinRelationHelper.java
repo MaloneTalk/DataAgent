@@ -19,15 +19,15 @@ package io.github.malonetalk.helper.semantic;
 
 import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.LogicalTableRelation;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.enums.LogicalTableRelationType;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.model.bo.JoinPathResultBo.ColumnPair;
 import io.github.malonetalk.model.bo.JoinPathResultBo.JoinStep;
 import io.github.malonetalk.model.bo.RelationStatusBo;
 import io.github.malonetalk.model.converter.LogicalRelationConverter;
+import io.github.malonetalk.model.po.ColumnInfo;
+import io.github.malonetalk.model.po.LogicalTableRelation;
+import io.github.malonetalk.model.po.TableInfo;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;

@@ -37,6 +37,19 @@ a new result reference. No Python script is needed just to export an existing re
 - Optional `output_format` (`csv`, `xlsx`, or `json`) exports the new calculation result; use `export_table(result_id, title)` when only a CSV of an existing result is needed.
 - Python and export tools are available only in built-in chat, not through REST or the CLI.
 
+## Charts
+
+- Call `generate_chart` with an existing nontruncated `result_id` and its real field names. Supported types are `bar`, `line`, `pie`, `scatter`, `combo`, `stacked_bar`, `horizontal_bar`, `heatmap`, and `waterfall`.
+- Keep top-level fields in snake_case (`chart_type`, `x_field`, `y_fields`, `series_field`). The optional nested `options` object uses camelCase. Do not pass raw data, JavaScript, or arbitrary ECharts configuration.
+- For `combo`, `options.lineFields` must be a nonempty proper subset of `y_fields`: those metrics use lines on the right axis, and all others use bars on the left axis. Optional `series_field` grouping is supported, with groups multiplied by metrics capped at 20 series. Choose and label metrics with their units in mind.
+- `stacked_bar` puts all rendered series in the same stack; only stack measures whose units and business meanings allow addition. `horizontal_bar` swaps the category and value axes while `x_field` still names the category column.
+- For `heatmap`, use `x_field` and `options.heatmapYField` as the two category columns, and exactly one numeric `y_fields` entry. The second category axis does not replace the numeric metric. Do not use `series_field`. Each coordinate pair must be unique after conversion to displayed strings. Missing combinations and NULL values remain empty, not zero. The heatmap is one series even when its second dimension has more than 20 categories.
+- Calculate retention rates or correlation coefficients in SQL/Python before plotting them. Chart generation does not compute business metrics.
+- For `waterfall`, use one numeric `y_fields` entry, no `series_field`, and preserve the snapshot row order. Optional `options.totalField` names a boolean or numeric 0/1 column distinct from `x_field` and `y_fields`: true/1 is an absolute cumulative value; false/0 is an increase or decrease. Without this field, all rows are changes accumulated from zero. The chart adds no total row and performs no business attribution; it only computes drawing offsets.
+- `options.referenceLines` accepts at most 10 entries `{field, type, value?, label?}`. Types are `constant`, `average`, `min`, and `max`; `constant` requires `value`, and all other types prohibit it. Statistics apply to each individual rendered series, not a stacked total. Pie and heatmap do not support reference lines; waterfall allows only constant lines on cumulative values.
+- `options.dataZoom` defaults to false and is not supported for pie charts. All charts remain subject to the 2000-row and 256-KiB limits; charts with grouped metrics may render at most 20 series.
+- Pass the resulting chart reference into reports. Chat and report rendering both use ECharts 6.1.0; chart rows are loaded for display rather than stored in conversation history.
+
 ## Notes
 
 - Only SELECT queries are supported, no modification operations

@@ -25,13 +25,13 @@ import java.util.function.Predicate;
 /** CSV 导入库的物理表写入与清理能力。 */
 public interface CsvTableImportService {
 
-    /** 验证原文件并为当前批次建表、分批写入，返回数据行数；已提交批次由失败补偿整表清理。 */
+    /** 校验原 CSV 哈希与任务数据源归属，为当前批次建表并分批写入，向 progress 回报累计行数并返回总行数；失败后的整表补偿由调用方负责。 */
     long importTable(CsvImportPo task, DatasourcePo datasource, LongConsumer progress)
             throws Exception;
 
     /** 验证任务的数据源归属后幂等删除其系统生成的物理表。 */
     void drop(CsvImportPo task, DatasourcePo datasource) throws Exception;
 
-    /** 发现系统命名空间内的候选表，在删除前逐一重查注册状态，避免误删并发新建表。 */
+    /** 扫描指定托管数据源中系统命名的候选表，在删除前用 registered 逐一重查任务登记状态，仅删除未登记表以保护并发导入。 */
     void dropOrphanTables(DatasourcePo datasource, Predicate<String> registered) throws Exception;
 }

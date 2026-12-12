@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.model.bo;
 
+import io.github.malonetalk.model.vo.BaseVo;
 import java.util.List;
 
 public record SyncTableSemanticsResponse(
@@ -28,4 +29,5 @@ public record SyncTableSemanticsResponse(
         int reactivatedColumns,
         int updatedColumns,
         int missingColumnsMarked,
-        List<SyncTableResult> results) {}
+        List<SyncTableResult> results)
+        implements BaseVo {}

@@ -17,13 +17,13 @@
  */
 package io.github.malonetalk.controller.advice;
 
-import io.github.malonetalk.common.Result;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorResponse;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.exception.ExceptionResponseMapper;
 import io.github.malonetalk.model.bo.FieldValidationError;
 import io.github.malonetalk.model.vo.BaseVo;
+import io.github.malonetalk.model.vo.ListVo;
 import io.github.malonetalk.model.vo.ResultVo;
 import jakarta.validation.ConstraintViolationException;
 import java.util.List;
@@ -45,8 +45,6 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 /**
  * HTTP 全局异常处理入口，统一输出数字 code、业务 errorCode、失败原因 message 和恢复建议 hint。
  *
- * <p>灰度期说明：字段校验失败仍返回旧版 {@link Result}——前端依赖 {@code data} 中的字段错误数组；
- * 其余异常已迁移到 {@link ResultVo}。待前端适配字段校验结构后，校验分支再一并迁移。
  */
 @RestControllerAdvice
 @Slf4j
@@ -67,22 +65,23 @@ public class GlobalExceptionHandler {
         return response(ErrorType.BAD_REQUEST, resolveBadRequestMessage(exception));
     }
 
-    /** Bean Validation 的字段错误返回 VALIDATION_FAILED，并把字段错误放入 data（灰度期沿用旧结构）。 */
+    /** Bean Validation 的字段错误返回 VALIDATION_FAILED，并把字段错误放入 data。 */
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Result<Object>> handleMethodArgumentNotValid(
+    public ResponseEntity<ResultVo<ListVo<FieldValidationError>>> handleMethodArgumentNotValid(
             MethodArgumentNotValidException exception) {
         return validationResponse(toFieldValidationErrors(exception.getBindingResult()));
     }
 
     /** 表单或查询参数绑定错误同样按字段校验失败返回。 */
     @ExceptionHandler(BindException.class)
-    public ResponseEntity<Result<Object>> handleBindException(BindException exception) {
+    public ResponseEntity<ResultVo<ListVo<FieldValidationError>>> handleBindException(
+            BindException exception) {
         return validationResponse(toFieldValidationErrors(exception.getBindingResult()));
     }
 
     /** 方法参数上的约束校验失败需要从 propertyPath 中提取最后一级字段名。 */
     @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<Result<Object>> handleConstraintViolation(
+    public ResponseEntity<ResultVo<ListVo<FieldValidationError>>> handleConstraintViolation(
             ConstraintViolationException exception) {
         List<FieldValidationError> errors =
                 exception.getConstraintViolations().stream()
@@ -115,7 +114,8 @@ public class GlobalExceptionHandler {
     }
 
     /** 字段校验响应使用第一条错误作为主 message，完整字段错误列表放在 data。 */
-    private ResponseEntity<Result<Object>> validationResponse(List<FieldValidationError> errors) {
+    private ResponseEntity<ResultVo<ListVo<FieldValidationError>>> validationResponse(
+            List<FieldValidationError> errors) {
         String message =
                 errors.stream()
                         .findFirst()
@@ -123,7 +123,8 @@ public class GlobalExceptionHandler {
                         .orElse(INVALID_REQUEST_PARAMETERS);
         ErrorResponse error =
                 BusinessErrorBuilder.forType(ErrorType.VALIDATION_FAILED).message(message).build();
-        return ResponseEntity.status(error.code()).body(Result.error(error, errors));
+        return ResponseEntity.status(error.code())
+                .body(ResultVo.error(error, new ListVo<>(errors)));
     }
 
     /** 将 Spring BindingResult 转为前端稳定消费的字段错误结构。 */

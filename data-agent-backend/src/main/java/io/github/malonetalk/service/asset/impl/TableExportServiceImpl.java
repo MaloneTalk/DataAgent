@@ -19,30 +19,26 @@ package io.github.malonetalk.service.asset.impl;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import io.github.malonetalk.entity.TableExport;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
-import io.github.malonetalk.infrastructure.result.ResultExportFileStore;
 import io.github.malonetalk.mapper.TableExportMapper;
 import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.bo.QueryResult;
-import io.github.malonetalk.model.bo.ResultSnapshotMetadataBo;
 import io.github.malonetalk.model.bo.TableExportCommandBo;
 import io.github.malonetalk.model.bo.TableExportResource;
 import io.github.malonetalk.model.bo.TableExportResponse;
 import io.github.malonetalk.model.bo.TableExportResultBo;
-import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.converter.TableExportConverter;
 import io.github.malonetalk.model.dto.TableExportPageQuery;
+import io.github.malonetalk.model.po.TableExport;
+import io.github.malonetalk.properties.ResultSnapshotProperties;
 import io.github.malonetalk.service.asset.ResultSnapshotService;
 import io.github.malonetalk.service.asset.TableExportService;
-import io.github.malonetalk.service.session.SessionOwnershipService;
+import io.github.malonetalk.service.permission.SessionOwnershipService;
 import io.github.malonetalk.utils.RequestAssertUtils;
 import io.github.malonetalk.utils.SemanticUtils;
-import java.io.IOException;
-import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -54,11 +50,10 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class TableExportServiceImpl implements TableExportService {
     private static final int MAX_TITLE_LENGTH = 255;
-    private static final int MAX_EXPORT_ROWS = 10_000;
     private final TableExportMapper legacyExports;
     private final SessionOwnershipService ownership;
     private final ResultSnapshotService snapshots;
-    private final ResultExportFileStore files;
+    private final ResultSnapshotProperties properties;
     private final TableExportConverter converter;
 
     @Override
@@ -74,20 +69,11 @@ public class TableExportServiceImpl implements TableExportService {
         if (!Objects.equals(metadata.sessionId(), context.sessionId()))
             throw exportNotFound(snapshot.resultId());
         requireExportable(snapshot.result());
-        try {
-            var attachment =
-                    files.publishCsv(
-                            snapshot.resultId(),
-                            snapshot.result(),
-                            exportTitle(command.title()),
-                            () -> checkCancelled(context, metadata));
-            return new TableExportResultBo(
-                    converter.fromSnapshot(metadata, attachment),
-                    source.executedSql(),
-                    source.authorizedColumns());
-        } catch (IOException exception) {
-            throw writeFailed(exception);
-        }
+        var attachment = snapshots.publishCsv(snapshot, exportTitle(command.title()), context);
+        return new TableExportResultBo(
+                converter.fromSnapshot(metadata, attachment),
+                source.executedSql(),
+                source.authorizedColumns());
     }
 
     /** 不能把只有元数据或被截断的结果当作完整文件发布。 */
@@ -98,11 +84,11 @@ public class TableExportServiceImpl implements TableExportService {
                             "Export requires a complete, untruncated result. Aggregate or filter"
                                     + " the source query first.")
                     .toException();
-        if (result.rows().size() > MAX_EXPORT_ROWS)
+        if (result.rows().size() > properties.getMaxRows())
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                     .message(
                             "Export result exceeds "
-                                    + MAX_EXPORT_ROWS
+                                    + properties.getMaxRows()
                                     + " rows. Filter or aggregate the result before exporting.")
                     .toException();
     }
@@ -112,15 +98,6 @@ public class TableExportServiceImpl implements TableExportService {
         return resolved.length() > MAX_TITLE_LENGTH
                 ? resolved.substring(0, MAX_TITLE_LENGTH)
                 : resolved;
-    }
-
-    /** 文件转换沿用聊天取消信号；执行中到期的快照也不能发布新附件。 */
-    private void checkCancelled(ToolCallContext context, ResultSnapshotMetadataBo metadata) {
-        context.execution().ifPresent(execution -> execution.checkCancelled());
-        if (Thread.currentThread().isInterrupted())
-            throw BusinessErrorBuilder.forType(ErrorType.REQUEST_CANCELLED).toException();
-        if (!metadata.expiresAt().isAfter(LocalDateTime.now()))
-            throw BusinessErrorBuilder.forType(ErrorType.RESULT_UNAVAILABLE).toException();
     }
 
     @Override
@@ -143,7 +120,7 @@ public class TableExportServiceImpl implements TableExportService {
                                         sessionId == null || sessionId.equals(metadata.sessionId()))
                         .flatMap(
                                 metadata ->
-                                        files.listAttachments(metadata).stream()
+                                        snapshots.listAttachments(metadata).stream()
                                                 .map(
                                                         attachment ->
                                                                 converter.fromSnapshot(
@@ -185,20 +162,7 @@ public class TableExportServiceImpl implements TableExportService {
 
     @Override
     public void deleteAttachment(String resultId, String format, AccessScope scope) {
-        var metadata = snapshots.requireAccessible(resultId, scope);
-        ownership.requireOwnership(scope, metadata.sessionId());
-        try {
-            files.deleteAttachment(resultId, format);
-        } catch (IOException exception) {
-            throw writeFailed(exception);
-        }
-    }
-
-    private BusinessException writeFailed(IOException exception) {
-        return BusinessErrorBuilder.forType(ErrorType.OPERATION_FAILED)
-                .message("Failed to update result export file.")
-                .cause(exception)
-                .toException();
+        snapshots.deleteAttachment(resultId, format, scope);
     }
 
     private BusinessException exportNotFound(String id) {

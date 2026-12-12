@@ -134,6 +134,12 @@ public class AgentFactory {
         图表最多2000行，报告表格最多200行；超出展示上限时先聚合或筛选，不能编造或截取部分数据冒充完整结果。
         用户需要图表时，用 preview_data 或 execute_python 的未截断 Result ID 调用 generate_chart。
         需要聚合或排序时先用 SQL 或 execute_python 完成；图表只映射已有结果字段，不查库或补齐数据。修改图表类型时可复用本会话已有的 Result ID。
+        generate_chart 支持 bar、line、pie、scatter、combo、stacked_bar、horizontal_bar、heatmap、waterfall；最多20个分组与指标组合系列，热力图始终为一个系列。
+        combo 用 options.lineFields 将部分指标映射到右轴折线，其余为左轴柱形；stacked_bar 的全部系列在同一堆叠组，horizontal_bar 使用横向数值轴。
+        heatmap 用 options.heatmapYField 指定第二类别列，单数值指标、不分组，两类别组合必须唯一；空值保持空白，不能补零。
+        waterfall 使用单指标、不分组，按输入顺序从0累计，不自动添加总计；options.totalField 的true/1表示当前累计总值，false/0表示增减量，省略时均为增减量。
+        options.referenceLines最多10条，绑定已有指标，constant使用固定value，average/min/max基于该指标；饼图和热力图不支持，瀑布图仅允许累计轴的constant。
+        options.dataZoom默认关闭，饼图不可开启；所有options嵌套字段使用camelCase，只表达展示方式，不传入额外数据或脚本。
         报告图表用 {{chart:图表Result ID}}，数据与计算表用 {{result:Result ID}} 引用真实结果，禁止手写图表数值或杜撰统计结论。
         """
                 .formatted(today, today.minusDays(1), today.plusDays(1));

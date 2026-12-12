@@ -45,17 +45,15 @@ import io.github.malonetalk.controller.AgentController;
 import io.github.malonetalk.controller.AgentSessionController;
 import io.github.malonetalk.controller.SysRoleController;
 import io.github.malonetalk.controller.advice.GlobalExceptionHandler;
-import io.github.malonetalk.convertor.RoleConverter;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.ExceptionResponseMapper;
-import io.github.malonetalk.helper.session.SessionAccessHelper;
-import io.github.malonetalk.helper.session.SessionChartHelper;
 import io.github.malonetalk.mapper.RoleCapabilityMapper;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.mapper.SysRoleMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.mapper.UserSessionMapper;
+import io.github.malonetalk.model.converter.RoleConverter;
 import io.github.malonetalk.model.converter.SessionHistoryConverter;
 import io.github.malonetalk.model.converter.SessionSummaryConverter;
 import io.github.malonetalk.model.converter.SessionToolResultConverter;
@@ -69,9 +67,10 @@ import io.github.malonetalk.service.metric.MetricClarificationService;
 import io.github.malonetalk.service.permission.RolePermissionService;
 import io.github.malonetalk.service.permission.SysRoleService;
 import io.github.malonetalk.service.permission.impl.PermissionServiceImpl;
+import io.github.malonetalk.service.permission.impl.SessionOwnershipServiceImpl;
 import io.github.malonetalk.service.provenance.AnswerProvenanceService;
 import io.github.malonetalk.service.session.SessionDatasourceService;
-import io.github.malonetalk.service.session.impl.SessionOwnershipServiceImpl;
+import io.github.malonetalk.service.session.impl.SessionChartHelper;
 import io.github.malonetalk.service.session.impl.SessionServiceImpl;
 import io.github.malonetalk.utils.JwtUtils;
 import java.lang.reflect.Method;
@@ -123,21 +122,22 @@ class PermissionIntegrationTest {
                         database,
                         mock(SessionDatasourceService.class),
                         ownership,
-                        new SessionOwnershipServiceImpl(ownership),
+                        new SessionOwnershipServiceImpl(ownership, permissions),
                         mock(MetricClarificationService.class),
                         provenance,
                         new SessionHistoryConverter(new SessionToolResultConverter()),
                         new SessionSummaryConverter(),
-                        mock(SessionChartHelper.class),
-                        holder);
+                        mock(SessionChartHelper.class));
         var agent = mock(AgentServiceImpl.class, CALLS_REAL_METHODS);
         ReflectionTestUtils.setField(
-                agent, "ownership", new SessionOwnershipServiceImpl(ownership));
+                agent, "ownership", new SessionOwnershipServiceImpl(ownership, permissions));
         var mvc =
                 MockMvcBuilders.standaloneSetup(
                                 new AgentController(agent, holder),
                                 new AgentSessionController(
-                                        sessions, new SessionAccessHelper(permissions), holder))
+                                        sessions,
+                                        new SessionOwnershipServiceImpl(ownership, permissions),
+                                        holder))
                         .addInterceptors(new AuthInterceptor(permissions, jwt, holder))
                         .setControllerAdvice(
                                 new GlobalExceptionHandler(new ExceptionResponseMapper()),
@@ -175,6 +175,7 @@ class PermissionIntegrationTest {
         var jwt = mock(JwtUtils.class);
         when(jwt.parseUserId("valid")).thenReturn(7);
         var grants = mock(RolePermissionService.class);
+        var holder = new UserContextHolder();
         var permissions =
                 new PermissionServiceImpl(
                         users,
@@ -185,9 +186,9 @@ class PermissionIntegrationTest {
                                 new SysRoleController(
                                         mock(SysRoleService.class),
                                         Mappers.getMapper(RoleConverter.class),
-                                        grants))
-                        .addInterceptors(
-                                new AuthInterceptor(permissions, jwt, new UserContextHolder()))
+                                        grants,
+                                        holder))
+                        .addInterceptors(new AuthInterceptor(permissions, jwt, holder))
                         .setControllerAdvice(
                                 new GlobalExceptionHandler(new ExceptionResponseMapper()),
                                 new BaseVoResponseAdvice())
@@ -205,12 +206,15 @@ class PermissionIntegrationTest {
         mvc.perform(put("/api/sys/role/2/columns").content(columnBody)).andExpect(status().isOk());
         mvc.perform(put("/api/sys/role/2/data-scope").content(scopeBody))
                 .andExpect(status().isOk());
-        verify(grants).savePermissions(2, new SaveTablePermissionRequest(1, List.of("orders")));
+        var actor = Mappers.getMapper(UserConverter.class).toContextBo(storedUser);
+        verify(grants)
+                .savePermissions(actor, 2, new SaveTablePermissionRequest(1, List.of("orders")));
         verify(grants)
                 .saveColumnPermissions(
-                        2, new SaveColumnPermissionRequest(1, "orders", List.of("phone")));
+                        actor, 2, new SaveColumnPermissionRequest(1, "orders", List.of("phone")));
         verify(grants)
                 .saveDataScope(
+                        actor,
                         2,
                         new RoleDataScopeDto(
                                 1, List.of("orders"), Map.of("orders", List.of("phone"))));

@@ -18,10 +18,10 @@
 package io.github.malonetalk.infrastructure.result;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.malonetalk.config.properties.ResultSnapshotProperties;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.ChartSnapshotBo;
+import io.github.malonetalk.properties.ResultSnapshotProperties;
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;

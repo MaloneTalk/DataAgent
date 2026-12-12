@@ -17,6 +17,8 @@
 
 <script setup lang="ts">
   import { onMounted, ref } from 'vue';
+  import { toRefs } from 'vue';
+  import { usePagedList } from '@/composables/usePagedList';
   import { getDataEvidence, type DataEvidence } from '@/api/evidence';
   import ProvenancePanel from '@/views/chat/components/ProvenancePanel.vue';
 
@@ -26,32 +28,24 @@
 
   const sessionId = ref('');
   const answerId = ref('');
-  const rows = ref<DataEvidence[]>([]);
-  const loading = ref(false);
-  const page = ref(1);
-  const pageSize = ref(10);
-  const total = ref(0);
   const selected = ref<DataEvidence | null>(null);
   const detailVisible = ref(false);
 
-  async function fetchEvidence() {
-    loading.value = true;
-    try {
-      const result = await getDataEvidence({
-        sessionId: props.fixedSessionId || sessionId.value.trim() || undefined,
-        answerId: answerId.value.trim() || undefined,
-        page: page.value,
-        pageSize: pageSize.value,
-      });
-      rows.value = result.items;
-      total.value = result.total;
-    } catch {
-      rows.value = [];
-      total.value = 0;
-    } finally {
-      loading.value = false;
-    }
-  }
+  const {
+    rows: rows,
+    loading,
+    page: pagination,
+    loadPage: fetchEvidence,
+    handlePageChange,
+    handleSizeChange,
+  } = usePagedList<DataEvidence>(pagination =>
+    getDataEvidence({
+      ...pagination,
+      sessionId: props.fixedSessionId || sessionId.value.trim() || undefined,
+      answerId: answerId.value.trim() || undefined,
+    }),
+  );
+  const { page, pageSize, total } = toRefs(pagination);
 
   function search() {
     page.value = 1;
@@ -143,8 +137,8 @@
         :total="total"
         :page-sizes="[5, 10, 20, 50]"
         layout="total, sizes, prev, pager, next"
-        @current-change="fetchEvidence"
-        @size-change="search"
+        @current-change="handlePageChange"
+        @size-change="handleSizeChange"
       />
     </div>
 

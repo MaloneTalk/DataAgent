@@ -17,25 +17,25 @@
  */
 package io.github.malonetalk.service.permission.impl;
 
-import io.github.malonetalk.convertor.RoleConverter;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.RoleCapabilityMapper;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.mapper.SysRoleMapper;
+import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.ColumnPermissionBo;
 import io.github.malonetalk.model.bo.TablePermissionBo;
 import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.converter.RoleConverter;
 import io.github.malonetalk.model.dto.RoleDataScopeDto;
 import io.github.malonetalk.model.dto.SaveColumnPermissionRequest;
 import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
-import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.RoleHiddenColumn;
 import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.permission.RolePermissionService;
-import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -50,13 +50,13 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Slf4j
 public class RolePermissionServiceImpl implements RolePermissionService {
-    private final SemanticMetadataQueryService semanticMetadata;
+    private final TableInfoMapper tableMetadata;
+    private final ColumnSemanticInfoMapper columnMetadata;
     private final RoleCapabilityMapper mapper;
     private final RoleTablePermissionMapper roleTablePermissionMapper;
     private final RoleHiddenColumnMapper roleHiddenColumnMapper;
     private final SysRoleMapper roleMapper;
     private final PermissionService permissions;
-    private final UserContextHolder holder;
     private final RoleConverter converter;
 
     @Override
@@ -67,8 +67,8 @@ public class RolePermissionServiceImpl implements RolePermissionService {
 
     @Transactional
     @Override
-    public void saveCapabilities(Integer roleId, Set<String> codes) {
-        var actor = requireGrantActor(roleId);
+    public void saveCapabilities(UserContextBo actor, Integer roleId, Set<String> codes) {
+        requireGrantActor(actor, roleId);
         codes.forEach(
                 code -> {
                     var permission =
@@ -102,8 +102,8 @@ public class RolePermissionServiceImpl implements RolePermissionService {
 
     @Transactional
     @Override
-    public void saveDataScope(Integer roleId, RoleDataScopeDto request) {
-        var actor = requireGrantActor(roleId);
+    public void saveDataScope(UserContextBo actor, Integer roleId, RoleDataScopeDto request) {
+        requireGrantActor(actor, roleId);
         validateTables(request.datasourceId(), request.tableNames());
         if (!new HashSet<>(request.tableNames()).equals(request.hiddenColumns().keySet())) {
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
@@ -123,8 +123,9 @@ public class RolePermissionServiceImpl implements RolePermissionService {
 
     @Transactional
     @Override
-    public void savePermissions(Integer roleId, SaveTablePermissionRequest request) {
-        var actor = requireGrantActor(roleId);
+    public void savePermissions(
+            UserContextBo actor, Integer roleId, SaveTablePermissionRequest request) {
+        requireGrantActor(actor, roleId);
         validateTables(request.datasourceId(), request.tableNames());
         var granted = new HashSet<>(request.tableNames());
         var retainedColumns =
@@ -143,8 +144,9 @@ public class RolePermissionServiceImpl implements RolePermissionService {
 
     @Transactional
     @Override
-    public void saveColumnPermissions(Integer roleId, SaveColumnPermissionRequest request) {
-        var actor = requireGrantActor(roleId);
+    public void saveColumnPermissions(
+            UserContextBo actor, Integer roleId, SaveColumnPermissionRequest request) {
+        requireGrantActor(actor, roleId);
         boolean granted =
                 roleTablePermissionMapper
                         .selectByRoleAndDatasource(roleId, request.datasourceId())
@@ -182,7 +184,7 @@ public class RolePermissionServiceImpl implements RolePermissionService {
 
     private void validateTables(Integer datasourceId, List<String> tableNames) {
         var availableTables =
-                semanticMetadata.tables(datasourceId).stream()
+                tableMetadata.selectByDatasourceId(datasourceId).stream()
                         .map(t -> t.getTableName())
                         .collect(Collectors.toSet());
         if (!availableTables.containsAll(tableNames)
@@ -197,7 +199,7 @@ public class RolePermissionServiceImpl implements RolePermissionService {
     private void validateHiddenColumns(
             Integer datasourceId, Map<String, List<String>> requestedColumns) {
         Map<String, Set<String>> availableColumns =
-                semanticMetadata.columns(datasourceId).stream()
+                columnMetadata.selectByDatasourceId(datasourceId).stream()
                         .collect(
                                 Collectors.groupingBy(
                                         c -> c.getTableName(),
@@ -228,12 +230,10 @@ public class RolePermissionServiceImpl implements RolePermissionService {
         roleHiddenColumnMapper.deleteByRoleId(roleId);
     }
 
-    private UserContextBo requireGrantActor(Integer roleId) {
-        var actor = holder.checkAndGet();
+    private void requireGrantActor(UserContextBo actor, Integer roleId) {
         permissions.requireSuperAdmin(actor);
         if (roleMapper.lockById(roleId) == null)
             throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND).toException();
-        return actor;
     }
 
     private void requireRole(Integer roleId) {

@@ -17,12 +17,12 @@
  */
 package io.github.malonetalk.model.converter;
 
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.model.bo.ColumnSyncSourceBo;
 import io.github.malonetalk.model.bo.PhysicalColumnInfo;
 import io.github.malonetalk.model.bo.TableSyncSourceBo;
+import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.CsvImportPo;
+import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.List;
 import java.util.Optional;

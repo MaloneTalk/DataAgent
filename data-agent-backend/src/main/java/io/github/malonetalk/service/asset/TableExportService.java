@@ -28,15 +28,27 @@ import io.github.malonetalk.model.dto.TableExportPageQuery;
 /** 表格导出业务契约；实现与事务边界位于 impl 包。 */
 public interface TableExportService {
 
-    /** 将已授权的完整结果保存为同 resultId 的 CSV 附件，不重新查询、不写导出数据库。 */
+    /**
+     * 将 command 中已授权的完整快照导出为同 resultId 的 CSV 附件，返回下载展示信息及来源 SQL 授权信息。
+     * 检查会话归属、快照有效期、未截断状态和配置行数上限；不重新查询数据库或新增历史导出记录。
+     */
     TableExportResultBo create(TableExportCommandBo command);
 
-    /** 按访问范围分页列出有效结果附件；legacy=true 时只读查询历史数据库导出。 */
+    /**
+     * 在 scope 范围内按可选会话筛选有效附件，按创建时间倒序返回分页展示信息。
+     * query.legacy 为 true 时改为只读查询历史数据库导出；指定会话时先检查该会话的访问权限。
+     */
     PageResponse<TableExportResponse> getExportPage(TableExportPageQuery query, AccessScope scope);
 
-    /** 仅兼容读取历史数据库导出的内容及下载名称；新附件通过结果下载接口读取。 */
+    /**
+     * 根据历史导出 ID 先读取轻量记录并校验所属会话的 scope，再加载数据库中的 CSV 内容和下载名称。
+     * 仅兼容历史数据库导出；当前快照附件由 ResultSnapshotService 定位并下载。
+     */
     TableExportResource findDownload(String id, AccessScope scope);
 
-    /** 删除所选格式的附件，不删除数据行、快照元信息或其他格式文件。 */
+    /**
+     * 委托快照生命周期服务检查 scope 和会话归属，删除 resultId 对应的指定格式附件及展示描述。
+     * 删除附件后原查询结果仍可继续分析，数据行、快照元信息和其他格式附件保留。
+     */
     void deleteAttachment(String resultId, String format, AccessScope scope);
 }

@@ -17,11 +17,11 @@
  */
 package io.github.malonetalk.helper.semantic;
 
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.enums.ColumnInvalidReasonEnum;
 import io.github.malonetalk.enums.TableInvalidReasonEnum;
 import io.github.malonetalk.model.bo.SemanticStatusBo;
+import io.github.malonetalk.model.po.ColumnInfo;
+import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.Objects;
 import java.util.Optional;

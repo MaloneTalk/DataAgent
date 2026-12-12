@@ -6,7 +6,7 @@
 
 | 组件 | 技术 | 职责 |
 | --- | --- | --- |
-| 前端 | Vue 3 + TypeScript + Vite + Element Plus + ECharts | 流式聊天与图表、数据源与 CSV 导入、语义管理、资产与数据证据、系统管理、PAT 设置 |
+| 前端 | Vue 3 + TypeScript + Vite + Element Plus + ECharts 6.1.0 | 流式聊天与图表、数据源与 CSV 导入、语义管理、资产与数据证据、系统管理、PAT 设置 |
 | 后端 | Spring Boot 4.0.3（Java 17+）、AgentScope 1.0.11、MyBatis-Plus | Agent 推理、工具执行、语义层、CSV 任务、会话、权限、PAT 与外部 REST 工具、MCP 配置管理 |
 | Skill 系统 | 多源加载（文件系统 / Git / Nacos / classpath） | 加载"已验证查询模式"作为可复用流程 |
 | 元数据库 | MySQL | 存语义层、数据源、会话、CSV 任务、PAT 哈希、MCP 配置、报表、用户、角色与权限等；保留历史 CSV 导出供只读兼容 |
@@ -131,9 +131,11 @@ Python 失败同样返回完整的 `code`、`errorCode`、`message`、`hint`；`
 | `REQUEST_CANCELLED` | 409 | 执行被取消或线程中断 |
 | `PAYLOAD_TOO_LARGE` | 413 | 结果大小超过允许范围 |
 
-`generate_chart` 只接收结果引用、图表类型和字段映射，重新授权后读取未截断的真实结果。独立的图表 ID 对应 `analysis-results.directory/charts/{chartId}.json`，仅保存源 Result ID、规格、归属和到期时间。会话只保存轻量图表引用；SSE 与历史 API 为前端展示临时读取源快照并组装投影行，这些展示响应不会回写会话历史或进入模型上下文。源过期或无权访问时返回不可用说明。图表通过 `tool_result.toolResult.chart` 传输，由前端 ECharts 展示，没有独立图表 SSE 事件。
+`generate_chart` 接收结果引用、图表类型、字段映射及可选的 `options` 对象，重新授权后读取未截断的真实结果。保留原有 snake_case 顶层参数；`options` 内使用 camelCase，支持双轴组合图的 `lineFields`、热力图的 `heatmapYField`、瀑布图的 `totalField`，以及受类型约束的参考线和数据缩放。业务指标仍由 SQL / Python 计算；参考线统计按单条系列进行，瀑布图仅计算绘图偏移。
 
-图表最多 2000 行，报告中的结果表最多 200 行；更大的结果先在 SQL 或 Python 中聚合，明细可直接用 `export_table` 导出。报告生成时解析授权引用并展开图表、表格，成品仍保存在 `report.content` 中，不随源快照 TTL 删除。类型、参数和限制见 [charts.md](charts.md)。
+独立的图表 ID 对应 `analysis-results.directory/charts/{chartId}.json`，仅保存源 Result ID、规格、归属和到期时间。会话只保存轻量图表引用；SSE 与历史 API 为前端展示临时读取源快照并组装投影行，这些展示响应不会回写会话历史或进入模型上下文。源过期或无权访问时返回不可用说明。图表通过 `tool_result.toolResult.chart` 传输，聊天与报告统一使用 ECharts 6.1.0，没有独立图表 SSE 事件。
+
+图表最多 2000 行、20 条系列，投影数据不超过 256 KiB；热力图只算一条系列，第二维类别数量不占用系列配额。报告中的结果表最多 200 行；更大的结果先在 SQL 或 Python 中聚合，明细可直接用 `export_table` 导出。报告生成时解析授权引用并展开图表、表格，成品仍保存在 `report.content` 中，不随源快照 TTL 删除。类型、参数和限制见 [charts.md](charts.md)。
 
 ### 数据证据
 
@@ -149,10 +151,10 @@ Python 失败同样返回完整的 `code`、`errorCode`、`message`、`hint`；`
 | `agent.tools` | SQL、Python、图表、schema、指标口径、反问、报告、导出等工具适配；`@RestTool` 声明只读 REST 工具 |
 | `agent.skill` | Skill 多源加载（文件 / Git / Nacos / classpath） |
 | `controller` / `controller.advice` | HTTP 参数、响应与统一异常处理；对话、会话、调试、数据证据分别由独立 Controller 承接，原有 URL 保持不变 |
-| `service.session` | 会话创建、历史、调试、清理、归属校验与数据源绑定；列表使用 `user_session` 摘要索引，资产服务只依赖归属校验能力 |
-| `service.datasource` | 数据源写操作、连接检查、写锁、基础查询与管理视图；管理查询按权限筛选选项、组装表列配置数据 |
-| `service.permission` | 登录、用户、角色、PAT、功能权限与数据范围；业务验证和权限决策不放在 Controller 或 Converter |
-| `service.sql` | 表列授权与 JOIN 校验；实现包中的 `SqlQueryScope` 管理 SQL 作用域，共用的表达式检查由 `helper.sql` 提供 |
+| `service.session` | 会话创建、历史、调试、清理与数据源绑定；列表使用 `user_session` 摘要索引，图表和报告结果的业务处理位于实现包 |
+| `service.datasource` | 数据源写操作、连接检查、写锁与基础查询；权限选项由 permission 提供，语义表列视图由 semantic 提供 |
+| `service.permission` | 登录、用户、角色、PAT、功能权限、数据范围和会话归属；`DatasourceOptionService` 提供可见数据源选项 |
+| `service.sql` | 表列授权、JOIN 校验与 SQL 执行编排；`SqlExecutionService` 定义接口，`impl.SqlExecutionServiceImpl` 先授权再调用 JDBC 执行器 |
 | `service.metric` | 指标写入、查询、依赖解析、匹配与澄清；`MetricQueryService` 处理读取，`MetricService` 处理创建、修改、删除 |
 | `service.semantic` | 表列语义、合并、关系画布与同步；`SemanticMetadataQueryService` 统一提供元数据读取，`SemanticSyncDiffService` 计算差异，`SemanticSyncApplyService` 拥有事务写入边界 |
 | `service.asset` | 报告、图表、表格导出、外置结果与文件下载；`ReportQueryService` 负责查询，`ReportService` 负责写入，`ReportContentService` 组装报告内容 |
@@ -163,13 +165,13 @@ Python 失败同样返回完整的 `code`、`errorCode`、`message`、`hint`；`
 | `task.csv` | `CsvImportWorker` 领取、调度 CSV 导入任务，调用 CSV 服务完成处理 |
 | `spi` | `TableAvailabilityPolicy` 提供托管表可用性约束；`TableDeletionParticipant` 由语义、指标、权限域分别承担引用检查与元数据清理 |
 | `infrastructure.datasource` | 动态连接管理、数据源类型与 `SchemaReader` JDBC 元数据读取 |
-| `infrastructure.sql` / `infrastructure.execution` | `SqlExecutor` 执行 SQL，`ChatExecutionRegistry` 跟踪聊天执行并协调取消 |
+| `infrastructure.sql` / `infrastructure.execution` | `SqlExecutor` 仅负责 JDBC 执行、限流与取消探活；`ChatExecutionRegistry.Execution` 实现 `model.bo.ExecutionHandle` |
 | `infrastructure.result` / `infrastructure.python` | 结果文件读写与清理，以及 Python 子进程、并发许可和临时目录的生命周期管理 |
 | `interceptor` / `model.holder` | HTTP 鉴权、审计填充、当前用户上下文 |
 | `model.po` / `model.dto` / `model.vo` / `model.bo` | 持久化、请求、响应与内部业务模型；新 PO 继承 `BasePo`，新对外 VO 实现 `BaseVo`；共享 `ToolCallContext` 位于 BO 层 |
-| `model.converter` / `convertor` | MapStruct 与专用字段、格式转换；不查询 Mapper、不调用 Service、不作权限决策 |
-| `helper` 及其业务子包 | 以 `XxxHelper` 命名的通用业务辅助类，包括语义可用性、关系规则、指标属性、会话范围、结果校验和证据构建 |
-| `helper.session` | `SessionEventHelper` 分派运行时工具结果，Handler 按类型处理业务内容及所需报告查询；消息和事件字段映射委托给 Converter |
+| `model.converter` | MapStruct 与专用字段、格式转换；不查询 Mapper、不调用 Service、不作权限决策 |
+| `helper` 及其业务子包 | 无状态规则与纯辅助逻辑，禁止依赖 `service.*`；需要 Service 查询或编排的组件归入对应 `service.*.impl` |
+| `helper.session` | `SessionEventHelper` 分派运行时工具结果，纯 Handler 留在 helper；报告查询 Handler 位于 `service.session.impl`，消息字段映射委托 Converter |
 | `utils` | 以 `XxxUtils` 命名的工具类，包括日期解析、JSON、令牌、摘要、标识符和参数断言 |
 | `mapper` / `resources/mapper` | `AuditableMapper` 与 MyBatis-Plus 原子持久化操作；复杂查询和批量 SQL 按需保留 XML，遵守 MySQL 5.7 语法 |
 
@@ -191,9 +193,15 @@ Controller 负责 HTTP 适配，Service 负责业务能力和事务，Mapper 负
 
 数据源、指标、报告按实际读写职责拆分查询服务与写服务，共用现有数据库；这是代码职责分离，不引入第二套数据库或异步投影。语义表列读取统一经 `SemanticMetadataQueryService`，写入仍由对应领域服务协调原子 Mapper 操作。CSV 删除通过 `TableDeletionParticipant` 调用各领域的引用检查和清理能力，CSV 可用性通过 `TableAvailabilityPolicy` 提供，避免领域之间互相注入实现类。
 
-内部资源可见范围使用 sealed interface `AccessScope`，显式传递 `All` 或 `OwnedBy(userId)`；不会把缺失用户身份解释为全量权限。`SessionAccessHelper` 根据会话读取权限决定范围，`SessionOwnershipService` 执行归属校验；证据等资产使用各自授权范围。只有在 Mapper 的可选过滤条件边界，才将已明确授权的全量范围转换成空查询参数。
+内部资源可见范围使用 sealed interface `AccessScope`，显式传递 `All` 或 `OwnedBy(userId)`；不会把缺失用户身份解释为全量权限。`service.permission.SessionOwnershipService` 统一决定会话读取范围并执行归属校验；证据等资产使用各自授权范围。只有在 Mapper 的可选过滤条件边界，才将已明确授权的全量范围转换成空查询参数。
 
 聊天入口使用 `ChatCommandBo` 传递一次执行所需的数据，导出使用 `TableExportCommandBo`。有固定字段的业务数据使用明确模型；动态工具参数、SQL 结果行、JSON 扩展 metadata 仍保留其动态结构，没有为了减少 `Map` 数量而改变协议。
+
+`UserContextHolder` 仅用于 Controller、鉴权和审计入口；Service 显式接收 `UserContextBo` 或 `AccessScope`。会话历史同时传入查看范围和访问者身份，拥有全量会话读取权限不能借用原所有者身份读取图表数据。异步会话数据源写入显式设置审计身份，不改写 ThreadLocal。
+
+纯配置对象位于 `properties`，`config` 保留装配配置。`SchemaReader` 只读取 JDBC 元数据，CSV 表发布状态由调用它的业务服务筛选。`ResultSnapshotService` 统一快照、附件、取消、过期与下载生命周期；文件和目录操作集中在 `infrastructure.result`，附件写入统一由 `ResultExportFileStore` 承担。`QueryResultService` 只解析并重新授权会话结果，通用工具历史扫描由纯 Helper 完成。
+
+旧 `entity`、`convertor` 和 `common.Result` 已移除。Controller 返回实现 `BaseVo` 的响应对象，由 `BaseVoResponseAdvice` 统一包装；列表、标量和字段校验错误保持原有 JSON 形状。
 
 ### 错误定义与组装
 
@@ -329,7 +337,7 @@ HTTP server span
 | `get_domains` / `get_tables` / `get_table_schema` | 读取指定数据源的领域、表与字段语义，按当前用户的数据范围过滤；`get_table_schema` 可传 `target_tables` 同时查询关联路径；多数据源时必须传 `datasource_id` |
 | `get_metric_caliber` | 按 `metric_key` 精确查询或 `hint` 名称 / 别名检索指标，返回业务属性和完整依赖口径；歧义需澄清；多数据源时必须传 `datasource_id` |
 | `preview_data` | 通过表列授权、指标澄清检查与 JOIN 校验后执行 SELECT；完整有界快照默认最多 10000 行，可配置至 50000 行，模型仅接收最多 100 行预览、Result ID、截断状态与基础统计；超时 30 秒；多数据源时必须传 `datasource_id` |
-| `generate_chart` | 用本会话 SQL 或 Python 结果引用生成柱状图、折线图、饼图或散点图；重新检查 SQL 与数据权限，结果非空且未截断，最多 20 条系列；见 [charts.md](charts.md) |
+| `generate_chart` | 用本会话 SQL 或 Python 结果引用生成 `bar` / `line` / `pie` / `scatter` / `combo` / `stacked_bar` / `horizontal_bar` / `heatmap` / `waterfall`；可选 `options` 指定双轴指标、第二类别、累计标记、参考线与缩放；重新检查 SQL 与数据权限，结果非空且未截断；见 [charts.md](charts.md) |
 | `execute_python` | 必填 `result_id` / `code`，注入未截断完整快照的 `data` / `columns`；不重新查询数据库，代码把计算行赋给 `result`；不超过 100 行且完整文本不超过 16000 字符时完整展示，否则自动导出完整文件，只返回摘要和链接；导出需要 `asset:export:create`，可选 `output_format` 为 CSV / XLSX / JSON；`python3 -I`，30 秒超时，最多 5 个并发；仅内置聊天可用 |
 | `export_table` | 必填 `result_id` / `title`，为已有未截断查询或 Python 快照生成 CSV 附件，返回原 Result ID、行数和下载链接；最多 10000 行，超限报错；不接收 SQL / 数据源参数，不重新查询，仅内置聊天可用 |
 | `generate_report` | 保存 Markdown 报告；`{{chart:Result ID}}` 复用图表，`{{result:Result ID}}` 插入查询或计算表，服务端解析并附来源信息，拒绝手写图表配置 |
@@ -338,4 +346,12 @@ HTTP server span
 
 JDBC 连接与元数据读取使用标准接口，但 SQL 仍受解析器、授权支持范围和目标数据库方言约束；自动追加的 LIMIT 也需要目标库支持。Python 直接运行在后端主机的子进程中，Docker 镜像安装 Python、pandas、numpy、scipy 和 openpyxl；本机运行需配置相同环境。每次 Python 分析使用单个 `result_id`，未引入多输入计算、对象存储或独立上下文引擎。
 
-MySQL 查询连接启用服务端游标，SQL 使用 128 行 fetch 批次，避免驱动先缓存整个结果再检查字节上限；其他数据库的读取行为由各自驱动决定。下载的归属和来源授权统一由 `QueryResultService` 编排，Controller 仅负责文件响应。
+MySQL 查询连接启用服务端游标，SQL 使用 128 行 fetch 批次，避免驱动先缓存整个结果再检查字节上限；其他数据库的读取行为由各自驱动决定。下载的归属和来源授权由 `ResultSnapshotService` 编排，`ResultExportFileStore` 定位文件资源，Controller 仅负责 HTTP 响应。
+
+## 8. 前端状态与交互边界
+
+- `usePagedList` 统一分页、加载状态与请求失效管理，只有最新请求可以写入结果。CSV 面板保留轮询期间的当前行，关闭或卸载后停止轮询并忽略迟到响应；关系画布的关联信息与对应页一起提交。
+- `useDatasourceSelection` 负责数据源选项加载和默认选择：优先保留有效指定项，其次选择激活项，最后回退到首项。页面负责路由同步、筛选重置和弹窗状态。
+- `useAgentChat` 负责会话生命周期、SSE 和取消等副作用；纯函数 `chatReducer` 合并事件并准备摘要、图表及下载附件。流式消息与历史消息共用展示模型，`ChatMessage.vue` 只负责 Markdown 渲染和交互。
+- `DataSource.vue` 管理列表及操作，`DatasourceEditDialog.vue` 管理编辑表单、校验与保存。每次打开创建独立表单状态。
+- `api/request.ts` 通过 `configureAuthHooks` 接收凭证读取、登录失效、权限变更和消息提示回调；`main.ts` 负责装配 Pinia、浏览器跳转及 Element Plus 提示。Axios 与 SSE 共用凭证和错误处理入口。

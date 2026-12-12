@@ -17,12 +17,20 @@
  */
 package io.github.malonetalk.service.asset;
 
+import io.github.malonetalk.model.bo.AccessScope;
+
 /** 报告业务契约；实现与事务边界位于 impl 包。 */
 public interface ReportService {
 
-    /** 校验会话、标题和内容后保存报告，返回报告 ID。 */
+    /**
+     * 校验 sessionId、标题和正文均非空后，将报告关联到该会话并保存，返回新报告 ID。
+     * 调用方负责提前校验会话访问范围及正文中的结果引用，本方法不解析图表或执行 SQL。
+     */
     int create(String sessionId, String title, String content);
 
-    /** 校验业务约束后删除指定 ID 的记录。 */
-    void deleteById(Integer id);
+    /**
+     * 查找报告并确认其所属会话在 scope 的访问范围内，再按项目的逻辑删除规则删除报告。
+     * 报告不存在、已经删除或会话不可访问时拒绝，不删除来源查询快照。
+     */
+    void deleteById(Integer id, AccessScope scope);
 }

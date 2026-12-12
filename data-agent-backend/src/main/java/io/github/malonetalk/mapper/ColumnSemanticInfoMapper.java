@@ -19,8 +19,8 @@ package io.github.malonetalk.mapper;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import io.github.malonetalk.entity.ColumnInfo;
 import io.github.malonetalk.model.dto.ColumnSemanticPageQuery;
+import io.github.malonetalk.model.po.ColumnInfo;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;

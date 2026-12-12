@@ -19,8 +19,8 @@ package io.github.malonetalk.mapper;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import io.github.malonetalk.entity.DomainInfo;
 import io.github.malonetalk.model.dto.DomainPageQuery;
+import io.github.malonetalk.model.po.DomainInfo;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 

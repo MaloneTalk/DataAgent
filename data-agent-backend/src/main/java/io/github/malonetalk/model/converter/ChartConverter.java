@@ -22,14 +22,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.malonetalk.model.bo.ChartPayloadBo;
 import io.github.malonetalk.model.bo.ChartSpecBo;
 import io.github.malonetalk.model.bo.QueryResult;
-import io.github.malonetalk.model.bo.QuerySnapshotBo;
-import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -38,18 +35,6 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 public class ChartConverter {
     private final ObjectMapper objectMapper;
-
-    public QuerySnapshotBo querySnapshot(String sql, QueryResult result) {
-        List<Map<String, Object>> rows = result.rows().stream().map(this::jsonRow).toList();
-        return QuerySnapshotBo.builder()
-                .resultId(UUID.randomUUID().toString())
-                .originalSql(sql)
-                .result(
-                        new QueryResult(
-                                result.columns(), rows, result.totalRows(), result.truncated()))
-                .queriedAt(Instant.now().toString())
-                .build();
-    }
 
     public Map<String, Object> toMetadata(Object value) {
         return objectMapper.convertValue(value, new TypeReference<>() {});
@@ -89,25 +74,15 @@ public class ChartConverter {
                                                 spec.seriesField(),
                                                 (field, value) -> value.toString());
                                     }
+                                    if ("heatmap".equals(spec.chartType())) {
+                                        converted.computeIfPresent(
+                                                spec.options().heatmapYField(),
+                                                (field, value) -> value.toString());
+                                    }
                                     return converted;
                                 })
                         .toList();
         return toMetadata((Object) chart.toBuilder().rows(rows).build());
-    }
-
-    private Map<String, Object> jsonRow(Map<String, Object> row) {
-        Map<String, Object> converted = new LinkedHashMap<>();
-        row.forEach(
-                (field, value) ->
-                        converted.put(
-                                field,
-                                value == null
-                                                || value instanceof String
-                                                || value instanceof Number
-                                                || value instanceof Boolean
-                                        ? value
-                                        : value.toString()));
-        return converted;
     }
 
     /** 仅投影被图表使用的字段；授权和数据规则由调用方完成。 */
@@ -117,6 +92,10 @@ public class ChartConverter {
         fields.add(spec.xField());
         fields.addAll(spec.yFields());
         if (StringUtils.hasText(spec.seriesField())) fields.add(spec.seriesField());
+        if (StringUtils.hasText(spec.options().heatmapYField()))
+            fields.add(spec.options().heatmapYField());
+        if (StringUtils.hasText(spec.options().totalField()))
+            fields.add(spec.options().totalField());
         var rows =
                 result.rows().stream()
                         .map(

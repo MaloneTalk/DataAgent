@@ -25,12 +25,12 @@ import java.util.List;
 /** 数据源连接与结构检查业务契约；实现与事务边界位于 impl 包。 */
 public interface DatasourceInspectionService {
 
-    /** 检查已保存的数据源连接，并持久化检查状态。 */
+    /** 使用已保存的连接配置探测数据库，返回成功标志与说明并持久化测试状态；不改变数据源启停状态。 */
     DatasourceTestBo testConnection(Integer id);
 
-    /** 测试尚未保存的连接配置，不创建数据源记录。 */
+    /** 使用传入连接配置探测数据库并返回成功标志与说明；用于编辑表单测试，不保存配置或测试状态。 */
     DatasourceTestBo testConfiguration(DatasourceDto request);
 
-    /** 实时读取物理表和视图，不写入语义缓存。 */
+    /** 实时读取数据源物理表和视图，过滤尚未发布的 CSV 表后按名称排序返回；不执行语义同步，入口负责数据源管理权限。 */
     List<PhysicalTableBo> listPhysicalTables(Integer id);
 }

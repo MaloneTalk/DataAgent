@@ -17,6 +17,8 @@
 
 <script setup lang="ts">
   import { ref, onMounted } from 'vue';
+  import { toRefs } from 'vue';
+  import { usePagedList } from '@/composables/usePagedList';
   import { ElMessage } from 'element-plus';
   import {
     deleteResultAttachment,
@@ -29,30 +31,22 @@
 
   const sessionId = ref('');
   const legacy = ref(false);
-  const exports = ref<TableExportResponse[]>([]);
-  const loading = ref(false);
-  const page = ref(1);
-  const pageSize = ref(10);
-  const total = ref(0);
 
-  async function fetchExports() {
-    loading.value = true;
-    try {
-      const pageData = await getTableExports({
-        sessionId: sessionId.value.trim() || undefined,
-        legacy: legacy.value,
-        page: page.value,
-        pageSize: pageSize.value,
-      });
-      exports.value = pageData.items;
-      total.value = pageData.total;
-    } catch {
-      exports.value = [];
-      total.value = 0;
-    } finally {
-      loading.value = false;
-    }
-  }
+  const {
+    rows: exports,
+    loading,
+    page: pagination,
+    loadPage: fetchExports,
+    handlePageChange,
+    handleSizeChange,
+  } = usePagedList<TableExportResponse>(pagination =>
+    getTableExports({
+      ...pagination,
+      sessionId: sessionId.value.trim() || undefined,
+      legacy: legacy.value,
+    }),
+  );
+  const { page, pageSize, total } = toRefs(pagination);
 
   function handleSearch() {
     page.value = 1;
@@ -61,17 +55,6 @@
 
   function handleReset() {
     sessionId.value = '';
-    page.value = 1;
-    fetchExports();
-  }
-
-  function handlePageChange(newPage: number) {
-    page.value = newPage;
-    fetchExports();
-  }
-
-  function handleSizeChange(newSize: number) {
-    pageSize.value = newSize;
     page.value = 1;
     fetchExports();
   }

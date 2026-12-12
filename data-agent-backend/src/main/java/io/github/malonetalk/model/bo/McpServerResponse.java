@@ -21,6 +21,7 @@ import io.github.malonetalk.enums.ClientType;
 import io.github.malonetalk.enums.HttpVersion;
 import io.github.malonetalk.enums.RedirectPolicy;
 import io.github.malonetalk.enums.TransportType;
+import io.github.malonetalk.model.vo.BaseVo;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -45,4 +46,5 @@ public record McpServerResponse(
         String status,
         String description,
         LocalDateTime createTime,
-        LocalDateTime updateTime) {}
+        LocalDateTime updateTime)
+        implements BaseVo {}

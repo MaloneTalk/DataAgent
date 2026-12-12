@@ -22,7 +22,6 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import io.github.malonetalk.mapper.SessionDatasourceMapper;
 import io.github.malonetalk.model.bo.SessionDatasourceBinding;
 import io.github.malonetalk.model.bo.UserContextBo;
-import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.SessionDatasourcePo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
@@ -41,7 +40,6 @@ public class SessionDatasourceServiceImpl
         extends ServiceImpl<SessionDatasourceMapper, SessionDatasourcePo>
         implements SessionDatasourceService {
 
-    private final UserContextHolder userContextHolder;
     private final DatasourceQueryService datasourceService;
 
     @Override
@@ -59,31 +57,23 @@ public class SessionDatasourceServiceImpl
     @Override
     public void replaceSessionDatasources(
             String sessionId, List<Integer> datasourceIds, UserContextBo user) {
-        UserContextBo previous = userContextHolder.get();
-        userContextHolder.set(user);
-        try {
-            remove(
-                    Wrappers.<SessionDatasourcePo>lambdaQuery()
-                            .eq(SessionDatasourcePo::getSessionId, sessionId));
-            if (!datasourceIds.isEmpty()) {
-                List<SessionDatasourcePo> rows =
-                        datasourceIds.stream()
-                                .map(
-                                        datasourceId -> {
-                                            SessionDatasourcePo row = new SessionDatasourcePo();
-                                            row.setSessionId(sessionId);
-                                            row.setDatasourceId(datasourceId);
-                                            return row;
-                                        })
-                                .toList();
-                saveBatch(rows);
-            }
-        } finally {
-            if (previous == null) {
-                userContextHolder.clear();
-            } else {
-                userContextHolder.set(previous);
-            }
+        remove(
+                Wrappers.<SessionDatasourcePo>lambdaQuery()
+                        .eq(SessionDatasourcePo::getSessionId, sessionId));
+        if (!datasourceIds.isEmpty()) {
+            List<SessionDatasourcePo> rows =
+                    datasourceIds.stream()
+                            .map(
+                                    datasourceId -> {
+                                        SessionDatasourcePo row = new SessionDatasourcePo();
+                                        row.setSessionId(sessionId);
+                                        row.setDatasourceId(datasourceId);
+                                        row.setCreatorId(user.userId().longValue());
+                                        row.setUpdaterId(user.userId().longValue());
+                                        return row;
+                                    })
+                            .toList();
+            saveBatch(rows);
         }
     }
 

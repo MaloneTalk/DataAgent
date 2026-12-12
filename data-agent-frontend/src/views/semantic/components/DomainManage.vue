@@ -20,6 +20,7 @@
   import type { FormInstance, FormRules } from 'element-plus';
   import { ElMessage, ElMessageBox } from 'element-plus';
   import HelpTip from '@/components/common/HelpTip.vue';
+  import { usePagedList } from '@/composables/usePagedList';
   import { useFieldErrors } from '@/composables/useFieldErrors';
   import {
     getDomainPage,
@@ -35,14 +36,15 @@
     description: string;
   }
 
-  const domainLoading = ref(false);
-  const domainError = ref('');
-  const domainRows = ref<DomainInfo[]>([]);
-  const domainPage = reactive({
-    page: 1,
-    pageSize: 10,
-    total: 0,
-  });
+  const {
+    loading: domainLoading,
+    error: domainError,
+    rows: domainRows,
+    page: domainPage,
+    loadPage: loadDomainPage,
+    handlePageChange: handleDomainPageChange,
+    handleSizeChange: handleDomainSizeChange,
+  } = usePagedList<DomainInfo>(getDomainPage);
 
   const domainDialogVisible = ref(false);
   const domainSubmitLoading = ref(false);
@@ -61,36 +63,6 @@
   const domainRules: FormRules<DomainEditForm> = {
     name: [{ required: true, message: '领域名称不能为空', trigger: 'blur' }],
     description: [{ required: true, whitespace: true, message: '域描述不能为空', trigger: 'blur' }],
-  };
-
-  const loadDomainPage = async () => {
-    domainLoading.value = true;
-    domainError.value = '';
-    try {
-      const pageData = await getDomainPage({
-        page: domainPage.page,
-        pageSize: domainPage.pageSize,
-      });
-      domainRows.value = pageData.items;
-      domainPage.total = pageData.total;
-    } catch (error) {
-      domainError.value = (error as Error).message;
-      domainRows.value = [];
-      domainPage.total = 0;
-    } finally {
-      domainLoading.value = false;
-    }
-  };
-
-  const handleDomainPageChange = async (page: number) => {
-    domainPage.page = page;
-    await loadDomainPage();
-  };
-
-  const handleDomainSizeChange = async (pageSize: number) => {
-    domainPage.pageSize = pageSize;
-    domainPage.page = 1;
-    await loadDomainPage();
   };
 
   const handleOpenDomainCreate = () => {

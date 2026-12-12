@@ -34,14 +34,14 @@ import net.sf.jsqlparser.statement.select.SetOperationList;
 import net.sf.jsqlparser.statement.select.WithItem;
 
 /** SELECT 准入及结果行数限制；只校验语句形状，不替代用户和 JOIN 权限检查。 */
-final class SelectSqlPolicy {
+public final class SelectSqlPolicy {
     private SelectSqlPolicy() {}
 
     static String applyRowLimit(Select select) {
         return applyRowLimit(select, SqlExecutor.MAX_ROWS);
     }
 
-    static String applyRowLimit(Select select, int maxRows) {
+    public static String applyRowLimit(Select select, int maxRows) {
         String safeSql = select.toString();
 
         // 多取一行判断是否截断；保留查询原有的 LIMIT/FETCH 语义。
@@ -51,7 +51,7 @@ final class SelectSqlPolicy {
         return safeSql;
     }
 
-    static Select parseAllowedSelect(String sql) {
+    public static Select parseAllowedSelect(String sql) {
         if (sql == null || sql.isBlank()) {
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                     .message("SQL must not be empty.")

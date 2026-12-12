@@ -26,11 +26,11 @@ import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.SysRoleMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.model.bo.SysUserBo;
+import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.dto.BaseBatchQueryDto;
 import io.github.malonetalk.model.dto.UserCreateDto;
 import io.github.malonetalk.model.dto.UserUpdateDto;
-import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.permission.SysUserService;
@@ -46,7 +46,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class SysUserServiceImpl implements SysUserService {
 
     private final SysUserMapper sysUserMapper;
-    private final UserContextHolder holder;
     private final SysRoleMapper sysRoleMapper;
     private final UserConverter userConverter;
     private final PermissionService permissions;
@@ -93,13 +92,13 @@ public class SysUserServiceImpl implements SysUserService {
 
     @Transactional
     @Override
-    public SysUserBo create(UserCreateDto dto) {
+    public SysUserBo create(UserContextBo actor, UserCreateDto dto) {
         if (selectLocalByUsername(dto.username()) != null) {
             throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
                     .message("用户名 '" + dto.username() + "' 已存在")
                     .toException();
         }
-        if (dto.roleId() != 0) requireRoleAssignment();
+        if (dto.roleId() != 0) requireRoleAssignment(actor);
         lockRoleIfAssigned(dto.roleId());
         SysUserPo user = new SysUserPo();
         user.setUsername(dto.username());
@@ -113,9 +112,9 @@ public class SysUserServiceImpl implements SysUserService {
     }
 
     @Override
-    public SysUserBo update(Integer id, UserUpdateDto dto) {
+    public SysUserBo update(UserContextBo actor, Integer id, UserUpdateDto dto) {
         SysUserPo user = requireUser(id);
-        protectAdmin(user);
+        protectAdmin(actor, user);
         user.setDisplayName(dto.displayName());
         SysUserPo patch = new SysUserPo();
         patch.setId(id);
@@ -126,11 +125,11 @@ public class SysUserServiceImpl implements SysUserService {
 
     @Transactional
     @Override
-    public void assignRole(Integer id, Integer roleId) {
-        requireRoleAssignment();
+    public void assignRole(UserContextBo actor, Integer id, Integer roleId) {
+        requireRoleAssignment(actor);
         lockRoleIfAssigned(roleId);
         SysUserPo user = requireUser(id);
-        protectAdmin(user);
+        protectAdmin(actor, user);
         Integer previous = user.getRoleId();
         SysUserPo patch = new SysUserPo();
         patch.setId(id);
@@ -138,7 +137,7 @@ public class SysUserServiceImpl implements SysUserService {
         sysUserMapper.updateById(patch);
         log.info(
                 "Role assignment: actor={}, user={}, before={}, after={}",
-                holder.checkAndGet().userId(),
+                actor.userId(),
                 id,
                 previous,
                 roleId);
@@ -157,9 +156,9 @@ public class SysUserServiceImpl implements SysUserService {
     }
 
     @Override
-    public void resetPassword(Integer id, String newPassword) {
+    public void resetPassword(UserContextBo actor, Integer id, String newPassword) {
         SysUserPo user = requireUser(id);
-        protectAdmin(user);
+        protectAdmin(actor, user);
         if (user.getPasswordHash() == null) {
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                     .message("外部身份源用户无法重置密码")
@@ -169,8 +168,8 @@ public class SysUserServiceImpl implements SysUserService {
     }
 
     @Override
-    public void updateStatus(Integer id, Integer status) {
-        protectAdmin(requireUser(id));
+    public void updateStatus(UserContextBo actor, Integer id, Integer status) {
+        protectAdmin(actor, requireUser(id));
         SysUserPo patch = new SysUserPo();
         patch.setId(id);
         patch.setStatus(status);
@@ -210,13 +209,13 @@ public class SysUserServiceImpl implements SysUserService {
         }
     }
 
-    private void requireRoleAssignment() {
-        permissions.require(holder.checkAndGet(), PermissionEnum.SYS_USER_ASSIGN_ROLE);
+    private void requireRoleAssignment(UserContextBo actor) {
+        permissions.require(actor, PermissionEnum.SYS_USER_ASSIGN_ROLE);
     }
 
-    private void protectAdmin(SysUserPo target) {
+    private void protectAdmin(UserContextBo actor, SysUserPo target) {
         if (Boolean.TRUE.equals(target.getSuperAdmin())
-                && !Boolean.TRUE.equals(holder.checkAndGet().superAdmin())) {
+                && !Boolean.TRUE.equals(actor.superAdmin())) {
             throw BusinessErrorBuilder.forType(ErrorType.FORBIDDEN).toException();
         }
     }

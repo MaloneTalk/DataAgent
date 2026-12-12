@@ -18,7 +18,6 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
-import io.github.malonetalk.common.Result;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.PageResponse;
 import io.github.malonetalk.model.dto.DataEvidencePageQuery;
@@ -42,14 +41,12 @@ public class DataEvidenceController {
 
     @GetMapping
     @RequirePermission(PermissionEnum.ASSET_EVIDENCE_READ)
-    public Result<PageResponse<DataEvidenceVo>> listDataEvidence(
-            @Valid DataEvidencePageQuery query) {
+    public PageResponse<DataEvidenceVo> listDataEvidence(@Valid DataEvidencePageQuery query) {
         var page = provenance.getPage(query, users.requireAccessScope());
-        return Result.success(
-                PageResponse.of(
-                        page.items().stream().map(converter::toVo).toList(),
-                        page.total(),
-                        page.page(),
-                        page.pageSize()));
+        return PageResponse.of(
+                page.items().stream().map(converter::toVo).toList(),
+                page.total(),
+                page.page(),
+                page.pageSize());
     }
 }

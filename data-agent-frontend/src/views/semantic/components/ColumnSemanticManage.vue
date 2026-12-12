@@ -27,7 +27,7 @@
     type ColumnSemanticInfo,
     type ColumnSemanticType,
   } from '@/api/semantic';
-  import { useSemanticPage } from '../composables/useSemanticPage';
+  import { usePagedList } from '@/composables/usePagedList';
   import { formatDateTime } from '@/utils/dateTime';
 
   interface ColumnEditForm {
@@ -71,7 +71,7 @@
   };
 
   const { loading, error, rows, page, loadPage, handlePageChange, handleSizeChange } =
-    useSemanticPage<ColumnSemanticInfo>(async pagination => {
+    usePagedList<ColumnSemanticInfo>(async pagination => {
       if (!selectedTableName.value) return { items: [], total: 0 };
       if (props.datasourceId === null) throw new Error('请先选择一个数据源');
       return getColumnSemanticPage(selectedTableName.value, {

@@ -2,7 +2,7 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="io.github.malonetalk.mapper.TableInfoMapper">
 
-    <resultMap id="BaseResultMap" type="io.github.malonetalk.entity.TableInfo">
+    <resultMap id="BaseResultMap" type="io.github.malonetalk.model.po.TableInfo">
         <id column="id" property="id"/>
         <result column="table_name" property="tableName"/>
         <result column="object_type" property="objectType"/>

@@ -18,8 +18,8 @@
 package io.github.malonetalk.mapper;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import io.github.malonetalk.entity.Report;
 import io.github.malonetalk.model.dto.ReportPageQuery;
+import io.github.malonetalk.model.po.Report;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 

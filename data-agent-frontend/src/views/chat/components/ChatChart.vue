@@ -18,9 +18,12 @@
 <script setup lang="ts">
   import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
   import { init, use, type ECharts } from 'echarts/core';
-  import { BarChart, LineChart, PieChart, ScatterChart } from 'echarts/charts';
+  import { BarChart, LineChart, PieChart, ScatterChart, HeatmapChart } from 'echarts/charts';
   import {
     AriaComponent,
+    DataZoomComponent,
+    VisualMapComponent,
+    MarkLineComponent,
     GridComponent,
     LegendComponent,
     TooltipComponent,
@@ -34,7 +37,11 @@
     LineChart,
     PieChart,
     ScatterChart,
+    HeatmapChart,
     AriaComponent,
+    DataZoomComponent,
+    VisualMapComponent,
+    MarkLineComponent,
     GridComponent,
     LegendComponent,
     TooltipComponent,

@@ -17,7 +17,6 @@
  */
 package io.github.malonetalk.service.asset.impl;
 
-import io.github.malonetalk.config.properties.ResultSnapshotProperties;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
@@ -25,13 +24,17 @@ import io.github.malonetalk.infrastructure.result.ResultExportFileStore;
 import io.github.malonetalk.infrastructure.result.ResultSnapshotFileStore;
 import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
+import io.github.malonetalk.model.bo.ResultDownloadBo;
+import io.github.malonetalk.model.bo.ResultExportAttachmentBo;
 import io.github.malonetalk.model.bo.ResultSnapshotMetadataBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
+import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.ResultSnapshotConverter;
+import io.github.malonetalk.properties.ResultSnapshotProperties;
+import io.github.malonetalk.service.asset.ResultAccessService;
 import io.github.malonetalk.service.asset.ResultSnapshotService;
+import io.github.malonetalk.service.permission.SessionOwnershipService;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -43,6 +46,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 /** 协调文件快照的发布、归属与过期策略；不依赖结果元数据表。 */
 @Service
@@ -53,6 +57,8 @@ public class ResultSnapshotServiceImpl implements ResultSnapshotService {
     private final ResultSnapshotFileStore files;
     private final ResultSnapshotConverter converter;
     private final ResultExportFileStore exports;
+    private final ResultAccessService access;
+    private final SessionOwnershipService ownership;
 
     @Override
     public Map<String, Object> save(QuerySnapshotBo snapshot, ToolCallContext context) {
@@ -77,15 +83,17 @@ public class ResultSnapshotServiceImpl implements ResultSnapshotService {
             Optional<Path> exportFile,
             boolean generateCsv) {
         requirePublishable(snapshot, context);
+        LocalDateTime expiresAt = expiry(snapshot);
+        requireActive(context, expiresAt);
         Path directory = files.directory(snapshot.resultId());
         boolean created = false;
         boolean published = false;
         try {
-            Files.createDirectories(directory.getParent());
-            Files.createDirectory(directory);
+            files.createDirectory(directory);
             created = true;
-            long bytes = files.writeRows(directory, snapshot.result());
-            LocalDateTime expiresAt = expiry(snapshot);
+            long bytes =
+                    files.writeRows(
+                            directory, snapshot.result(), () -> requireActive(context, expiresAt));
             var metadata = converter.toMetadata(snapshot, context, bytes, expiresAt);
             if (generateCsv) {
                 exports.writeInitialCsv(
@@ -96,7 +104,8 @@ public class ResultSnapshotServiceImpl implements ResultSnapshotService {
             } else if (exportFile.isPresent()) {
                 metadata =
                         metadata.toBuilder()
-                                .outputFormat(files.copyExport(exportFile.get(), directory))
+                                .outputFormat(
+                                        exports.copyExport(exportFile.get(), snapshot.resultId()))
                                 .build();
             }
             requireActive(context, expiresAt);
@@ -116,6 +125,83 @@ public class ResultSnapshotServiceImpl implements ResultSnapshotService {
             // 元信息最后发布；失败时只清理本次成功创建、尚未发布的目录。
             if (created && !published) files.removeFiles(directory);
         }
+    }
+
+    /** 使用文件元信息校验归属和当前权限，不为下载重新加载数据行。 */
+    @Override
+    public ResultDownloadBo resolveDownload(
+            String resultId, Optional<String> format, UserContextBo user) {
+        AccessScope scope =
+                Boolean.TRUE.equals(user.superAdmin())
+                        ? AccessScope.all()
+                        : AccessScope.ownedBy(user.userId());
+        var metadata = requireAccessible(resultId, scope);
+        ownership.requireOwnership(scope, metadata.sessionId());
+        var context = access.context(metadata.sessionId(), user);
+        access.authorize(describe(metadata), context);
+        String selectedFormat =
+                format.filter(StringUtils::hasText)
+                        .or(() -> Optional.ofNullable(metadata.outputFormat()))
+                        .orElse("csv");
+        return exports.openDownload(resultId, selectedFormat);
+    }
+
+    @Override
+    public QuerySnapshotBo loadRows(QuerySnapshotBo snapshot, ToolCallContext context) {
+        var metadata =
+                requireAccessible(snapshot.resultId(), AccessScope.ownedBy(context.userId()));
+        if (!metadata.sessionId().equals(context.sessionId()))
+            throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND).toException();
+        requireActive(context, metadata.expiresAt());
+        var loaded =
+                files.loadRows(
+                        describe(metadata), () -> requireActive(context, metadata.expiresAt()));
+        requireActive(context, metadata.expiresAt());
+        return loaded;
+    }
+
+    @Override
+    public ResultExportAttachmentBo publishCsv(
+            QuerySnapshotBo snapshot, String title, ToolCallContext context) {
+        var metadata =
+                requireAccessible(snapshot.resultId(), AccessScope.ownedBy(context.userId()));
+        ownership.requireOwnership(AccessScope.ownedBy(context.userId()), metadata.sessionId());
+        if (!metadata.sessionId().equals(context.sessionId()))
+            throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND).toException();
+        requireActive(context, metadata.expiresAt());
+        try {
+            return exports.publishCsv(
+                    snapshot.resultId(),
+                    snapshot.result(),
+                    title,
+                    () -> requireActive(context, metadata.expiresAt()));
+        } catch (IOException exception) {
+            throw exportFailed(exception);
+        }
+    }
+
+    @Override
+    public List<ResultExportAttachmentBo> listAttachments(ResultSnapshotMetadataBo metadata) {
+        requireLive(metadata);
+        return exports.listAttachments(metadata);
+    }
+
+    @Override
+    public void deleteAttachment(String resultId, String format, AccessScope scope) {
+        var metadata = requireAccessible(resultId, scope);
+        ownership.requireOwnership(scope, metadata.sessionId());
+        try {
+            exports.deleteAttachment(resultId, format);
+        } catch (IOException exception) {
+            throw exportFailed(exception);
+        }
+    }
+
+    private BusinessException exportFailed(IOException exception) {
+        return BusinessErrorBuilder.forType(ErrorType.OPERATION_FAILED)
+                .message("Failed to update result export file.")
+                .cause(exception)
+                .toException();
     }
 
     private void requirePublishable(QuerySnapshotBo snapshot, ToolCallContext context) {
@@ -157,6 +243,7 @@ public class ResultSnapshotServiceImpl implements ResultSnapshotService {
                                     || !metadata.sessionId().equals(context.sessionId()))
                                 throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
                                         .toException();
+                            requireActive(context, metadata.expiresAt());
                             return describe(metadata);
                         });
     }
@@ -237,8 +324,7 @@ public class ResultSnapshotServiceImpl implements ResultSnapshotService {
             boolean expired =
                     metadata.isPresent()
                             ? !metadata.get().expiresAt().isAfter(LocalDateTime.now())
-                            : Files.getLastModifiedTime(directory, LinkOption.NOFOLLOW_LINKS)
-                                    .toInstant()
+                            : files.lastModified(directory)
                                     .isBefore(
                                             Instant.now()
                                                     .minusSeconds(
