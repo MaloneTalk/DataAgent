@@ -1,4 +1,7 @@
 # Warns on a PR when merging it would publish a release package.
+# Runs on every PR targeting main (not only when package.json changes), so a
+# released clean version lingering on main is caught early: when the PR does not
+# touch package.json, head === base and is still checked.
 # Detection mirrors cli-dev-publish.yml: the PR changes the CLI version from a
 # pre-release (e.g. `1.0.3-dev`) to a clean version (e.g. `1.0.3`).
 # It also fails, independent of that transition, whenever a PR's version is a
@@ -9,8 +12,6 @@ name: cli release notice
 on:
   pull_request:
     branches: ["main"]
-    paths:
-      - "data-agent-cli/package.json"
 
 permissions:
   contents: read
