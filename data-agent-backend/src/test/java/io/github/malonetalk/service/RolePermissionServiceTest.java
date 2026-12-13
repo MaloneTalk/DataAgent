@@ -21,6 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -72,6 +74,7 @@ class RolePermissionServiceTest {
             new PermissionService(
                     mock(SysUserMapper.class), capabilities, mock(UserConverter.class));
     private final UserContextHolder holder = new UserContextHolder();
+    private final RoleCapabilityLogService capabilityLogs = mock(RoleCapabilityLogService.class);
     private final RolePermissionService service =
             new RolePermissionService(
                     capabilities,
@@ -81,7 +84,8 @@ class RolePermissionServiceTest {
                     columnMetadata,
                     roles,
                     permissions,
-                    holder);
+                    holder,
+                    capabilityLogs);
 
     @Test
     void everyGrantTypeUsesTheSameSuperAdminGuard() {
@@ -105,6 +109,7 @@ class RolePermissionServiceTest {
     void emptyScopeStillRevokesGrants() {
         holder.set(UserContextBo.builder().userId(1).superAdmin(true).build());
         when(roles.lockById(2)).thenReturn(2);
+        when(capabilities.selectCodes(2)).thenReturn(List.of("analysis:chat:use"));
         service.saveCapabilities(2, Set.of());
         service.saveDataScope(2, new RoleDataScopeDto(1, List.of(), Map.of()));
         verify(capabilities).deleteByRoleId(2);
@@ -139,6 +144,21 @@ class RolePermissionServiceTest {
 
         verify(capabilities).deleteByRoleId(2);
         codes.forEach(code -> verify(capabilities).insert(2, code));
+        verify(capabilityLogs)
+                .record(eq(2), any(), eq(List.of()), eq(codes.stream().sorted().toList()));
+    }
+
+    @Test
+    void unchangedCapabilitiesDoNotWriteOrCreateALog() {
+        holder.set(UserContextBo.builder().userId(1).superAdmin(true).build());
+        when(roles.lockById(2)).thenReturn(2);
+        when(capabilities.selectCodes(2)).thenReturn(List.of("analysis:chat:use"));
+
+        service.saveCapabilities(2, Set.of("analysis:chat:use"));
+
+        verify(capabilities, never()).deleteByRoleId(any());
+        verify(capabilities, never()).insert(any(), any());
+        verifyNoInteractions(capabilityLogs);
     }
 
     @Test
@@ -220,6 +240,40 @@ class RolePermissionServiceTest {
                         service.saveColumnPermissions(
                                 2, new SaveColumnPermissionRequest(1, "orders", List.of("phone"))));
         verifyNoInteractions(columns);
+    }
+
+    @Test
+    void capabilityLogFailureRollsBackPermissionChanges() throws Exception {
+        holder.set(UserContextBo.builder().userId(1).superAdmin(true).build());
+        when(roles.lockById(2)).thenReturn(2);
+        when(capabilities.selectCodes(2)).thenReturn(List.of("analysis:chat:use"));
+        var dataSource = mock(javax.sql.DataSource.class);
+        var connection = mock(Connection.class);
+        when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.getAutoCommit()).thenReturn(true);
+        doAnswer(
+                        invocation -> {
+                            assertTrue(
+                                    TransactionSynchronizationManager.isActualTransactionActive());
+                            throw new IllegalStateException("Audit insert failed");
+                        })
+                .when(capabilityLogs)
+                .record(eq(2), any(), any(), any());
+        var factory = new ProxyFactory(service);
+        factory.addAdvice(
+                new TransactionInterceptor(
+                        new DataSourceTransactionManager(dataSource),
+                        new AnnotationTransactionAttributeSource()));
+        var transactionalService = (RolePermissionService) factory.getProxy();
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> transactionalService.saveCapabilities(2, Set.of("sys:role:read")));
+
+        verify(capabilities).deleteByRoleId(2);
+        verify(capabilities).insert(2, "sys:role:read");
+        verify(connection).rollback();
+        verify(connection, never()).commit();
     }
 
     @Test

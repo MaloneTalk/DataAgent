@@ -18,6 +18,7 @@
 
 import request from './request';
 import type { ApiResponse } from './request';
+import type { PageResponse } from './types';
 
 export interface RoleResponse {
   id: number;
@@ -45,6 +46,15 @@ export interface RoleDataScopeRequest {
 export interface ColumnPermissionResponse {
   tableName: string;
   columnNames: string[];
+}
+
+export interface RoleCapabilityLog {
+  id: number;
+  operatorId: number | null;
+  operatorName: string | null;
+  beforeCodes: string[];
+  afterCodes: string[];
+  createTime: string;
 }
 
 export function listRoles() {
@@ -108,4 +118,12 @@ export function getCapabilities(id: number) {
 }
 export function saveCapabilities(id: number, codes: string[]) {
   return request.put(`/sys/role/${id}/capabilities`, { codes });
+}
+
+export function getCapabilityLogs(id: number, page: number, pageSize: number) {
+  return request
+    .get<ApiResponse<PageResponse<RoleCapabilityLog>>>(`/sys/role/${id}/capability-logs`, {
+      params: { page, pageSize },
+    })
+    .then(r => r.data.data);
 }

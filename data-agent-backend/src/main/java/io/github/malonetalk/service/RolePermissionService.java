@@ -58,6 +58,7 @@ public class RolePermissionService {
     private final SysRoleMapper roleMapper;
     private final PermissionService permissions;
     private final UserContextHolder holder;
+    private final RoleCapabilityLogService capabilityLogs;
 
     public Set<String> getCapabilities(Integer roleId) {
         requireRole(roleId);
@@ -81,8 +82,12 @@ public class RolePermissionService {
                                 ErrorCode.BAD_REQUEST, "Permission is super-admin only: " + code);
                 });
         Set<String> previous = Set.copyOf(mapper.selectCodes(roleId));
+        if (previous.equals(codes)) return;
+        List<String> beforeCodes = previous.stream().sorted().toList();
+        List<String> afterCodes = codes.stream().sorted().toList();
         mapper.deleteByRoleId(roleId);
-        codes.forEach(code -> mapper.insert(roleId, code));
+        afterCodes.forEach(code -> mapper.insert(roleId, code));
+        capabilityLogs.record(roleId, actor, beforeCodes, afterCodes);
         log.info(
                 "Permission grant: actor={}, role={}, before={}, after={}",
                 actor.userId(),

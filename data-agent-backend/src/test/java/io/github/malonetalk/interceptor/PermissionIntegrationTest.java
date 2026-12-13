@@ -21,6 +21,7 @@ import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
@@ -35,11 +36,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.github.malonetalk.agent.AgentService;
 import io.github.malonetalk.agent.SessionService;
 import io.github.malonetalk.agent.provenance.AnswerProvenanceService;
 import io.github.malonetalk.annotation.LoginRequired;
 import io.github.malonetalk.annotation.RequirePermission;
+import io.github.malonetalk.aop.BaseVoResponseAdvice;
 import io.github.malonetalk.config.WebMvcConfig;
 import io.github.malonetalk.controller.AgentController;
 import io.github.malonetalk.controller.SysRoleController;
@@ -62,6 +65,7 @@ import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.service.ChatExecutionService;
 import io.github.malonetalk.service.MetricClarificationService;
 import io.github.malonetalk.service.PermissionService;
+import io.github.malonetalk.service.RoleCapabilityLogService;
 import io.github.malonetalk.service.RolePermissionService;
 import io.github.malonetalk.service.SessionDatasourceService;
 import io.github.malonetalk.service.SysRoleService;
@@ -150,6 +154,47 @@ class PermissionIntegrationTest {
     }
 
     @Test
+    void capabilityLogsRequireRoleReadPermission() throws Exception {
+        var users = mock(SysUserMapper.class);
+        var user = new SysUserPo();
+        user.setId(7);
+        user.setRoleId(2);
+        user.setSuperAdmin(false);
+        user.setStatus(1);
+        when(users.selectAuthProjection(7)).thenReturn(user);
+        var jwt = mock(JwtUtil.class);
+        when(jwt.parseUserId("valid")).thenReturn(7);
+        var capabilities = mock(RoleCapabilityMapper.class);
+        var logs = mock(RoleCapabilityLogService.class);
+        var permissions =
+                new PermissionService(users, capabilities, Mappers.getMapper(UserConverter.class));
+        var mvc =
+                MockMvcBuilders.standaloneSetup(
+                                new SysRoleController(
+                                        mock(SysRoleService.class),
+                                        mock(RolePermissionService.class),
+                                        logs))
+                        .addInterceptors(
+                                new AuthInterceptor(permissions, jwt, new UserContextHolder()))
+                        .setControllerAdvice(
+                                new GlobalExceptionHandler(new ExceptionResponseMapper()),
+                                new BaseVoResponseAdvice())
+                        .build();
+
+        mvc.perform(get("/api/sys/role/2/capability-logs").header("Authorization", "Bearer valid"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(logs);
+
+        when(capabilities.selectCodes(2)).thenReturn(List.of("sys:role:read"));
+        when(logs.page(eq(2), any())).thenReturn(new Page<>(1, 20));
+        mvc.perform(get("/api/sys/role/2/capability-logs").header("Authorization", "Bearer valid"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isArray())
+                .andExpect(jsonPath("$.data.total").value(0));
+        verify(logs).page(eq(2), any());
+    }
+
+    @Test
     void legacyAndAtomicGrantEndpointsRemainProtectedAndCompatible() throws Exception {
         var users = mock(SysUserMapper.class);
         var storedUser = new SysUserPo();
@@ -167,7 +212,10 @@ class PermissionIntegrationTest {
                         Mappers.getMapper(UserConverter.class));
         var mvc =
                 MockMvcBuilders.standaloneSetup(
-                                new SysRoleController(mock(SysRoleService.class), grants))
+                                new SysRoleController(
+                                        mock(SysRoleService.class),
+                                        grants,
+                                        mock(RoleCapabilityLogService.class)))
                         .addInterceptors(
                                 new AuthInterceptor(permissions, jwt, new UserContextHolder()))
                         .setControllerAdvice(

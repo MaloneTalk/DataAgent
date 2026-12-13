@@ -20,14 +20,19 @@ package io.github.malonetalk.controller;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.common.Result;
 import io.github.malonetalk.enums.PermissionEnum;
+import io.github.malonetalk.model.converter.BatchQueryConverter;
+import io.github.malonetalk.model.dto.BaseBatchQueryDto;
 import io.github.malonetalk.model.dto.RoleCapabilitiesDto;
 import io.github.malonetalk.model.dto.RoleDataScopeDto;
 import io.github.malonetalk.model.dto.RoleRequest;
 import io.github.malonetalk.model.dto.SaveColumnPermissionRequest;
 import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
+import io.github.malonetalk.model.vo.BatchQueryVo;
 import io.github.malonetalk.model.vo.ColumnPermissionResponse;
+import io.github.malonetalk.model.vo.RoleCapabilityLogVo;
 import io.github.malonetalk.model.vo.RoleResponse;
 import io.github.malonetalk.model.vo.TablePermissionResponse;
+import io.github.malonetalk.service.RoleCapabilityLogService;
 import io.github.malonetalk.service.RolePermissionService;
 import io.github.malonetalk.service.SysRoleService;
 import jakarta.validation.Valid;
@@ -53,6 +58,7 @@ public class SysRoleController {
 
     private final SysRoleService sysRoleService;
     private final RolePermissionService permissions;
+    private final RoleCapabilityLogService capabilityLogs;
 
     @GetMapping
     @RequirePermission(
@@ -131,5 +137,12 @@ public class SysRoleController {
             @PathVariable Integer id, @Valid @RequestBody RoleCapabilitiesDto dto) {
         permissions.saveCapabilities(id, dto.codes());
         return Result.success();
+    }
+
+    @RequirePermission(PermissionEnum.SYS_ROLE_READ)
+    @GetMapping("/{id}/capability-logs")
+    public BatchQueryVo<RoleCapabilityLogVo> getCapabilityLogs(
+            @PathVariable Integer id, @Valid BaseBatchQueryDto query) {
+        return BatchQueryConverter.toVo(capabilityLogs.page(id, query));
     }
 }
