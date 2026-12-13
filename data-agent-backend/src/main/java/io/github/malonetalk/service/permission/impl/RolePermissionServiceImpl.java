@@ -44,6 +44,7 @@ import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
 import io.github.malonetalk.model.po.RoleCapabilityLogPo;
 import io.github.malonetalk.model.po.RoleHiddenColumn;
 import io.github.malonetalk.service.permission.RolePermissionService;
+import io.github.malonetalk.utils.PageQueryUtils;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -68,8 +69,8 @@ public class RolePermissionServiceImpl implements RolePermissionService {
     @Override
     public IPage<RoleCapabilityLogBo> getCapabilityLogs(Integer roleId, BaseBatchQueryDto query) {
         requireRole(roleId);
-        long current = query.getPage() == null ? 1L : query.getPage();
-        long size = query.getPageSize() == null ? 20L : query.getPageSize();
+        int current = PageQueryUtils.resolvePage(query.getPage());
+        int size = PageQueryUtils.resolvePageSize(query.getPageSize());
         return capabilityLogs
                 .selectPage(
                         new Page<>(current, size),
