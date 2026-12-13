@@ -21,7 +21,6 @@ import io.agentscope.core.memory.Memory;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.agent.tools.DataAgentTool;
-import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
@@ -46,7 +45,6 @@ public class ExportTableTool implements DataAgentTool {
 
     private final QueryResultService queryResults;
     private final TableExportService tableExportService;
-    private final ToolExceptionMapper toolExceptionMapper;
     private final ResultSnapshotConverter converter;
 
     @RequirePermission(value = PermissionEnum.ASSET_EXPORT_CREATE, userId = "#ctx.userId()")
@@ -73,36 +71,30 @@ public class ExportTableTool implements DataAgentTool {
             @ToolParam(name = "title", description = "简洁准确的导出标题，说明数据范围或用途。") String title,
             Memory memory,
             ToolCallContext ctx) {
-        return toolExceptionMapper.runResult(
-                () -> {
-                    clarification.requireResolved(ctx);
-                    var snapshot = queryResults.resolve(resultId, memory.getMessages(), ctx);
-                    var result =
-                            tableExportService.create(
-                                    TableExportCommandBo.builder()
-                                            .context(ctx)
-                                            .snapshot(snapshot)
-                                            .title(title)
-                                            .build());
-                    var export = result.export();
-                    var source = snapshot.source();
-                    var metadata =
-                            SqlToolMetadataBo.builder()
-                                    .datasourceId(source.datasourceId())
-                                    .datasourceName(source.datasourceName())
-                                    .databaseName(source.databaseName())
-                                    .executedSql(result.executedSql())
-                                    .authorizedColumns(result.authorizedColumns())
-                                    .returnedRows(export.rowCount())
-                                    .truncated(false)
-                                    .build();
-                    Map<String, Object> resultMetadata = converter.toPublicMetadata(metadata);
-                    resultMetadata.put("resultId", snapshot.resultId());
-                    resultMetadata.put("rowCount", export.rowCount());
-                    resultMetadata.put("sourceResultId", snapshot.resultId());
-                    resultMetadata.put("downloadUrl", export.downloadUrl());
-                    return new ToolResultBo(formatResult(export), resultMetadata);
-                });
+        clarification.requireResolved(ctx);
+        var snapshot = queryResults.resolve(resultId, memory.getMessages(), ctx);
+        var export =
+                tableExportService.create(
+                        TableExportCommandBo.builder()
+                                .context(ctx)
+                                .snapshot(snapshot)
+                                .title(title)
+                                .build());
+        var source = snapshot.source();
+        var metadata =
+                SqlToolMetadataBo.builder()
+                        .datasourceId(source.datasourceId())
+                        .datasourceName(source.datasourceName())
+                        .databaseName(source.databaseName())
+                        .returnedRows(export.rowCount())
+                        .truncated(false)
+                        .build();
+        Map<String, Object> resultMetadata = converter.toPublicMetadata(metadata);
+        resultMetadata.put("resultId", snapshot.resultId());
+        resultMetadata.put("rowCount", export.rowCount());
+        resultMetadata.put("sourceResultId", snapshot.resultId());
+        resultMetadata.put("downloadUrl", export.downloadUrl());
+        return new ToolResultBo(formatResult(export), resultMetadata);
     }
 
     private String formatResult(TableExportResponse export) {

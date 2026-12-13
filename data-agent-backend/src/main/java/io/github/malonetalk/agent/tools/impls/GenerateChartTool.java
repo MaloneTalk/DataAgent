@@ -21,7 +21,6 @@ import io.agentscope.core.memory.Memory;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.agent.tools.DataAgentTool;
-import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.model.bo.ChartOptionsBo;
 import io.github.malonetalk.model.bo.ChartPayloadBo;
@@ -44,7 +43,6 @@ public class GenerateChartTool implements DataAgentTool {
     private final MetricClarificationService clarification;
     private final ChartService chartService;
     private final ChartConverter converter;
-    private final ToolExceptionMapper toolExceptionMapper;
 
     @Tool(
             name = "generate_chart",
@@ -99,23 +97,19 @@ public class GenerateChartTool implements DataAgentTool {
                     ChartOptionsBo options,
             Memory memory,
             ToolCallContext context) {
-        return toolExceptionMapper.runResult(
-                () -> {
-                    clarification.requireResolved(context);
-                    var spec =
-                            ChartSpecBo.builder()
-                                    .chartType(chartType)
-                                    .title(title)
-                                    .xField(xField)
-                                    .yFields(yFields)
-                                    .seriesField(Optional.ofNullable(seriesField).orElse(""))
-                                    .options(options)
-                                    .build();
-                    var chart =
-                            chartService.generate(resultId, spec, memory.getMessages(), context);
-                    return new ToolResultBo(
-                            "Result ID: " + chart.resultId() + "\nChart generated: " + title,
-                            Map.of(ChartPayloadBo.METADATA_KEY, converter.toReference(chart)));
-                });
+        clarification.requireResolved(context);
+        var spec =
+                ChartSpecBo.builder()
+                        .chartType(chartType)
+                        .title(title)
+                        .xField(xField)
+                        .yFields(yFields)
+                        .seriesField(Optional.ofNullable(seriesField).orElse(""))
+                        .options(options)
+                        .build();
+        var chart = chartService.generate(resultId, spec, memory.getMessages(), context);
+        return new ToolResultBo(
+                "Result ID: " + chart.resultId() + "\nChart generated: " + title,
+                Map.of(ChartPayloadBo.METADATA_KEY, converter.toReference(chart)));
     }
 }

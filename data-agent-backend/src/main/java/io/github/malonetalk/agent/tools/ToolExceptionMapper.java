@@ -49,11 +49,6 @@ public class ToolExceptionMapper {
 
     private final ExceptionResponseMapper exceptionResponseMapper;
 
-    /** 执行一次工具调用；普通异常转为结构化失败，交互挂起继续交由 SDK 处理。 */
-    public ToolResultBo runResult(ToolAction action) {
-        return runResult(action, Optional.empty());
-    }
-
     /** 在 REST 或 SDK 的实际调用边界记录工具结果；失败返回值和交互挂起均不记为成功。 */
     public ToolResultBo runOperation(
             String toolName, Optional<ToolCallContext> context, ToolAction action) {
@@ -63,39 +58,28 @@ public class ToolExceptionMapper {
                                 LogValueUtils.identifier(toolName),
                                 LogValueUtils.identifier(context.map(ToolCallContext::userId)),
                                 LogValueUtils.identifier(context.map(ToolCallContext::sessionId)));
-        return runResult(action, Optional.of(operation));
-    }
-
-    /** 仅外层调用记录完成摘要；内层已转换的失败结果沿用原有唯一异常日志。 */
-    private ToolResultBo runResult(ToolAction action, Optional<String> operation) {
         long startedAt = System.nanoTime();
         try {
             ToolResultBo result = action.run();
             if (!Boolean.FALSE.equals(result.metadata().get("success"))) {
-                operation.ifPresent(
-                        context ->
-                                log.info(
-                                        "{} outcome=completed durationMs={}",
-                                        context,
-                                        (System.nanoTime() - startedAt) / 1_000_000));
+                log.info(
+                        "{} outcome=completed durationMs={}",
+                        operation,
+                        (System.nanoTime() - startedAt) / 1_000_000);
             }
             return result;
         } catch (ToolSuspendException exception) {
             // 挂起不是错误：交给 agentscope 走 ask_user/ask_caliber 恢复流程，吞掉会破坏交互语义。
-            operation.ifPresent(
-                    context ->
-                            log.info(
-                                    "{} outcome=waiting durationMs={}",
-                                    context,
-                                    (System.nanoTime() - startedAt) / 1_000_000));
+            log.info(
+                    "{} outcome=waiting durationMs={}",
+                    operation,
+                    (System.nanoTime() - startedAt) / 1_000_000);
             throw exception;
         } catch (Exception exception) {
             ErrorResponse errorResponse = exceptionResponseMapper.resolve(exception);
-            String context =
-                    operation.orElse("operation=tool.invoke")
-                            + " durationMs="
-                            + (System.nanoTime() - startedAt) / 1_000_000;
-            exceptionResponseMapper.logMapped(log, exception, errorResponse, context);
+            String logContext =
+                    operation + " durationMs=" + (System.nanoTime() - startedAt) / 1_000_000;
+            exceptionResponseMapper.logMapped(log, exception, errorResponse, logContext);
             return failure(errorResponse);
         }
     }

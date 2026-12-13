@@ -22,7 +22,6 @@ import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.RestTool;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
-import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
@@ -49,7 +48,6 @@ public class GetDomainsTool implements DataAgentTool {
     private final DomainService domainService;
     private final ToolDatasourceResolver datasourceResolver;
     private final DataPermissionService dataPermissions;
-    private final ToolExceptionMapper toolExceptionMapper;
 
     @RestTool
     @RequirePermission(value = PermissionEnum.DATA_SCHEMA_READ, userId = "#ctx.userId()")
@@ -68,28 +66,23 @@ public class GetDomainsTool implements DataAgentTool {
                             required = false)
                     Integer datasourceId,
             ToolCallContext ctx) {
-        return toolExceptionMapper.runResult(
-                () -> {
-                    var user = permissions.user(ctx.userId());
-                    var datasource = datasourceResolver.resolve(ctx, datasourceId);
-                    var scope = dataPermissions.loadScope(user, datasource.getId());
-                    var domains =
-                            semanticMetadata.tables(datasource.getId()).stream()
-                                    .filter(SemanticAvailabilityHelper::isTableAvailable)
-                                    .filter(table -> scope.canTable(table.getTableName()))
-                                    .map(table -> SemanticUtils.normalizeDomain(table.getDomain()))
-                                    .collect(Collectors.toSet());
-                    return new ToolResultBo(
-                            io.agentscope.core.util.JsonUtils.getJsonCodec()
-                                    .toJson(
-                                            domainService.listDomainPrompts().stream()
-                                                    .filter(
-                                                            domain ->
-                                                                    domains.contains(domain.name()))
-                                                    .toList()),
-                            Map.of(
-                                    "datasourceId", datasource.getId(),
-                                    "datasourceName", datasource.getName()));
-                });
+        var user = permissions.user(ctx.userId());
+        var datasource = datasourceResolver.resolve(ctx, datasourceId);
+        var scope = dataPermissions.loadScope(user, datasource.getId());
+        var domains =
+                semanticMetadata.tables(datasource.getId()).stream()
+                        .filter(SemanticAvailabilityHelper::isTableAvailable)
+                        .filter(table -> scope.canTable(table.getTableName()))
+                        .map(table -> SemanticUtils.normalizeDomain(table.getDomain()))
+                        .collect(Collectors.toSet());
+        return new ToolResultBo(
+                io.agentscope.core.util.JsonUtils.getJsonCodec()
+                        .toJson(
+                                domainService.listDomainPrompts().stream()
+                                        .filter(domain -> domains.contains(domain.name()))
+                                        .toList()),
+                Map.of(
+                        "datasourceId", datasource.getId(),
+                        "datasourceName", datasource.getName()));
     }
 }

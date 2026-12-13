@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.model.converter;
 
+import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.ResultExportAttachmentBo;
 import io.github.malonetalk.model.bo.ResultSnapshotMetadataBo;
 import io.github.malonetalk.model.bo.TableExportResponse;
@@ -32,19 +33,34 @@ public class TableExportConverter {
     /** 新附件复用来源 resultId，下载地址携带快照所属会话。 */
     public TableExportResponse fromSnapshot(
             ResultSnapshotMetadataBo metadata, ResultExportAttachmentBo attachment) {
-        String resultId = metadata.resultId();
+        return fromSnapshot(
+                metadata.resultId(),
+                metadata.sessionId(),
+                metadata.snapshot().result().totalRows(),
+                attachment);
+    }
+
+    /** 新发布的附件直接使用已经验证过的快照描述，避免重复读取元信息。 */
+    public TableExportResponse fromSnapshot(
+            QuerySnapshotBo snapshot, String sessionId, ResultExportAttachmentBo attachment) {
+        return fromSnapshot(
+                snapshot.resultId(), sessionId, snapshot.result().totalRows(), attachment);
+    }
+
+    private TableExportResponse fromSnapshot(
+            String resultId, String sessionId, int rowCount, ResultExportAttachmentBo attachment) {
         return TableExportResponse.builder()
                 .id(resultId)
                 .resultId(resultId)
                 .title(attachment.title())
-                .rowCount(metadata.snapshot().result().totalRows())
-                .sessionId(metadata.sessionId())
+                .rowCount(rowCount)
+                .sessionId(sessionId)
                 .createTime(attachment.createdAt())
                 .format(attachment.format())
                 .legacy(false)
                 .downloadUrl(
                         ResultDownloadUrlUtils.resultDownload(
-                                metadata.sessionId(), resultId, attachment.format()))
+                                sessionId, resultId, attachment.format()))
                 .build();
     }
 

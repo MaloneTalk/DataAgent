@@ -15,12 +15,21 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.model.bo;
+package io.github.malonetalk.task.csv;
 
-import java.util.Map;
-import java.util.Set;
+import io.github.malonetalk.service.csv.CsvImportCleanupService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
 
-public record TableExportResultBo(
-        TableExportResponse export,
-        String executedSql,
-        Map<String, Set<String>> authorizedColumns) {}
+/** 仅负责定时触发，恢复和清理规则由 CSV 服务执行。 */
+@Component
+@RequiredArgsConstructor
+public class CsvImportCleanupScheduler {
+    private final CsvImportCleanupService cleanup;
+
+    @Scheduled(fixedDelay = 60000, initialDelay = 60000)
+    public void run() {
+        cleanup.cleanup();
+    }
+}

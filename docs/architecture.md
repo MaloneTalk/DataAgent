@@ -143,7 +143,7 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 
 ### 分层约束与验证
 
-`ArchitectureTest` 固化以下规则：四个粒度的包依赖无环；Agent 不依赖 Infrastructure；Infrastructure 不依赖 Service/Agent/Mapper；Helper 不依赖 Service/Infrastructure；Model 不依赖 Service/Infrastructure 且 BO 不依赖 VO；Service 不使用 UserContextHolder/VO；禁止跨包引用项目的 `impl` 类型。
+`ArchitectureTest` 固化以下规则：四个粒度的包依赖无环；Controller 不依赖 Mapper/PO/Infrastructure；Agent 不依赖 Infrastructure；Infrastructure 不依赖 Service/Agent/Mapper；Helper 不依赖 Service/Infrastructure；Model 不依赖 Service/Infrastructure 且 BO 不依赖 VO；Service 不使用 UserContextHolder/VO/Agent，域顶层只放接口；Task 不依赖 Mapper，`@Scheduled` 只放在 Task；禁止跨包引用项目的 `impl` 类型。
 
 日常修改遵循根目录 [AGENTS.md](../AGENTS.md)，检查命令见[贡献指南](contributing.md)。
 

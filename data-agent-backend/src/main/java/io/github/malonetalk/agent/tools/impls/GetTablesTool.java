@@ -22,7 +22,6 @@ import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.RestTool;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
-import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.common.ToolCallConstants;
@@ -49,7 +48,6 @@ public class GetTablesTool implements DataAgentTool {
     private final ToolDatasourceResolver datasourceResolver;
     private final DataPermissionService dataPermissions;
     private final TableSemanticService tableSemanticService;
-    private final ToolExceptionMapper toolExceptionMapper;
 
     @RestTool
     @RequirePermission(value = PermissionEnum.DATA_SCHEMA_READ, userId = "#ctx.userId()")
@@ -74,26 +72,21 @@ public class GetTablesTool implements DataAgentTool {
                             required = false)
                     List<String> domains,
             ToolCallContext ctx) {
-        return toolExceptionMapper.runResult(
-                () -> {
-                    var user = permissions.user(ctx.userId());
-                    DatasourcePo dataSource = datasourceResolver.resolve(ctx, datasourceId);
-                    var scope = dataPermissions.loadScope(user, dataSource.getId());
+        var user = permissions.user(ctx.userId());
+        DatasourcePo dataSource = datasourceResolver.resolve(ctx, datasourceId);
+        var scope = dataPermissions.loadScope(user, dataSource.getId());
 
-                    var visible =
-                            tableSemanticService
-                                    .listMergedTablesByDomains(dataSource.getId(), domains)
-                                    .stream()
-                                    .filter(t -> scope.canTable(t.name()))
-                                    .map(t -> filterTable(t, scope))
-                                    .toList();
-                    return new ToolResultBo(
-                            io.agentscope.core.util.JsonUtils.getJsonCodec().toJson(visible)
-                                    + ToolCallConstants.METRIC_CALIBER_REMINDER,
-                            Map.of(
-                                    "datasourceId", dataSource.getId(),
-                                    "datasourceName", dataSource.getName()));
-                });
+        var visible =
+                tableSemanticService.listMergedTablesByDomains(dataSource.getId(), domains).stream()
+                        .filter(t -> scope.canTable(t.name()))
+                        .map(t -> filterTable(t, scope))
+                        .toList();
+        return new ToolResultBo(
+                io.agentscope.core.util.JsonUtils.getJsonCodec().toJson(visible)
+                        + ToolCallConstants.METRIC_CALIBER_REMINDER,
+                Map.of(
+                        "datasourceId", dataSource.getId(),
+                        "datasourceName", dataSource.getName()));
     }
 
     private TablePromptResponse filterTable(

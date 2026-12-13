@@ -21,7 +21,6 @@ import io.agentscope.core.tool.Tool;
 import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.RestTool;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
-import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.model.bo.DatasourceInfoBo;
@@ -37,7 +36,6 @@ import org.springframework.stereotype.Component;
 public class GetDatasourcesTool implements DataAgentTool {
 
     private final ToolDatasourceResolver datasourceResolver;
-    private final ToolExceptionMapper toolExceptionMapper;
 
     @RestTool
     @Tool(
@@ -50,22 +48,18 @@ public class GetDatasourcesTool implements DataAgentTool {
                     只返回数据源元信息，不返回表中数据，不证明某个业务指标已计算。
                     """)
     public ToolResultBo getDatasources(ToolCallContext ctx) {
-        return toolExceptionMapper.runResult(
-                () -> {
-                    List<DatasourcePo> datasources = datasourceResolver.accessible(ctx);
-                    List<DatasourceInfoBo> infos =
-                            datasources.stream()
-                                    .map(
-                                            datasource ->
-                                                    new DatasourceInfoBo(
-                                                            datasource.getId(),
-                                                            datasource.getName(),
-                                                            datasource.getType(),
-                                                            datasource.getDatabaseName(),
-                                                            datasource.getDescription()))
-                                    .toList();
-                    return ToolResultBo.of(
-                            io.agentscope.core.util.JsonUtils.getJsonCodec().toJson(infos));
-                });
+        List<DatasourcePo> datasources = datasourceResolver.accessible(ctx);
+        List<DatasourceInfoBo> infos =
+                datasources.stream()
+                        .map(
+                                datasource ->
+                                        new DatasourceInfoBo(
+                                                datasource.getId(),
+                                                datasource.getName(),
+                                                datasource.getType(),
+                                                datasource.getDatabaseName(),
+                                                datasource.getDescription()))
+                        .toList();
+        return ToolResultBo.of(io.agentscope.core.util.JsonUtils.getJsonCodec().toJson(infos));
     }
 }

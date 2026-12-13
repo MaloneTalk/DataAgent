@@ -19,9 +19,19 @@ package io.github.malonetalk.service.csv;
 
 import io.github.malonetalk.enums.CsvImportStatus;
 import io.github.malonetalk.model.po.CsvImportPo;
+import java.util.List;
 
 /** 工作线程和补偿流程共用的导入任务原子状态操作。 */
 public interface CsvTaskStateService {
+
+    /**
+     * 按创建时间读取待导入或待同步的任务，供后台线程池轮询。
+     *
+     * @param datasourceId CSV 托管数据源 ID
+     * @param limit 单次读取上限，由线程池容量决定
+     * @return 最多 limit 条待执行任务
+     */
+    List<CsvImportPo> findDispatchCandidates(int datasourceId, int limit);
 
     /** 仅当数据库任务 ID、attemptId 和 from 状态均匹配时切换到 to；成功返回 true 并更新 task 快照，失去批次所有权时返回 false。 */
     boolean transition(CsvImportPo task, CsvImportStatus from, CsvImportStatus to);

@@ -21,7 +21,6 @@ import io.agentscope.core.memory.Memory;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.agent.tools.DataAgentTool;
-import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.common.ToolCallConstants;
@@ -42,7 +41,6 @@ public class GenerateReportTool implements DataAgentTool {
 
     private final ReportService reportService;
     private final ReportContentService reportContent;
-    private final ToolExceptionMapper toolExceptionMapper;
 
     @RequirePermission(value = PermissionEnum.ASSET_REPORT_GENERATE, userId = "#ctx.userId()")
     @Tool(
@@ -76,16 +74,12 @@ public class GenerateReportTool implements DataAgentTool {
                     String markdownText,
             Memory memory,
             ToolCallContext ctx) {
-        return toolExceptionMapper.runResult(
-                () -> {
-                    clarification.requireResolved(ctx);
-                    return ToolResultBo.of(
-                            ToolCallConstants.SUCCESS_PREFIX
-                                    + reportService.create(
-                                            ctx.sessionId(),
-                                            title,
-                                            reportContent.resolve(
-                                                    markdownText, memory.getMessages(), ctx)));
-                });
+        clarification.requireResolved(ctx);
+        return ToolResultBo.of(
+                ToolCallConstants.SUCCESS_PREFIX
+                        + reportService.create(
+                                ctx.sessionId(),
+                                title,
+                                reportContent.resolve(markdownText, memory.getMessages(), ctx)));
     }
 }

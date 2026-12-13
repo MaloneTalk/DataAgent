@@ -18,18 +18,15 @@
 package io.github.malonetalk.task.csv;
 
 import static io.github.malonetalk.enums.CsvImportStatus.CLEANING;
-import static io.github.malonetalk.enums.CsvImportStatus.DATA_READY;
 import static io.github.malonetalk.enums.CsvImportStatus.IMPORTING;
 import static io.github.malonetalk.enums.CsvImportStatus.QUEUED;
 import static io.github.malonetalk.enums.CsvImportStatus.SYNC_FAILED;
 
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.enums.CsvImportStatus;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.exception.ExceptionResponseMapper;
-import io.github.malonetalk.mapper.CsvImportMapper;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.CsvImportPo;
 import io.github.malonetalk.properties.CsvImportProperties;
@@ -52,7 +49,6 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class CsvImportWorker {
     private final CsvImportProperties config;
-    private final CsvImportMapper imports;
     private final CsvTaskStateService states;
     private final CsvImportExecutionService execution;
     private final CsvImportCleanupService cleanup;
@@ -69,12 +65,8 @@ public class CsvImportWorker {
         long startedAt = System.nanoTime();
         try {
             var tasks =
-                    imports.selectList(
-                            Wrappers.<CsvImportPo>lambdaQuery()
-                                    .eq(CsvImportPo::getDatasourceId, config.getDatasourceId())
-                                    .in(CsvImportPo::getStatus, QUEUED, DATA_READY)
-                                    .orderByAsc(CsvImportPo::getCreateTime)
-                                    .last("LIMIT " + executor.getMaxPoolSize()));
+                    states.findDispatchCandidates(
+                            config.getDatasourceId(), executor.getMaxPoolSize());
             for (CsvImportPo task : tasks) {
                 if (executor.getActiveCount() >= executor.getMaxPoolSize()) break;
                 try {

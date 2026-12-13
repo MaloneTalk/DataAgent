@@ -22,7 +22,6 @@ import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.RestTool;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
-import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.model.bo.ToolCallContext;
@@ -41,7 +40,6 @@ public class PreviewDataTool implements DataAgentTool {
     private final MetricClarificationService clarification;
 
     private final ToolDatasourceResolver datasourceResolver;
-    private final ToolExceptionMapper toolExceptionMapper;
     private final QueryPreviewService previews;
 
     /** 在当前会话权限内执行查询，以 Result ID 保存结果并返回有限预览和统计。 */
@@ -77,11 +75,8 @@ public class PreviewDataTool implements DataAgentTool {
                                     "用于查询的单条只读 SELECT；仅展示前 100 行，配置上限内的完整结果保存在返回的 Result ID 中。")
                     String sql,
             ToolCallContext ctx) {
-        return toolExceptionMapper.runResult(
-                () -> {
-                    clarification.requireResolved(ctx);
-                    DatasourcePo datasource = datasourceResolver.resolve(ctx, datasourceId);
-                    return previews.preview(datasource, sql, ctx);
-                });
+        clarification.requireResolved(ctx);
+        DatasourcePo datasource = datasourceResolver.resolve(ctx, datasourceId);
+        return previews.preview(datasource, sql, ctx);
     }
 }

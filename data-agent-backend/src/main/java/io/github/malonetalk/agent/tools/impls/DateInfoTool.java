@@ -18,15 +18,14 @@
 package io.github.malonetalk.agent.tools.impls;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.agent.tools.DataAgentTool;
-import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
-import io.github.malonetalk.exception.ExceptionResponseMapper;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.utils.DateTimeUtils;
 import java.io.IOException;
@@ -45,15 +44,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
 import lombok.Builder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 @Component
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class DateInfoTool implements DataAgentTool {
 
     private static final String HOLIDAY_API_BASE_URL = "https://timor.tech/api/holiday/info";
@@ -61,23 +57,16 @@ public class DateInfoTool implements DataAgentTool {
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final HttpClient httpClient;
-    private final ToolExceptionMapper toolExceptionMapper;
 
     @Autowired
-    public DateInfoTool(ObjectMapper objectMapper, ToolExceptionMapper toolExceptionMapper) {
-        this(
-                objectMapper,
-                Clock.systemDefaultZone(),
-                HttpClient.newHttpClient(),
-                toolExceptionMapper);
+    public DateInfoTool(ObjectMapper objectMapper) {
+        this(objectMapper, Clock.systemDefaultZone(), HttpClient.newHttpClient());
     }
 
     DateInfoTool(ObjectMapper objectMapper, Clock clock, HttpClient httpClient) {
-        this(
-                objectMapper,
-                clock,
-                httpClient,
-                new ToolExceptionMapper(new ExceptionResponseMapper()));
+        this.objectMapper = objectMapper;
+        this.clock = clock;
+        this.httpClient = httpClient;
     }
 
     @Tool(
@@ -106,13 +95,10 @@ public class DateInfoTool implements DataAgentTool {
                             name = "timezone",
                             description = "可选的 IANA 时区，例如 Asia/Shanghai；默认 Asia/Shanghai。",
                             required = false)
-                    String timezone) {
-        return toolExceptionMapper.runResult(
-                () ->
-                        new ToolResultBo(
-                                objectMapper.writeValueAsString(
-                                        resolve(startDate, endDate, timezone)),
-                                Map.of()));
+                    String timezone)
+            throws JsonProcessingException {
+        return new ToolResultBo(
+                objectMapper.writeValueAsString(resolve(startDate, endDate, timezone)), Map.of());
     }
 
     DateInfo resolve(String startDateText, String endDateText, String timezoneText) {

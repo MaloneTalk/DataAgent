@@ -61,37 +61,39 @@ public class AgentToolServiceImpl implements AgentToolService {
             Optional<String> externalSessionId) {
         Optional<String> traceId =
                 Optional.ofNullable(tracer.currentSpan()).map(span -> span.context().traceId());
-        // 参数绑定、工具查找和风险检查发生在工具方法之外，也必须沿用同一错误结果契约。
+        String sessionId = sessionId(user, externalSessionId);
+        // 数据源范围加载也可能失败；先以可信身份建立日志上下文，再在唯一工具边界内加载范围。
+        ToolCallContext logContext =
+                ToolCallContext.builder().sessionId(sessionId).userId(user.userId()).build();
         ToolResultBo result =
-                toolExceptions.runResult(
-                        () -> {
-                            ToolCallContext context = context(user, externalSessionId);
-                            return toolExceptions.runOperation(
-                                    name,
-                                    Optional.of(context),
-                                    () -> invoker.invoke(name, input, context));
-                        });
+                toolExceptions.runOperation(
+                        name,
+                        Optional.of(logContext),
+                        () -> invoker.invoke(name, input, context(user, sessionId)));
         return new AgentToolCallResultBo(result, traceId);
     }
 
     @Override
     public boolean confirmMetricChoice(
             String metricKey, UserContextBo user, Optional<String> externalSessionId) {
-        return metricClarification.confirmChoice(context(user, externalSessionId), metricKey);
+        return metricClarification.confirmChoice(
+                context(user, sessionId(user, externalSessionId)), metricKey);
     }
 
     /** 将外部会话归入 CLIENT 命名空间，并重新读取当前允许使用的数据源。 */
-    private ToolCallContext context(UserContextBo user, Optional<String> externalSessionId) {
-        String sessionId =
-                SessionIdHelper.buildSessionId(
-                        CLIENT_AGENT_CODE,
-                        user.userId(),
-                        externalSessionId.map(String::trim).orElse(DEFAULT_SESSION));
+    private ToolCallContext context(UserContextBo user, String sessionId) {
         return ToolCallContext.builder()
                 .sessionId(sessionId)
                 .userId(user.userId())
                 .datasourceIds(
                         dataPermissions.accessibleDatasourceIds(user).stream().sorted().toList())
                 .build();
+    }
+
+    private String sessionId(UserContextBo user, Optional<String> externalSessionId) {
+        return SessionIdHelper.buildSessionId(
+                CLIENT_AGENT_CODE,
+                user.userId(),
+                externalSessionId.map(String::trim).orElse(DEFAULT_SESSION));
     }
 }

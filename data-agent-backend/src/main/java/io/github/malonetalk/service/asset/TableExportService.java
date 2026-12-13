@@ -22,17 +22,16 @@ import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.TableExportCommandBo;
 import io.github.malonetalk.model.bo.TableExportResource;
 import io.github.malonetalk.model.bo.TableExportResponse;
-import io.github.malonetalk.model.bo.TableExportResultBo;
 import io.github.malonetalk.model.dto.TableExportPageQuery;
 
 /** 表格导出业务契约；实现与事务边界位于 impl 包。 */
 public interface TableExportService {
 
     /**
-     * 将 command 中已授权的完整快照导出为同 resultId 的 CSV 附件，返回下载展示信息及来源 SQL 授权信息。
-     * 检查会话归属、快照所属会话、未截断状态和配置行数上限；不重新查询数据库或新增历史导出记录。
+     * 将 command 中已授权的完整快照导出为同 resultId 的 CSV 附件，返回下载展示信息。
+     * 由快照服务检查会话与结果归属；本服务检查未截断状态和配置行数上限，不重新查询数据库或新增历史导出记录。
      */
-    TableExportResultBo create(TableExportCommandBo command);
+    TableExportResponse create(TableExportCommandBo command);
 
     /**
      * 在 scope 范围内按可选会话筛选已发布附件，按创建时间倒序返回分页展示信息。

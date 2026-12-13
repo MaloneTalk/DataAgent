@@ -28,7 +28,6 @@ import io.github.malonetalk.model.bo.QueryResult;
 import io.github.malonetalk.model.bo.TableExportCommandBo;
 import io.github.malonetalk.model.bo.TableExportResource;
 import io.github.malonetalk.model.bo.TableExportResponse;
-import io.github.malonetalk.model.bo.TableExportResultBo;
 import io.github.malonetalk.model.converter.TableExportConverter;
 import io.github.malonetalk.model.dto.TableExportPageQuery;
 import io.github.malonetalk.model.po.TableExport;
@@ -58,23 +57,14 @@ public class TableExportServiceImpl implements TableExportService {
     private final TableExportConverter converter;
 
     @Override
-    public TableExportResultBo create(TableExportCommandBo command) {
+    public TableExportResponse create(TableExportCommandBo command) {
         var context = command.context();
         var snapshot = command.snapshot();
         var source = snapshot.source();
         RequestAssertUtils.requireNonNull(source, "Result source cannot be missing.");
-        ownership.requireOwnership(AccessScope.ownedBy(context.userId()), context.sessionId());
-        var metadata =
-                snapshots.requireAccessible(
-                        context.sessionId(),
-                        snapshot.resultId(),
-                        AccessScope.ownedBy(context.userId()));
         requireExportable(snapshot.result());
         var attachment = snapshots.publishCsv(snapshot, exportTitle(command.title()), context);
-        return new TableExportResultBo(
-                converter.fromSnapshot(metadata, attachment),
-                source.executedSql(),
-                source.authorizedColumns());
+        return converter.fromSnapshot(snapshot, context.sessionId(), attachment);
     }
 
     /** 不能把只有元数据或被截断的结果当作完整文件发布。 */

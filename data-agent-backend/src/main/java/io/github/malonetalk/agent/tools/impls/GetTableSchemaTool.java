@@ -22,7 +22,6 @@ import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.RestTool;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
-import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.common.ToolCallConstants;
@@ -51,7 +50,6 @@ public class GetTableSchemaTool implements DataAgentTool {
     private final DataPermissionService dataPermissions;
     private final ColumnSemanticService columnSemanticService;
     private final JoinPathService joinPaths;
-    private final ToolExceptionMapper toolExceptionMapper;
 
     @RestTool
     @RequirePermission(value = PermissionEnum.DATA_SCHEMA_READ, userId = "#ctx.userId()")
@@ -82,35 +80,28 @@ public class GetTableSchemaTool implements DataAgentTool {
                             required = false)
                     List<String> targetTables,
             ToolCallContext ctx) {
-        return toolExceptionMapper.runResult(
-                () -> {
-                    var user = permissions.user(ctx.userId());
-                    DatasourcePo datasource = datasourceResolver.resolve(ctx, datasourceId);
+        var user = permissions.user(ctx.userId());
+        DatasourcePo datasource = datasourceResolver.resolve(ctx, datasourceId);
 
-                    var scope = dataPermissions.loadScope(user, datasource.getId());
-                    String authorizedTable = scope.requireTable(tableName);
-                    List<ColumnPromptResponse> columns =
-                            columnSemanticService
-                                    .getMergedTableSchema(datasource.getId(), authorizedTable)
-                                    .stream()
-                                    .filter(c -> scope.canColumn(authorizedTable, c.name()))
-                                    .toList();
-                    String schema =
-                            TableSchemaConverter.formatTableSchema(authorizedTable, columns);
-                    if (targetTables != null && !targetTables.isEmpty()) {
-                        var plans =
-                                joinPaths.findPaths(
-                                        datasource, authorizedTable, targetTables, scope);
-                        schema +=
-                                "\nJOIN plans:\n"
-                                        + io.agentscope.core.util.JsonUtils.getJsonCodec()
-                                                .toJson(plans);
-                    }
-                    return new ToolResultBo(
-                            schema + ToolCallConstants.METRIC_CALIBER_REMINDER,
-                            Map.of(
-                                    "datasourceId", datasource.getId(),
-                                    "datasourceName", datasource.getName()));
-                });
+        var scope = dataPermissions.loadScope(user, datasource.getId());
+        String authorizedTable = scope.requireTable(tableName);
+        List<ColumnPromptResponse> columns =
+                columnSemanticService
+                        .getMergedTableSchema(datasource.getId(), authorizedTable)
+                        .stream()
+                        .filter(c -> scope.canColumn(authorizedTable, c.name()))
+                        .toList();
+        String schema = TableSchemaConverter.formatTableSchema(authorizedTable, columns);
+        if (targetTables != null && !targetTables.isEmpty()) {
+            var plans = joinPaths.findPaths(datasource, authorizedTable, targetTables, scope);
+            schema +=
+                    "\nJOIN plans:\n"
+                            + io.agentscope.core.util.JsonUtils.getJsonCodec().toJson(plans);
+        }
+        return new ToolResultBo(
+                schema + ToolCallConstants.METRIC_CALIBER_REMINDER,
+                Map.of(
+                        "datasourceId", datasource.getId(),
+                        "datasourceName", datasource.getName()));
     }
 }

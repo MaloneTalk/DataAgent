@@ -21,7 +21,6 @@ import io.agentscope.core.memory.Memory;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.agent.tools.DataAgentTool;
-import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
@@ -35,7 +34,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class ExecutePythonTool implements DataAgentTool {
     private final PythonAnalysisService analysis;
-    private final ToolExceptionMapper toolExceptionMapper;
 
     @Tool(
             name = "execute_python",
@@ -77,13 +75,7 @@ public class ExecutePythonTool implements DataAgentTool {
                     String outputFormat,
             Memory memory,
             ToolCallContext ctx) {
-        return toolExceptionMapper.runResult(
-                () ->
-                        analysis.analyze(
-                                resultId,
-                                code,
-                                Optional.ofNullable(outputFormat),
-                                memory.getMessages(),
-                                ctx));
+        return analysis.analyze(
+                resultId, code, Optional.ofNullable(outputFormat), memory.getMessages(), ctx);
     }
 }

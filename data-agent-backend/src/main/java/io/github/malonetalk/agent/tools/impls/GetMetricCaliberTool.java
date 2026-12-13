@@ -22,7 +22,6 @@ import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.RestTool;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
-import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
@@ -42,7 +41,6 @@ public class GetMetricCaliberTool implements DataAgentTool {
 
     private final MetricClarificationService clarification;
     private final ToolDatasourceResolver datasourceResolver;
-    private final ToolExceptionMapper toolExceptionMapper;
 
     @RestTool
     @RequirePermission(value = PermissionEnum.SEMANTIC_METRIC_READ, userId = "#ctx.userId()")
@@ -78,16 +76,9 @@ public class GetMetricCaliberTool implements DataAgentTool {
                             required = false)
                     String metricKey,
             ToolCallContext ctx) {
-        return toolExceptionMapper.runResult(
-                () -> {
-                    var user = permissions.user(ctx.userId());
-                    var datasource = datasourceResolver.resolve(ctx, datasourceId);
-                    return clarification.lookup(
-                            ctx,
-                            datasource,
-                            user,
-                            Optional.ofNullable(metricKey),
-                            Optional.ofNullable(hint));
-                });
+        var user = permissions.user(ctx.userId());
+        var datasource = datasourceResolver.resolve(ctx, datasourceId);
+        return clarification.lookup(
+                ctx, datasource, user, Optional.ofNullable(metricKey), Optional.ofNullable(hint));
     }
 }

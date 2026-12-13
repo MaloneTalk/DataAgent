@@ -37,10 +37,6 @@ import net.sf.jsqlparser.statement.select.WithItem;
 public final class SelectSqlPolicy {
     private SelectSqlPolicy() {}
 
-    static String applyRowLimit(Select select) {
-        return applyRowLimit(select, SqlExecutor.MAX_ROWS);
-    }
-
     public static String applyRowLimit(Select select, int maxRows) {
         String safeSql = select.toString();
 

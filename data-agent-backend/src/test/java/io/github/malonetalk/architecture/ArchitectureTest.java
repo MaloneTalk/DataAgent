@@ -19,6 +19,7 @@ package io.github.malonetalk.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 import static org.junit.jupiter.api.Assertions.assertAll;
 
@@ -30,6 +31,7 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import org.junit.jupiter.api.Test;
+import org.springframework.scheduling.annotation.Scheduled;
 
 /** 只检查生产字节码的分层契约，无需启动 Spring、数据库或外部服务。 */
 class ArchitectureTest {
@@ -73,6 +75,18 @@ class ArchitectureTest {
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage(BASE + ".infrastructure..")
+                .check(PRODUCTION);
+    }
+
+    @Test
+    void controllersDoNotBypassBusinessServices() {
+        noClasses()
+                .that()
+                .resideInAPackage(BASE + ".controller..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage(
+                        BASE + ".mapper..", BASE + ".model.po..", BASE + ".infrastructure..")
                 .check(PRODUCTION);
     }
 
@@ -137,6 +151,45 @@ class ArchitectureTest {
                                 .should()
                                 .dependOnClassesThat()
                                 .resideInAPackage(BASE + ".model.vo..")
+                                .check(PRODUCTION),
+                () ->
+                        noClasses()
+                                .that()
+                                .resideInAPackage(BASE + ".service..")
+                                .should()
+                                .dependOnClassesThat()
+                                .resideInAPackage(BASE + ".agent..")
+                                .check(PRODUCTION));
+    }
+
+    @Test
+    void serviceContractsAreInterfaces() {
+        classes()
+                .that()
+                .resideInAPackage(BASE + ".service.*")
+                .should()
+                .beInterfaces()
+                .check(PRODUCTION);
+    }
+
+    @Test
+    void scheduledTasksUseServiceBoundaries() {
+        assertAll(
+                () ->
+                        noClasses()
+                                .that()
+                                .resideInAPackage(BASE + ".task..")
+                                .should()
+                                .dependOnClassesThat()
+                                .resideInAPackage(BASE + ".mapper..")
+                                .check(PRODUCTION),
+                () ->
+                        noMethods()
+                                .that()
+                                .areDeclaredInClassesThat()
+                                .resideOutsideOfPackage(BASE + ".task..")
+                                .should()
+                                .beAnnotatedWith(Scheduled.class)
                                 .check(PRODUCTION));
     }
 

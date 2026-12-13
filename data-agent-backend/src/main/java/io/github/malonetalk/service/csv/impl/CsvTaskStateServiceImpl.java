@@ -19,6 +19,7 @@ package io.github.malonetalk.service.csv.impl;
 
 import static io.github.malonetalk.enums.CsvImportStatus.DATA_READY;
 import static io.github.malonetalk.enums.CsvImportStatus.IMPORTING;
+import static io.github.malonetalk.enums.CsvImportStatus.QUEUED;
 
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -26,6 +27,7 @@ import io.github.malonetalk.enums.CsvImportStatus;
 import io.github.malonetalk.mapper.CsvImportMapper;
 import io.github.malonetalk.model.po.CsvImportPo;
 import io.github.malonetalk.service.csv.CsvTaskStateService;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -34,6 +36,16 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class CsvTaskStateServiceImpl implements CsvTaskStateService {
     private final CsvImportMapper imports;
+
+    @Override
+    public List<CsvImportPo> findDispatchCandidates(int datasourceId, int limit) {
+        return imports.selectList(
+                Wrappers.<CsvImportPo>lambdaQuery()
+                        .eq(CsvImportPo::getDatasourceId, datasourceId)
+                        .in(CsvImportPo::getStatus, QUEUED, DATA_READY)
+                        .orderByAsc(CsvImportPo::getCreateTime)
+                        .last("LIMIT " + limit));
+    }
 
     /** 比较并交换状态；仅数据库更新成功后推进调用方持有的任务快照。 */
     @Override

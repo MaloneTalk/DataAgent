@@ -89,7 +89,7 @@ public class SqlExecutor {
     }
 
     String validateAndTransform(String sql) {
-        return applyRowLimit(parseAllowedSelect(sql));
+        return applyRowLimit(parseAllowedSelect(sql), MAX_ROWS);
     }
 
     private QueryResult doExecute(

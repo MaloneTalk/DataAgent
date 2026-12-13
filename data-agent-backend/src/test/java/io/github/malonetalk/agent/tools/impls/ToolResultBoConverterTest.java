@@ -32,6 +32,7 @@ import io.github.malonetalk.exception.ExceptionResponseMapper;
 import io.github.malonetalk.model.bo.AgentErrorBo;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -53,7 +54,9 @@ class ToolResultBoConverterTest {
         ToolExceptionMapper mapper = new ToolExceptionMapper(new ExceptionResponseMapper());
 
         ToolResultBo result =
-                mapper.runResult(
+                mapper.runOperation(
+                        "test_tool",
+                        Optional.empty(),
                         () -> {
                             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                                     .message("bad")
@@ -77,7 +80,9 @@ class ToolResultBoConverterTest {
         assertThrows(
                 ToolSuspendException.class,
                 () ->
-                        mapper.runResult(
+                        mapper.runOperation(
+                                "test_tool",
+                                Optional.empty(),
                                 () -> {
                                     throw new ToolSuspendException("question");
                                 }));
