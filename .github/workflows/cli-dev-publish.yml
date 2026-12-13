@@ -6,6 +6,9 @@
 # - Any CLI change merged to main publishes a dev build under the `dev` dist-tag.
 # - A push that changes the version from a pre-release (e.g. `1.0.3-dev`) to a
 #   clean release (e.g. `1.0.3`) publishes the release.
+# - A manual `workflow_dispatch` with `release: true` re-publishes the current
+#   clean version (useful to retry a failed release); it must be a clean
+#   `X.Y.Z`, otherwise it falls back to a dev publish.
 # - The release is split into two jobs: `approve-release` targets the
 #   `cli-release` environment and waits for a maintainer approval, while
 #   `publish-release` runs afterwards WITHOUT an environment. Keeping the
@@ -21,6 +24,11 @@ on:
       - "data-agent-cli/**"
       - ".github/workflows/cli-dev-publish.yml"
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish a release (package.json must be a clean X.Y.Z)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -51,9 +59,14 @@ jobs:
       - id: check
         run: |
           release=false
-          # workflow_dispatch has no "before" commit; always treat it as dev.
-          if [ "${{ github.event_name }}" = "push" ]; then
-            CUR=$(node -p "require('./data-agent-cli/package.json').version")
+          CUR=$(node -p "require('./data-agent-cli/package.json').version")
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            # Manual re-trigger of an already-merged release. Only a clean version
+            # can be released; a pre-release version falls back to a dev publish.
+            if [ "${{ inputs.release }}" = "true" ] && [ "${CUR#*-}" = "$CUR" ]; then
+              release=true
+            fi
+          elif [ "${{ github.event_name }}" = "push" ]; then
             PREV=""
             BEFORE="${{ github.event.before }}"
             if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
@@ -61,7 +74,7 @@ jobs:
                 | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).version" 2>/dev/null || true)
             fi
             # Release only when a pre-release version (contains "-") is changed to
-            # a clean version. Ordinary merges and manual re-runs stay on dev.
+            # a clean version. Ordinary merges stay on dev.
             if [ -n "$CUR" ] && [ -n "$PREV" ] && [ "$CUR" != "$PREV" ] \
               && [ "${CUR#*-}" = "$CUR" ] && [ "${PREV#*-}" != "$PREV" ]; then
               release=true
@@ -106,6 +119,11 @@ jobs:
     needs: detect
     if: github.repository == 'MaloneTalk/DataAgent' && needs.detect.outputs.release == 'true'
     environment: cli-release
+    # No checkout happens here, so override the workflow-level working directory
+    # (data-agent-cli) which does not exist in this job's workspace.
+    defaults:
+      run:
+        working-directory: .
     steps:
       - name: Confirm approval before publishing
         run: echo "Release approved; proceeding to publish."

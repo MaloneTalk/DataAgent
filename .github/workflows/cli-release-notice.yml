@@ -1,6 +1,8 @@
 # Warns on a PR when merging it would publish a release package.
 # Detection mirrors cli-dev-publish.yml: the PR changes the CLI version from a
 # pre-release (e.g. `1.0.3-dev`) to a clean version (e.g. `1.0.3`).
+# If that release version already exists on npm, the job fails so it cannot be
+# merged as a release.
 
 name: cli release notice
 
@@ -45,13 +47,26 @@ jobs:
               head && !head.includes('-') && base && base.includes('-') && head !== base;
             if (!isRelease) return;
 
+            const pkg = '@malone-talk/data-agent-cli';
+            const { exitCode } = await exec.getExecOutput(
+              'npm',
+              ['view', `${pkg}@${head}`, 'version'],
+              { ignoreReturnCode: true, silent: true }
+            );
+            const alreadyPublished = exitCode === 0;
+
             const marker = '<!-- cli-release-notice -->';
-            const body = [
-              marker,
-              `⚠️ 合并此 PR 将发布正式版 \`@malone-talk/data-agent-cli@${head}\`。`,
-              '',
-              'npm 正式版本不可覆盖。合并后发布任务会挂起在 `cli-release` 环境，等待维护者在 Actions 中确认（维护者可自行 approve）。',
-            ].join('\n');
+            const body = alreadyPublished
+              ? [
+                  marker,
+                  `❌ 该 PR 将发布正式版 \`${pkg}@${head}\`，但该版本已存在于 npm（正式版本不可覆盖）。请先修改版本号。`,
+                ].join('\n')
+              : [
+                  marker,
+                  `⚠️ 合并此 PR 将发布正式版 \`${pkg}@${head}\`。`,
+                  '',
+                  'npm 正式版本不可覆盖。合并后发布任务会挂起在 `cli-release` 环境，等待维护者在 Actions 中确认（维护者可自行 approve）。',
+                ].join('\n');
 
             const { owner, repo } = context.repo;
             const issue_number = context.issue.number;
@@ -66,4 +81,8 @@ jobs:
               await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
             } else {
               await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
+            if (alreadyPublished) {
+              core.setFailed(`Version ${head} already exists on npm; choose a new version.`);
             }
