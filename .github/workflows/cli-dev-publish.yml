@@ -5,8 +5,12 @@
 # Publish strategy:
 # - Any CLI change merged to main publishes a dev build under the `dev` dist-tag.
 # - A push that changes the version from a pre-release (e.g. `1.0.3-dev`) to a
-#   clean release (e.g. `1.0.3`) publishes the release. That job targets the
-#   `cli-release` environment, so publishing waits for a maintainer approval.
+#   clean release (e.g. `1.0.3`) publishes the release.
+# - The release is split into two jobs: `approve-release` targets the
+#   `cli-release` environment and waits for a maintainer approval, while
+#   `publish-release` runs afterwards WITHOUT an environment. Keeping the
+#   publish job environment-free means its OIDC token matches the existing
+#   no-environment trusted publisher on npm.
 
 name: cli dev publish
 
@@ -96,12 +100,23 @@ jobs:
 
       - run: npm publish --tag dev --access public
 
-  publish-release:
-    name: Publish release package
+  approve-release:
+    name: Await release approval
     runs-on: ubuntu-latest
     needs: detect
     if: github.repository == 'MaloneTalk/DataAgent' && needs.detect.outputs.release == 'true'
     environment: cli-release
+    steps:
+      - name: Confirm approval before publishing
+        run: echo "Release approved; proceeding to publish."
+
+  publish-release:
+    name: Publish release package
+    runs-on: ubuntu-latest
+    needs: [detect, approve-release]
+    if: github.repository == 'MaloneTalk/DataAgent' && needs.detect.outputs.release == 'true'
+    # No `environment` on purpose: the OIDC token must stay environment-free to
+    # match the existing trusted publisher. The approval gate is `approve-release`.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
