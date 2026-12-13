@@ -55,6 +55,9 @@ public enum ErrorCode {
     /** SQL 语法非法或不在支持范围内。 */
     SQL_SYNTAX_UNSUPPORTED,
 
+    /** 应用数据库结构落后于当前服务版本，需要执行迁移。 */
+    SCHEMA_UPGRADE_REQUIRED,
+
     /** 取消已请求，但数据库任务终止尚未确认。 */
     SQL_TERMINATION_UNCONFIRMED,
 

@@ -40,6 +40,7 @@
       FORBIDDEN: '权限不足',
       TABLE_HIDDEN: '权限不足',
       SQL_SYNTAX_UNSUPPORTED: '语法不支持',
+      SCHEMA_UPGRADE_REQUIRED: '数据库需升级',
       MODEL_EXECUTION_FAILED: '模型失败',
       MODEL_AUTHENTICATION_FAILED: '模型鉴权失败',
       MODEL_PROVIDER_UNAVAILABLE: '模型不可用',
