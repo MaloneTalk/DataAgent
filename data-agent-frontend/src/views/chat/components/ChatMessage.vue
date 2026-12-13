@@ -20,84 +20,25 @@
   import { marked } from 'marked';
   import { Check, CopyDocument } from '@element-plus/icons-vue';
   import type { ChatMessage as ChatMessageType } from '@/composables/useAgentChat';
-  import type { ChartPayload } from '@/api/agent';
   import ChatChart from './ChatChart.vue';
   import ChatFileDownload from './ChatFileDownload.vue';
   import TracePanel from './TracePanel.vue';
 
   const props = defineProps<{
     message: ChatMessageType;
+    sessionId: string | null;
   }>();
 
   const emit = defineEmits<{
     (e: 'previewReport', content: string): void;
   }>();
 
-  const SUMMARY_MARKER = '\n\nSummary：\n';
-
-  const charts = computed(() => {
-    const results = new Map<string, ChartPayload>();
-    for (const step of props.message.traceSteps) {
-      const result = step.toolResult;
-      if (result?.name === 'generate_chart' && result.chart) results.set(result.id, result.chart);
-    }
-    return [...results].map(([id, chart]) => ({ id, chart }));
-  });
-
-  const contentParts = computed(() => {
-    const idx = props.message.content.indexOf(SUMMARY_MARKER);
-    if (idx === -1) {
-      return { text: props.message.content, summary: '' };
-    }
-    return {
-      text: props.message.content.slice(0, idx),
-      summary: props.message.content.slice(idx + SUMMARY_MARKER.length),
-    };
-  });
-
-  const DOWNLOAD_RE = /\/api\/(table-exports|results)\/([0-9a-f-]{36})\/download/gi;
-
-  function extractDownloads(text: string) {
-    const files: { id: string; result: boolean }[] = [];
-    const lines = text.split('\n').filter(line => {
-      const matches = [...line.matchAll(DOWNLOAD_RE)].filter(
-        match =>
-          match[1].toLowerCase() === 'table-exports' ||
-          props.message.traceSteps.some(step => step.toolResult?.downloadUrl === match[0]),
-      );
-      if (matches.length === 0) {
-        return true;
-      }
-      files.push(
-        ...matches.map(match => ({ id: match[2], result: match[1].toLowerCase() === 'results' })),
-      );
-      return false;
-    });
-    return { text: lines.join('\n').trim(), files };
-  }
-
-  const textContent = computed(() => extractDownloads(contentParts.value.text));
-  const downloads = computed(() => {
-    const files = new Map<string, { id: string; result: boolean }>();
-    const downloadUrls = props.message.traceSteps.map(step => {
-      const result = step.toolResult;
-      return (
-        result?.downloadUrl ??
-        (result?.name === 'export_table'
-          ? result.output.split('\n').find(line => line.startsWith('Download URL: ')) || ''
-          : '')
-      );
-    });
-    for (const text of [contentParts.value.text, ...downloadUrls]) {
-      for (const file of extractDownloads(text).files) files.set(`${file.result}:${file.id}`, file);
-    }
-    return [...files.values()];
-  });
+  const display = computed(() => props.message.display);
   const renderedText = computed(() =>
-    marked.parse(textContent.value.text, { gfm: true, breaks: true, async: false }),
+    marked.parse(display.value.text, { gfm: true, breaks: true, async: false }),
   );
   const renderedSummary = computed(() =>
-    marked.parse(contentParts.value.summary, { gfm: true, breaks: true, async: false }),
+    marked.parse(display.value.summary, { gfm: true, breaks: true, async: false }),
   );
 
   const copied = ref(false);
@@ -136,23 +77,25 @@
         :message="message"
         @preview-report="c => emit('previewReport', c)"
       />
-      <div v-if="textContent.text" class="chat-message__content" v-html="renderedText"></div>
-      <ChatChart v-for="item in charts" :key="item.id" :chart="item.chart" />
-      <div v-if="downloads.length > 0" class="chat-message__downloads">
+      <div v-if="display.text" class="chat-message__content" v-html="renderedText"></div>
+      <ChatChart v-for="item in display.charts" :key="item.id" :chart="item.chart" />
+      <div v-if="display.downloads.length > 0 && sessionId" class="chat-message__downloads">
         <ChatFileDownload
-          v-for="file in downloads"
-          :key="`${file.result}:${file.id}`"
+          v-for="file in display.downloads"
+          :key="`${file.result}:${file.id}:${file.format || ''}`"
           :id="file.id"
+          :session-id="sessionId"
           :result="file.result"
+          :format="file.format"
         />
       </div>
-      <div v-if="contentParts.summary" class="chat-message__summary" v-html="renderedSummary"></div>
+      <div v-if="display.summary" class="chat-message__summary" v-html="renderedSummary"></div>
       <div
         v-if="
           message.isStreaming &&
-          !textContent.text &&
-          downloads.length === 0 &&
-          !contentParts.summary &&
+          !display.text &&
+          display.downloads.length === 0 &&
+          !display.summary &&
           message.traceSteps.length === 0
         "
         class="chat-message__thinking"
@@ -162,7 +105,7 @@
       </div>
       <span
         v-if="
-          message.isStreaming && (textContent.text || downloads.length > 0 || contentParts.summary)
+          message.isStreaming && (display.text || display.downloads.length > 0 || display.summary)
         "
         class="chat-message__cursor"
       >

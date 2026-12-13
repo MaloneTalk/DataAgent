@@ -27,7 +27,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.malonetalk.entity.ColumnInfo;
+import io.github.malonetalk.aop.MethodPermissionAspect;
+import io.github.malonetalk.aop.PermissionMethodAuthorizer;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
@@ -37,14 +38,25 @@ import io.github.malonetalk.mapper.RoleCapabilityMapper;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
+import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.UserConverter;
+import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.CsvImportPo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.RoleHiddenColumn;
 import io.github.malonetalk.model.po.RoleTablePermission;
 import io.github.malonetalk.model.po.SysUserPo;
-import io.github.malonetalk.service.csv.CsvAccessService;
+import io.github.malonetalk.service.csv.impl.CsvAccessServiceImpl;
+import io.github.malonetalk.service.datasource.DatasourceQueryService;
+import io.github.malonetalk.service.permission.DataPermissionService;
+import io.github.malonetalk.service.permission.PermissionService;
+import io.github.malonetalk.service.permission.impl.DataPermissionServiceImpl;
+import io.github.malonetalk.service.permission.impl.PermissionServiceImpl;
+import io.github.malonetalk.service.semantic.impl.SemanticMetadataQueryServiceImpl;
+import io.github.malonetalk.service.sql.SqlPermissionService;
+import io.github.malonetalk.service.sql.impl.SqlPermissionServiceImpl;
 import java.util.List;
 import java.util.Optional;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
@@ -54,6 +66,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 
 class PermissionSimplificationTest {
     private final SysUserMapper users = mock(SysUserMapper.class);
@@ -63,11 +76,12 @@ class PermissionSimplificationTest {
     private final RoleHiddenColumnMapper columns = mock(RoleHiddenColumnMapper.class);
     private final ColumnSemanticInfoMapper metadata = mock(ColumnSemanticInfoMapper.class);
     private final PermissionService permissions =
-            new PermissionService(users, capabilities, converter);
-    private final DatasourceService datasources = mock(DatasourceService.class);
+            new PermissionServiceImpl(users, capabilities, converter);
+    private final DatasourceQueryService datasources = mock(DatasourceQueryService.class);
     private final CsvImportMapper imports = mock(CsvImportMapper.class);
     private final DataPermissionService data =
-            new DataPermissionService(tables, columns, datasources, new CsvAccessService(imports));
+            new DataPermissionServiceImpl(
+                    tables, columns, datasources, new CsvAccessServiceImpl(imports));
     private final UserContextBo user =
             UserContextBo.builder().userId(7).roleId(2).superAdmin(false).build();
 
@@ -80,7 +94,7 @@ class PermissionSimplificationTest {
     void authRejectsMissingOrInactiveUsers() {
         var mapper = mock(SysUserMapper.class);
         var converter = mock(UserConverter.class);
-        var service = new PermissionService(mapper, capabilities, converter);
+        var service = new PermissionServiceImpl(mapper, capabilities, converter);
         assertEquals(
                 ErrorCode.UNAUTHORIZED,
                 assertThrows(BusinessException.class, () -> service.user(7)).getErrorCode());
@@ -99,8 +113,7 @@ class PermissionSimplificationTest {
     }
 
     @Test
-    void sharedSqlGateLoadsIdentityOnceAndStillRejectsRevocationAndHiddenColumns()
-            throws Exception {
+    void sharedSqlGateChecksCurrentIdentityAndRejectsRevocationAndHiddenColumns() throws Exception {
         var stored = new SysUserPo();
         stored.setStatus(1);
         when(users.selectAuthProjection(7)).thenReturn(stored);
@@ -119,7 +132,18 @@ class PermissionSimplificationTest {
         DatasourcePo datasource = new DatasourcePo();
         datasource.setId(1);
         datasource.setType("mysql");
-        SqlPermissionService sql = new SqlPermissionService(permissions, data, metadata);
+        var factory =
+                new AspectJProxyFactory(
+                        new SqlPermissionServiceImpl(
+                                new SemanticMetadataQueryServiceImpl(
+                                        mock(TableInfoMapper.class), metadata),
+                                permissions,
+                                data));
+        factory.setProxyTargetClass(true);
+        factory.addAspect(
+                new MethodPermissionAspect(
+                        new PermissionMethodAuthorizer(permissions, new UserContextHolder())));
+        SqlPermissionService sql = factory.getProxy();
 
         assertTrue(
                 sql.authorize(
@@ -129,7 +153,8 @@ class PermissionSimplificationTest {
                         .select()
                         .toString()
                         .contains("SELECT `id` FROM `orders`"));
-        verify(users).selectAuthProjection(7);
+        // 功能授权切面与表列授权分别读取当前身份，不能用构造实现类绕过前者。
+        verify(users, times(2)).selectAuthProjection(7);
         assertThrows(
                 BusinessException.class,
                 () ->

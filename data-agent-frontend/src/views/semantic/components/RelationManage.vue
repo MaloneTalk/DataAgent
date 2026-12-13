@@ -33,6 +33,8 @@
     relationNodes,
     relationRecords,
     workspacePage,
+    handlePageChange,
+    handleSizeChange,
     persistManageStateSnapshot,
     loadRelationData,
     initializeDatasource,
@@ -60,18 +62,15 @@
   const relationWorkspaceRef = ref<InstanceType<typeof RelationWorkspace>>();
 
   async function handleWorkspacePageChange(page: number) {
-    workspacePage.page = page;
-    persistManageStateSnapshot();
     resetRelationForm();
-    await loadRelationData();
+    await handlePageChange(page);
+    persistManageStateSnapshot();
   }
 
   async function handleWorkspaceSizeChange(pageSize: number) {
-    workspacePage.pageSize = pageSize;
-    workspacePage.page = 1;
-    persistManageStateSnapshot();
     resetRelationForm();
-    await loadRelationData();
+    await handleSizeChange(pageSize);
+    persistManageStateSnapshot();
   }
 
   function handleResetViewport() {

@@ -26,15 +26,17 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface MetricClarificationMapper extends AuditableMapper<MetricClarificationPo> {
+    /** 原子插入调用方提供的初始记录；唯一键已存在时保留原状态。 */
     @Insert(
             """
             INSERT INTO metric_clarification
                 (user_id, session_id, datasource_id, candidates_json,
                  confirmed_metric_key, question_tool_call_id, creator_id, updater_id)
-            VALUES (#{userId}, #{sessionId}, 0, '[]', '', '', #{userId}, #{userId})
+            VALUES (#{state.userId}, #{state.sessionId}, #{state.datasourceId}, #{state.candidatesJson},
+                    #{state.confirmedMetricKey}, #{state.questionToolCallId}, #{state.creatorId}, #{state.updaterId})
             ON DUPLICATE KEY UPDATE id = id
             """)
-    int insertIfAbsent(@Param("userId") Integer userId, @Param("sessionId") String sessionId);
+    int insertIfAbsent(@Param("state") MetricClarificationPo state);
 
     default Optional<MetricClarificationPo> find(Integer userId, String sessionId, boolean lock) {
         var query =

@@ -17,45 +17,11 @@
  */
 package io.github.malonetalk.service.csv;
 
-import io.github.malonetalk.agent.datasource.DataSourceType;
-import io.github.malonetalk.config.CsvImportConfig;
-import io.github.malonetalk.enums.DatasourceSourceType;
-import io.github.malonetalk.enums.Status;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
-import io.github.malonetalk.mapper.DatasourceMapper;
 import io.github.malonetalk.model.po.DatasourcePo;
-import java.util.Optional;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
 
-/** Shared validation of the configured CSV datasource for requests and background workers. */
-@Service
-@RequiredArgsConstructor
-public class CsvDatasourceService {
-    private final CsvImportConfig config;
-    private final DatasourceMapper datasources;
+/** CSV 托管数据源的配置和启用状态校验。 */
+public interface CsvDatasourceService {
 
-    public DatasourcePo requireActive() {
-        DatasourcePo datasource =
-                Optional.ofNullable(datasources.selectById(config.getDatasourceId()))
-                        .filter(
-                                ds ->
-                                        DatasourceSourceType.CSV.name().equals(ds.getSourceType())
-                                                && DataSourceType.MYSQL
-                                                        .getCode()
-                                                        .equals(ds.getType()))
-                        .filter(
-                                ds ->
-                                        ds.getDatabaseName() != null
-                                                && !ds.getDatabaseName().isBlank())
-                        .orElseThrow(
-                                () ->
-                                        BusinessException.of(
-                                                ErrorCode.CSV_NOT_CONFIGURED,
-                                                "CSV 导入尚未配置，请联系管理员设置 CSV_DATASOURCE_ID 和导入库连接。"));
-        if (!Status.ACTIVE.getCode().equals(datasource.getStatus()))
-            throw BusinessException.of(ErrorCode.CSV_DATASOURCE_DISABLED, "CSV 数据源已禁用。");
-        return datasource;
-    }
+    /** 读取并验证已配置的 CSV 托管数据源，拒绝缺失、停用或不符合托管要求的配置。 */
+    DatasourcePo requireActive();
 }

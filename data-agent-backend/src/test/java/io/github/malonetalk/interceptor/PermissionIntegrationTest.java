@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -35,38 +36,49 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
-import io.github.malonetalk.agent.AgentService;
-import io.github.malonetalk.agent.SessionService;
-import io.github.malonetalk.agent.provenance.AnswerProvenanceService;
+import io.github.malonetalk.agent.impl.AgentServiceImpl;
 import io.github.malonetalk.annotation.LoginRequired;
 import io.github.malonetalk.annotation.RequirePermission;
+import io.github.malonetalk.aop.BaseVoResponseAdvice;
+import io.github.malonetalk.aop.MethodPermissionAspect;
+import io.github.malonetalk.aop.PermissionMethodAuthorizer;
+import io.github.malonetalk.config.MethodPermissionConfig;
 import io.github.malonetalk.config.WebMvcConfig;
 import io.github.malonetalk.controller.AgentController;
+import io.github.malonetalk.controller.AgentSessionController;
 import io.github.malonetalk.controller.SysRoleController;
+import io.github.malonetalk.controller.advice.GlobalExceptionHandler;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.ExceptionResponseMapper;
-import io.github.malonetalk.exception.GlobalExceptionHandler;
 import io.github.malonetalk.mapper.RoleCapabilityMapper;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.mapper.SysRoleMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.mapper.UserSessionMapper;
+import io.github.malonetalk.model.converter.RoleConverter;
 import io.github.malonetalk.model.converter.SessionHistoryConverter;
+import io.github.malonetalk.model.converter.SessionSummaryConverter;
+import io.github.malonetalk.model.converter.SessionToolResultConverter;
 import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.dto.RoleDataScopeDto;
 import io.github.malonetalk.model.dto.SaveColumnPermissionRequest;
 import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.SysUserPo;
-import io.github.malonetalk.service.ChatExecutionService;
-import io.github.malonetalk.service.MetricClarificationService;
-import io.github.malonetalk.service.PermissionService;
-import io.github.malonetalk.service.RolePermissionService;
-import io.github.malonetalk.service.SessionDatasourceService;
-import io.github.malonetalk.service.SysRoleService;
-import io.github.malonetalk.utils.JwtUtil;
+import io.github.malonetalk.service.metric.MetricClarificationService;
+import io.github.malonetalk.service.permission.PermissionService;
+import io.github.malonetalk.service.permission.RolePermissionService;
+import io.github.malonetalk.service.permission.SysRoleService;
+import io.github.malonetalk.service.permission.impl.PermissionServiceImpl;
+import io.github.malonetalk.service.permission.impl.SessionOwnershipServiceImpl;
+import io.github.malonetalk.service.provenance.AnswerProvenanceService;
+import io.github.malonetalk.service.session.SessionChartService;
+import io.github.malonetalk.service.session.SessionDatasourceService;
+import io.github.malonetalk.service.session.impl.SessionServiceImpl;
+import io.github.malonetalk.utils.JwtUtils;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -74,11 +86,13 @@ import java.util.Set;
 import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
+import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockServletContext;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -99,8 +113,9 @@ class PermissionIntegrationTest {
         when(users.selectAuthProjection(7)).thenReturn(storedUser);
         var capabilities = mock(RoleCapabilityMapper.class);
         var permissions =
-                new PermissionService(users, capabilities, Mappers.getMapper(UserConverter.class));
-        var jwt = mock(JwtUtil.class);
+                new PermissionServiceImpl(
+                        users, capabilities, Mappers.getMapper(UserConverter.class));
+        var jwt = mock(JwtUtils.class);
         when(jwt.parseUserId("valid")).thenReturn(7);
         var holder = new UserContextHolder();
         var database = mock(javax.sql.DataSource.class);
@@ -108,26 +123,34 @@ class PermissionIntegrationTest {
         when(ownership.insertIgnore(eq(7), anyString())).thenReturn(1);
         var provenance = mock(AnswerProvenanceService.class);
         var sessions =
-                new SessionService(
+                new SessionServiceImpl(
                         database,
                         mock(SessionDatasourceService.class),
                         ownership,
+                        new SessionOwnershipServiceImpl(ownership, permissions),
                         mock(MetricClarificationService.class),
                         provenance,
-                        new SessionHistoryConverter());
-        var agent = mock(AgentService.class);
+                        new SessionHistoryConverter(new SessionToolResultConverter()),
+                        new SessionSummaryConverter(),
+                        mock(SessionChartService.class));
+        var agent = mock(AgentServiceImpl.class, CALLS_REAL_METHODS);
+        ReflectionTestUtils.setField(
+                agent, "ownership", new SessionOwnershipServiceImpl(ownership, permissions));
         var mvc =
                 MockMvcBuilders.standaloneSetup(
-                                new AgentController(
-                                        agent,
+                                authorize(new AgentController(agent, holder), permissions, holder),
+                                authorize(
+                                        new AgentSessionController(
+                                                sessions,
+                                                new SessionOwnershipServiceImpl(
+                                                        ownership, permissions),
+                                                holder),
                                         permissions,
-                                        sessions,
-                                        holder,
-                                        provenance,
-                                        mock(ChatExecutionService.class)))
+                                        holder))
                         .addInterceptors(new AuthInterceptor(permissions, jwt, holder))
                         .setControllerAdvice(
-                                new GlobalExceptionHandler(new ExceptionResponseMapper()))
+                                new GlobalExceptionHandler(new ExceptionResponseMapper()),
+                                new BaseVoResponseAdvice())
                         .defaultRequest(
                                 post("/")
                                         .header("Authorization", "Bearer valid")
@@ -145,7 +168,8 @@ class PermissionIntegrationTest {
                         post("/api/agent/chat/stream")
                                 .content("{\"sessionId\":\"unowned\",\"message\":\"hello\"}"))
                 .andExpect(status().isNotFound());
-        verifyNoInteractions(agent, database);
+        verify(ownership).exists(7, "unowned");
+        verifyNoInteractions(database);
         assertNull(holder.get());
     }
 
@@ -157,21 +181,29 @@ class PermissionIntegrationTest {
         storedUser.setSuperAdmin(true);
         storedUser.setStatus(1);
         when(users.selectAuthProjection(7)).thenReturn(storedUser);
-        var jwt = mock(JwtUtil.class);
+        var jwt = mock(JwtUtils.class);
         when(jwt.parseUserId("valid")).thenReturn(7);
         var grants = mock(RolePermissionService.class);
+        var holder = new UserContextHolder();
         var permissions =
-                new PermissionService(
+                new PermissionServiceImpl(
                         users,
                         mock(RoleCapabilityMapper.class),
                         Mappers.getMapper(UserConverter.class));
         var mvc =
                 MockMvcBuilders.standaloneSetup(
-                                new SysRoleController(mock(SysRoleService.class), grants))
-                        .addInterceptors(
-                                new AuthInterceptor(permissions, jwt, new UserContextHolder()))
+                                authorize(
+                                        new SysRoleController(
+                                                mock(SysRoleService.class),
+                                                Mappers.getMapper(RoleConverter.class),
+                                                grants,
+                                                holder),
+                                        permissions,
+                                        holder))
+                        .addInterceptors(new AuthInterceptor(permissions, jwt, holder))
                         .setControllerAdvice(
-                                new GlobalExceptionHandler(new ExceptionResponseMapper()))
+                                new GlobalExceptionHandler(new ExceptionResponseMapper()),
+                                new BaseVoResponseAdvice())
                         .defaultRequest(
                                 put("/").header("Authorization", "Bearer valid")
                                         .contentType(MediaType.APPLICATION_JSON))
@@ -186,12 +218,15 @@ class PermissionIntegrationTest {
         mvc.perform(put("/api/sys/role/2/columns").content(columnBody)).andExpect(status().isOk());
         mvc.perform(put("/api/sys/role/2/data-scope").content(scopeBody))
                 .andExpect(status().isOk());
-        verify(grants).savePermissions(2, new SaveTablePermissionRequest(1, List.of("orders")));
+        var actor = Mappers.getMapper(UserConverter.class).toContextBo(storedUser);
+        verify(grants)
+                .savePermissions(actor, 2, new SaveTablePermissionRequest(1, List.of("orders")));
         verify(grants)
                 .saveColumnPermissions(
-                        2, new SaveColumnPermissionRequest(1, "orders", List.of("phone")));
+                        actor, 2, new SaveColumnPermissionRequest(1, "orders", List.of("phone")));
         verify(grants)
                 .saveDataScope(
+                        actor,
                         2,
                         new RoleDataScopeDto(
                                 1, List.of("orders"), Map.of("orders", List.of("phone"))));
@@ -211,7 +246,7 @@ class PermissionIntegrationTest {
     void webConfigurationEnforcesPermissionsAndDefaultDenial() throws Exception {
         var users = mock(SysUserMapper.class);
         var capabilities = mock(RoleCapabilityMapper.class);
-        var jwt = mock(JwtUtil.class);
+        var jwt = mock(JwtUtils.class);
         var holder = new UserContextHolder();
         when(jwt.parseUserId("valid")).thenReturn(7);
         var storedUser = new SysUserPo();
@@ -225,6 +260,9 @@ class PermissionIntegrationTest {
             context.setServletContext(new MockServletContext());
             context.register(
                     MvcConfiguration.class,
+                    MethodPermissionConfig.class,
+                    MethodPermissionAspect.class,
+                    PermissionMethodAuthorizer.class,
                     WebMvcConfig.class,
                     AuthInterceptor.class,
                     TestController.class,
@@ -234,7 +272,7 @@ class PermissionIntegrationTest {
                     factory -> {
                         factory.registerSingleton(
                                 "permissions",
-                                new PermissionService(
+                                new PermissionServiceImpl(
                                         users,
                                         capabilities,
                                         Mappers.getMapper(UserConverter.class)));
@@ -270,11 +308,7 @@ class PermissionIntegrationTest {
                         SysRoleMapper.class,
                         RoleTablePermissionMapper.class,
                         RoleHiddenColumnMapper.class);
-        var names =
-                Set.of(
-                        "SysRoleMapper.xml",
-                        "RoleTablePermissionMapper.xml",
-                        "RoleHiddenColumnMapper.xml");
+        var names = Set.of("RoleTablePermissionMapper.xml", "RoleHiddenColumnMapper.xml");
         int loaded = 0;
         var resources =
                 new PathMatchingResourcePatternResolver()
@@ -291,16 +325,39 @@ class PermissionIntegrationTest {
             }
             loaded++;
         }
-        assertEquals(3, loaded);
+        assertEquals(names.size(), loaded);
+        // SysRole no longer has XML; mapper scanning registers its native MP statements.
+        configuration.addMapper(SysRoleMapper.class);
         for (Class<?> mapper : mapperTypes) {
             assertTrue(configuration.hasMapper(mapper), mapper.getName());
+            for (String operation :
+                    List.of(
+                            "insert",
+                            "selectById",
+                            "selectList",
+                            "updateById",
+                            "delete",
+                            "deleteByIds")) {
+                String statement = mapper.getName() + "." + operation;
+                assertTrue(configuration.hasStatement(statement), statement);
+            }
             for (Method method : mapper.getDeclaredMethods()) {
-                if (!method.isDefault()) {
+                // Only abstract Mapper APIs require SQL; default/static and lambda helpers do not.
+                if (Modifier.isAbstract(method.getModifiers()) && !method.isSynthetic()) {
                     String statement = mapper.getName() + "." + method.getName();
                     assertTrue(configuration.hasStatement(statement), statement);
                 }
             }
         }
+    }
+
+    /** standalone MockMvc 不自动创建 Spring 代理，需显式装配运行时的权限切面。 */
+    private <T> T authorize(T controller, PermissionService permissions, UserContextHolder users) {
+        var factory = new AspectJProxyFactory(controller);
+        factory.setProxyTargetClass(true);
+        factory.addAspect(
+                new MethodPermissionAspect(new PermissionMethodAuthorizer(permissions, users)));
+        return factory.getProxy();
     }
 
     @Configuration

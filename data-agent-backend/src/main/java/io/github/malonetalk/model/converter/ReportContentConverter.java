@@ -19,8 +19,8 @@ package io.github.malonetalk.model.converter;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.ChartPayloadBo;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import java.util.List;
@@ -52,8 +52,10 @@ public class ReportContentConverter {
                     + text(chart.sourceResultId())
                     + "\n\n";
         } catch (JsonProcessingException e) {
-            throw BusinessException.of(
-                    ErrorCode.OPERATION_FAILED, "Failed to serialize report chart.", e);
+            throw BusinessErrorBuilder.forType(ErrorType.OPERATION_FAILED)
+                    .message("Failed to serialize report chart.")
+                    .cause(e)
+                    .toException();
         }
     }
 

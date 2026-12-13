@@ -19,8 +19,8 @@
   import { ref, nextTick, watch, onMounted, computed } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
   import { useAgentChat } from '@/composables/useAgentChat';
-  import { useDatasource } from '@/composables/useDatasource';
   import { useUserStore } from '@/stores/user';
+  import ChatHeader from '@/views/chat/components/ChatHeader.vue';
   import ChatMessage from '@/views/chat/components/ChatMessage.vue';
   import ChatInput from '@/views/chat/components/ChatInput.vue';
   import SessionList from '@/views/chat/components/SessionList.vue';
@@ -48,13 +48,6 @@
     loadHistory,
     ensureSession,
   } = useAgentChat();
-
-  const {
-    list: datasources,
-    loading: datasourcesLoading,
-    error: datasourcesError,
-    fetchList: fetchDatasources,
-  } = useDatasource();
 
   const messagesContainer = ref<{ scrollTop: number; scrollHeight: number }>();
   const sessionListRef = ref<InstanceType<typeof SessionList>>();
@@ -108,7 +101,6 @@
   watch(messages, () => scrollToBottom(), { deep: true });
 
   onMounted(async () => {
-    if (canChat.value) void fetchDatasources();
     const sid = route.params.sessionId as string | undefined;
     if (sid) {
       await loadSession(sid);
@@ -136,6 +128,7 @@
   async function handleSend(text: string) {
     if (!canChat.value) return;
     const sid = await ensureSession();
+    if (sessionId.value !== sid) return;
     sendMessage(text);
     if (!activeSessionId.value) {
       router.replace(`/chat/${sid}`);
@@ -165,62 +158,18 @@
     </div>
 
     <div class="chat-view__main">
-      <div class="chat-view__header">
-        <div class="chat-view__header-left">
-          <button v-if="canReadSessions" class="chat-view__toggle-btn" @click="toggleSessionList">
-            {{ showSessionList ? '◁' : '▷' }}
-          </button>
-        </div>
-        <div class="chat-view__header-right">
-          <template v-if="canChat">
-            <el-select
-              v-model="selectedDatasourceIds"
-              class="chat-view__datasource-select"
-              aria-label="选择聊天数据源"
-              placeholder="全部可访问数据源"
-              no-data-text="暂无可访问的数据源"
-              multiple
-              filterable
-              clearable
-              collapse-tags
-              collapse-tags-tooltip
-              :multiple-limit="20"
-              :loading="datasourcesLoading"
-              :disabled="
-                isStreaming || !!pendingQuestion || datasourcesLoading || !!datasourcesError
-              "
-            >
-              <el-option
-                v-for="ds in datasources"
-                :key="ds.id"
-                :value="ds.id"
-                :label="ds.status === 'ACTIVE' ? ds.name : `${ds.name}（已停用）`"
-                :disabled="ds.status !== 'ACTIVE'"
-              />
-            </el-select>
-            <el-button
-              v-if="datasourcesError"
-              text
-              type="primary"
-              :loading="datasourcesLoading"
-              @click="fetchDatasources"
-            >
-              数据源加载失败，重试
-            </el-button>
-          </template>
-          <el-button v-permission="'asset:report:read'" text @click="reportDialogVisible = true">
-            会话报告
-          </el-button>
-          <el-button
-            v-permission="'asset:evidence:read'"
-            text
-            @click="evidenceDialogVisible = true"
-          >
-            数据证据
-          </el-button>
-          <el-button v-if="canChat" text @click="handleNewSession">新建会话</el-button>
-        </div>
-      </div>
+      <ChatHeader
+        v-model="selectedDatasourceIds"
+        :can-chat="canChat"
+        :can-read-sessions="canReadSessions"
+        :show-session-list="showSessionList"
+        :is-streaming="isStreaming"
+        :has-pending-question="!!pendingQuestion"
+        @toggle-sessions="toggleSessionList"
+        @show-reports="reportDialogVisible = true"
+        @show-evidence="evidenceDialogVisible = true"
+        @new-session="handleNewSession"
+      />
 
       <div ref="messagesContainer" class="chat-view__messages">
         <div v-if="messages.length === 0" class="chat-view__empty">
@@ -247,6 +196,7 @@
           v-for="msg in messages"
           :key="msg.id"
           :message="msg"
+          :session-id="sessionId"
           @preview-report="showReportPreview"
         />
 
@@ -330,55 +280,6 @@
     transition:
       background-color 0.2s,
       border-color 0.2s;
-  }
-
-  .chat-view__header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    padding: 12px 20px;
-    border-bottom: 1px solid var(--app-border);
-    flex-shrink: 0;
-  }
-
-  .chat-view__header-left {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .chat-view__header-right {
-    flex: 1;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    align-items: center;
-    min-width: 0;
-    gap: 4px;
-  }
-
-  .chat-view__datasource-select {
-    width: 240px;
-    max-width: 100%;
-  }
-
-  .chat-view__toggle-btn {
-    background: none;
-    border: none;
-    font-size: 14px;
-    color: var(--app-text-muted);
-    padding: 4px 8px;
-    border-radius: 4px;
-    cursor: pointer;
-    transition:
-      color 0.15s,
-      background-color 0.15s;
-  }
-
-  .chat-view__toggle-btn:hover {
-    color: var(--app-text-primary);
-    background: var(--app-bg-hover);
   }
 
   .chat-view__messages {

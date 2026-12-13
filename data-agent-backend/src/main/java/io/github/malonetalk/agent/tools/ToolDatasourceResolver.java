@@ -17,13 +17,15 @@
  */
 package io.github.malonetalk.agent.tools;
 
-import io.github.malonetalk.agent.ToolCallContext;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorHints;
+import io.github.malonetalk.exception.ErrorMessages;
+import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.po.DatasourcePo;
-import io.github.malonetalk.service.DataPermissionService;
-import io.github.malonetalk.service.DatasourceService;
-import io.github.malonetalk.service.PermissionService;
+import io.github.malonetalk.service.datasource.DatasourceQueryService;
+import io.github.malonetalk.service.permission.DataPermissionService;
+import io.github.malonetalk.service.permission.PermissionService;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -37,7 +39,7 @@ public class ToolDatasourceResolver {
 
     private final PermissionService permissions;
     private final DataPermissionService dataPermissions;
-    private final DatasourceService datasources;
+    private final DatasourceQueryService datasources;
 
     public DatasourcePo resolve(ToolCallContext ctx, Integer requestedDatasourceId) {
         Integer datasourceId = requestedDatasourceId;
@@ -45,10 +47,10 @@ public class ToolDatasourceResolver {
             datasourceId = ctx.datasourceIds().get(0);
         }
         if (datasourceId == null) {
-            throw BusinessException.of(
-                    ErrorCode.BAD_REQUEST,
-                    "Multiple datasources are available. Specify datasource_id,"
-                            + " or call get_datasources first.");
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message(ErrorMessages.TOOL_DATASOURCE_REQUIRED)
+                    .hint(ErrorHints.TOOL_DATASOURCE_REQUIRED)
+                    .toException();
         }
         var user = permissions.user(ctx.userId());
         return dataPermissions.requireActiveDatasource(user, datasourceId, ctx.datasourceIds());

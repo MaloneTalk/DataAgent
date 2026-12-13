@@ -20,15 +20,19 @@
   import { downloadResultFile, downloadTableExport } from '@/api/tableExport';
 
   const props = defineProps<{
+    sessionId: string;
     id: string;
     result?: boolean;
+    format?: string;
   }>();
 
   const loading = ref(false);
   async function download() {
     loading.value = true;
     try {
-      await (props.result ? downloadResultFile(props.id) : downloadTableExport(props.id));
+      await (props.result
+        ? downloadResultFile(props.sessionId, props.id, props.format)
+        : downloadTableExport(props.sessionId, props.id));
     } catch {
       // request interceptor shows the error message.
     } finally {
@@ -39,7 +43,9 @@
 
 <template>
   <button type="button" class="chat-file-download" :disabled="loading" @click="download">
-    <span class="chat-file-download__icon">{{ result ? '文件' : 'CSV' }}</span>
+    <span class="chat-file-download__icon">
+      {{ format?.toUpperCase() || (result ? '文件' : 'CSV') }}
+    </span>
     <span class="chat-file-download__body">
       <span class="chat-file-download__name">{{ result ? '分析结果文件' : `${id}.csv` }}</span>
       <span class="chat-file-download__hint">{{ loading ? '下载中' : '点击下载' }}</span>

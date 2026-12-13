@@ -17,7 +17,7 @@
  */
 package io.github.malonetalk.model.converter;
 
-import io.github.malonetalk.dto.datasource.PhysicalColumnInfo;
+import io.github.malonetalk.model.bo.PhysicalColumnInfo;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.sql.ResultSet;
 import java.sql.SQLException;

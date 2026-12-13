@@ -17,15 +17,24 @@
  */
 package io.github.malonetalk.model.po;
 
-import java.time.LocalDateTime;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 @Data
-public class RoleHiddenColumn {
+@EqualsAndHashCode(callSuper = true)
+@TableName(
+        value = "role_hidden_column",
+        autoResultMap = true,
+        excludeProperty = {"creatorId", "updaterId", "updateTime", "isDeleted"})
+public class RoleHiddenColumn extends BasePo {
+    @TableId(type = IdType.AUTO)
     private Integer id;
+
     private Integer roleId;
     private Integer datasourceId;
     private String tableName;
     private String columnName;
-    private LocalDateTime createTime;
 }

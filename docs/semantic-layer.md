@@ -1,16 +1,10 @@
 # 语义层
 
-语义层是 Data Agent 把"业务语言"翻译成"数据表示"的核心桥梁。没有它，LLM 只能凭字段名瞎猜；有了它，LLM 才知道"销售额"对应哪张表、哪个字段、"上个月"用 `settle_time` 还是 `create_time`。
+语义层保存业务词语与表、列、关系、指标之间的对应关系，帮助 Agent 选择数据来源并按统一口径生成 SQL。
 
 ## 1. 为什么需要语义层
 
-业务人员说的词（"流水""GMV""复购率"）和数据库里的字段（`paid_amount`、`status`）往往对不上。直接让 LLM 猜，会出现：
-
-- 字段/表名猜错 → SQL 报错或查出空结果；
-- 口径不一致 → 不同人问"销售额"得到不同数字；
-- 时间维度错用 → 用下单时间而非结算时间，统计口径全错。
-
-语义层把这些"业务 ↔ 数据"的映射显式沉淀下来，让 Agent 每次答题时按需取用，稳定且可审计。
+例如“销售额”需要明确来源表、金额字段、过滤条件，以及使用下单时间还是结算时间。先维护这些定义，再让 Agent 按需查询，可以减少猜测和口径不一致。
 
 ## 2. 语义层的组成
 
@@ -28,13 +22,9 @@
 
 ## 3. 同步机制
 
-- `SchemaReader` 通过 JDBC `DatabaseMetaData` 读取 `TABLE` 和 `VIEW` 对象及其输出列；物理表同时读取主键与索引，普通视图跳过主键和索引读取。
-- `service/semantic/sync/*` 将物理表结构同步到 `table_info` / `column_info`，用于形成 Agent 可读取的语义快照；字段同步会写入 `type_name`、`primary_key`、`index_info`、物理描述与物理存在状态。
-- 同步不会覆盖已有人工口径：已有 `column_description` 会优先保留，物理描述只作为缺省补充；管理员配置的业务唯一键同样保留。
-- `SemanticAvailabilityHelper` + `ColumnInvalidReasonEnum` / `TableInvalidReasonEnum` 标注不完整或物理缺失的语义信息，提示管理员补齐。
-- `SemanticMergeService` 负责把物理信息与人工编辑合并成管理界面展示的数据。
-- `SemanticSyncDiffService` 根据写入前的表列快照计算新增、更新、恢复与缺失；`SemanticSyncApplyService` 在事务中保存物理缓存、标记缺失，并保留已有人工描述。统计结果基于原快照生成，不把刚写入的数据当作原数据比较。
-- 同步和「刷新物理状态」有不同作用：同步会新增、更新并恢复所选物理表列；刷新状态只标记已缺失的表列，不导入新字段或恢复存在状态。物理表列恢复后请重新同步。
+1. `SchemaReader` 通过 JDBC 读取表、普通视图和列；表额外读取主键与索引。CSV 表是否就绪由调用它的业务服务判断。
+2. `service.semantic` 的同步服务比较当前元数据与已保存记录，并在事务中写入变化。同步保留人工描述和业务唯一键，物理描述仅作缺省补充。
+3. 管理界面标记缺失或信息不完整的表列，便于补齐。同步会导入或恢复所选对象；「刷新物理状态」只标记缺失，不导入或恢复字段。
 
 | 接口 | 用途 |
 | --- | --- |
@@ -43,7 +33,7 @@
 | `POST /api/semantic/tables/sync/physical-status` | 刷新物理缺失状态 |
 | `GET /api/semantic/tables/relations/workspace` | 按 `datasourceId`、`page`、`pageSize`、`keyword`、`sortOrder` 获取关系画布 |
 
-关系画布由 `RelationWorkspaceService` 组装当前页表节点和列，按同一数据权限范围过滤列与关系；跨页关系不在当前画布展示。普通关系列表与画布的查询参数不同，画布不提供 `enabled` 筛选参数。
+关系画布按当前页表节点加载列与可见关系，跨页关系不在当前画布展示；画布不提供 `enabled` 筛选参数。管理列表使用 MyBatis-Plus 数据库分页；同步候选来自 JDBC 元数据，读取后再筛选和分页。
 
 ### 表与普通视图
 
@@ -123,7 +113,7 @@ Agent 查询前按需调用语义工具：
 
 `get_table_schema` 在主表字段文本后追加 `JOIN plans` JSON。确认候选的 `joinPolicyStatus=ALLOWED`，再读取各目标表和中间表的 schema，按返回的连接顺序和完整字段配对生成 SQL。此处返回关联路径，不返回指标计算结果，也不自动执行 JOIN。
 
-执行器会再次校验 SQL，聊天、外部 REST / CLI 的 `execute_sql` 与导出使用同一规则，超级管理员也需满足 JOIN 规则。被拒绝时会返回 `SQL_NOT_ALLOWED`，消息中的 `SQL validation blocked` 和 `Hint` 说明原因及修改方向：
+执行器会再次校验 SQL，聊天、外部 REST / CLI 的 `preview_data` 与导出使用同一规则，超级管理员也需满足 JOIN 规则。被拒绝时会返回 `SQL_NOT_ALLOWED`，消息中的 `SQL validation blocked` 和 `Hint` 说明原因及修改方向：
 
 | 提示原因 | 处理方式 |
 | --- | --- |
@@ -261,6 +251,6 @@ CSV 指标要求来源导入表已就绪，正在删除的表不能再被引用�
 
 - `GET /api/metric/{id}/dependencies` 返回 `rootId`、`nodes`、`edges`、`usedBy` 和 `definitionHash`。节点类型为 `SQL`、`FORMULA`、`COLUMN`；边从当前指标指向其依赖。`usedBy` 仅包含可读取的直接使用方，不是所有间接上游。
 - `get_metric_caliber` 对配置完整的定义返回依赖口径；存在歧义时需按[指标精确查询与澄清](#指标精确查询与澄清)确认。依赖子项变化会改变闭包版本，使待确认的口径选择失效。候选失效时会移除该候选并重新确认；全部失效时清空待确认状态，允许重新查询。
-- 查询通过 `execute_sql`：Agent 根据已确认口径和表列信息生成 SQL，执行表列授权、限行和超时检查。图表和数据证据使用同一 SQL 查询流程。
+- 查询通过 `preview_data`：Agent 根据已确认口径和表列信息生成 SELECT，执行表列授权、限行和超时检查。模型看到最多 100 行预览，完整有界结果保存在 `result_id` 中；快照默认最多 10000 行。Python、图表和导出复用未截断的结果引用，数据证据记录同一 SQL 查询流程。
 
 拆解接口要求 `semantic:metric:read`，并检查整个依赖闭包涉及的表列授权。受限用户查看 SQL 指标的拆解图前须绑定来源表。直接使用方中无法读取的指标不会返回。详见 [指标定义与依赖权限](permissions.md#指标定义与依赖)。

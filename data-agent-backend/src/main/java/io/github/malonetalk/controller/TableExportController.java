@@ -18,14 +18,15 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
-import io.github.malonetalk.common.Result;
-import io.github.malonetalk.dto.TableExportPageQuery;
-import io.github.malonetalk.dto.TableExportResource;
-import io.github.malonetalk.dto.TableExportResponse;
-import io.github.malonetalk.dto.pagination.PageResponse;
 import io.github.malonetalk.enums.PermissionEnum;
+import io.github.malonetalk.model.bo.TableExportResource;
+import io.github.malonetalk.model.bo.TableExportResponse;
+import io.github.malonetalk.model.converter.BatchQueryConverter;
+import io.github.malonetalk.model.dto.TableExportPageQuery;
 import io.github.malonetalk.model.holder.UserContextHolder;
-import io.github.malonetalk.service.TableExportService;
+import io.github.malonetalk.model.vo.BatchQueryVo;
+import io.github.malonetalk.model.vo.ScalarVo;
+import io.github.malonetalk.service.asset.TableExportService;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.ContentDisposition;
@@ -36,6 +37,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -48,17 +50,18 @@ public class TableExportController {
 
     @GetMapping
     @RequirePermission(PermissionEnum.ASSET_EXPORT_READ)
-    public Result<PageResponse<TableExportResponse>> findExports(
-            @Valid TableExportPageQuery query) {
-        return Result.success(
-                tableExportService.getExportPage(query, userContextHolder.requireScopedUserId()));
+    public BatchQueryVo<TableExportResponse> findExports(@Valid TableExportPageQuery query) {
+        return BatchQueryConverter.toVo(
+                tableExportService.getExportPage(query, userContextHolder.requireAccessScope()));
     }
 
     @GetMapping("/{id}/download")
     @RequirePermission(PermissionEnum.ASSET_EXPORT_DOWNLOAD)
-    public ResponseEntity<byte[]> download(@PathVariable String id) {
+    public ResponseEntity<byte[]> download(
+            @PathVariable String id, @RequestParam String sessionId) {
         TableExportResource file =
-                tableExportService.findDownload(id, userContextHolder.requireScopedUserId());
+                tableExportService.findDownload(
+                        sessionId, id, userContextHolder.requireAccessScope());
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
                 .header(
@@ -70,10 +73,14 @@ public class TableExportController {
                 .body(file.content());
     }
 
-    @DeleteMapping("/{id}")
+    @DeleteMapping("/results/{resultId}/{format}")
     @RequirePermission(PermissionEnum.ASSET_EXPORT_DELETE)
-    public Result<Boolean> delete(@PathVariable String id) {
-        tableExportService.deleteById(id, userContextHolder.requireScopedUserId());
-        return Result.success(true);
+    public ScalarVo<Boolean> deleteAttachment(
+            @PathVariable String resultId,
+            @PathVariable String format,
+            @RequestParam String sessionId) {
+        tableExportService.deleteAttachment(
+                sessionId, resultId, format, userContextHolder.requireAccessScope());
+        return new ScalarVo<>(true);
     }
 }

@@ -17,14 +17,23 @@
  */
 package io.github.malonetalk.model.po;
 
-import java.time.LocalDateTime;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 @Data
-public class RoleTablePermission {
+@EqualsAndHashCode(callSuper = true)
+@TableName(
+        value = "role_table_permission",
+        autoResultMap = true,
+        excludeProperty = {"creatorId", "updaterId", "updateTime", "isDeleted"})
+public class RoleTablePermission extends BasePo {
+    @TableId(type = IdType.AUTO)
     private Integer id;
+
     private Integer roleId;
     private Integer datasourceId;
     private String tableName;
-    private LocalDateTime createTime;
 }

@@ -35,16 +35,17 @@ class ExceptionResponseMapperTest {
         var response = mapper.resolve(new CompletionException(cause));
 
         assertEquals(ErrorCode.MODEL_AUTHENTICATION_FAILED, response.errorCode());
-        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.errorCode().getHttpStatus());
-        assertEquals(ErrorCode.MODEL_AUTHENTICATION_FAILED.getDefaultMessage(), response.message());
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE.value(), response.code());
+        assertEquals(ErrorType.MODEL_AUTHENTICATION_FAILED.getMessage(), response.message());
         assertFalse(response.message().contains("secret-key"));
     }
 
     @Test
     void applicationLoginFailuresKeepTheirExistingCode() {
-        var response = mapper.resolve(BusinessException.of(ErrorCode.UNAUTHORIZED));
+        var response =
+                mapper.resolve(BusinessErrorBuilder.forType(ErrorType.UNAUTHORIZED).toException());
 
         assertEquals(ErrorCode.UNAUTHORIZED, response.errorCode());
-        assertEquals(HttpStatus.UNAUTHORIZED, response.errorCode().getHttpStatus());
+        assertEquals(HttpStatus.UNAUTHORIZED.value(), response.code());
     }
 }

@@ -16,10 +16,11 @@
  -->
 
 <script setup lang="ts">
-  import { computed, onMounted, onScopeDispose, ref } from 'vue';
+  import { computed, onMounted, toRefs, ref } from 'vue';
   import { ElMessage, ElMessageBox } from 'element-plus';
   import HelpTip from '@/components/common/HelpTip.vue';
-  import { useDatasource } from '@/composables/useDatasource';
+  import { useDatasourceSelection } from '@/composables/useDatasourceSelection';
+  import { usePagedList } from '@/composables/usePagedList';
   import {
     listMetrics,
     deleteMetric,
@@ -31,28 +32,21 @@
   import MetricEditDialog from './components/MetricEditDialog.vue';
   import MetricDependenciesDrawer from './components/MetricDependenciesDrawer.vue';
 
-  const metricLoading = ref(false);
-  const metricError = ref('');
-  const metricRows = ref<MetricInfo[]>([]);
   const keyword = ref('');
-  const page = ref(1);
-  const pageSize = ref(10);
-  const total = ref(0);
 
   const {
     list: datasourceList,
     loading: datasourceLoading,
     error: datasourceError,
-    fetchList: fetchDatasourceList,
-  } = useDatasource();
-  const selectedDatasourceId = ref<number>();
+    loadSelection: fetchDatasourceList,
+    selectedDatasourceId,
+  } = useDatasourceSelection();
   const datasourceEmpty = ref(false);
 
   const metricDialogVisible = ref(false);
   const selectedMetric = ref<MetricInfo | null>(null);
   const dependenciesVisible = ref(false);
   const dependencyMetric = ref<MetricInfo | null>(null);
-  let metricRequestId = 0;
 
   const filteredRows = computed(() => {
     const kw = keyword.value.trim().toLowerCase();
@@ -67,34 +61,19 @@
     );
   });
 
-  const loadMetrics = async () => {
-    const requestId = ++metricRequestId;
-    metricRows.value = [];
-    metricError.value = '';
-    if (selectedDatasourceId.value === undefined) {
-      total.value = 0;
-      metricLoading.value = false;
-      return;
-    }
-    metricLoading.value = true;
-    try {
-      const result = await listMetrics({
-        datasourceId: selectedDatasourceId.value,
-        page: page.value,
-        pageSize: pageSize.value,
-      });
-      if (requestId !== metricRequestId) return;
-      metricRows.value = result.items;
-      total.value = result.total;
-    } catch (error) {
-      if (requestId !== metricRequestId) return;
-      metricError.value = (error as Error).message;
-      metricRows.value = [];
-      total.value = 0;
-    } finally {
-      if (requestId === metricRequestId) metricLoading.value = false;
-    }
-  };
+  const {
+    loading: metricLoading,
+    error: metricError,
+    rows: metricRows,
+    page: pagination,
+    loadPage: loadMetrics,
+    handlePageChange,
+    handleSizeChange,
+  } = usePagedList<MetricInfo>(async pagination => {
+    if (selectedDatasourceId.value === undefined) return { items: [], total: 0 };
+    return listMetrics({ datasourceId: selectedDatasourceId.value, ...pagination });
+  });
+  const { page, pageSize, total } = toRefs(pagination);
 
   const handleDatasourceChange = () => {
     metricDialogVisible.value = false;
@@ -104,17 +83,6 @@
     keyword.value = '';
     page.value = 1;
     total.value = 0;
-    void loadMetrics();
-  };
-
-  const handlePageChange = (newPage: number) => {
-    page.value = newPage;
-    void loadMetrics();
-  };
-
-  const handleSizeChange = (newSize: number) => {
-    pageSize.value = newSize;
-    page.value = 1;
     void loadMetrics();
   };
 
@@ -157,17 +125,11 @@
       return;
     }
     datasourceEmpty.value = false;
-    const firstActive = datasourceList.value.find(item => item.status === 'ACTIVE');
-    selectedDatasourceId.value = firstActive?.id ?? datasourceList.value[0]?.id;
     await loadMetrics();
   };
 
   onMounted(() => {
     void initialize();
-  });
-
-  onScopeDispose(() => {
-    metricRequestId++;
   });
 </script>
 

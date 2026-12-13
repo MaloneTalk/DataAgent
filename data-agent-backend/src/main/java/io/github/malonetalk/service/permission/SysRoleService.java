@@ -1,0 +1,38 @@
+/*
+ * Copyright (C) 2026 github.com/MaloneTalk
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * limitations under the License.
+ */
+package io.github.malonetalk.service.permission;
+
+import io.github.malonetalk.model.bo.RoleBo;
+import io.github.malonetalk.model.dto.RoleRequest;
+import java.util.List;
+
+/** 角色业务契约；实现与事务边界位于 impl 包。 */
+public interface SysRoleService {
+
+    /** 返回全部角色的名称和描述等业务信息，供角色管理及用户角色选择使用；入口负责读取或分配角色权限。 */
+    List<RoleBo> listAll();
+
+    /** 检查角色名称未被占用后创建角色，返回持久化后的角色信息；新角色不自动获得功能或数据权限。 */
+    RoleBo create(RoleRequest request);
+
+    /** 要求角色存在且新名称未被其他角色占用，更新名称和描述后返回角色信息；不修改其授权。 */
+    RoleBo update(Integer id, RoleRequest request);
+
+    /** 锁定角色并确认没有用户引用后，在同一事务内清除其所有授权并删除角色；仍被使用时拒绝删除。 */
+    void delete(Integer id);
+}

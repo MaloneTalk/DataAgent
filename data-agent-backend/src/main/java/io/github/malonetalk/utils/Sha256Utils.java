@@ -21,9 +21,16 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
+/** 将原始字节转换为稳定的 SHA-256 十六进制摘要，用于内容或定义的指纹计算。 */
 public final class Sha256Utils {
     private Sha256Utils() {}
 
+    /**
+     * 计算完整字节数组的 SHA-256，返回 64 位小写十六进制文本；空数组也有对应摘要。
+     *
+     * @throws NullPointerException 字节数组为 null
+     * @throws IllegalStateException 运行环境不提供 SHA-256 算法
+     */
     public static String sha256Hex(byte[] value) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value));

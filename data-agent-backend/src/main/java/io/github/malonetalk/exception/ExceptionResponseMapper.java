@@ -23,6 +23,7 @@ import io.agentscope.core.model.OllamaHttpClient.OllamaHttpException;
 import io.agentscope.core.model.exception.AuthenticationException;
 import io.agentscope.core.model.exception.OpenAIException;
 import io.agentscope.core.model.transport.HttpTransportException;
+import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.sql.SQLException;
@@ -34,6 +35,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeoutException;
 import lombok.extern.slf4j.Slf4j;
 import org.slf4j.Logger;
+import org.slf4j.event.Level;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.QueryTimeoutException;
@@ -45,7 +47,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-/** 将已知异常统一映射为 ErrorCode 和对外提示，供 HTTP、SSE、agent tool 共用。 */
+/** 识别已有异常的错误类型，交由公共 Builder 组装；已构建的业务异常直接复用完整错误信息。 */
 @Component
 @Slf4j
 public class ExceptionResponseMapper {
@@ -70,27 +72,32 @@ public class ExceptionResponseMapper {
                 return mapped;
             }
         }
-        return fallback == null ? of(ErrorCode.INTERNAL_ERROR) : fallback;
+        return fallback == null
+                ? BusinessErrorBuilder.forType(ErrorType.INTERNAL_ERROR).build()
+                : fallback;
     }
 
     /** 识别单层异常；认不出返回 null，由 resolve 继续沿 cause 链查找。 */
     private ErrorResponse map(Throwable current) {
         if (current instanceof BusinessException businessException) {
-            return fromBusinessException(businessException);
+            return businessException.getErrorResponse();
         }
         if (current instanceof AuthenticationException) {
-            return of(ErrorCode.MODEL_AUTHENTICATION_FAILED);
+            return BusinessErrorBuilder.forType(ErrorType.MODEL_AUTHENTICATION_FAILED).build();
         }
         if (current instanceof CancellationException || current instanceof InterruptedException) {
-            return of(ErrorCode.REQUEST_CANCELLED);
+            return BusinessErrorBuilder.forType(ErrorType.REQUEST_CANCELLED).build();
         }
         if (current instanceof SQLException sqlException) {
-            return of(sqlErrorCode(sqlException));
+            return BusinessErrorBuilder.forType(ErrorType.defaultFor(sqlErrorCode(sqlException)))
+                    .build();
         }
-        if (current instanceof QueryTimeoutException) return of(ErrorCode.QUERY_TIMEOUT);
+        if (current instanceof QueryTimeoutException)
+            return BusinessErrorBuilder.forType(ErrorType.QUERY_TIMEOUT).build();
         if (current instanceof TimeoutException
                 || current instanceof SocketTimeoutException
-                || current instanceof HttpTimeoutException) return of(ErrorCode.REQUEST_TIMEOUT);
+                || current instanceof HttpTimeoutException)
+            return BusinessErrorBuilder.forType(ErrorType.REQUEST_TIMEOUT).build();
         if (current instanceof ModelException
                 || current instanceof OpenAIException
                 || current instanceof DashScopeHttpException
@@ -102,43 +109,44 @@ public class ExceptionResponseMapper {
             else if (current instanceof OllamaHttpException e) status = e.getStatusCode();
             else if (current instanceof HttpTransportException e) status = e.getStatusCode();
             if (Integer.valueOf(408).equals(status) || Integer.valueOf(504).equals(status))
-                return of(ErrorCode.REQUEST_TIMEOUT);
-            return of(ErrorCode.MODEL_EXECUTION_FAILED);
+                return BusinessErrorBuilder.forType(ErrorType.REQUEST_TIMEOUT).build();
+            return BusinessErrorBuilder.forType(ErrorType.MODEL_EXECUTION_FAILED).build();
         }
         // Multipart limits are enforced before controller validation runs.
         if (current instanceof MaxUploadSizeExceededException) {
-            return of(ErrorCode.PAYLOAD_TOO_LARGE);
+            return BusinessErrorBuilder.forType(ErrorType.PAYLOAD_TOO_LARGE).build();
         }
         if (current instanceof IllegalArgumentException) {
             // 未迁移的裸参数断言统一视为请求参数错误，避免落成 500；
             // 原始 message 可能含连接串等内部细节，只进日志不进响应体。
             log.debug("IllegalArgumentException mapped to BAD_REQUEST: {}", current.getMessage());
-            return of(ErrorCode.BAD_REQUEST);
+            return BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST).build();
         }
         if (current instanceof DataIntegrityViolationException) {
-            return of(ErrorCode.DATA_CONFLICT);
+            return BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT).build();
         }
         if (current instanceof TransientDataAccessException) {
-            return of(ErrorCode.DATA_SERVICE_UNAVAILABLE);
+            return BusinessErrorBuilder.forType(ErrorType.DATA_SERVICE_UNAVAILABLE).build();
         }
         if (current instanceof DataAccessException) {
-            return of(ErrorCode.DATA_ACCESS_FAILED);
+            return BusinessErrorBuilder.forType(ErrorType.DATA_ACCESS_FAILED).build();
         }
         if (current instanceof NoResourceFoundException) {
-            return of(ErrorCode.RESOURCE_NOT_FOUND);
+            return BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND).build();
         }
         if (current instanceof HttpRequestMethodNotSupportedException) {
-            return of(ErrorCode.METHOD_NOT_ALLOWED);
+            return BusinessErrorBuilder.forType(ErrorType.METHOD_NOT_ALLOWED).build();
         }
         if (current instanceof HttpMediaTypeNotSupportedException) {
-            return of(ErrorCode.UNSUPPORTED_MEDIA_TYPE);
+            return BusinessErrorBuilder.forType(ErrorType.UNSUPPORTED_MEDIA_TYPE).build();
         }
         if (current instanceof HttpMediaTypeNotAcceptableException) {
-            return of(ErrorCode.NOT_ACCEPTABLE);
+            return BusinessErrorBuilder.forType(ErrorType.NOT_ACCEPTABLE).build();
         }
         return null;
     }
 
+    /** 依据 SQLState、厂商错误码与关联异常区分超时、取消、权限和语法错误。 */
     public static ErrorCode sqlErrorCode(SQLException exception) {
         // SQLException's iterator includes both causes and chained SQL exceptions.
         for (Throwable current : exception) {
@@ -165,42 +173,59 @@ public class ExceptionResponseMapper {
         return ErrorCode.SQL_EXECUTION_FAILED;
     }
 
-    /** 使用错误码默认文案构造响应错误信息。 */
-    public ErrorResponse of(ErrorCode errorCode) {
-        return of(errorCode, errorCode.getDefaultMessage());
-    }
-
-    /** 使用调用方指定文案构造响应错误信息，空文案回退到错误码默认文案。 */
-    public ErrorResponse of(ErrorCode errorCode, String message) {
-        return new ErrorResponse(errorCode, defaultIfBlank(message, errorCode.getDefaultMessage()));
-    }
-
-    /** 保留业务异常携带的错误码，同时统一处理空 message 的回退。 */
-    private ErrorResponse fromBusinessException(BusinessException exception) {
-        return of(exception.getErrorCode(), exception.getMessage());
-    }
-
-    /** 统一日志策略：5xx 记完整堆栈，4xx 记一行摘要；HTTP、SSE、tool 三出口共用。 */
+    /** 在最终异常出口统一分级：正常取消记 INFO，预期拒绝记 WARN，系统故障记 ERROR 和原始堆栈。 */
     public void logMapped(Logger logger, Throwable exception, ErrorResponse errorResponse) {
         logMapped(logger, exception, errorResponse, "Mapped");
     }
 
-    /** Carries task or operation context while preserving the shared exception logging policy. */
+    /** 记录操作或任务上下文；摘要仅包含结果和错误码，避免输出可能带有 SQL 或用户输入的错误文案。 */
     public void logMapped(
             Logger logger, Throwable exception, ErrorResponse errorResponse, String context) {
-        if (errorResponse.isServerError()) {
-            logger.error("{} server exception: {}", context, errorResponse.errorCode(), exception);
-        } else {
-            logger.warn(
-                    "{} client error: {} - {}",
+        Level level = logLevel(exception, errorResponse);
+        if (level == Level.ERROR) {
+            logger.error(
+                    "{} outcome=failed, errorCode={}",
                     context,
                     errorResponse.errorCode(),
-                    errorResponse.message());
+                    exception);
+        } else if (level == Level.INFO) {
+            logger.info("{} outcome=cancelled, errorCode={}", context, errorResponse.errorCode());
+        } else {
+            logger.warn("{} outcome=failed, errorCode={}", context, errorResponse.errorCode());
         }
     }
 
-    /** 对外错误文案不能是空值，避免前端拿到不可展示的 message。 */
-    private String defaultIfBlank(String value, String defaultValue) {
-        return value == null || value.isBlank() ? defaultValue : value;
+    /** 错误语义优先于 HTTP 状态；执行预算耗尽与外部依赖超时必须分开处理。 */
+    private Level logLevel(Throwable exception, ErrorResponse errorResponse) {
+        return switch (errorResponse.errorCode()) {
+            case SQL_TERMINATION_UNCONFIRMED -> Level.ERROR;
+            case REQUEST_CANCELLED -> Level.INFO;
+            case REQUEST_TIMEOUT, QUERY_TIMEOUT, PYTHON_EXECUTION_FAILED ->
+                    hasDependencyFailure(exception) ? Level.ERROR : Level.WARN;
+            default -> errorResponse.isServerError() ? Level.ERROR : Level.WARN;
+        };
+    }
+
+    /** 保留网络、文件和连接故障的严重级别，不把明确的查询或计算时限当作系统故障。 */
+    private boolean hasDependencyFailure(Throwable exception) {
+        for (Throwable current = exception; current != null; current = current.getCause()) {
+            if (current instanceof IOException
+                    || current instanceof HttpTransportException
+                    || current instanceof ModelException
+                    || current instanceof OpenAIException
+                    || current instanceof DashScopeHttpException
+                    || current instanceof OllamaHttpException
+                    || (current instanceof DataAccessException
+                            && !(current instanceof QueryTimeoutException))) return true;
+            if (current instanceof SQLException sqlException) {
+                for (Throwable detail : sqlException) {
+                    if (detail instanceof IOException
+                            || (detail instanceof SQLException sql
+                                    && sql.getSQLState() != null
+                                    && sql.getSQLState().startsWith("08"))) return true;
+                }
+            }
+        }
+        return false;
     }
 }

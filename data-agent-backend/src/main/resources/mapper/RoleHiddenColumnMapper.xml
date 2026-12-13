@@ -9,15 +9,6 @@
         </foreach>
     </insert>
 
-    <delete id="deleteByRoleAndDatasource">
-        DELETE FROM role_hidden_column WHERE role_id = #{roleId} AND datasource_id = #{datasourceId}
-    </delete>
-
-    <delete id="deleteByRoleDatasourceAndTable">
-        DELETE FROM role_hidden_column
-        WHERE role_id = #{roleId} AND datasource_id = #{datasourceId} AND table_name = #{tableName}
-    </delete>
-
     <resultMap id="BaseResultMap" type="io.github.malonetalk.model.po.RoleHiddenColumn">
         <id column="id" property="id"/>
         <result column="role_id" property="roleId"/>
@@ -26,15 +17,5 @@
         <result column="column_name" property="columnName"/>
         <result column="create_time" property="createTime"/>
     </resultMap>
-
-    <select id="selectByRoleAndDatasource" resultMap="BaseResultMap">
-        SELECT * FROM role_hidden_column
-        WHERE role_id = #{roleId} AND datasource_id = #{datasourceId}
-        ORDER BY table_name, column_name
-    </select>
-
-    <delete id="deleteByRoleId">
-        DELETE FROM role_hidden_column WHERE role_id = #{roleId}
-    </delete>
 
 </mapper>

@@ -19,8 +19,8 @@ package io.github.malonetalk.enums;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import java.util.Arrays;
 import lombok.AllArgsConstructor;
 
@@ -42,16 +42,17 @@ public enum LogicalTableRelationType {
     @JsonCreator
     public static LogicalTableRelationType fromCode(String code) {
         if (code == null || code.isBlank()) {
-            throw BusinessException.of(
-                    ErrorCode.INVALID_RELATION_TYPE, "relationType cannot be blank.");
+            throw BusinessErrorBuilder.forType(ErrorType.INVALID_RELATION_TYPE)
+                    .message("relationType cannot be blank.")
+                    .toException();
         }
         return Arrays.stream(values())
                 .filter(value -> value.code.equalsIgnoreCase(code))
                 .findFirst()
                 .orElseThrow(
                         () ->
-                                BusinessException.of(
-                                        ErrorCode.INVALID_RELATION_TYPE,
-                                        "Unknown relationType: " + code));
+                                BusinessErrorBuilder.forType(ErrorType.INVALID_RELATION_TYPE)
+                                        .message("Unknown relationType: " + code)
+                                        .toException());
     }
 }

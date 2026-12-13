@@ -18,20 +18,22 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
-import io.github.malonetalk.common.Result;
 import io.github.malonetalk.enums.PermissionEnum;
+import io.github.malonetalk.model.converter.RoleConverter;
 import io.github.malonetalk.model.dto.RoleCapabilitiesDto;
 import io.github.malonetalk.model.dto.RoleDataScopeDto;
 import io.github.malonetalk.model.dto.RoleRequest;
 import io.github.malonetalk.model.dto.SaveColumnPermissionRequest;
 import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
+import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.vo.ColumnPermissionResponse;
+import io.github.malonetalk.model.vo.ListVo;
 import io.github.malonetalk.model.vo.RoleResponse;
+import io.github.malonetalk.model.vo.ScalarVo;
 import io.github.malonetalk.model.vo.TablePermissionResponse;
-import io.github.malonetalk.service.RolePermissionService;
-import io.github.malonetalk.service.SysRoleService;
+import io.github.malonetalk.service.permission.RolePermissionService;
+import io.github.malonetalk.service.permission.SysRoleService;
 import jakarta.validation.Valid;
-import java.util.List;
 import java.util.Set;
 import lombok.AllArgsConstructor;
 import org.springframework.validation.annotation.Validated;
@@ -52,84 +54,89 @@ import org.springframework.web.bind.annotation.RestController;
 public class SysRoleController {
 
     private final SysRoleService sysRoleService;
+    private final RoleConverter converter;
     private final RolePermissionService permissions;
+    private final UserContextHolder holder;
 
     @GetMapping
     @RequirePermission(
             value = {PermissionEnum.SYS_ROLE_READ, PermissionEnum.SYS_USER_ASSIGN_ROLE},
             anyOf = true)
-    public Result<List<RoleResponse>> listAll() {
-        return Result.success(sysRoleService.listAll());
+    public ListVo<RoleResponse> listAll() {
+        return new ListVo<>(sysRoleService.listAll().stream().map(converter::toVo).toList());
     }
 
     @PostMapping
     @RequirePermission(PermissionEnum.SYS_ROLE_CREATE)
-    public Result<RoleResponse> create(@Valid @RequestBody RoleRequest request) {
-        return Result.success(sysRoleService.create(request));
+    public RoleResponse create(@Valid @RequestBody RoleRequest request) {
+        return converter.toVo(sysRoleService.create(request));
     }
 
     @PutMapping("/{id}")
     @RequirePermission(PermissionEnum.SYS_ROLE_UPDATE)
-    public Result<RoleResponse> update(
-            @PathVariable Integer id, @Valid @RequestBody RoleRequest request) {
-        return Result.success(sysRoleService.update(id, request));
+    public RoleResponse update(@PathVariable Integer id, @Valid @RequestBody RoleRequest request) {
+        return converter.toVo(sysRoleService.update(id, request));
     }
 
     @DeleteMapping("/{id}")
     @RequirePermission(PermissionEnum.SYS_ROLE_DELETE)
-    public Result<Void> delete(@PathVariable Integer id) {
+    public ScalarVo<Void> delete(@PathVariable Integer id) {
         sysRoleService.delete(id);
-        return Result.success();
+        return new ScalarVo<>(null);
     }
 
     @GetMapping("/{roleId}/permissions")
     @RequirePermission(PermissionEnum.SYS_ROLE_READ)
-    public Result<List<TablePermissionResponse>> getPermissions(@PathVariable Integer roleId) {
-        return Result.success(permissions.getPermissions(roleId));
+    public ListVo<TablePermissionResponse> getPermissions(@PathVariable Integer roleId) {
+        return new ListVo<>(
+                permissions.getPermissions(roleId).stream().map(converter::toVo).toList());
     }
 
     @PutMapping("/{roleId}/permissions")
     @RequirePermission(PermissionEnum.SYS_ROLE_GRANT)
-    public Result<Void> savePermissions(
+    public ScalarVo<Void> savePermissions(
             @PathVariable Integer roleId, @Valid @RequestBody SaveTablePermissionRequest request) {
-        permissions.savePermissions(roleId, request);
-        return Result.success();
+        permissions.savePermissions(holder.checkAndGet(), roleId, request);
+        return new ScalarVo<>(null);
     }
 
     @PutMapping("/{roleId}/columns")
     @RequirePermission(PermissionEnum.SYS_ROLE_GRANT)
-    public Result<Void> saveColumnPermissions(
+    public ScalarVo<Void> saveColumnPermissions(
             @PathVariable Integer roleId, @Valid @RequestBody SaveColumnPermissionRequest request) {
-        permissions.saveColumnPermissions(roleId, request);
-        return Result.success();
+        permissions.saveColumnPermissions(holder.checkAndGet(), roleId, request);
+        return new ScalarVo<>(null);
     }
 
     @PutMapping("/{roleId}/data-scope")
     @RequirePermission(PermissionEnum.SYS_ROLE_GRANT)
-    public Result<Void> saveDataScope(
+    public ScalarVo<Void> saveDataScope(
             @PathVariable Integer roleId, @Valid @RequestBody RoleDataScopeDto request) {
-        permissions.saveDataScope(roleId, request);
-        return Result.success();
+        permissions.saveDataScope(holder.checkAndGet(), roleId, request);
+        return new ScalarVo<>(null);
     }
 
     @GetMapping("/{roleId}/columns")
     @RequirePermission(PermissionEnum.SYS_ROLE_READ)
-    public Result<List<ColumnPermissionResponse>> getColumnPermissions(
+    public ListVo<ColumnPermissionResponse> getColumnPermissions(
             @PathVariable Integer roleId, @RequestParam Integer datasourceId) {
-        return Result.success(permissions.getColumnPermissions(roleId, datasourceId));
+        return new ListVo<>(
+                permissions.getColumnPermissions(roleId, datasourceId).stream()
+                        .map(converter::toVo)
+                        .toList());
     }
 
     @RequirePermission(PermissionEnum.SYS_ROLE_READ)
     @GetMapping("/{id}/capabilities")
-    public Result<Set<String>> getCapabilities(@PathVariable Integer id) {
-        return Result.success(permissions.getCapabilities(id));
+    public ScalarVo<Set<String>> getCapabilities(@PathVariable Integer id) {
+        return new ScalarVo<>(permissions.getCapabilities(id));
     }
 
     @RequirePermission(PermissionEnum.SYS_ROLE_GRANT)
     @PutMapping("/{id}/capabilities")
-    public Result<Void> saveCapabilities(
+    public ScalarVo<Void> saveCapabilities(
             @PathVariable Integer id, @Valid @RequestBody RoleCapabilitiesDto dto) {
-        permissions.saveCapabilities(id, dto.codes());
-        return Result.success();
+        permissions.saveCapabilities(holder.checkAndGet(), id, dto.codes());
+        return new ScalarVo<>(null);
     }
 }

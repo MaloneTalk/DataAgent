@@ -24,42 +24,23 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.Constants;
 import com.baomidou.mybatisplus.core.toolkit.ReflectionKit;
 import io.github.malonetalk.model.po.BasePo;
-import java.util.ArrayList;
-import java.util.List;
 import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.reflection.SystemMetaObject;
 
 /**
- * 项目基础 Mapper：约束实体为 {@link BasePo} 子类，从而复用其审计字段与逻辑删除配置。
+ * 项目基础 Mapper：约束实体为 {@link BasePo} 子类，复用审计字段与逻辑删除配置。
  *
- * <p>补齐 MP 的 wrapper-only 写路径（无实体参数，{@code MetaObjectHandler} 不会触发）：
- * <ul>
- *   <li>{@code update(wrapper)}：塞入空实体，交由审计填充；
- *   <li>{@code delete(wrapper)}：先按条件查出主键，再走 {@code deleteByIds}（MP 原生带审计）。
- * </ul>
+ * <p>{@code update(wrapper)} 使用空实体触发审计填充；按条件删除沿用 MyBatis-Plus 原生单条
+ * SQL，完整保留调用方的过滤条件，不先查询主键再删除。
+ *
+ * <p>原生 {@code delete(wrapper)} 的逻辑删除不自动填充审计字段。需要删除审计且已知主键时，
+ * 使用 MyBatis-Plus 原生 {@code deleteById} 或 {@code deleteByIds} 的审计填充路径。
  */
 public interface AuditableMapper<T extends BasePo> extends BaseMapper<T> {
 
     @Override
     default int update(@Param(Constants.WRAPPER) Wrapper<T> updateWrapper) {
+        // 空实体只用于触发审计填充；实体默认值或 ALWAYS 更新字段也会参与 SET，须避免误写业务列。
         return update(tableInfo().newInstance(), updateWrapper);
-    }
-
-    @Override
-    default int delete(@Param(Constants.WRAPPER) Wrapper<T> queryWrapper) {
-        List<T> matched = selectList(queryWrapper);
-        if (matched.isEmpty()) {
-            return 0;
-        }
-        String keyProperty = tableInfo().getKeyProperty();
-        List<Object> ids = new ArrayList<>(matched.size());
-        for (T row : matched) {
-            Object id = SystemMetaObject.forObject(row).getValue(keyProperty);
-            if (id != null) {
-                ids.add(id);
-            }
-        }
-        return ids.isEmpty() ? 0 : deleteByIds(ids);
     }
 
     private TableInfo tableInfo() {

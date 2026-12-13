@@ -16,11 +16,11 @@
  -->
 
 <script setup lang="ts">
-  import { onMounted, ref, watch } from 'vue';
+  import { computed, onMounted, ref, watch } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
   import { ElMessage, ElMessageBox } from 'element-plus';
   import HelpTip from '@/components/common/HelpTip.vue';
-  import { useDatasource } from '@/composables/useDatasource';
+  import { useDatasourceSelection } from '@/composables/useDatasourceSelection';
   import { formatDateTime } from '@/utils/dateTime';
   import {
     getTableSemanticPage,
@@ -28,7 +28,7 @@
     resetTableSemantic,
     type TableSemanticInfo,
   } from '@/api/semantic';
-  import { useSemanticPage } from '../composables/useSemanticPage';
+  import { usePagedList } from '@/composables/usePagedList';
   import TableSemanticEditDialog from './TableSemanticEditDialog.vue';
   import ColumnSemanticManage from './ColumnSemanticManage.vue';
   import SyncPhysicalTableDialog from './SyncPhysicalTableDialog.vue';
@@ -40,9 +40,15 @@
     list: datasourceList,
     loading: datasourceLoading,
     error: datasourceError,
-    fetchList: fetchDatasourceList,
-  } = useDatasource();
-  const datasourceId = ref<number | null>(null);
+    loadSelection,
+    selectedDatasourceId,
+  } = useDatasourceSelection();
+  const datasourceId = computed({
+    get: () => selectedDatasourceId.value ?? null,
+    set: (value: number | null) => {
+      selectedDatasourceId.value = value ?? undefined;
+    },
+  });
   const editingTable = ref<TableSemanticInfo | null>(null);
 
   const columnDrawerVisible = ref(false);
@@ -53,7 +59,7 @@
   const refreshingPhysicalStatus = ref(false);
 
   const { loading, error, rows, page, loadPage, handlePageChange, handleSizeChange } =
-    useSemanticPage<TableSemanticInfo>(async pagination => {
+    usePagedList<TableSemanticInfo>(async pagination => {
       if (datasourceId.value === null) return { items: [], total: 0 };
       return getTableSemanticPage({ datasourceId: datasourceId.value, ...pagination });
     });
@@ -151,12 +157,7 @@
   };
 
   onMounted(async () => {
-    await fetchDatasourceList();
-    const requested = datasourceList.value.find(
-      item => String(item.id) === route.query.datasourceId,
-    );
-    const firstActive = datasourceList.value.find(item => item.status === 'ACTIVE');
-    datasourceId.value = requested?.id ?? firstActive?.id ?? datasourceList.value[0]?.id ?? null;
+    await loadSelection(Number(route.query.datasourceId) || undefined);
     await loadPage();
   });
 </script>

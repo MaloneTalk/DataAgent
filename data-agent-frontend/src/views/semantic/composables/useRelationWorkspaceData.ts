@@ -15,8 +15,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { reactive, ref } from 'vue';
-import { useDatasource } from '@/composables/useDatasource';
+import { ref } from 'vue';
+import { useDatasourceSelection } from '@/composables/useDatasourceSelection';
+import { usePagedList } from '@/composables/usePagedList';
 import {
   getRelationWorkspace,
   type LogicalTableRelationResponse,
@@ -69,15 +70,48 @@ export function useRelationWorkspaceData() {
     list: datasourceList,
     loading: datasourceLoading,
     error: datasourceError,
-    fetchList: fetchDatasourceList,
-  } = useDatasource();
-  const selectedDatasourceId = ref<number>();
-  const relationLoading = ref(false);
-  const relationError = ref('');
-  const relationNodes = ref<TableNodeLayout[]>([]);
+    loadSelection,
+    selectedDatasourceId,
+  } = useDatasourceSelection();
   const relationRecords = ref<LogicalTableRelationResponse[]>([]);
-  const relationLoadToken = ref(0);
-  const workspacePage = reactive({ page: 1, pageSize: 20, total: 0 });
+  const {
+    rows: relationNodes,
+    page: workspacePage,
+    loading: relationLoading,
+    error: relationError,
+    loadPage: loadRelationData,
+    handlePageChange,
+    handleSizeChange,
+  } = usePagedList<
+    TableNodeLayout,
+    { items: TableNodeLayout[]; total: number; relations: LogicalTableRelationResponse[] }
+  >(
+    async pagination => {
+      relationRecords.value = [];
+      if (selectedDatasourceId.value === undefined)
+        return {
+          items: [] as TableNodeLayout[],
+          total: 0,
+          relations: [] as LogicalTableRelationResponse[],
+        };
+      const workspace = await getRelationWorkspace({
+        datasourceId: selectedDatasourceId.value,
+        ...pagination,
+        sortOrder: 'asc',
+      });
+      return {
+        items: buildRelationLayouts(workspace.nodes.items),
+        total: workspace.nodes.total,
+        relations: workspace.relations,
+      };
+    },
+    {
+      pageSize: 20,
+      onLoaded: result => {
+        relationRecords.value = result.relations;
+      },
+    },
+  );
 
   function readManageStateSnapshot(): RelationManageStateSnapshot | null {
     try {
@@ -104,58 +138,10 @@ export function useRelationWorkspaceData() {
     }
   }
 
-  async function loadRelationWorkspace(datasourceId: number, loadToken: number) {
-    relationLoading.value = true;
-    relationError.value = '';
-    try {
-      const workspace = await getRelationWorkspace({
-        datasourceId,
-        page: workspacePage.page,
-        pageSize: workspacePage.pageSize,
-        sortOrder: 'asc',
-      });
-      const nextNodes = buildRelationLayouts(workspace.nodes.items);
-      if (loadToken !== relationLoadToken.value || datasourceId !== selectedDatasourceId.value)
-        return;
-
-      relationNodes.value = nextNodes;
-      relationRecords.value = workspace.relations;
-      workspacePage.total = workspace.nodes.total;
-    } catch (error) {
-      if (loadToken !== relationLoadToken.value || datasourceId !== selectedDatasourceId.value)
-        return;
-      relationError.value = (error as Error).message;
-      relationNodes.value = [];
-      relationRecords.value = [];
-      workspacePage.total = 0;
-    } finally {
-      if (loadToken === relationLoadToken.value) relationLoading.value = false;
-    }
-  }
-
-  async function loadRelationData() {
-    const loadToken = ++relationLoadToken.value;
-    relationNodes.value = [];
-    relationRecords.value = [];
-    relationError.value = '';
-    if (typeof selectedDatasourceId.value !== 'number') {
-      workspacePage.total = 0;
-      relationLoading.value = false;
-      return;
-    }
-    const datasourceId = selectedDatasourceId.value;
-    await loadRelationWorkspace(datasourceId, loadToken);
-  }
-
   async function initializeDatasource() {
-    await fetchDatasourceList();
     const savedState = readManageStateSnapshot();
+    await loadSelection(savedState?.datasourceId);
     const savedDatasource = datasourceList.value.find(item => item.id === savedState?.datasourceId);
-    if (typeof selectedDatasourceId.value !== 'number') {
-      const firstActive = datasourceList.value.find(item => item.status === 'ACTIVE');
-      selectedDatasourceId.value =
-        savedDatasource?.id ?? firstActive?.id ?? datasourceList.value[0]?.id;
-    }
     if (savedDatasource && typeof savedState?.page === 'number') {
       workspacePage.page = savedState.page;
     }
@@ -174,6 +160,8 @@ export function useRelationWorkspaceData() {
     relationNodes,
     relationRecords,
     workspacePage,
+    handlePageChange,
+    handleSizeChange,
     persistManageStateSnapshot,
     loadRelationData,
     initializeDatasource,

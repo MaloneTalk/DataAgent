@@ -17,33 +17,55 @@
  */
 package io.github.malonetalk.mapper;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.model.po.RoleTablePermission;
 import java.util.List;
-import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 @Mapper
-public interface RoleTablePermissionMapper {
+public interface RoleTablePermissionMapper extends AuditableMapper<RoleTablePermission> {
 
     int insertTables(
             @Param("roleId") Integer roleId,
             @Param("datasourceId") Integer datasourceId,
             @Param("tableNames") List<String> tableNames);
 
-    List<RoleTablePermission> selectByRoleId(@Param("roleId") Integer roleId);
+    default List<RoleTablePermission> selectByRoleId(Integer roleId) {
+        return selectList(
+                Wrappers.<RoleTablePermission>lambdaQuery()
+                        .eq(RoleTablePermission::getRoleId, roleId)
+                        .orderByAsc(
+                                RoleTablePermission::getDatasourceId,
+                                RoleTablePermission::getTableName));
+    }
 
-    List<RoleTablePermission> selectByRoleAndDatasource(
-            @Param("roleId") Integer roleId, @Param("datasourceId") Integer datasourceId);
+    default List<RoleTablePermission> selectByRoleAndDatasource(
+            Integer roleId, Integer datasourceId) {
+        return selectList(
+                Wrappers.<RoleTablePermission>lambdaQuery()
+                        .eq(RoleTablePermission::getRoleId, roleId)
+                        .eq(RoleTablePermission::getDatasourceId, datasourceId)
+                        .orderByAsc(RoleTablePermission::getTableName));
+    }
 
-    int deleteByRoleAndDatasource(
-            @Param("roleId") Integer roleId, @Param("datasourceId") Integer datasourceId);
+    default int deleteByRoleAndDatasource(Integer roleId, Integer datasourceId) {
+        return delete(
+                Wrappers.<RoleTablePermission>lambdaQuery()
+                        .eq(RoleTablePermission::getRoleId, roleId)
+                        .eq(RoleTablePermission::getDatasourceId, datasourceId));
+    }
 
-    int deleteByRoleId(@Param("roleId") Integer roleId);
+    default int deleteByRoleId(Integer roleId) {
+        return delete(
+                Wrappers.<RoleTablePermission>lambdaQuery()
+                        .eq(RoleTablePermission::getRoleId, roleId));
+    }
 
-    @Delete(
-            "DELETE FROM role_table_permission WHERE datasource_id = #{datasourceId} AND table_name"
-                    + " = #{tableName}")
-    int deleteImportedTable(
-            @Param("datasourceId") Integer datasourceId, @Param("tableName") String tableName);
+    default int deleteImportedTable(Integer datasourceId, String tableName) {
+        return delete(
+                Wrappers.<RoleTablePermission>lambdaQuery()
+                        .eq(RoleTablePermission::getDatasourceId, datasourceId)
+                        .eq(RoleTablePermission::getTableName, tableName));
+    }
 }
