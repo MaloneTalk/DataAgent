@@ -1,8 +1,8 @@
 # Warns on a PR when merging it would publish a release package.
 # Detection mirrors cli-dev-publish.yml: the PR changes the CLI version from a
 # pre-release (e.g. `1.0.3-dev`) to a clean version (e.g. `1.0.3`).
-# It also fails, independent of that transition, whenever a PR sets the version
-# to a clean `X.Y.Z` that already exists on npm (including clean -> clean).
+# It also fails, independent of that transition, whenever a PR's version is a
+# clean `X.Y.Z` that already exists on npm (even when head === base).
 
 name: cli release notice
 
@@ -44,15 +44,15 @@ jobs:
             const base = await read(context.payload.pull_request.base.sha);
             const head = await read(context.payload.pull_request.head.sha);
             const headIsClean = Boolean(head) && !head.includes('-');
-            const versionChanged = Boolean(head) && head !== base;
             const isReleaseTransition =
               headIsClean && Boolean(base) && base.includes('-') && head !== base;
 
-            // "Already published" is independent of the -dev -> clean transition:
-            // any PR that sets the version to an existing clean version is wrong.
-            // Skip when the version is unchanged (head === base).
+            // Check every PR whose (possibly unchanged) version is a clean X.Y.Z.
+            // A clean version must either not exist yet (about to be released) or
+            // not be the dev base, so an already-published clean version is always
+            // wrong — including when head === base.
             let alreadyPublished = false;
-            if (headIsClean && versionChanged) {
+            if (headIsClean) {
               const { exitCode } = await exec.getExecOutput(
                 'npm',
                 ['view', `@malone-talk/data-agent-cli@${head}`, 'version'],
