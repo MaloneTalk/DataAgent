@@ -40,6 +40,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.dao.TransientDataAccessException;
+import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -51,6 +52,9 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 @Component
 @Slf4j
 public class ExceptionResponseMapper {
+
+    private static final Set<Integer> SCHEMA_DRIFT_ERROR_CODES = Set.of(1054, 1146);
+    private static final Set<String> SCHEMA_DRIFT_SQL_STATES = Set.of("42S22", "42S02");
 
     /** 统一异常映射入口；沿 cause 链逐层识别，被框架包装过的异常仍能保留原 ErrorCode。 */
     public ErrorResponse resolve(Throwable exception) {
@@ -91,6 +95,12 @@ public class ExceptionResponseMapper {
         if (current instanceof SQLException sqlException) {
             return BusinessErrorBuilder.forType(ErrorType.defaultFor(sqlErrorCode(sqlException)))
                     .build();
+        }
+        // 只识别 MyBatis/Spring 管理库的结构漂移；用户数据源 SQL 已由 SqlExecutor 包装为 BusinessException。
+        if (current instanceof BadSqlGrammarException badSqlGrammarException
+                && !containsBusinessException(badSqlGrammarException)
+                && isSchemaDrift(badSqlGrammarException.getMostSpecificCause())) {
+            return BusinessErrorBuilder.forType(ErrorType.SCHEMA_UPGRADE_REQUIRED).build();
         }
         if (current instanceof QueryTimeoutException)
             return BusinessErrorBuilder.forType(ErrorType.QUERY_TIMEOUT).build();
@@ -144,6 +154,20 @@ public class ExceptionResponseMapper {
             return BusinessErrorBuilder.forType(ErrorType.NOT_ACCEPTABLE).build();
         }
         return null;
+    }
+
+    private static boolean containsBusinessException(Throwable exception) {
+        for (Throwable current = exception; current != null; current = current.getCause()) {
+            if (current instanceof BusinessException) return true;
+        }
+        return false;
+    }
+
+    private static boolean isSchemaDrift(Throwable exception) {
+        if (!(exception instanceof SQLException sqlException)) return false;
+        String state = sqlException.getSQLState();
+        return SCHEMA_DRIFT_ERROR_CODES.contains(sqlException.getErrorCode())
+                || (state != null && SCHEMA_DRIFT_SQL_STATES.contains(state));
     }
 
     /** 依据 SQLState、厂商错误码与关联异常区分超时、取消、权限和语法错误。 */

@@ -21,9 +21,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import io.agentscope.core.model.exception.AuthenticationException;
+import java.sql.SQLSyntaxErrorException;
 import java.util.concurrent.CompletionException;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.BadSqlGrammarException;
 
 class ExceptionResponseMapperTest {
     private final ExceptionResponseMapper mapper = new ExceptionResponseMapper();
@@ -47,5 +49,64 @@ class ExceptionResponseMapperTest {
 
         assertEquals(ErrorCode.UNAUTHORIZED, response.errorCode());
         assertEquals(HttpStatus.UNAUTHORIZED.value(), response.code());
+    }
+
+    @Test
+    void managementDatabaseSchemaDriftRequiresMigration() {
+        var cause =
+                new SQLSyntaxErrorException(
+                        "Unknown column 'title' in 'field list'", "42S22", 1054);
+
+        var response =
+                mapper.resolve(
+                        new BadSqlGrammarException(
+                                "query user_session", "SELECT title FROM user_session", cause));
+
+        assertEquals(ErrorCode.SCHEMA_UPGRADE_REQUIRED, response.errorCode());
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE.value(), response.code());
+        assertEquals(ErrorType.SCHEMA_UPGRADE_REQUIRED.getMessage(), response.message());
+        assertEquals(ErrorType.SCHEMA_UPGRADE_REQUIRED.getHint(), response.hint());
+    }
+
+    @Test
+    void nonSchemaBadSqlGrammarStillMapsToSqlSyntaxError() {
+        var cause =
+                new SQLSyntaxErrorException("You have an error in your SQL syntax", "42000", 1064);
+
+        var response =
+                mapper.resolve(new BadSqlGrammarException("query user_session", "SELEC 1", cause));
+
+        assertEquals(ErrorCode.SQL_SYNTAX_UNSUPPORTED, response.errorCode());
+        assertEquals(HttpStatus.BAD_REQUEST.value(), response.code());
+    }
+
+    @Test
+    void sqlExecutorBusinessExceptionKeepsItsOriginalCodeEvenWithSchemaDriftCause() {
+        var cause =
+                new SQLSyntaxErrorException(
+                        "Unknown column 'title' in 'field list'", "42S22", 1054);
+        var wrapped =
+                BusinessErrorBuilder.forType(ErrorType.SQL_SYNTAX_UNSUPPORTED)
+                        .message("SQL execution failed: " + cause.getMessage())
+                        .cause(cause)
+                        .toException();
+
+        var response = mapper.resolve(new RuntimeException("outer", wrapped));
+
+        assertEquals(ErrorCode.SQL_SYNTAX_UNSUPPORTED, response.errorCode());
+        assertEquals(HttpStatus.BAD_REQUEST.value(), response.code());
+        assertFalse(response.message().contains(ErrorType.SCHEMA_UPGRADE_REQUIRED.getMessage()));
+    }
+
+    @Test
+    void rawSqlSyntaxErrorDoesNotRequireMigration() {
+        var cause =
+                new SQLSyntaxErrorException(
+                        "Unknown column 'title' in 'field list'", "42S22", 1054);
+
+        var response = mapper.resolve(cause);
+
+        assertEquals(ErrorCode.SQL_SYNTAX_UNSUPPORTED, response.errorCode());
+        assertEquals(HttpStatus.BAD_REQUEST.value(), response.code());
     }
 }
