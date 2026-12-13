@@ -96,6 +96,12 @@ public enum ErrorType {
             ErrorMessages.SQL_SYNTAX_UNSUPPORTED,
             ErrorHints.SIMPLIFY_SQL_DIALECT),
 
+    SCHEMA_UPGRADE_REQUIRED(
+            ErrorStatusCodes.SERVICE_UNAVAILABLE,
+            ErrorCode.SCHEMA_UPGRADE_REQUIRED,
+            ErrorMessages.SCHEMA_UPGRADE_REQUIRED,
+            ErrorHints.SCHEMA_UPGRADE_REQUIRED),
+
     SQL_TERMINATION_UNCONFIRMED(
             ErrorStatusCodes.SERVICE_UNAVAILABLE,
             ErrorCode.SQL_TERMINATION_UNCONFIRMED,

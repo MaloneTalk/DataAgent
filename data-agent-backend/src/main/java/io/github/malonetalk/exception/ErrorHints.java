@@ -58,6 +58,10 @@ public final class ErrorHints {
     /** 检查目标数据库方言并简化 SELECT 语法。 */
     public static final String SIMPLIFY_SQL_DIALECT = "请检查 schema 和数据库方言，简化 SELECT，并移除不支持的语法。";
 
+    /** 备份并升级应用数据库后重启服务。 */
+    public static final String SCHEMA_UPGRADE_REQUIRED =
+            "请备份数据库并停止后端，执行 sql/migration.sql 后重启服务（参考 docs/getting-started.md）；非管理员请联系维护者。";
+
     /** 确认旧数据库任务终止前不启动新查询。 */
     public static final String CONFIRM_DATABASE_TERMINATION =
             "在确认上一次执行已停止前，请勿发起新查询；请联系管理员检查仍在运行的数据库任务。";

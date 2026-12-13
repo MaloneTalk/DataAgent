@@ -17,7 +17,7 @@
 
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
-import ElementPlus, { ElMessage } from 'element-plus';
+import ElementPlus, { ElMessage, ElMessageBox } from 'element-plus';
 import { configureAuthHooks } from './api/request';
 import 'element-plus/dist/index.css';
 import zhCn from 'element-plus/es/locale/lang/zh-cn';
@@ -36,6 +36,7 @@ app.directive('permission', permission);
 // 启动时从 localStorage 恢复登录态（路由守卫据此决定是否放行）。
 const userStore = useUserStore(pinia);
 userStore.restore();
+let schemaUpgradeAlertShown = false;
 configureAuthHooks({
   getToken: () => userStore.token || null,
   onUnauthorized: message => {
@@ -45,8 +46,18 @@ configureAuthHooks({
     else ElMessage.error(message);
   },
   onForbidden: () => window.dispatchEvent(new Event('permissions-changed')),
-  showError: message => {
-    ElMessage.error(message);
+  showError: error => {
+    if (error.errorCode === 'SCHEMA_UPGRADE_REQUIRED') {
+      if (schemaUpgradeAlertShown) return;
+      schemaUpgradeAlertShown = true;
+      const content = error.hint || error.message;
+      void ElMessageBox.alert(content, '数据库需要升级', {
+        confirmButtonText: '知道了',
+        type: 'error',
+      }).catch(() => {});
+      return;
+    }
+    ElMessage.error(error.message);
   },
 });
 
