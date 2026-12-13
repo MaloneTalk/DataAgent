@@ -18,19 +18,19 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
-import io.github.malonetalk.common.Result;
-import io.github.malonetalk.dto.DomainCreateRequest;
-import io.github.malonetalk.dto.DomainPageQuery;
-import io.github.malonetalk.dto.DomainUpdateRequest;
-import io.github.malonetalk.dto.pagination.PageResponse;
-import io.github.malonetalk.entity.DomainInfo;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.model.converter.BatchQueryConverter;
+import io.github.malonetalk.model.converter.DomainConverter;
+import io.github.malonetalk.model.dto.DomainCreateRequest;
+import io.github.malonetalk.model.dto.DomainPageQuery;
+import io.github.malonetalk.model.dto.DomainUpdateRequest;
+import io.github.malonetalk.model.vo.BatchQueryVo;
+import io.github.malonetalk.model.vo.DomainVo;
+import io.github.malonetalk.model.vo.ListVo;
+import io.github.malonetalk.model.vo.ScalarVo;
 import io.github.malonetalk.service.semantic.DomainService;
-import io.github.malonetalk.utils.RequestAssert;
+import io.github.malonetalk.utils.RequestAssertUtils;
 import jakarta.validation.Valid;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -47,53 +47,50 @@ import org.springframework.web.bind.annotation.RestController;
 public class DomainController {
 
     private final DomainService domainService;
+    private final DomainConverter converter;
 
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_DOMAIN_READ)
-    public Result<PageResponse<DomainInfo>> findDomains(@Valid DomainPageQuery query) {
-        return Result.success(domainService.getDomainPage(query));
+    public BatchQueryVo<DomainVo> findDomains(@Valid DomainPageQuery query) {
+        return BatchQueryConverter.toVo(domainService.getDomainPage(query), converter::toVo);
     }
 
     @GetMapping("/names")
     @RequirePermission(PermissionEnum.SEMANTIC_DOMAIN_READ)
-    public Result<List<String>> listDomainNames() {
-        return Result.success(domainService.listDomainNames());
+    public ListVo<String> listDomainNames() {
+        return new ListVo<>(domainService.listDomainNames());
     }
 
     @GetMapping("/{id}")
     @RequirePermission(PermissionEnum.SEMANTIC_DOMAIN_READ)
-    public Result<DomainInfo> findById(@PathVariable Integer id) {
+    public DomainVo findById(@PathVariable Integer id) {
         requireNonNegativeId(id);
-        DomainInfo domain = domainService.findById(id);
-        if (domain == null) {
-            throw BusinessException.of(ErrorCode.RESOURCE_NOT_FOUND, "Domain not found.");
-        }
-        return Result.success(domain);
+        return converter.toVo(domainService.requireById(id));
     }
 
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_DOMAIN_CREATE)
-    public Result<DomainInfo> create(@Valid @RequestBody DomainCreateRequest request) {
-        return Result.success(domainService.create(request));
+    public DomainVo create(@Valid @RequestBody DomainCreateRequest request) {
+        return converter.toVo(domainService.create(request));
     }
 
     @PutMapping("/{id}")
     @RequirePermission(PermissionEnum.SEMANTIC_DOMAIN_UPDATE)
-    public Result<DomainInfo> update(
+    public DomainVo update(
             @PathVariable Integer id, @Valid @RequestBody DomainUpdateRequest request) {
         requireNonNegativeId(id);
-        return Result.success(domainService.update(id, request));
+        return converter.toVo(domainService.update(id, request));
     }
 
     @DeleteMapping("/{id}")
     @RequirePermission(PermissionEnum.SEMANTIC_DOMAIN_DELETE)
-    public Result<Boolean> delete(@PathVariable Integer id) {
+    public ScalarVo<Boolean> delete(@PathVariable Integer id) {
         requireNonNegativeId(id);
         domainService.delete(id);
-        return Result.success(true);
+        return new ScalarVo<>(true);
     }
 
     private void requireNonNegativeId(Integer id) {
-        RequestAssert.requireNonNegative(id, "id must be non-negative.");
+        RequestAssertUtils.requireNonNegative(id, "id must be non-negative.");
     }
 }

@@ -17,7 +17,6 @@
  */
 package io.github.malonetalk.model.bo;
 
-import io.github.malonetalk.model.vo.MetricDependencyGraphVo;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -28,4 +27,4 @@ public record MetricResolutionBo(
         List<MetricInfoBo> metrics,
         Optional<String> tableName,
         Set<String> referencedColumns,
-        MetricDependencyGraphVo graph) {}
+        MetricDependencyGraphBo graph) {}

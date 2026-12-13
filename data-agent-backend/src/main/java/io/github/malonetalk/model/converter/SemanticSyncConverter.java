@@ -17,12 +17,14 @@
  */
 package io.github.malonetalk.model.converter;
 
-import io.github.malonetalk.dto.datasource.PhysicalColumnInfo;
-import io.github.malonetalk.entity.ColumnInfo;
-import io.github.malonetalk.entity.TableInfo;
 import io.github.malonetalk.model.bo.ColumnSyncSourceBo;
+import io.github.malonetalk.model.bo.PhysicalColumnInfo;
+import io.github.malonetalk.model.bo.SyncTableSemanticsResponse;
 import io.github.malonetalk.model.bo.TableSyncSourceBo;
+import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.CsvImportPo;
+import io.github.malonetalk.model.po.TableInfo;
+import io.github.malonetalk.model.vo.SyncTableSemanticsVo;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.List;
 import java.util.Optional;
@@ -34,6 +36,9 @@ import org.mapstruct.ReportingPolicy;
 /** Builds the same physical schema snapshot for JDBC sync and CSV publication. */
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.ERROR)
 public abstract class SemanticSyncConverter {
+    /** 将同步业务统计和逐表结果转换为 HTTP 响应。 */
+    public abstract SyncTableSemanticsVo toVo(SyncTableSemanticsResponse result);
+
     // Business defaults and persistence identities are assigned by the applying service.
     @BeanMapping(ignoreByDefault = true)
     @Mapping(target = "datasourceId", source = "datasourceId")

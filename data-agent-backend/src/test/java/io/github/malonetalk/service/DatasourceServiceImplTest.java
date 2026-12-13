@@ -32,13 +32,16 @@ import static org.mockito.Mockito.when;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
-import io.github.malonetalk.agent.datasource.DynamicDataSourceManager;
 import io.github.malonetalk.enums.DatasourceTestStatus;
 import io.github.malonetalk.exception.BusinessException;
+import io.github.malonetalk.infrastructure.datasource.DynamicDataSourceManager;
 import io.github.malonetalk.mapper.DatasourceMapper;
 import io.github.malonetalk.model.converter.DatasourceConverter;
 import io.github.malonetalk.model.dto.DatasourceDto;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.service.datasource.DatasourceService;
+import io.github.malonetalk.service.datasource.impl.DatasourceQueryServiceImpl;
+import io.github.malonetalk.service.datasource.impl.DatasourceServiceImpl;
 import java.sql.SQLException;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.Test;
@@ -48,9 +51,12 @@ import org.mockito.ArgumentCaptor;
 class DatasourceServiceImplTest {
     private final DatasourceMapper mapper = mock(DatasourceMapper.class);
     private final DynamicDataSourceManager manager = mock(DynamicDataSourceManager.class);
-    private final DatasourceServiceImpl service =
+    private final DatasourceService service =
             new DatasourceServiceImpl(
-                    mapper, manager, Mappers.getMapper(DatasourceConverter.class));
+                    mapper,
+                    manager,
+                    Mappers.getMapper(DatasourceConverter.class),
+                    new DatasourceQueryServiceImpl(mapper));
     private final DatasourceDto request =
             DatasourceDto.builder().name("test").type("mysql").host("localhost").port(3306).build();
 

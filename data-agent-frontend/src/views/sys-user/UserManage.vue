@@ -18,6 +18,8 @@
 
 <script setup lang="ts">
   import { ref, onMounted } from 'vue';
+  import { toRefs } from 'vue';
+  import { usePagedList } from '@/composables/usePagedList';
   import { ElMessage, ElMessageBox } from 'element-plus';
   import * as sysUserApi from '@/api/sysUser';
   import { listRoles, type RoleResponse } from '@/api/sysRole';
@@ -30,38 +32,21 @@
 
   const userStore = useUserStore();
 
-  const loading = ref(false);
-  const users = ref<UserResponse[]>([]);
-  const page = ref(1);
-  const pageSize = ref(10);
-  const total = ref(0);
   const roleOptions = ref<RoleResponse[]>([]);
   function roleName(roleId: number) {
     if (roleId === 0) return '未分配';
     return roleOptions.value.find(r => r.id === roleId)?.name || String(roleId);
   }
 
-  async function reload() {
-    loading.value = true;
-    try {
-      const result = await sysUserApi.listUsers({ page: page.value, pageSize: pageSize.value });
-      users.value = result.items;
-      total.value = result.total;
-    } finally {
-      loading.value = false;
-    }
-  }
-
-  function handlePageChange(newPage: number) {
-    page.value = newPage;
-    reload();
-  }
-
-  function handleSizeChange(newSize: number) {
-    pageSize.value = newSize;
-    page.value = 1;
-    reload();
-  }
+  const {
+    rows: users,
+    loading,
+    page: pagination,
+    loadPage: reload,
+    handlePageChange,
+    handleSizeChange,
+  } = usePagedList<UserResponse>(pagination => sysUserApi.listUsers({ ...pagination }));
+  const { page, pageSize, total } = toRefs(pagination);
 
   const formDialogRef = ref<InstanceType<typeof UserFormDialog>>();
   const roleDialogRef = ref<InstanceType<typeof UserRoleDialog>>();

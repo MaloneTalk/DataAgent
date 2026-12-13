@@ -18,16 +18,19 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
-import io.github.malonetalk.common.Result;
-import io.github.malonetalk.dto.pagination.PageResponse;
-import io.github.malonetalk.dto.semantic.BatchDeleteLogicalTableRelationRequest;
-import io.github.malonetalk.dto.semantic.BindLogicalTableRelationRequest;
-import io.github.malonetalk.dto.semantic.LogicalTableRelationResponse;
-import io.github.malonetalk.dto.semantic.RelationSemanticPageQuery;
-import io.github.malonetalk.dto.semantic.UpdateLogicalTableRelationEnabledRequest;
-import io.github.malonetalk.dto.semantic.UpdateLogicalTableRelationRequest;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.service.semantic.relation.RelationSemanticService;
+import io.github.malonetalk.model.converter.BatchQueryConverter;
+import io.github.malonetalk.model.converter.LogicalRelationConverter;
+import io.github.malonetalk.model.dto.BatchDeleteLogicalTableRelationRequest;
+import io.github.malonetalk.model.dto.BindLogicalTableRelationRequest;
+import io.github.malonetalk.model.dto.RelationSemanticPageQuery;
+import io.github.malonetalk.model.dto.UpdateLogicalTableRelationEnabledRequest;
+import io.github.malonetalk.model.dto.UpdateLogicalTableRelationRequest;
+import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.vo.BatchQueryVo;
+import io.github.malonetalk.model.vo.LogicalTableRelationVo;
+import io.github.malonetalk.model.vo.ScalarVo;
+import io.github.malonetalk.service.semantic.RelationSemanticService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -49,14 +52,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/semantic/tables/relations/{tableName}")
 @RequiredArgsConstructor
 public class TableRelationSemanticController {
+    private final UserContextHolder users;
 
     private final RelationSemanticService relationSemanticService;
+    private final LogicalRelationConverter converter;
 
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_READ)
-    public Result<PageResponse<LogicalTableRelationResponse>> listByTable(
+    public BatchQueryVo<LogicalTableRelationVo> listByTable(
             @PathVariable @NotBlank String tableName, @Valid RelationSemanticPageQuery query) {
-        return Result.success(
+        var page =
                 relationSemanticService.getRelationPage(
                         new RelationSemanticPageQuery(
                                 query.datasourceId(),
@@ -65,52 +70,62 @@ public class TableRelationSemanticController {
                                 query.pageSize(),
                                 query.keyword(),
                                 query.enabled(),
-                                query.sortOrder())));
+                                query.sortOrder()),
+                        users.checkAndGet());
+        return BatchQueryConverter.toVo(page, converter::toVo);
     }
 
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_CREATE)
-    public Result<LogicalTableRelationResponse> create(
+    public LogicalTableRelationVo create(
             @PathVariable @NotBlank String tableName,
             @Valid @RequestBody BindLogicalTableRelationRequest request) {
-        return Result.success(relationSemanticService.createRelationSemantic(tableName, request));
+        return converter.toVo(
+                relationSemanticService.createRelationSemantic(
+                        tableName, request, users.checkAndGet()));
     }
 
     @PutMapping
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_UPDATE)
-    public Result<LogicalTableRelationResponse> update(
+    public LogicalTableRelationVo update(
             @PathVariable @NotBlank String tableName,
             @Valid @RequestBody UpdateLogicalTableRelationRequest request) {
-        return Result.success(relationSemanticService.updateRelationSemantic(tableName, request));
+        return converter.toVo(
+                relationSemanticService.updateRelationSemantic(
+                        tableName, request, users.checkAndGet()));
     }
 
     @PutMapping("/enabled")
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_UPDATE)
-    public Result<Boolean> updateEnabled(
+    public ScalarVo<Boolean> updateEnabled(
             @PathVariable @NotBlank String tableName,
             @Valid @RequestBody UpdateLogicalTableRelationEnabledRequest request) {
-        return Result.success(
-                relationSemanticService.updateRelationSemanticEnabled(tableName, request));
+        return new ScalarVo<>(
+                relationSemanticService.updateRelationSemanticEnabled(
+                        tableName, request, users.checkAndGet()));
     }
 
     @DeleteMapping("/{relationId}")
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_DELETE)
-    public Result<Boolean> delete(
+    public ScalarVo<Boolean> delete(
             @PathVariable @NotBlank String tableName,
             @PathVariable @NotNull @Min(1) Integer relationId,
             @RequestParam @NotNull @Min(1) Integer datasourceId) {
-        return Result.success(
+        return new ScalarVo<>(
                 relationSemanticService.deleteRelationSemantic(
-                        datasourceId, tableName, relationId));
+                        datasourceId, tableName, relationId, users.checkAndGet()));
     }
 
     @DeleteMapping("/batch")
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_DELETE)
-    public Result<Integer> deleteBatch(
+    public ScalarVo<Integer> deleteBatch(
             @PathVariable @NotBlank String tableName,
             @Valid @RequestBody BatchDeleteLogicalTableRelationRequest request) {
-        return Result.success(
+        return new ScalarVo<>(
                 relationSemanticService.deleteRelationSemantics(
-                        request.datasourceId(), tableName, request.relationIds()));
+                        request.datasourceId(),
+                        tableName,
+                        request.relationIds(),
+                        users.checkAndGet()));
     }
 }

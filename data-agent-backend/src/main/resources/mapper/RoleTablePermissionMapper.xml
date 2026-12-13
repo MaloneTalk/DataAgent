@@ -17,21 +17,4 @@
         <result column="create_time" property="createTime"/>
     </resultMap>
 
-    <select id="selectByRoleId" resultMap="BaseResultMap">
-        SELECT * FROM role_table_permission WHERE role_id = #{roleId} ORDER BY datasource_id, table_name
-    </select>
-
-    <select id="selectByRoleAndDatasource" resultMap="BaseResultMap">
-        SELECT * FROM role_table_permission WHERE role_id = #{roleId} AND datasource_id = #{datasourceId}
-        ORDER BY table_name
-    </select>
-
-    <delete id="deleteByRoleAndDatasource">
-        DELETE FROM role_table_permission WHERE role_id = #{roleId} AND datasource_id = #{datasourceId}
-    </delete>
-
-    <delete id="deleteByRoleId">
-        DELETE FROM role_table_permission WHERE role_id = #{roleId}
-    </delete>
-
 </mapper>

@@ -1,46 +1,98 @@
-# Engineering Principles
+# 项目开发约束
 
-**Keep code simple: avoid overly long files and functions to manage complexity.** When a file exceeds ~400 lines or a function exceeds ~80 lines, consider splitting it. Break complex logic into small, focused units to reduce cognitive load.
+适用于整个仓库。修改前阅读相关代码，以当前实现和用户要求为准。架构说明见 [docs/architecture.md](docs/architecture.md)，本地命令见 [docs/contributing.md](docs/contributing.md)。
 
-**YAGNI — don't add code or abstractions until it's actually needed.** If a feature, interface, or parameter isn't required by the current requirement, omit it. You Aren't Gonna Need It.
+## 基本原则
 
-**Prefer existing solutions before writing new code**, in this order:
-1. JDK standard library (java.util, java.time, etc.)
-2. Platform-native features (Spring IoC, AOP, validation, etc.)
-3. Already-installed dependencies (check pom.xml first)
-4. Only then: write custom code
+- 保持简单，只实现当前需要的功能。文件超过约 400 行、方法超过约 80 行时，按职责考虑拆分，避免空转发层。
+- 依次优先使用 JDK、Spring 原生能力、已安装依赖，再考虑自写；优先官方 Spring Boot starter。
+- 使用 Lombok 和 MapStruct 生成机械代码。多字段对象优先 Builder；复杂字段转换、格式转换和多步对象组装必须进入 `model.converter`，Service 只调用转换类，简单赋值不必新建转换器。
+- 命名说明意图；合理使用链式写法，复杂表达式分步写。复用已有能力，避免提前抽象。
+- 新增或修改方法时先判断是否可被其他调用方复用。优先查找现有实现；确有共用逻辑时提取到职责明确的 Helper 或公共工具类，避免复制。纯业务辅助放 `helper`，通用无状态逻辑放 `utils`；需要协调 Service 的逻辑仍留在业务 Impl。
+- 关键业务规则、权限判断、事务、取消和异常恢复等位置必须写清注释，说明意图和限制。注释与命名共同保证可读性，不用注释掩盖过长或难懂的实现。
+- Java 内部层间用 `Optional` 表达可空值；HTTP、序列化和框架边界按其契约处理。
+- 优先 import 短类名；与项目类型重名时使用全限定名，JDBC 数据源统一写 `javax.sql.DataSource`。
+- 不在文档中保留已删除的设计或迁移过程；配置、接口和示例必须与代码一致。
 
-**Prefer official Spring Boot starters over hand-rolled infrastructure.** If a problem can be solved by adding an official Spring starter plus a small amount of glue code, use the starter instead of building custom infrastructure.
+## 后端分层
 
-**Keep Mapper operations atomic; put business logic in Services.** Each Mapper method should perform one focused persistence operation, such as a query, insert, update, delete, or batch operation. Business validation, business decisions, cross-Mapper coordination, and multi-step transaction orchestration belong in the Service layer, not Mapper default methods or XML. Complex queries and batch SQL are allowed when needed, but must not become business workflows.
+基础包为 `io.github.malonetalk`。
 
-**Put lengthy conversions in the conversion layer.** Multi-step field mapping, object assembly, and format conversion belong in the existing converter layer, not embedded in Service methods. Prefer MapStruct for mechanical mappings; use focused converters for custom conversion logic. Services should call converters and concentrate on business behavior. Trivial field assignments do not require a new converter abstraction.
+| 位置 | 职责与要求 |
+| --- | --- |
+| `controller` | HTTP 参数、身份与响应适配；不直接查 Mapper |
+| `service.<业务域>` | **只放业务接口，不直接实现业务方法**；每个方法必须有中文 Javadoc，说明用途，尽量用 `@param` 描述参数含义、范围或身份要求，并说明有意义的返回值和副作用 |
+| `service.<业务域>.impl` | 实现对应接口，负责业务校验、业务流程与事务；每个类聚焦一项业务能力 |
+| `agent` / `agent.tools` | 对话编排、SDK 与工具适配；工具将业务处理交给 Service |
+| `spi` | 必要的跨层契约；Agent 通过 `ChatExecutionPort` 管理执行，通过 `ExecutionHandle` 传递取消能力 |
+| `infrastructure` | JDBC、进程、文件与执行注册等技术实现 |
+| `mapper` | 只做最原子、简单的持久化操作：一次查询、插入、更新、删除或批量操作；不放业务校验、决策或流程 |
+| `helper` | 无状态规则与辅助逻辑，不协调 Service 或基础设施 |
+| `model.converter` | 字段映射、对象组装与格式转换，不查询业务服务或 Mapper |
+| `properties` / `config` | 配置数据对象 / 应用装配，分别放置 |
 
-**Keep Services small and focused on atomic business capabilities.** Each Service method should perform one clearly defined business operation, and each Service class should own a cohesive responsibility. Avoid large Services that combine unrelated CRUD, conversion, synchronization, and orchestration logic. Split growing Services by actual business responsibility, following the file and method size guidelines above. When an operation needs several steps, let a focused Service coordinate them and own the transaction boundary; do not introduce empty forwarding layers just to split files.
+必须保持以下依赖边界，现有 `ArchitectureTest` 已约束其中的核心规则：
 
-**Use chaining and fluent style where natural, but don't force one-liners.** Break long expressions into multiple lines if that improves readability — especially when dealing with Optional chains, complex ternaries, or multi-step transformations.
+- 顶层包、Service 子包、Model 子包和完整包之间均不得形成依赖循环。
+- `agent` 不依赖任何 `infrastructure` 包；`infrastructure` 不依赖 `service`、`agent` 或 `mapper`。
+- `helper` 不依赖 `service` 或 `infrastructure`；`model` 不依赖 `service` 或 `infrastructure`；BO 不依赖 VO。
+- Service 不使用 `UserContextHolder` 或 `model.vo`，也不依赖 Agent 编排。
+- 不跨包引用项目的 `*.impl` 类型，通过接口使用其他模块。
 
-**Avoid over-encapsulation: don't abstract before duplication appears.** A helper method used only once is just indirection, not cleanliness. Extract when the same pattern appears in ≥2 places — not earlier. **But one-off private methods that clarify intent are not "duplication" — they're organization.**
+## 模型、数据库与分页
 
-**Don't write boilerplate that can be generated.** Use Lombok (`@Data`, `@Builder`, `@RequiredArgsConstructor`), MapStruct for mappers, and IDE generation for equals/hashCode. If it's mechanical, don't type it by hand. **For records with many fields, prefer `@Builder` over positional `new` — the named setter style improves readability at every call site.** A 6-argument `new Xxx(a, b, c, d, e, f)` forces readers to count positions; `.name(a).type(b)...` does not.
+- PO / DTO / VO / BO 放在 `model.po` / `model.dto` / `model.vo` / `model.bo`。
+- PO 继承 `BasePo`；JSON 响应 VO 实现 `BaseVo`，Controller 直接返回 VO，由 `BaseVoResponseAdvice` 统一包装。文件下载和 SSE 使用各自协议。
+- 实体 Mapper 继承 `AuditableMapper<T>`，优先 MyBatis-Plus；确需复杂查询时才使用 XML。每个 Mapper 方法只完成一个持久化目的，业务校验、决策、跨 Mapper 协调和事务都放在 Service 的 Impl，不能移进 Mapper 的 default 方法或 XML。
+- 元数据库 SQL 兼容 MySQL 5.7，不使用窗口函数、CTE 或其他 MySQL 8 专有语法。
+- 数据库列表使用 MyBatis-Plus `Page/IPage` 与分页拦截器，禁止先查全表再切片。HTTP 边界通过转换器输出 `BatchQueryVo`。
+- 文件附件列表和 JDBC 元数据候选列表不是数据库实体分页，按各自的数据来源处理，不照搬到普通数据库列表。
 
-**Prefer imports over fully-qualified names for JDK and framework classes.** Import the class at the top and use its short name in code — `Objects::nonNull`, not `java.util.Objects::nonNull`. The exception is when a project class shares the same simple name as a JDK or framework class you need to use. In that case, qualify the JDK/framework class with its full package path everywhere — even if the conflicting project class isn't imported in the current file. For example, use `javax.sql.DataSource` fully-qualified because `io.github.malonetalk.entity.Datasource` exists in the project and the two names are easily confused.
+## 权限与执行上下文
 
-**Write code for the next reader, not for the compiler.** The compiler can parse anything. A human shouldn't have to. Choose names that reveal intent, structure code in small logical steps, and prefer clarity over cleverness. If a line makes you pause — it will make someone else pause too.
+- JWT / PAT 的解析、身份建立和清理留在 HTTP 认证入口。后台入口按任务身份建立上下文，Service 显式接收 `UserContextBo`、用户 ID 或 `AccessScope`。
+- 固定功能权限使用 `@RequirePermission`；非 Controller 入口用 `userId` 表达式取显式参数。受保护的 HTTP 入口声明 `@RequirePermission` 或 `@LoginRequired`，公开端点在认证入口显式配置放行。
+- 表列权限、SQL 授权、JOIN 校验、会话与快照归属留在对应 Service，不能用功能权限切面替代。
+- Service 不读写身份 ThreadLocal。不要通过直接构造实现类、解包代理或自身调用绕过授权、事务或日志切面。
+- SQL 编排归 `SqlExecutionService`；`SqlExecutor` 负责 JDBC 执行、限制与取消探活。Python 编排归 `PythonAnalysisService`，工具只负责适配。
 
-**Use `Optional` for nullable values passed between internal Java layers (e.g., Service).** When an internal method may return or accept a null value, wrap it in `Optional` to make the possibility explicit and avoid null-check boilerplate. Only fall back to a plain null reference at the boundary where the object leaves the service (controllers, external APIs, serialization). The goal is to keep `if (x != null)` boilerplate out of the service layer.
+## 结果快照与附件
 
-**Write MySQL 5.7 compatible SQL — no window functions (`ROW_NUMBER()`, `RANK()`, etc.), no CTE (`WITH ... AS`), no other MySQL 8.0+ syntax.**
+- `ResultSnapshotService` 管理快照和附件生命周期；调用方通过它访问结果，不绕过它直调 FileStore。
+- 快照按 session 存储，读取、导出和下载必须检查当前会话、用户与来源数据权限；不能只凭 `resultId` 读取。
+- 结果文件由 `infrastructure.result` 读写，导出附件由 `ResultExportFileStore` 管理。
+- **工具输出不得把完整 SQL 或完整查询结果带入模型、会话上下文。** 完整 SQL 来源及数据通过快照保存和追溯，上下文只保留 `resultId`、必要摘要和受限预览；后续分析、图表与导出通过快照引用读取，不复制完整 SQL 或数据。
+- 行数和字节限制使用 `ResultSnapshotProperties`；附件格式复用已有格式定义，不重复硬编码。
+- 快照不自动到期，也不增加定时清理。保留发布失败的回滚清理、临时文件清理和显式附件删除；CSV 任务有独立的恢复与清理流程。
 
-**New data entities belong in `io.github.malonetalk.model`.** Place new PO/DTO/VO/BO under `io.github.malonetalk.model.{po,dto,vo,bo}`. Do not add new classes to the deprecated `io.github.malonetalk.dto` and `io.github.malonetalk.entity` packages.
+## 日志与异常
 
-**Follow the project's persistence and response conventions for new entities:**
-- **PO** classes must extend `io.github.malonetalk.model.po.BasePo`, which provides the shared audit fields (creator/updater and timestamps, logical delete).
-- **VO** classes must implement the `io.github.malonetalk.model.vo.BaseVo` marker interface. Controllers must return the `BaseVo` implementation directly instead of wrapping it in the deprecated `io.github.malonetalk.common.Result`; uniform wrapping is handled by `BaseVoResponseAdvice`.
-- **Mapper** interfaces must extend `io.github.malonetalk.mapper.AuditableMapper<T>` (which in turn extends MyBatis-Plus `BaseMapper<T>`) and use MyBatis-Plus APIs. Do not create a mapper XML file unless a method genuinely requires complex SQL.
+- 应用日志不落库，走 SLF4J / Logback，默认控制台输出；OTLP 导出按配置开启。
+- INFO：关键操作完成、已发生的状态变化、用户主动取消。
+- WARN：权限拒绝、参数或业务规则不满足、限流与可恢复降级，通常只记摘要。
+- ERROR：未预期异常、数据库或文件故障、持久化与补偿失败，保留原始堆栈。取消确认失败仍是 ERROR，超时结合原因分类。
+- HTTP、工具、SSE 与任务在最终异常出口调用 `ExceptionResponseMapper.logMapped()`；底层保留 cause 向上抛出，不先重复打印。
+- `@OperationLog` 标在需要记录的公共 Impl 方法上，只用于同步且以异常表达失败的操作。记录操作、白名单 ID、结果和耗时；事务提交后才记录完成。
+- 不默认打印完整参数、返回对象、SQL、令牌或查询数据。标识字段使用 `LogValueUtils`。
+- SSE、工具 `success=false`、交互挂起与后台任务在实际执行边界记录；方法返回或任务投递不等于业务成功。
 
-## data-agent-cli Modification Rules
+## 前端
 
-**Do not modify the `data-agent-cli` source code unless necessary**, because merging updates to that folder into `main` triggers a pipeline that publishes a dev package to npmjs.
+- 使用 Vue 3 + TypeScript；API 和类型放 `src/api`，页面负责展示与交互，共用状态逻辑放 composables。
+- 分页复用 `usePagedList`，数据源选择复用 `useDatasourceSelection`，不要重复实现同一套列表状态。
+- 对话状态与内容解析放 `chatReducer`，`useAgentChat` 负责会话和 SSE；组件消费处理后的数据。
+- `ChatHeader`、`DatasourceEditDialog` 分别承担对应界面职责；图表配置通过 `chartOption.ts` 分派到 `utils/chart` 的 builder。
+- `request.ts` 通过 `configureAuthHooks` 接入认证、跳转和提示，不直接依赖 localStorage、window.location 或 UI 消息组件。
+- 路由和按钮权限用于界面控制，最终授权由后端完成。保持 DTO / VO 与前端类型一致，避免 `any`。
 
-If you do need to modify the CLI source code and are sure this change requires a release package, update the CLI version number. The current version format is `1.x.y`: increment `y` for minor changes and `x` for major changes. If you judge that this change is unlikely to warrant a release package (i.e., you must modify the CLI source code but a release is genuinely not needed), you may leave the version number unchanged.
+## 检查与提交
+
+- 默认不新增或运行测试；用户明确要求测试或指定 CI 时，按其要求执行，不自行扩大范围。
+- 可以执行与修改相关的编译、类型检查、格式检查及静态检查。不要把编译通过描述为测试通过。
+- 前端 CI 以 `.github/workflows/frontend.yml` 为准：Node 22，执行 `npm ci`、`npm run lint:check`、`npm run format:check`、`npm run build`。
+- 提交使用英文 Conventional Commit。用户要求提交时提交当前授权改动，不擅自 push。
+- 不提交密钥、凭证或生成产物，保留许可证要求。
+
+## CLI 修改限制
+
+非必要不修改 `data-agent-cli` 源码：合并到 `main` 会触发 npm dev 包发布。确需发布时按 `1.x.y` 更新版本，小改动增加 `y`，大改动增加 `x`，同步相关锁文件；确实不需要发布的修改可保持版本不变。

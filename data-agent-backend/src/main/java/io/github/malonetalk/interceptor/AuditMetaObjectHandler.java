@@ -30,7 +30,7 @@ import org.springframework.stereotype.Component;
 /**
  * {@link BasePo} 审计字段自动填充：insert 写创建/修改人与时间，update 只写修改人与时间。
  *
- * <p>强制覆盖调用方显式设置的值（数据表审计列允许为 null）；无登录上下文（启动引导、异步线程）时
+ * <p>插入时保留业务入口显式传入的审计身份，更新时使用当前身份；无登录上下文（启动引导、异步线程）时
  * 用户 ID 为 null，不阻断写入。
  */
 @Component
@@ -46,9 +46,9 @@ public class AuditMetaObjectHandler implements MetaObjectHandler {
         }
         Long userId = currentUserId();
         LocalDateTime now = LocalDateTime.now();
-        setFieldValByName(BasePoConstants.CREATOR_ID, userId, metaObject);
+        strictInsertFill(metaObject, BasePoConstants.CREATOR_ID, Long.class, userId);
         setFieldValByName(BasePoConstants.CREATE_TIME, now, metaObject);
-        setFieldValByName(BasePoConstants.UPDATE_ID, userId, metaObject);
+        strictInsertFill(metaObject, BasePoConstants.UPDATE_ID, Long.class, userId);
         setFieldValByName(BasePoConstants.UPDATE_TIME, now, metaObject);
     }
 

@@ -18,13 +18,14 @@
 package io.github.malonetalk.agent.tools.impls;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.agent.tools.DataAgentTool;
-import io.github.malonetalk.agent.tools.ToolExceptionMapper;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
-import io.github.malonetalk.exception.ExceptionResponseMapper;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.utils.DateTimeUtils;
 import java.io.IOException;
@@ -34,6 +35,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -42,15 +44,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import lombok.AccessLevel;
-import lombok.AllArgsConstructor;
 import lombok.Builder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 @Component
-@AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class DateInfoTool implements DataAgentTool {
 
     private static final String HOLIDAY_API_BASE_URL = "https://timor.tech/api/holiday/info";
@@ -58,23 +57,16 @@ public class DateInfoTool implements DataAgentTool {
     private final ObjectMapper objectMapper;
     private final Clock clock;
     private final HttpClient httpClient;
-    private final ToolExceptionMapper toolExceptionMapper;
 
     @Autowired
-    public DateInfoTool(ObjectMapper objectMapper, ToolExceptionMapper toolExceptionMapper) {
-        this(
-                objectMapper,
-                Clock.systemDefaultZone(),
-                HttpClient.newHttpClient(),
-                toolExceptionMapper);
+    public DateInfoTool(ObjectMapper objectMapper) {
+        this(objectMapper, Clock.systemDefaultZone(), HttpClient.newHttpClient());
     }
 
     DateInfoTool(ObjectMapper objectMapper, Clock clock, HttpClient httpClient) {
-        this(
-                objectMapper,
-                clock,
-                httpClient,
-                new ToolExceptionMapper(new ExceptionResponseMapper()));
+        this.objectMapper = objectMapper;
+        this.clock = clock;
+        this.httpClient = httpClient;
     }
 
     @Tool(
@@ -82,53 +74,58 @@ public class DateInfoTool implements DataAgentTool {
             converter = ToolResultBoConverter.class,
             description =
                     """
-                    Get accurate date information, including weekday, weekend, Chinese public \
-                    holidays, holiday schedule adjustments, and optional difference to another \
-                    date. Use this whenever the user asks about today, a date, weekday, whether a \
-                    day is a holiday, Chinese holiday schedule, or date difference. For relative \
-                    dates, convert them using the system prompt's current date before passing \
-                    start_date; omit start_date for today. Pass end_date only when a calendar-day \
-                    difference is needed. Date difference counts start_date inclusive and \
-                    end_date exclusive.\
+                    查询日期、星期、周末、中国法定节假日、调休补班信息，以及可选的日期差。
+                    相对日期先根据系统提示中的当前日期换算；查询今天可省略 start_date。
+                    只有需要日期差时才传 end_date；按日历日计算，包含起始日、不包含结束日。
+                    holidayDataAvailable=false 表示节假日来源不可用，不能将其当作已确认的节假日结论。
+                    此工具提供日期辅助信息，不查询业务数据库。
                     """)
     public ToolResultBo getDateInfo(
             @ToolParam(
                             name = "start_date",
-                            description =
-                                    "Date in yyyy-MM-dd format. Defaults to today. When end_date"
-                                            + " is provided, this acts as the start of the range.",
+                            description = "yyyy-MM-dd 格式的起始日期；省略时使用指定时区的今天。",
                             required = false)
                     String startDate,
             @ToolParam(
                             name = "end_date",
-                            description =
-                                    "Optional end date in yyyy-MM-dd format for date difference"
-                                            + " calculation.",
+                            description = "可选的 yyyy-MM-dd 格式结束日期，仅用于计算与 start_date 的日历日差。",
                             required = false)
                     String endDate,
             @ToolParam(
                             name = "timezone",
-                            description =
-                                    "IANA timezone, e.g. Asia/Shanghai. Defaults to Asia/Shanghai.",
+                            description = "可选的 IANA 时区，例如 Asia/Shanghai；默认 Asia/Shanghai。",
                             required = false)
-                    String timezone) {
-        return toolExceptionMapper.runResult(
-                () ->
-                        new ToolResultBo(
-                                objectMapper.writeValueAsString(
-                                        resolve(startDate, endDate, timezone)),
-                                Map.of()));
+                    String timezone)
+            throws JsonProcessingException {
+        return new ToolResultBo(
+                objectMapper.writeValueAsString(resolve(startDate, endDate, timezone)), Map.of());
     }
 
     DateInfo resolve(String startDateText, String endDateText, String timezoneText) {
-        ZoneId zoneId =
-                StringUtils.hasText(timezoneText)
-                        ? ZoneId.of(timezoneText)
-                        : DateTimeUtils.DEFAULT_ZONE;
-        LocalDate startDate =
-                StringUtils.hasText(startDateText)
-                        ? DateTimeUtils.parseDate(startDateText)
-                        : LocalDate.now(clock.withZone(zoneId));
+        LocalDate startDate;
+        Optional<LocalDate> endDate;
+        // 先验证所有日期和时区输入，避免无效结束日期仍触发外部请求；输入错误统一走 WARN 摘要。
+        try {
+            ZoneId zoneId =
+                    StringUtils.hasText(timezoneText)
+                            ? ZoneId.of(timezoneText)
+                            : DateTimeUtils.DEFAULT_ZONE;
+            startDate =
+                    StringUtils.hasText(startDateText)
+                            ? DateTimeUtils.parseDate(startDateText)
+                            : LocalDate.now(clock.withZone(zoneId));
+            endDate =
+                    Optional.ofNullable(endDateText)
+                            .filter(StringUtils::hasText)
+                            .map(DateTimeUtils::parseDate);
+        } catch (DateTimeException exception) {
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message(
+                            "Use valid yyyy-MM-dd dates and an IANA timezone such as"
+                                    + " Asia/Shanghai.")
+                    .cause(exception)
+                    .toException();
+        }
         Optional<HolidayApiResponse> holidayApiResponse = queryHolidayApi(startDate);
         HolidayDetail holiday = holidayApiResponse.map(HolidayApiResponse::holiday).orElse(null);
 
@@ -144,10 +141,7 @@ public class DateInfoTool implements DataAgentTool {
                 .holidayName(holiday != null ? holiday.name() : null)
                 .dayType(dayType(legalHoliday, adjustedWorkday, weekend))
                 .holidayDataAvailable(holidayApiResponse.isPresent())
-                .dateDiff(
-                        StringUtils.hasText(endDateText)
-                                ? resolveDateDiff(startDate, DateTimeUtils.parseDate(endDateText))
-                                : null)
+                .dateDiff(endDate.map(date -> resolveDateDiff(startDate, date)).orElse(null))
                 .build();
     }
 

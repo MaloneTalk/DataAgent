@@ -24,19 +24,24 @@ import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ThinkingBlock;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.message.ToolUseBlock;
-import io.github.malonetalk.convertor.handler.ToolResultHandler;
-import io.github.malonetalk.dto.ChatStreamEvent;
-import io.github.malonetalk.dto.TurnItem;
 import io.github.malonetalk.enums.ChatStreamEventType;
+import io.github.malonetalk.model.bo.ChatStreamEvent;
+import io.github.malonetalk.model.bo.TurnItem;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+/** 将已加载的 SDK 消息转换为会话历史；不读取会话或重新执行业务处理。 */
 @Component
+@RequiredArgsConstructor
 public class SessionHistoryConverter {
+    private final SessionToolResultConverter toolResults;
 
-    public List<TurnItem> convert(List<Msg> messages) {
+    /** 以用户消息划分轮次，合并连续的助手内容并还原工具轨迹；保持输入消息顺序。 */
+    public List<TurnItem> toTurns(List<Msg> messages) {
         List<TurnItem> turns = new ArrayList<>();
         List<ContentBlock> agentBlocks = null;
 
@@ -129,7 +134,7 @@ public class SessionHistoryConverter {
                         .map(b -> ((TextBlock) b).getText())
                         .filter(t -> t != null && !t.isEmpty())
                         .collect(Collectors.joining("\n"));
-        traceSteps.add(ToolResultHandler.defaultHandle(trb, outputText, null, false));
+        traceSteps.add(toolResults.toEvent(trb, outputText, Optional.empty(), false));
     }
 
     private static ChatStreamEvent thinkingEvent(String thinking) {

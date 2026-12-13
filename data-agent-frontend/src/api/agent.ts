@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import request, { ApiError, handleApiError, type ApiResponse } from './request';
+import request, { ApiError, handleApiError, getAuthToken, type ApiResponse } from './request';
 import type { BooleanVo } from './types';
 
 export type ChatStreamEventType =
@@ -43,13 +43,40 @@ export interface ToolResultInfo {
   downloadUrl?: string | null;
 }
 
+export type ChartType =
+  | 'bar'
+  | 'line'
+  | 'pie'
+  | 'scatter'
+  | 'combo'
+  | 'stacked_bar'
+  | 'horizontal_bar'
+  | 'heatmap'
+  | 'waterfall';
+
+export interface ChartReferenceLine {
+  field: string;
+  type: 'constant' | 'average' | 'min' | 'max';
+  value?: number | null;
+  label?: string | null;
+}
+
+export interface ChartOptions {
+  lineFields?: string[] | null;
+  heatmapYField?: string | null;
+  totalField?: string | null;
+  referenceLines?: ChartReferenceLine[] | null;
+  dataZoom?: boolean | null;
+}
+
 export interface ChartPayload {
   spec: {
-    chartType: 'bar' | 'line' | 'pie' | 'scatter';
+    chartType: ChartType;
     title: string;
     xField: string;
     yFields: string[];
-    seriesField: string;
+    seriesField: string | null;
+    options?: ChartOptions | null;
   };
   rows: Record<string, string | number | boolean | null>[];
 }
@@ -125,7 +152,7 @@ export interface TurnItem {
 }
 
 function authHeaders(): Record<string, string> {
-  const token = localStorage.getItem('token');
+  const token = getAuthToken();
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (token) {
     headers.Authorization = `Bearer ${token}`;

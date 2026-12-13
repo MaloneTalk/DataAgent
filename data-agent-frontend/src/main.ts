@@ -17,7 +17,8 @@
 
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
-import ElementPlus from 'element-plus';
+import ElementPlus, { ElMessage } from 'element-plus';
+import { configureAuthHooks } from './api/request';
 import 'element-plus/dist/index.css';
 import zhCn from 'element-plus/es/locale/lang/zh-cn';
 import router from './router';
@@ -33,7 +34,22 @@ const pinia = createPinia();
 app.use(pinia);
 app.directive('permission', permission);
 // 启动时从 localStorage 恢复登录态（路由守卫据此决定是否放行）。
-useUserStore(pinia).restore();
+const userStore = useUserStore(pinia);
+userStore.restore();
+configureAuthHooks({
+  getToken: () => userStore.token || null,
+  onUnauthorized: message => {
+    userStore.logout();
+    localStorage.removeItem('userInfo');
+    if (window.location.pathname !== '/login') window.location.href = '/login';
+    else ElMessage.error(message);
+  },
+  onForbidden: () => window.dispatchEvent(new Event('permissions-changed')),
+  showError: message => {
+    ElMessage.error(message);
+  },
+});
+
 app.use(router);
 app.use(ElementPlus, { locale: zhCn });
 

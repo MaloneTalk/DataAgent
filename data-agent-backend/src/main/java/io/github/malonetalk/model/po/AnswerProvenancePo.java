@@ -17,18 +17,45 @@
  */
 package io.github.malonetalk.model.po;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 @Data
-public class AnswerProvenancePo {
+@EqualsAndHashCode(callSuper = true)
+@TableName(
+        value = "answer_provenance",
+        autoResultMap = true,
+        excludeProperty = {"creatorId", "createTime", "updaterId", "updateTime", "isDeleted"})
+public class AnswerProvenancePo extends BasePo {
 
+    @TableId(type = IdType.INPUT)
     private String answerId;
+
     private String sessionId;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String status;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String datasourcesJson;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String sqlExecutionsJson;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String metricReferencesJson;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String pythonExecutionsJson;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String tablesJson;
+
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String warningsJson;
 }

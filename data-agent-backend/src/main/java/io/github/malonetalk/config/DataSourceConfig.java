@@ -18,6 +18,8 @@
 package io.github.malonetalk.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import io.opentelemetry.instrumentation.jdbc.datasource.JdbcTelemetry;
@@ -82,6 +84,9 @@ public class DataSourceConfig {
 
     @Bean
     public ObjectMapper objectMapper() {
-        return new ObjectMapper();
+        // SDK metadata 与快照文件使用 Jackson 2，显式支持 ISO 格式的 Java 时间。
+        return new ObjectMapper()
+                .registerModule(new JavaTimeModule())
+                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     }
 }

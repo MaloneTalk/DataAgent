@@ -16,7 +16,8 @@
  -->
 
 <script setup lang="ts">
-  import { onBeforeUnmount, reactive, ref, watch } from 'vue';
+  import { onBeforeUnmount, reactive, ref, toRefs, watch } from 'vue';
+  import { usePagedList } from '@/composables/usePagedList';
   import { useRouter } from 'vue-router';
   import { ElMessage, ElMessageBox } from 'element-plus';
   import { useUserStore } from '@/stores/user';
@@ -32,16 +33,11 @@
   const visible = defineModel<boolean>({ required: true });
   const user = useUserStore();
   const router = useRouter();
-  const rows = ref<CsvImport[]>([]);
-  const total = ref(0);
-  const page = ref(1);
-  const loading = ref(false);
   const uploadVisible = ref(false);
   const initial = ref<CsvImport>();
   // Each row owns its operation, including the pending delete confirmation.
   const operating = reactive(new Set<string>());
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let loadRequest = 0;
   const pollingStatuses = new Set<CsvImportStatus>([
     'QUEUED',
     'IMPORTING',
@@ -84,25 +80,25 @@
     clearTimeout(timer);
   }
 
+  const {
+    rows,
+    page: pagination,
+    loading,
+    loadPage,
+    invalidate,
+  } = usePagedList<CsvImport>(({ page, pageSize }) => getCsvImports(page, pageSize), {
+    preserveRows: true,
+    onLoaded: result => {
+      if (visible.value && result.items.some(row => pollingStatuses.has(row.status))) {
+        timer = setTimeout(load, 3000);
+      }
+    },
+  });
+  const { page, total } = toRefs(pagination);
+
   async function load() {
     stopPolling();
-    if (!visible.value) return;
-    // A newer page/refresh request supersedes an in-flight response.
-    const requestId = ++loadRequest;
-    const requestedPage = page.value;
-    loading.value = true;
-    try {
-      const result = await getCsvImports(requestedPage, 10);
-      if (requestId !== loadRequest || !visible.value || requestedPage !== page.value) return;
-      rows.value = result.items;
-      total.value = result.total;
-      if (visible.value && rows.value.some(row => pollingStatuses.has(row.status)))
-        timer = setTimeout(load, 3000);
-    } catch {
-      // The request interceptor displays the error; refresh explicitly to retry.
-    } finally {
-      if (requestId === loadRequest) loading.value = false;
-    }
+    if (visible.value) await loadPage();
   }
 
   watch(visible, open => {
@@ -110,13 +106,12 @@
       page.value = 1;
       load();
     } else {
-      loadRequest++;
-      loading.value = false;
+      invalidate();
       stopPolling();
     }
   });
   onBeforeUnmount(() => {
-    loadRequest++;
+    invalidate();
     stopPolling();
   });
 

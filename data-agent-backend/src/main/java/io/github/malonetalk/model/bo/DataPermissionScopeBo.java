@@ -19,8 +19,8 @@ package io.github.malonetalk.model.bo;
 
 import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
@@ -34,7 +34,9 @@ public record DataPermissionScopeBo(
 
     public String requireTable(String table) {
         if (!canTable(table))
-            throw BusinessException.of(ErrorCode.FORBIDDEN, "Table access denied.");
+            throw BusinessErrorBuilder.forType(ErrorType.FORBIDDEN)
+                    .message("Table access denied.")
+                    .toException();
         return unrestricted ? table : tables.get(normalizeIdentifier(table));
     }
 

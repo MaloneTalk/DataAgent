@@ -18,26 +18,48 @@
 package io.github.malonetalk.mapper;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.model.po.AnswerProvenancePo;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
 
 @Mapper
-public interface AnswerProvenanceMapper {
+public interface AnswerProvenanceMapper extends AuditableMapper<AnswerProvenancePo> {
 
-    AnswerProvenancePo selectForUpdateBySessionIdAndAnswerId(
-            @Param("sessionId") String sessionId, @Param("answerId") String answerId);
+    default AnswerProvenancePo selectForUpdateBySessionIdAndAnswerId(
+            String sessionId, String answerId) {
+        return selectOne(
+                Wrappers.<AnswerProvenancePo>lambdaQuery()
+                        .eq(AnswerProvenancePo::getSessionId, sessionId)
+                        .eq(AnswerProvenancePo::getAnswerId, answerId)
+                        .last("FOR UPDATE"));
+    }
 
-    IPage<AnswerProvenancePo> selectPage(
+    default IPage<AnswerProvenancePo> selectPage(
             IPage<AnswerProvenancePo> page,
-            @Param("sessionId") String sessionId,
-            @Param("answerId") String answerId,
-            @Param("sessionIds") List<String> sessionIds);
+            String sessionId,
+            String answerId,
+            List<String> sessionIds) {
+        return selectPage(
+                page,
+                Wrappers.<AnswerProvenancePo>lambdaQuery()
+                        .eq(sessionId != null, AnswerProvenancePo::getSessionId, sessionId)
+                        .eq(answerId != null, AnswerProvenancePo::getAnswerId, answerId)
+                        .in(sessionIds != null, AnswerProvenancePo::getSessionId, sessionIds)
+                        .orderByDesc(AnswerProvenancePo::getAnswerId));
+    }
 
-    int insert(AnswerProvenancePo provenance);
+    default int updateBySessionIdAndAnswerId(AnswerProvenancePo provenance) {
+        return update(
+                provenance,
+                Wrappers.<AnswerProvenancePo>lambdaQuery()
+                        .eq(AnswerProvenancePo::getSessionId, provenance.getSessionId())
+                        .eq(AnswerProvenancePo::getAnswerId, provenance.getAnswerId()));
+    }
 
-    int updateBySessionIdAndAnswerId(AnswerProvenancePo provenance);
-
-    int deleteBySessionId(@Param("sessionId") String sessionId);
+    default int deleteBySessionId(String sessionId) {
+        return delete(
+                Wrappers.<AnswerProvenancePo>lambdaQuery()
+                        .eq(AnswerProvenancePo::getSessionId, sessionId));
+    }
 }

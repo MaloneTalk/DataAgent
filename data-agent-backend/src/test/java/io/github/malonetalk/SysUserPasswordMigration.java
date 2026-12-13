@@ -19,8 +19,9 @@ package io.github.malonetalk;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.malonetalk.model.bo.SysUserBo;
+import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.dto.BaseBatchQueryDto;
-import io.github.malonetalk.service.SysUserService;
+import io.github.malonetalk.service.permission.SysUserService;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -58,6 +59,12 @@ public class SysUserPasswordMigration {
     @Test
     void resetLegacyPasswords() throws IOException {
         List<SysUserBo> users = loadAllUsers();
+        var actor =
+                UserContextBo.builder()
+                        .userId(0)
+                        .username("password-migration")
+                        .superAdmin(true)
+                        .build();
         List<SysUserBo> legacyUsers =
                 users.stream()
                         .filter(u -> u.getPasswordHash() != null)
@@ -81,7 +88,7 @@ public class SysUserPasswordMigration {
                 System.out.println("已跳过。");
                 continue;
             }
-            sysUserService.resetPassword(user.getId(), newPassword.get());
+            sysUserService.resetPassword(actor, user.getId(), newPassword.get());
             reset++;
             System.out.printf("已重置用户 %s（id=%d）的密码。%n", user.getUsername(), user.getId());
         }

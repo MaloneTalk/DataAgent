@@ -7,16 +7,6 @@
         VALUES (#{userId}, #{sessionId})
     </insert>
 
-    <select id="exists" resultType="boolean">
-        SELECT COUNT(1) > 0
-        FROM user_session
-        WHERE user_id = #{userId} AND session_id = #{sessionId}
-    </select>
-
-    <select id="selectSessionIdsByUserId" resultType="string">
-        SELECT session_id FROM user_session WHERE user_id = #{userId}
-    </select>
-
     <select id="selectSummaries" resultType="io.github.malonetalk.model.bo.SessionSummaryBo">
         SELECT session_id, title, create_time AS created_at, last_active_at
         FROM user_session
@@ -34,10 +24,5 @@
             last_active_at = CURRENT_TIMESTAMP
         WHERE session_id = #{sessionId}
     </update>
-
-    <delete id="deleteBySessionId">
-        DELETE FROM user_session WHERE session_id = #{sessionId}
-    </delete>
-
 
 </mapper>

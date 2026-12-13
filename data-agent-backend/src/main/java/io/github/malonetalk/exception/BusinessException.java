@@ -17,37 +17,28 @@
  */
 package io.github.malonetalk.exception;
 
+import java.util.Optional;
 import lombok.Getter;
 
-/** 业务异常基类，携带统一 ErrorCode，交由全局异常处理、SSE 和 tool 错误映射统一输出。 */
-@Getter
-public class BusinessException extends RuntimeException {
+/** 携带完整错误描述的唯一业务异常；HTTP、SSE 和工具出口复用同一份描述。 */
+public final class BusinessException extends RuntimeException {
 
-    private final ErrorCode errorCode;
+    /** 返回构造时确定的四字段错误描述，出口无需再次推导状态码或恢复建议。 */
+    @Getter private final ErrorResponse errorResponse;
 
-    private BusinessException(ErrorCode errorCode) {
-        this(errorCode, errorCode.getDefaultMessage());
+    /** 仅供同包 Builder 构造，底层异常只进入 cause 链，不覆盖对外文案。 */
+    BusinessException(ErrorResponse errorResponse, Throwable cause) {
+        super(errorResponse.message(), cause);
+        this.errorResponse = errorResponse;
     }
 
-    private BusinessException(ErrorCode errorCode, String message) {
-        super(message);
-        this.errorCode = errorCode;
+    /** 返回稳定业务码，供内部业务分支判断具体失败类型。 */
+    public ErrorCode getErrorCode() {
+        return errorResponse.errorCode();
     }
 
-    private BusinessException(ErrorCode errorCode, String message, Throwable cause) {
-        super(message, cause);
-        this.errorCode = errorCode;
-    }
-
-    public static BusinessException of(ErrorCode errorCode) {
-        return new BusinessException(errorCode);
-    }
-
-    public static BusinessException of(ErrorCode errorCode, String message) {
-        return new BusinessException(errorCode, message);
-    }
-
-    public static BusinessException of(ErrorCode errorCode, String message, Throwable cause) {
-        return new BusinessException(errorCode, message, cause);
+    /** 返回已确定的处理建议，保留内部调用方使用 Optional 的约定。 */
+    public Optional<String> getHint() {
+        return Optional.ofNullable(errorResponse.hint());
     }
 }

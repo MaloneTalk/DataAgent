@@ -18,9 +18,22 @@
 package io.github.malonetalk.model.bo;
 
 import java.util.List;
+import java.util.Optional;
 import lombok.Builder;
 
-/** Only field mappings are supplied by the model; values come from a query snapshot. */
+/** 模型仅提供图表类型和字段映射；数据值来自已授权查询快照。 */
 @Builder
 public record ChartSpecBo(
-        String chartType, String title, String xField, List<String> yFields, String seriesField) {}
+        String chartType,
+        String title,
+        String xField,
+        List<String> yFields,
+        String seriesField,
+        /** 可选的图表专属展示配置；旧快照缺失时使用默认值。 */
+        ChartOptionsBo options) {
+
+    /** 兼容未保存 options 的旧图表，不改变原有图表默认显示方式。 */
+    public ChartSpecBo {
+        options = Optional.ofNullable(options).orElseGet(() -> ChartOptionsBo.builder().build());
+    }
+}

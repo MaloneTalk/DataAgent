@@ -27,8 +27,4 @@ public record BatchQueryVo<T>(
         boolean hasPrevious,
         boolean hasNext,
         List<T> items)
-        implements BaseVo {
-
-    private static final int DEFAULT_PAGE = 1;
-    private static final int DEFAULT_PAGE_SIZE = 20;
-}
+        implements BaseVo {}

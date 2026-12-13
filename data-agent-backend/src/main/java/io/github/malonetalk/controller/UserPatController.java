@@ -27,7 +27,7 @@ import io.github.malonetalk.model.vo.BooleanVo;
 import io.github.malonetalk.model.vo.ListVo;
 import io.github.malonetalk.model.vo.UserPatCreatedVo;
 import io.github.malonetalk.model.vo.UserPatVo;
-import io.github.malonetalk.service.UserPatService;
+import io.github.malonetalk.service.permission.UserPatService;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;

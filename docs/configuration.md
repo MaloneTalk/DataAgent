@@ -85,9 +85,9 @@ export IO_GITHUB_MALONETALK_MODEL_THINKING_ENABLED="true"
 
 > **SQLite 特殊说明**：SQLite 是本地文件数据库，没有主机/端口概念。新增时无需填写主机/端口/数据库名，直接在「连接URL」中填写形如 `jdbc:sqlite:/path/to/db` 的文件路径即可。
 
-> **表格导出限制**：`export_table` 会把 SELECT 结果导出为 CSV，CSV 内容保存在元数据库中，单次最多 10000 行。当前大批量导出的流式读取按 MySQL 路径处理；PostgreSQL 虽可接入查询，但大批量导出前需在实现中补 cursor/事务设置（例如关闭 auto-commit），否则驱动可能一次性拉取结果集。
+`export_table(result_id, title)` 从本会话未截断的查询或 Python 快照生成 CSV，不重新查询数据库。导出行数上限由 `analysis-results.max-rows` 控制，默认 10000 行。CSV 作为同一 Result ID 的附件保存到文件目录，不写数据库。
 
-CSV 按 JDBC 类型转换：布尔、数值、字符和日期时间类型使用驱动提供的文本表示；`BINARY`、`VARBINARY`、`LONGVARBINARY` 和 `BLOB` 读取实际字节，输出为带 `0x` 前缀的小写十六进制（例如 `0x00ff`，空字节串为 `0x`）；`CLOB`、`NCLOB` 读取完整文本。SQL `NULL` 输出为空单元格。其他类型（如 `ARRAY`、`STRUCT`、`SQLXML`、`OTHER`）遇到数据时会终止导出并报错，需先在查询中显式转换为支持的标量类型。所有文本继续按 CSV 规则转义，并对可能触发电子表格公式的内容添加单引号前缀。
+导出遵从快照的列顺序和行顺序，`NULL` 输出为空单元格，小数保留原始精度，必要时使用科学计数法。CSV 使用 UTF-8 BOM，文本按 CSV 规则转义，并对可能触发电子表格公式的内容添加单引号前缀。若需要不同字段、筛选条件或类型转换，应先生成新的查询或 Python 结果，再导出该 Result ID。
 
 > 上述列表之外的 JDBC 数据库，需扩展 `DataSourceType` 枚举、添加驱动，并验证元数据、SQL 授权与分页行为（见 [contributing.md](contributing.md)）。
 
@@ -95,7 +95,7 @@ CSV 按 JDBC 类型转换：布尔、数值、字符和日期时间类型使用�
 
 ### 数据源接口与会话范围
 
-- 新增数据源时点击「测试并保存」，后端先测试连接，成功后才保存，`testStatus` 为 `SUCCESS`；失败不会创建记录。创建的数据源默认 `INACTIVE`，需通过页面或 `PUT /api/datasource/{id}/activate` 激活后用于分析。聊天普通提问可用 `datasourceIds` 限定范围；当前聊天页没有选择控件，默认使用全部可访问的启用数据源。反问续接沿用已绑定范围并重新校验权限，工具通过 `datasource_id` 指定实际查询目标。
+- 新增数据源时点击「测试并保存」，连接成功后才创建；新建数据源默认停用，激活后才能分析。聊天页顶部支持多选数据源，留空时使用全部可访问的启用数据源；请求通过 `datasourceIds` 传递范围，反问续接保持当轮选择并重新校验权限。
 - 更新时 `name`、`type` 必填；可选字段未传或为 `null` 时保留原值，可选字符串可用 `""` 清空，密码传空字符串仍保留原密码。编辑保存不自动测试连接，会将 `testStatus` 清为未测试；请保存后点击「测试连接」。更新、删除会清理该源的连接池缓存。
 - 删除为逻辑删除，保留语义及会话数据源范围。已选择的数据源被删除或撤权后，后续工具调用会拒绝；可在下一条消息中调整数据源选择。
 - 数据源创建、更新、删除与启停接口返回 `data: { "value": true }`；列表与摘要选项的 `data` 仍是数组，字段查询仍是表名到列名数组的映射。读取接口不返回密码。
@@ -116,7 +116,7 @@ CSV 按 JDBC 类型转换：布尔、数值、字符和日期时间类型使用�
 
 物理对象读取不写入语义层，不能替代「同步表或视图」。它与 `/{id}/objects` 不同：后者只读已同步对象且用于角色授权。连接测试使用临时连接池，结束后关闭，不替换正在使用的查询连接池；驱动缺失仍返回明确的依赖安装提示。普通连接失败时检查响应内的 `success`，不能仅凭 HTTP 成功判断连接可用。
 
-普通查询最多返回 200 行、超时 30 秒；导出最多 10000 行、超时 120 秒。JDBC 驱动解决连接问题，实际 SQL 还需符合目标库方言及当前授权解析器支持范围，详见 [架构说明](architecture.md#7-agent-内置工具) 和 [权限规则](permissions.md#后端执行规则)。
+`preview_data` 执行只读 SELECT，超时 30 秒，模型最多看到 100 行、16000 字符的预览。完整结果保存为本会话的 `result_id`，行数与文件大小受配置限制。Python、图表和导出使用未截断的快照。工具范围见[内置工具](architecture.md#7-agent-内置工具)，SQL 限制见[权限规则](permissions.md#后端执行规则)。
 
 ## 5. Skill 加载源
 
@@ -151,7 +151,7 @@ io.github.malonetalk.skill.classpath[0].source=classpath-skills
 mvn spring-boot:run "-Dspring-boot.run.arguments=--io.github.malonetalk.skill.filesystem[0].path=../skills"
 ```
 
-Docker 后端工作目录为 `/app`，镜像已复制 `/app/skills`，默认 `./skills` 可直接使用。Skill 在 `AgentService` 初始化时加载并注册；新增或修改本地文件后重启后端，镜像内文件更新还需重新构建。Git 的 `auto-sync` 控制仓库同步，不代表应用会自动重新注册 Skill。
+Docker 后端工作目录为 `/app`，镜像已复制 `/app/skills`，默认 `./skills` 可直接使用。Skill 由 `AgentFactory` 在启动时加载并注册；新增或修改本地文件后重启后端，镜像内文件更新还需重新构建。Git 的 `auto-sync` 控制仓库同步，不会自动重新注册 Skill。
 
 ## 6. MCP Server 配置管理
 
@@ -187,8 +187,8 @@ export ADMIN_INIT_PASSWORD="你的管理员密码"
 - 后端启动时，`AdminBootstrapRunner` 检查 `sys_user` 表是否为空；若为空，用 `admin.init-password` 创建首个超级管理员（用户名固定为 `admin`，`displayName` 为「超级管理员」，`role_id=0`，`is_super_admin=1`）。
 - 用户密码使用 BCrypt 存储，可在本人设置中修改密码，由有权管理员重置其他用户密码。
 - 登录接口 `POST /api/auth/login` 接受 `{ username, password }`，返回 `{ token, user }`。前端将 token 存入 `localStorage`，后续请求通过 `Authorization: Bearer <token>` 携带。
-- `AuthInterceptor` 拦截除 `/api/auth/login` 外的所有接口（含 SSE 流式端点），校验 token 签名与时效。
-- 本人资料、修改本人密码等基础接口使用 `@LoginRequired`；业务接口使用 `@RequirePermission`，按当前角色的权限点检查，未声明策略的接口默认拒绝。超级管理员由 `is_super_admin=1` 标记，角色 ID 不代表管理员身份。
+- `AuthInterceptor` 负责 `/api/**` 的 JWT 认证、身份建立和清理；登录接口允许匿名访问。
+- 本人资料、修改本人密码等基础接口使用 `@LoginRequired`；固定功能权限由 `@RequirePermission` 和方法切面校验，未声明策略的接口默认拒绝。表列范围及会话归属仍由业务服务检查。超级管理员由 `is_super_admin=1` 标记。
 - 外部 Agent 使用 PAT 访问 `/agent/**`，由 `AgentAuthInterceptor` 校验令牌及用户状态；Web JWT 与 PAT 的访问范围隔离。PAT 管理接口 `/api/auth/pats` 仍使用 JWT 和 `access:pat:manage` 权限。有效期、CLI 与 REST 调用见 [external-agent.md](external-agent.md)。
 - 「系统管理」中可配置角色功能权限、表白名单与隐藏列黑名单，再为用户分配一个角色。Agent 语义工具、SQL 查询、导出与相关管理操作均执行后端权限校验；权限变更在后续请求和敏感工具调用时重新读取，不写入 JWT。`GET /api/auth/me` 返回当前用户、角色、超级管理员标记与有效权限编码，前端据此控制路由和按钮。完整授权规则见 [permissions.md](permissions.md)。
 
@@ -200,7 +200,7 @@ export ADMIN_INIT_PASSWORD="你的管理员密码"
 
 ## 9. 可观测性（OpenTelemetry）
 
-后端已接入 OpenTelemetry，trace / metrics / logs **默认只写终端，导出开关默认关闭**。导出使用标准 OTLP/HTTP，可对接任意 OTel 后端（Jaeger、Tempo、SigNoz、Langfuse 等），Grafana LGTM 仅为本地示例。完整说明（覆盖范围、接入示例、排障）见 [observability.md](observability.md)。
+日志通过 SLF4J / Logback 输出，默认只写终端，不落库。trace、metrics、logs 的 OTLP 导出默认关闭，可分别开启。日志分级、操作切面和接入方式见[可观测性](observability.md)。
 
 | 配置键 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -231,4 +231,13 @@ export ADMIN_INIT_PASSWORD="你的管理员密码"
 
 ## 11. 图表
 
-图表复用 SQL 查询结果，不需要独立服务、绘图库进程或额外数据库配置。当前支持的类型、查询快照大小和系列数量上限由实现固定，见 [charts.md](charts.md)；没有可用于调整这些上限的配置键。Python 分析仍需另行准备运行环境。
+图表复用本会话未截断的 SQL 或 Python 快照，聊天与报告使用 ECharts 渲染。Python 分析需另行准备运行环境。
+
+| 配置键 | 默认值 | 说明 |
+| --- | --- | --- |
+| `analysis-results.directory` | `.local/analysis-results` | 快照、图表描述及附件目录，需可写并持久化 |
+| `analysis-results.max-rows` | `10000` | 查询、Python 快照及表格导出的行数上限，最大可设 `50000` |
+| `analysis-results.max-bytes` | `67108864` | 结果文件大小限制，默认 64 MiB，最大可设 256 MiB |
+| `analysis-results.python-command` | `python3` | Python 可执行命令 |
+
+快照按会话保存，不自动过期或定时清理；备份需包含整个结果目录。展示限制、下载参数和图表用法见[图表与结果](charts.md)。

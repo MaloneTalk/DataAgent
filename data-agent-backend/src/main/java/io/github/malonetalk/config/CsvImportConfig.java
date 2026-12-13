@@ -17,25 +17,14 @@
  */
 package io.github.malonetalk.config;
 
-import java.nio.file.Path;
-import lombok.Data;
-import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
-@Data
 @Configuration
 @EnableScheduling
-@ConfigurationProperties(prefix = "csv-import")
 public class CsvImportConfig {
-    private Integer datasourceId = 0;
-    private Path directory = Path.of(System.getProperty("java.io.tmpdir"), "data-agent-csv");
-    private String writerUrl = "";
-    private String writerUsername = "";
-    private String writerPassword = "";
-
     // Keep Boot's applicationTaskExecutor available for MVC/SSE.
     @Bean(value = "csvImportExecutor", defaultCandidate = false)
     public ThreadPoolTaskExecutor csvImportExecutor() {

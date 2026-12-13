@@ -24,33 +24,57 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 
-/** Shared date parsing; storage-specific limits are explicit so other callers can use historical dates. */
+/** 严格解析日期和无时区时间；MySQL 存储限制由专用方法校验，不限制通用解析的年份。 */
 public final class DateTimeUtils {
+    /** 需要把本地日期时间映射到时间线时使用的默认时区；解析方法本身不应用时区。 */
     public static final ZoneId DEFAULT_ZONE = ZoneId.of("Asia/Shanghai");
+
     private static final DateTimeFormatter DATE_TIME =
             DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss")
                     .withResolverStyle(ResolverStyle.STRICT);
 
     private DateTimeUtils() {}
 
+    /**
+     * 按 ISO 本地日期格式解析文本，不裁剪首尾空白。
+     *
+     * @throws DateTimeException 格式错误或日期不存在
+     * @throws NullPointerException 文本为 null
+     */
     public static LocalDate parseDate(String text) {
         return LocalDate.parse(text);
     }
 
-    /** Accepts ISO local date-times and the database-style space separator without applying a timezone. */
+    /**
+     * 解析带 T 分隔符的 ISO 本地日期时间或 uuuu-MM-dd HH:mm:ss 格式，不应用时区或裁剪空白。
+     *
+     * @throws DateTimeException 格式错误或日期时间不存在
+     * @throws NullPointerException 文本为 null
+     */
     public static LocalDateTime parseDateTime(String text) {
         return text.indexOf('T') >= 0
                 ? LocalDateTime.parse(text)
                 : LocalDateTime.parse(text, DATE_TIME);
     }
 
+    /**
+     * 按 ISO 本地日期格式解析，并限制年份为 MySQL DATE 支持的 1000–9999；不裁剪空白。
+     *
+     * @throws DateTimeException 格式错误、日期不存在或年份超出范围
+     * @throws NullPointerException 文本为 null
+     */
     public static LocalDate parseMysqlDate(String text) {
         LocalDate date = parseDate(text);
         requireMysqlYear(date.getYear());
         return date;
     }
 
-    /** CSV DATE/DATETIME storage supports years 1000–9999 and whole seconds. */
+    /**
+     * 按 {@link #parseDateTime(String)} 解析，校验 CSV 的 MySQL DATETIME 存储范围和整秒精度。
+     *
+     * @throws DateTimeException 解析失败、年份不在 1000–9999 或包含非零小数秒
+     * @throws NullPointerException 文本为 null
+     */
     public static LocalDateTime parseMysqlDateTime(String text) {
         LocalDateTime date = parseDateTime(text);
         requireMysqlYear(date.getYear());

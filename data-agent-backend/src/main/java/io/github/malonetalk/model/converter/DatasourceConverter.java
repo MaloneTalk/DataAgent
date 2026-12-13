@@ -19,6 +19,9 @@ package io.github.malonetalk.model.converter;
 
 import io.github.malonetalk.model.dto.DatasourceDto;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.model.po.TableInfo;
+import io.github.malonetalk.model.vo.DatasourceObjectVo;
+import io.github.malonetalk.model.vo.DatasourceOptionVo;
 import io.github.malonetalk.model.vo.DatasourceVo;
 import org.mapstruct.BeanMapping;
 import org.mapstruct.Mapper;
@@ -29,10 +32,19 @@ import org.mapstruct.ReportingPolicy;
 
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.IGNORE)
 public interface DatasourceConverter {
+    io.github.malonetalk.model.vo.DatasourceTestVo toVo(
+            io.github.malonetalk.model.bo.DatasourceTestBo result);
+
+    io.github.malonetalk.model.vo.PhysicalTableInfoVo toVo(
+            io.github.malonetalk.model.bo.PhysicalTableBo table);
 
     DatasourcePo toPo(DatasourceDto request);
 
     DatasourceVo toVo(DatasourcePo datasource);
+
+    DatasourceObjectVo toObjectVo(TableInfo table);
+
+    DatasourceOptionVo toOptionVo(DatasourcePo datasource);
 
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "type", ignore = true)

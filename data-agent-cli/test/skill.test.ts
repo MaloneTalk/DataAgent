@@ -23,7 +23,7 @@ describe('data query skill', () => {
     expect(DATA_QUERY_SKILL).toContain('# DataAgent 问数指南');
     expect(DATA_QUERY_SKILL).toContain('data-agent-cli auth status');
     expect(DATA_QUERY_SKILL).toContain('data-agent-cli tools list');
-    expect(DATA_QUERY_SKILL).toContain('data-agent-cli tools call execute_sql');
+    expect(DATA_QUERY_SKILL).toContain('data-agent-cli tools call preview_data');
     expect(DATA_QUERY_SKILL).toContain('session_id');
     expect(DATA_QUERY_SKILL).not.toContain('pat_');
   });

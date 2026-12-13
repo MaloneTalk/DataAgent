@@ -16,14 +16,7 @@
  */
 
 import { ref, shallowRef } from 'vue';
-import {
-  streamChat,
-  fetchSessionHistory,
-  createSession,
-  cancelChat,
-  type ChatStreamEventType,
-  type ToolResultInfo,
-} from '@/api/agent';
+import { streamChat, fetchSessionHistory, createSession, cancelChat } from '@/api/agent';
 import { ApiError } from '@/api/request';
 import { INTERACTIVE_TOOLS, isInteractiveTool } from '@/utils/interactiveTools';
 
@@ -34,22 +27,8 @@ export interface PendingQuestion {
   datasourceIds: number[];
 }
 
-export interface TraceStep {
-  type: ChatStreamEventType;
-  content: string | null;
-  toolCall: { id: string; name: string; input: Record<string, unknown> } | null;
-  toolResult: ToolResultInfo | null;
-  errorCode: string | null;
-}
-
-export interface ChatMessage {
-  id: string;
-  role: 'user' | 'agent';
-  content: string;
-  traceSteps: TraceStep[];
-  isStreaming: boolean;
-  timestamp: number;
-}
+export type { ChatMessage, TraceStep } from './chatReducer';
+import { prepareMessage, reduceChatEvent, type ChatMessage } from './chatReducer';
 
 let seq = 0;
 function nextId(): string {
@@ -62,6 +41,7 @@ export function useAgentChat(initialSessionId?: string) {
   const isStopping = ref(false);
   const sessionId = ref<string | null>(initialSessionId || null);
   let sessionCreation: Promise<string> | null = null;
+  let sessionVersion = 0;
   const abortController = shallowRef<AbortController | null>(null);
   let activeExecutionId: string | null = null;
   const pendingQuestion = ref<PendingQuestion | null>(null);
@@ -69,27 +49,27 @@ export function useAgentChat(initialSessionId?: string) {
   const lastReportContent = ref<string | null>(null);
 
   function addUserMessage(text: string): ChatMessage {
-    const msg: ChatMessage = {
+    const msg = prepareMessage({
       id: nextId(),
       role: 'user',
       content: text,
       traceSteps: [],
       isStreaming: false,
       timestamp: Date.now(),
-    };
+    });
     messages.value = [...messages.value, msg];
     return msg;
   }
 
   function addAgentMessage(): ChatMessage {
-    const msg: ChatMessage = {
+    const msg = prepareMessage({
       id: nextId(),
       role: 'agent',
       content: '',
       traceSteps: [],
       isStreaming: true,
       timestamp: Date.now(),
-    };
+    });
     messages.value = [...messages.value, msg];
     return msg;
   }
@@ -99,36 +79,42 @@ export function useAgentChat(initialSessionId?: string) {
       if (m.id !== msgId) return m;
       const cloned = { ...m, traceSteps: [...m.traceSteps] };
       updater(cloned);
-      return cloned;
+      return prepareMessage(cloned);
     });
   }
 
   async function loadHistory(sid: string) {
     newSession();
     sessionId.value = sid;
+    const version = sessionVersion;
 
     const turns = await fetchSessionHistory(sid);
-    messages.value = turns.map(turn => ({
-      id: nextId(),
-      role: (turn.role === 'USER' ? 'user' : 'agent') as 'user' | 'agent',
-      content: turn.content,
-      traceSteps: turn.traceSteps,
-      isStreaming: false,
-      timestamp: Date.now(),
-    }));
+    if (version !== sessionVersion) return;
+    messages.value = turns.map(turn =>
+      prepareMessage({
+        id: nextId(),
+        role: (turn.role === 'USER' ? 'user' : 'agent') as 'user' | 'agent',
+        content: turn.content,
+        traceSteps: turn.traceSteps,
+        isStreaming: false,
+        timestamp: Date.now(),
+      }),
+    );
   }
 
   async function ensureSession(): Promise<string> {
     if (sessionId.value) return sessionId.value;
     if (!sessionCreation) {
-      sessionCreation = createSession()
+      const version = sessionVersion;
+      const creation = createSession()
         .then(sid => {
-          sessionId.value = sid;
+          if (version === sessionVersion) sessionId.value = sid;
           return sid;
         })
         .finally(() => {
-          sessionCreation = null;
+          if (sessionCreation === creation) sessionCreation = null;
         });
+      sessionCreation = creation;
     }
     return sessionCreation;
   }
@@ -138,7 +124,9 @@ export function useAgentChat(initialSessionId?: string) {
 
     const pq = pendingQuestion.value;
     const datasourceIds = [...(pq?.datasourceIds ?? selectedDatasourceIds.value)];
+    const version = sessionVersion;
     const currentSessionId = await ensureSession();
+    if (version !== sessionVersion || isStreaming.value) return;
     addUserMessage(text);
     const agentMsg = addAgentMessage();
     isStreaming.value = true;
@@ -147,7 +135,6 @@ export function useAgentChat(initialSessionId?: string) {
     const executionId = crypto.getRandomValues(new Uint32Array(4)).join('-');
     abortController.value = controller;
     activeExecutionId = executionId;
-    let summaryStarted = false;
 
     pendingQuestion.value = null;
 
@@ -170,56 +157,21 @@ export function useAgentChat(initialSessionId?: string) {
       for await (const event of streamChat(request, controller.signal)) {
         if (controller.signal.aborted) break;
         if (isStopping.value) continue;
-        updateAgentMessage(agentMsg.id, msg => {
-          if (event.type === 'text' && event.content) {
-            msg.content += event.content;
-          }
-
-          if (event.type === 'summary' && event.content) {
-            if (!summaryStarted) {
-              msg.content += '\n\nSummary:\n' + event.content;
-              summaryStarted = true;
-            } else {
-              msg.content += event.content;
-            }
-          }
-
-          if (event.type === 'error') {
-            msg.content += `\n\n请求失败: ${event.content ?? '请稍后重试'}`;
-            msg.traceSteps = [...msg.traceSteps, toTraceStep(event)];
-          }
-
-          if (event.type === 'thinking') {
-            const lastStep = msg.traceSteps[msg.traceSteps.length - 1];
-            if (lastStep && lastStep.type === 'thinking') {
-              lastStep.content = (lastStep.content ?? '') + (event.content ?? '');
-            } else {
-              msg.traceSteps = [...msg.traceSteps, toTraceStep(event)];
-            }
-          }
-
-          if (
-            event.type === 'tool_call' ||
-            event.type === 'tool_result' ||
-            event.type === 'report'
-          ) {
-            msg.traceSteps = [...msg.traceSteps, toTraceStep(event)];
-
-            if (event.type === 'tool_call' && isInteractiveTool(event.toolCall?.name)) {
-              const def = INTERACTIVE_TOOLS[event.toolCall!.name];
-              pendingQuestion.value = {
-                toolCallId: event.toolCall!.id,
-                toolName: event.toolCall!.name,
-                question: (event.toolCall!.input[def.questionField] as string) ?? '',
-                datasourceIds: [...datasourceIds],
-              };
-            }
-
-            if (event.type === 'report') {
-              lastReportContent.value = event.toolResult?.output ?? null;
-            }
-          }
-        });
+        if (event.errorCode === 'FORBIDDEN') window.dispatchEvent(new Event('permissions-changed'));
+        messages.value = messages.value.map(message =>
+          message.id === agentMsg.id ? reduceChatEvent(message, event) : message,
+        );
+        if (event.type === 'tool_call' && isInteractiveTool(event.toolCall?.name)) {
+          const call = event.toolCall!;
+          const def = INTERACTIVE_TOOLS[call.name];
+          pendingQuestion.value = {
+            toolCallId: call.id,
+            toolName: call.name,
+            question: (call.input[def.questionField] as string) ?? '',
+            datasourceIds: [...datasourceIds],
+          };
+        }
+        if (event.type === 'report') lastReportContent.value = event.toolResult?.output ?? null;
       }
     } catch (e) {
       if ((e as Error).name !== 'AbortError') {
@@ -249,23 +201,6 @@ export function useAgentChat(initialSessionId?: string) {
         }
       }
     }
-  }
-
-  function toTraceStep(event: {
-    type: ChatStreamEventType;
-    content: string | null;
-    toolCall: TraceStep['toolCall'];
-    toolResult: TraceStep['toolResult'];
-    errorCode?: string | null;
-  }): TraceStep {
-    if (event.errorCode === 'FORBIDDEN') window.dispatchEvent(new Event('permissions-changed'));
-    return {
-      type: event.type,
-      content: event.content,
-      toolCall: event.toolCall,
-      toolResult: event.toolResult,
-      errorCode: event.errorCode ?? null,
-    };
   }
 
   async function stopStreaming() {
@@ -310,6 +245,8 @@ export function useAgentChat(initialSessionId?: string) {
 
   function newSession() {
     void stopStreaming();
+    sessionVersion++;
+    sessionCreation = null;
     abortController.value?.abort();
     abortController.value = null;
     activeExecutionId = null;
@@ -319,6 +256,7 @@ export function useAgentChat(initialSessionId?: string) {
     sessionId.value = null;
     pendingQuestion.value = null;
     selectedDatasourceIds.value = [];
+    lastReportContent.value = null;
   }
 
   return {

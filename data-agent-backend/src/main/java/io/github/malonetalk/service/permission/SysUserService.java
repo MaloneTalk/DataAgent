@@ -1,0 +1,56 @@
+/*
+ * Copyright (C) 2026 github.com/MaloneTalk
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * limitations under the License.
+ */
+package io.github.malonetalk.service.permission;
+
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import io.github.malonetalk.model.bo.SysUserBo;
+import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.dto.BaseBatchQueryDto;
+import io.github.malonetalk.model.dto.UserCreateDto;
+import io.github.malonetalk.model.dto.UserUpdateDto;
+
+/** 用户业务契约；实现与事务边界位于 impl 包。 */
+public interface SysUserService {
+
+    /** 仅在系统没有任何用户时创建本地超级管理员并返回账号信息；已有用户时返回 null，首次创建必须提供非空初始密码。 */
+    SysUserBo bootstrapInitialAdmin(String initialPassword);
+
+    /** 按用户名读取 LOCAL 身份源账号，供本地登录校验使用；不存在时返回 null，不在此处校验密码或启停状态。 */
+    SysUserBo findByUsername(String username);
+
+    /** 按用户 ID 排序分页读取用户业务信息；未指定页码和大小时使用第 1 页、每页 20 条，入口负责用户管理读取权限。 */
+    IPage<SysUserBo> page(BaseBatchQueryDto dto);
+
+    /** 校验本地用户名唯一并保存密码哈希，创建启用账号；分配非零角色时要求 actor 具有角色分配权限且角色存在。 */
+    SysUserBo create(UserContextBo actor, UserCreateDto dto);
+
+    /** 更新指定用户的显示名称并返回用户信息；普通操作者不能修改超级管理员，账号和密码不由此方法变更。 */
+    SysUserBo update(UserContextBo actor, Integer id, UserUpdateDto dto);
+
+    /** 要求 actor 具有角色分配权限，锁定目标角色后更新用户角色并记录操作者；roleId 为 0 表示取消角色，普通操作者不能修改超级管理员。 */
+    void assignRole(UserContextBo actor, Integer id, Integer roleId);
+
+    /** 验证指定用户的旧密码后替换为新密码哈希；调用入口必须将 userId 绑定为当前登录用户，外部身份源账号不能使用此入口。 */
+    void changePassword(Integer userId, String oldPassword, String newPassword);
+
+    /** 为本地账号重置密码，无需旧密码；入口负责重置权限，服务拒绝外部身份源账号及普通操作者对超级管理员的修改。 */
+    void resetPassword(UserContextBo actor, Integer id, String newPassword);
+
+    /** 将指定用户的状态更新为入口已校验的启停值；普通操作者不能修改超级管理员，入口负责用户状态管理权限。 */
+    void updateStatus(UserContextBo actor, Integer id, Integer status);
+}

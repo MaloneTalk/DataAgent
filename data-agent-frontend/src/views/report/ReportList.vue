@@ -17,6 +17,8 @@
 
 <script setup lang="ts">
   import { ref, onMounted } from 'vue';
+  import { toRefs } from 'vue';
+  import { usePagedList } from '@/composables/usePagedList';
   import { ElMessage, ElMessageBox } from 'element-plus';
   import { getReports, deleteReport, type ReportResponse } from '@/api/report';
   import { formatDateTime } from '@/utils/dateTime';
@@ -30,36 +32,28 @@
 
   const sessionId = ref('');
   const keyword = ref('');
-  const reports = ref<ReportResponse[]>([]);
-  const loading = ref(false);
-  const page = ref(1);
-  const pageSize = ref(10);
-  const total = ref(0);
   const sortOrder = ref<'asc' | 'desc'>('desc');
 
   const previewVisible = ref(false);
   const previewTitle = ref('');
   const previewContent = ref('');
 
-  async function fetchReports() {
-    loading.value = true;
-    try {
-      const pageData = await getReports({
-        sessionId: props.fixedSessionId || sessionId.value.trim() || undefined,
-        keyword: keyword.value.trim() || undefined,
-        page: page.value,
-        pageSize: pageSize.value,
-        sortOrder: sortOrder.value,
-      });
-      reports.value = pageData.items;
-      total.value = pageData.total;
-    } catch {
-      reports.value = [];
-      total.value = 0;
-    } finally {
-      loading.value = false;
-    }
-  }
+  const {
+    rows: reports,
+    loading,
+    page: pagination,
+    loadPage: fetchReports,
+    handlePageChange,
+    handleSizeChange,
+  } = usePagedList<ReportResponse>(pagination =>
+    getReports({
+      ...pagination,
+      sessionId: props.fixedSessionId || sessionId.value.trim() || undefined,
+      keyword: keyword.value.trim() || undefined,
+      sortOrder: sortOrder.value,
+    }),
+  );
+  const { page, pageSize, total } = toRefs(pagination);
 
   function handleSearch() {
     page.value = 1;
@@ -72,17 +66,6 @@
     }
     keyword.value = '';
     sortOrder.value = 'desc';
-    page.value = 1;
-    fetchReports();
-  }
-
-  function handlePageChange(newPage: number) {
-    page.value = newPage;
-    fetchReports();
-  }
-
-  function handleSizeChange(newSize: number) {
-    pageSize.value = newSize;
     page.value = 1;
     fetchReports();
   }

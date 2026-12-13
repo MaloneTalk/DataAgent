@@ -18,15 +18,16 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
-import io.github.malonetalk.common.Result;
-import io.github.malonetalk.dto.pagination.PageResponse;
-import io.github.malonetalk.dto.semantic.PhysicalTableCandidatePageQuery;
-import io.github.malonetalk.dto.semantic.PhysicalTableCandidateResponse;
-import io.github.malonetalk.dto.semantic.RefreshPhysicalStatusRequest;
-import io.github.malonetalk.dto.semantic.SyncTableSemanticsRequest;
-import io.github.malonetalk.dto.semantic.SyncTableSemanticsResponse;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.service.semantic.sync.SemanticSyncService;
+import io.github.malonetalk.model.bo.PhysicalTableCandidateResponse;
+import io.github.malonetalk.model.converter.BatchQueryConverter;
+import io.github.malonetalk.model.converter.SemanticSyncConverter;
+import io.github.malonetalk.model.dto.PhysicalTableCandidatePageQuery;
+import io.github.malonetalk.model.dto.RefreshPhysicalStatusRequest;
+import io.github.malonetalk.model.dto.SyncTableSemanticsRequest;
+import io.github.malonetalk.model.vo.BatchQueryVo;
+import io.github.malonetalk.model.vo.SyncTableSemanticsVo;
+import io.github.malonetalk.service.semantic.SemanticSyncService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,25 +42,25 @@ import org.springframework.web.bind.annotation.RestController;
 public class TableSemanticSyncController {
 
     private final SemanticSyncService semanticSyncService;
+    private final SemanticSyncConverter converter;
 
     @GetMapping("/candidates")
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_SYNC)
-    public Result<PageResponse<PhysicalTableCandidateResponse>> getPhysicalTableCandidates(
+    public BatchQueryVo<PhysicalTableCandidateResponse> getPhysicalTableCandidates(
             @Valid PhysicalTableCandidatePageQuery query) {
-        return Result.success(semanticSyncService.getPhysicalTableCandidates(query));
+        return BatchQueryConverter.toVo(semanticSyncService.getPhysicalTableCandidates(query));
     }
 
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_SYNC)
-    public Result<SyncTableSemanticsResponse> syncTables(
-            @Valid @RequestBody SyncTableSemanticsRequest request) {
-        return Result.success(semanticSyncService.syncTables(request));
+    public SyncTableSemanticsVo syncTables(@Valid @RequestBody SyncTableSemanticsRequest request) {
+        return converter.toVo(semanticSyncService.syncTables(request));
     }
 
     @PostMapping("/physical-status")
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_SYNC)
-    public Result<SyncTableSemanticsResponse> refreshPhysicalStatus(
+    public SyncTableSemanticsVo refreshPhysicalStatus(
             @Valid @RequestBody RefreshPhysicalStatusRequest request) {
-        return Result.success(semanticSyncService.refreshPhysicalStatus(request));
+        return converter.toVo(semanticSyncService.refreshPhysicalStatus(request));
     }
 }
