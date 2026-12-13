@@ -1,0 +1,97 @@
+# Warns on a PR when merging it would publish a release package.
+# Runs on every PR targeting main (not only when package.json changes), so a
+# released clean version lingering on main is caught early: when the PR does not
+# touch package.json, head === base and is still checked.
+# Detection mirrors cli-dev-publish.yml: the PR changes the CLI version from a
+# pre-release (e.g. `1.0.3-dev`) to a clean version (e.g. `1.0.3`).
+# It also fails, independent of that transition, whenever a PR's version is a
+# clean `X.Y.Z` that already exists on npm (even when head === base).
+
+name: cli release notice
+
+on:
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  notice:
+    name: Notice release publish
+    runs-on: ubuntu-latest
+    if: github.repository == 'MaloneTalk/DataAgent'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const read = async (sha) => {
+              const { exitCode, stdout } = await exec.getExecOutput(
+                'git',
+                ['show', `${sha}:data-agent-cli/package.json`],
+                { ignoreReturnCode: true, silent: true }
+              );
+              if (exitCode !== 0 || !stdout.trim()) return null;
+              try {
+                return JSON.parse(stdout).version;
+              } catch {
+                return null;
+              }
+            };
+            const base = await read(context.payload.pull_request.base.sha);
+            const head = await read(context.payload.pull_request.head.sha);
+            const headIsClean = Boolean(head) && !head.includes('-');
+            const isReleaseTransition =
+              headIsClean && Boolean(base) && base.includes('-') && head !== base;
+
+            // Check every PR whose (possibly unchanged) version is a clean X.Y.Z.
+            // A clean version must either not exist yet (about to be released) or
+            // not be the dev base, so an already-published clean version is always
+            // wrong — including when head === base.
+            let alreadyPublished = false;
+            if (headIsClean) {
+              const { exitCode } = await exec.getExecOutput(
+                'npm',
+                ['view', `@malone-talk/data-agent-cli@${head}`, 'version'],
+                { ignoreReturnCode: true, silent: true }
+              );
+              alreadyPublished = exitCode === 0;
+            }
+
+            if (!isReleaseTransition && !alreadyPublished) return;
+
+            const marker = '<!-- cli-release-notice -->';
+            const body = alreadyPublished
+              ? [
+                  marker,
+                  `❌ 该 PR 将 CLI 版本设为 \`@malone-talk/data-agent-cli@${head}\`，但该版本已存在于 npm（正式版本不可覆盖）。请先修改版本号。`,
+                ].join('\n')
+              : [
+                  marker,
+                  `⚠️ 合并此 PR 将发布正式版 \`@malone-talk/data-agent-cli@${head}\`。`,
+                  '',
+                  'npm 正式版本不可覆盖。合并后发布任务会挂起在 `cli-release` 环境，等待维护者在 Actions 中确认（维护者可自行 approve）。',
+                ].join('\n');
+
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const { data: comments } = await github.rest.issues.listComments({
+              owner,
+              repo,
+              issue_number,
+              per_page: 100,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
+            if (alreadyPublished) {
+              core.setFailed(`Version ${head} already exists on npm; choose a new version.`);
+            }

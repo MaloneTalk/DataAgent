@@ -20,7 +20,10 @@ package io.github.malonetalk.infrastructure.sql;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
@@ -30,6 +33,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.ExceptionResponseMapper;
 import io.github.malonetalk.infrastructure.datasource.DynamicDataSourceManager;
 import io.github.malonetalk.model.bo.AuthorizedSqlBo;
 import io.github.malonetalk.model.po.DatasourcePo;
@@ -37,7 +41,12 @@ import io.github.malonetalk.service.sql.SqlExecutionService;
 import io.github.malonetalk.service.sql.SqlJoinValidationService;
 import io.github.malonetalk.service.sql.SqlPermissionService;
 import io.github.malonetalk.service.sql.impl.SqlExecutionServiceImpl;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLSyntaxErrorException;
 import java.util.Map;
+import java.util.Optional;
+import javax.sql.DataSource;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.statement.select.ParenthesedSelect;
 import net.sf.jsqlparser.statement.select.Select;
@@ -76,6 +85,41 @@ class SqlExecutorTest {
                         executionService.authorizeSelect(
                                 new DatasourcePo(), "DELETE FROM orders", 7));
         verifyNoInteractions(permissions);
+    }
+
+    @Test
+    void userDatasourceSqlErrorsStayBusinessErrorsWhenFinallyMapped() throws Exception {
+        DatasourcePo datasource = new DatasourcePo();
+        datasource.setId(7);
+        DataSource dataSource = mock(DataSource.class);
+        Connection connection = mock(Connection.class);
+        PreparedStatement statement = mock(PreparedStatement.class);
+        when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.prepareStatement(anyString(), anyInt(), anyInt())).thenReturn(statement);
+        when(statement.executeQuery())
+                .thenThrow(
+                        new SQLSyntaxErrorException(
+                                "Unknown column 'title' in 'field list'", "42S22", 1054));
+        DynamicDataSourceManager manager = mock(DynamicDataSourceManager.class);
+        when(manager.getOrCreateDataSource(datasource)).thenReturn(dataSource);
+        SqlExecutor sqlExecutor = new SqlExecutor(manager);
+
+        BusinessException error =
+                assertThrows(
+                        BusinessException.class,
+                        () ->
+                                sqlExecutor.execute(
+                                        datasource,
+                                        "SELECT title FROM user_session",
+                                        Optional.empty(),
+                                        10,
+                                        1024));
+
+        assertEquals(ErrorCode.SQL_SYNTAX_UNSUPPORTED, error.getErrorCode());
+        assertTrue(error.getMessage().startsWith("SQL execution failed:"));
+        assertEquals(
+                ErrorCode.SQL_SYNTAX_UNSUPPORTED,
+                new ExceptionResponseMapper().resolve(error).errorCode());
     }
 
     @Test

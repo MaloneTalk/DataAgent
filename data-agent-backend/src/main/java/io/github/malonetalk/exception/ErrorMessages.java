@@ -58,6 +58,9 @@ public final class ErrorMessages {
     /** SQL 语法非法或不在支持范围内。 */
     public static final String SQL_SYNTAX_UNSUPPORTED = "SQL syntax is invalid or unsupported.";
 
+    /** 应用数据库结构落后于当前服务版本。 */
+    public static final String SCHEMA_UPGRADE_REQUIRED = "The service database schema is outdated.";
+
     /** 取消已请求，但数据库任务终止尚未确认。 */
     public static final String SQL_TERMINATION_UNCONFIRMED =
             "Cancellation was requested, but database task termination could not be confirmed.";

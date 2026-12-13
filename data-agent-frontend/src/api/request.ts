@@ -23,6 +23,7 @@ interface ApiResponse<T = unknown> {
   errorCode?: string;
   data: T;
   message: string;
+  hint?: string;
 }
 
 export interface FieldValidationError {
@@ -35,16 +36,18 @@ export type FieldErrorMap = Record<string, string>;
 export class ApiError extends Error {
   code?: number;
   errorCode?: string;
+  hint?: string;
   details?: unknown;
 
   constructor(
     message: string,
-    options: { code?: number; errorCode?: string; details?: unknown } = {},
+    options: { code?: number; errorCode?: string; hint?: string; details?: unknown } = {},
   ) {
     super(message);
     this.name = 'ApiError';
     this.code = options.code;
     this.errorCode = options.errorCode;
+    this.hint = options.hint;
     this.details = options.details;
     Object.setPrototypeOf(this, ApiError.prototype);
   }
@@ -54,7 +57,7 @@ interface AuthHooks {
   getToken: () => string | null;
   onUnauthorized: (message: string) => void;
   onForbidden: () => void;
-  showError: (message: string) => void;
+  showError: (error: ApiError) => void;
 }
 
 let authHooks: AuthHooks = {
@@ -127,6 +130,7 @@ export function handleApiError(
   const error = new ApiError(resolveMessage(response, message), {
     code: response?.code ?? status,
     errorCode: response?.errorCode,
+    hint: response?.hint,
     details: response?.data,
   });
   if (responseStatus === 401) {
@@ -150,7 +154,7 @@ function resolveMessage(
 
 function showApiError(error: ApiError) {
   if (!isFieldValidationErrors(error.details)) {
-    authHooks.showError(error.message);
+    authHooks.showError(error);
   }
 }
 
