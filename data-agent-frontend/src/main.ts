@@ -50,7 +50,7 @@ configureAuthHooks({
     if (error.errorCode === 'SCHEMA_UPGRADE_REQUIRED') {
       if (schemaUpgradeAlertShown) return;
       schemaUpgradeAlertShown = true;
-      const content = error.hint ? `${error.message} ${error.hint}` : error.message;
+      const content = error.hint || error.message;
       void ElMessageBox.alert(content, '数据库需要升级', {
         confirmButtonText: '知道了',
         type: 'error',
