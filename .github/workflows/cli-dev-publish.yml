@@ -1,6 +1,12 @@
 # NOTE: Do not rename this workflow file. Its filename must exactly match the
 # "Workflow filename" configured in the package's npmjs Trusted Publisher
 # settings, otherwise OIDC authentication and publishing will fail.
+#
+# Publish strategy:
+# - Any CLI change merged to main publishes a dev build under the `dev` dist-tag.
+# - A push that changes the version from a pre-release (e.g. `1.0.3-dev`) to a
+#   clean release (e.g. `1.0.3`) publishes the release. That job targets the
+#   `cli-release` environment, so publishing waits for a maintainer approval.
 
 name: cli dev publish
 
@@ -25,10 +31,45 @@ defaults:
     working-directory: data-agent-cli
 
 jobs:
+  detect:
+    name: Detect release or dev
+    runs-on: ubuntu-latest
+    if: github.repository == 'MaloneTalk/DataAgent'
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: check
+        run: |
+          release=false
+          # workflow_dispatch has no "before" commit; always treat it as dev.
+          if [ "${{ github.event_name }}" = "push" ]; then
+            CUR=$(node -p "require('./data-agent-cli/package.json').version")
+            PREV=""
+            BEFORE="${{ github.event.before }}"
+            if [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+              PREV=$(git show "${BEFORE}:data-agent-cli/package.json" 2>/dev/null \
+                | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).version" 2>/dev/null || true)
+            fi
+            # Release only when a pre-release version (contains "-") is changed to
+            # a clean version. Ordinary merges and manual re-runs stay on dev.
+            if [ -n "$CUR" ] && [ -n "$PREV" ] && [ "$CUR" != "$PREV" ] \
+              && [ "${CUR#*-}" = "$CUR" ] && [ "${PREV#*-}" != "$PREV" ]; then
+              release=true
+            fi
+          fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
   publish-dev:
     name: Publish dev package
     runs-on: ubuntu-latest
-    if: github.repository == 'MaloneTalk/DataAgent'
+    needs: detect
+    if: github.repository == 'MaloneTalk/DataAgent' && needs.detect.outputs.release != 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,7 +85,42 @@ jobs:
 
       - name: Set dev version from commit hash
         run: |
-          BASE=$(node -p "require('./package.json').version.split('-')[0]")
-          npm pkg set version="${BASE}-dev.${GITHUB_SHA::7}.${GITHUB_RUN_ATTEMPT}"
+          CUR=$(node -p "require('./package.json').version")
+          SUFFIX="${GITHUB_SHA::7}.${GITHUB_RUN_ATTEMPT}"
+          # Keep any pre-release suffix (e.g. -dev, -rc1) from package.json.
+          # Fall back to -dev when the version is clean so the result stays valid semver.
+          case "$CUR" in
+            *-*) npm pkg set version="${CUR}.${SUFFIX}" ;;
+            *)   npm pkg set version="${CUR}-dev.${SUFFIX}" ;;
+          esac
 
       - run: npm publish --tag dev --access public
+
+  publish-release:
+    name: Publish release package
+    runs-on: ubuntu-latest
+    needs: detect
+    if: github.repository == 'MaloneTalk/DataAgent' && needs.detect.outputs.release == 'true'
+    environment: cli-release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - run: npm ci
+      - run: npm run lint:check
+      - run: npm run format:check
+      - run: npm run build
+      - run: npm test
+
+      - name: Guard against republishing an existing version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if npm view "@malone-talk/data-agent-cli@${VERSION}" version >/dev/null 2>&1; then
+            echo "::error::Version ${VERSION} already exists on npm; refusing to republish."
+            exit 1
+          fi
+
+      - run: npm publish --access public
