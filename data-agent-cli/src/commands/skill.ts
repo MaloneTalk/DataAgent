@@ -16,7 +16,8 @@
  */
 
 import type { Command } from 'commander';
-import { exitCodeOf, toErrorPayload } from '../errors.js';
+import { loadConfig } from '../config/store.js';
+import { ExitCode, exitCodeOf, toErrorPayload } from '../errors.js';
 import type { CommonOptions } from '../options.js';
 import { CLI_SKILL_PREFIX, CLI_SKILL_SUFFIX } from '../skill/guide.js';
 import { createPublicClient } from './common.js';
@@ -32,7 +33,17 @@ export function registerSkillCommand(program: Command): void {
     const options = skill.opts<CommonOptions>();
     writeSection(CLI_SKILL_PREFIX);
     try {
-      const client = await createPublicClient(options);
+      const config = await loadConfig();
+      if (!config.token && !process.env.DATAAGENT_TOKEN?.trim()) {
+        writeSection(
+          '> 尚未登录。请向用户询问 Base URL 和 PAT（Base URL 默认 http://localhost:8080），' +
+            '然后由你执行 `data-agent-cli auth login --base-url <url> --token <pat>` 完成登录，' +
+            '再重新执行 `data-agent-cli skill` 获取完整指南；不要回显 PAT。',
+        );
+        process.exitCode = ExitCode.Auth;
+        return;
+      }
+      const client = await createPublicClient(options, config);
       const result = await client.skill();
       writeSection(result.content);
       writeSection(CLI_SKILL_SUFFIX);
@@ -40,7 +51,7 @@ export function registerSkillCommand(program: Command): void {
       const payload = toErrorPayload(error);
       writeSection(
         `> 服务端问数指南暂不可用（${payload.errorCode}: ${payload.message}）。` +
-          '请检查网络连接和 Base URL 配置，或执行 `data-agent-cli auth login` 检查登录状态；' +
+          '请检查网络连接和 Base URL 配置，或重新执行 `data-agent-cli auth login`；' +
           '如仍无法恢复，请联系管理员。',
       );
       process.exitCode = exitCodeOf(error);

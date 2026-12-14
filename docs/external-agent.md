@@ -170,7 +170,7 @@ curl http://localhost:8080/public/agent/skill
 curl http://localhost:8080/public/agent/meta
 ```
 
-`GET /public/agent/skill` 的 `data.content` 是当前后端内置的工具工作流与参数说明片段；`GET /public/agent/meta` 的 `data.minVersion` 是当前最低 CLI 版本。`data-agent-cli skill` 会把 CLI 本地固定的认证、工具发现、session 与输出约定和该服务端片段拼接输出。服务端不可用时 CLI 仍会输出本地部分，并追加服务不可用提示及排查建议。
+`GET /public/agent/skill` 的 `data.content` 是当前后端内置的工具工作流与参数说明片段；`GET /public/agent/meta` 的 `data.minVersion` 是当前最低 CLI 版本。`data-agent-cli skill` 需要本地已登录（或设置 `DATAAGENT_TOKEN`），否则提示 Agent 向用户询问 Base URL 和 PAT 并代为执行 `auth login --base-url <url> --token <pat>`；登录后会把 CLI 本地固定的认证、工具发现、session 与输出约定和该服务端片段拼接输出。服务端不可用时 CLI 仍会输出本地部分，并追加服务不可用提示及排查建议。
 
 接口返回统一 JSON 外层，工具调用的 `data` 包含 `text`、`metadata` 和 `traceId`。CLI 版本校验失败、PAT 鉴权失败、请求 JSON 无法解析等进入工具服务前的错误使用对应 HTTP 状态，响应包含数字 `code`、业务 `errorCode`、失败原因 `message` 和恢复建议 `hint`，并保留 `data` 字段。`/agent/health`、`/agent/tools`、`/agent/metric-choice` 的失败也使用这一 HTTP 错误结构。
 

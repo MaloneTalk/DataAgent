@@ -49,10 +49,13 @@ export function addCommonOptions(command: Command): Command {
     .option('--verbose', 'print request details to stderr');
 }
 
-export async function createPublicClient(options: CommonOptions): Promise<DataAgentClient> {
-  const config = await loadConfig();
-  const baseUrl = resolveBaseUrl(options, config);
-  const timeoutSeconds = resolveTimeoutSeconds(options, config);
+export async function createPublicClient(
+  options: CommonOptions,
+  config?: Config,
+): Promise<DataAgentClient> {
+  const resolvedConfig = config ?? (await loadConfig());
+  const baseUrl = resolveBaseUrl(options, resolvedConfig);
+  const timeoutSeconds = resolveTimeoutSeconds(options, resolvedConfig);
   return new DataAgentClient({
     baseUrl,
     timeoutMs: timeoutSeconds * 1000,

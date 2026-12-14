@@ -27,7 +27,7 @@ data-agent-cli auth login
 data-agent-cli auth login --base-url https://dataagent.example.com
 ```
 
-Token 优先级为 `--token` > 配置文件 > `DATAAGENT_TOKEN`。不要要求用户把 PAT 粘贴到对话里。
+Token 优先级为 `--token` > 配置文件 > `DATAAGENT_TOKEN`。尚未登录或认证失败时，向用户询问 Base URL（默认 `http://localhost:8080`）和 PAT（可在 `/settings/tokens` 创建），然后由 Agent 执行 `data-agent-cli auth login --base-url <url> --token <pat>` 完成登录；不要在回复中回显 PAT，也不要将其写入文件、日志或持久化文档。
 
 执行认证检查，再发现工具和参数：
 
@@ -37,7 +37,7 @@ data-agent-cli tools list
 data-agent-cli tools describe get_tables
 ```
 
-认证失败时请用户重新执行 `auth login`。不要猜测工具名、参数名或字段名，以返回的 JSON Schema 为准。
+认证失败或返回 3 时，按上面的方式询问 Base URL 和 PAT 并代为执行登录后重试。不要猜测工具名、参数名或字段名，以返回的 JSON Schema 为准。
 
 ## 推荐问数流程
 
@@ -140,4 +140,4 @@ Agent 调用时建议使用 `--json`，或确保 stdout 不是 TTY。stdout 输�
 data-agent-cli skill
 ```
 
-该命令从当前配置的 Base URL 获取服务端指南片段，并与 CLI 本地的认证、工具发现、session 和错误处理约定拼接，不需要 PAT，但需要能访问服务。服务端不可用时仍会显示本地部分并提示排查。工具名与参数以 `tools list` 和 `tools describe <tool-name>` 返回的定义为准。
+该命令需要本地已登录，未登录时会提示先执行 `auth login`。登录后从当前配置的 Base URL 获取服务端指南片段，并与 CLI 本地的认证、工具发现、session 和错误处理约定拼接；公开指南接口不校验 PAT，但需要能访问服务。服务端不可用时仍会显示本地部分并提示排查。工具名与参数以 `tools list` 和 `tools describe <tool-name>` 返回的定义为准。

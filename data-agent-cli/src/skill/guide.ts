@@ -29,9 +29,10 @@ data-agent-cli auth status
 ~~~
 
 - 返回 0：PAT 有效，可以继续。
-- 返回 3：认证失败。请让用户执行 data-agent-cli auth login 重新登录，
-  或到 /settings/tokens 创建新的 PAT。
-- 不要要求用户把 PAT 粘贴到对话里。
+- 返回 3：认证失败或尚未登录。请向用户询问 Base URL 和 PAT（Base URL 默认 http://localhost:8080；
+  PAT 可在 /settings/tokens 创建），然后由你执行
+  \`data-agent-cli auth login --base-url <url> --token <pat>\` 完成登录后重试。
+- 不要在回复中回显 PAT，也不要将 PAT 写入文件、日志或持久化文档。
 
 ## 工具发现
 
