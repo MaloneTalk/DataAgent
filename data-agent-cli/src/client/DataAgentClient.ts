@@ -40,13 +40,17 @@ export interface ToolResultVo {
   traceId?: string | null;
 }
 
+export interface CliSkillVo {
+  content: string;
+}
+
 export interface TraceProvider {
   (sessionKey: string): Promise<{ traceparent: string; traceId: string }>;
 }
 
 export interface DataAgentClientOptions {
   baseUrl: string;
-  token: string;
+  token?: string;
   timeoutMs: number;
   version: string;
   sessionId?: string;
@@ -64,7 +68,7 @@ interface ApiEnvelope<T> {
 
 export class DataAgentClient {
   private readonly baseUrl: string;
-  private readonly token: string;
+  private readonly token?: string;
   private readonly timeoutMs: number;
   private readonly version: string;
   private readonly sessionId?: string;
@@ -85,6 +89,10 @@ export class DataAgentClient {
 
   health(): Promise<UserPatVo> {
     return this.request<UserPatVo>('GET', '/agent/health');
+  }
+
+  skill(): Promise<CliSkillVo> {
+    return this.request<CliSkillVo>('GET', '/public/agent/skill');
   }
 
   listTools(): Promise<AgentToolVo[]> {
@@ -109,10 +117,13 @@ export class DataAgentClient {
     const trace = await this.traceProvider(sessionKey);
     const headers: Record<string, string> = {
       Accept: 'application/json',
-      Authorization: `Bearer ${this.token}`,
       'User-Agent': `data-agent-cli/${this.version}`,
+      'X-CLI-Version': this.version,
       traceparent: trace.traceparent,
     };
+    if (this.token) {
+      headers.Authorization = `Bearer ${this.token}`;
+    }
     if (this.sessionId) {
       headers['X-Session-Id'] = this.sessionId;
     }

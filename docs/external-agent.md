@@ -8,7 +8,8 @@ Data Agent 支持外部 Agent 通过 PAT 调用一组只读数据工具，由调
 | --- | --- |
 | 个人访问令牌（PAT） | 用户自助创建、查看、吊销长期 Token；数据库只保存 SHA-256 哈希 |
 | `access:pat:manage` 权限 | 控制个人设置中的 PAT 管理页面和接口 |
-| `/agent/**` REST 接口 | 使用 PAT 鉴权，与 `/api/**` 的 JWT 会话完全隔离 |
+| `/agent/**` REST 接口 | 校验 `X-CLI-Version` 并使用 PAT 鉴权，与 `/api/**` 的 JWT 会话完全隔离 |
+| `/public/agent/**` 只读接口 | 无需 PAT，提供 CLI 指南与最低 CLI 版本 |
 | 工具 REST 暴露 | 通过 `@RestTool` 把指定 `@Tool` 方法暴露为 REST 工具 |
 | `data-agent-cli` | npm CLI，负责登录、工具发现、工具调用、session 和 trace |
 | `data-agent-skill` | 可直接复制到外部 Agent Skill 目录的问数指南 |
@@ -34,7 +35,7 @@ preview_data
 
 ```text
 外部 Agent -> CLI 或 HTTP -> /agent/tools/{name}
-    -> PAT 认证 -> 工具适配器 -> 业务服务 -> JDBC / 快照
+    -> CLI 版本校验 -> PAT 认证 -> 工具适配器 -> 业务服务 -> JDBC / 快照
 ```
 
 主要组件：
@@ -42,8 +43,9 @@ preview_data
 | 组件 | 作用 |
 | --- | --- |
 | `user_pat` / `/api/auth/pats` | PAT 创建、列表和吊销，仅保存哈希 |
-| `AgentAuthInterceptor` | 校验 `/agent/**` 的 PAT，加载用户并检查启用状态 |
+| `AgentAuthInterceptor` | 校验 `/agent/**` 的 `X-CLI-Version` 和 PAT，加载用户并检查启用状态 |
 | `AgentToolController` | 提供 `/agent/health`、`/agent/tools`、`/agent/tools/{name}`、`/agent/metric-choice` |
+| `AgentPublicController` | 提供无需 PAT 的 `/public/agent/skill` 和 `/public/agent/meta` |
 | `DataAgentTool.restToolMethods()` + `@RestTool` | 声明哪些 `@Tool` 方法同时暴露为 REST 工具 |
 | `AgentToolInvoker` | 通过 Spring 代理调用工具，保留方法级权限切面，返回 `ToolResultBo` |
 
@@ -144,22 +146,33 @@ Agent 场景建议使用 `--json`，或确保 stdout 不是 TTY。stdout 输出�
 
 ### 直接调用 REST
 
-不使用 CLI 时，可直接发送 Bearer PAT；Base URL 使用服务根地址，不要追加 `/api`：
+不使用 CLI 时，可直接发送 Bearer PAT；Base URL 使用服务根地址，不要追加 `/api`。所有 `/agent/**` 请求还必须在 `X-CLI-Version` 中提供 `major.minor.patch` 格式的版本号，预发布后缀按正式版本号比较，例如 `1.0.3-dev.xxx.1` 视为 `1.0.3`；当前最低版本为 `1.0.3`。缺少或格式非法的版本头返回 `400 CLI_VERSION_INVALID`，低于最低版本返回 `426 CLI_VERSION_UNSUPPORTED`。最低版本由后端配置 `io.github.malonetalk.cli.min-version`（环境变量 `CLI_MIN_VERSION`）控制。CLI 会自动发送当前版本头，直接调用 REST 时需要自行提供：
 
 ```bash
 export DATAAGENT_TOKEN="pat_替换为实际令牌"
 
 curl -H "Authorization: Bearer ${DATAAGENT_TOKEN}" \
+  -H "X-CLI-Version: 1.0.3" \
   http://localhost:8080/agent/tools
 
 curl -X POST http://localhost:8080/agent/tools/get_tables \
   -H "Authorization: Bearer ${DATAAGENT_TOKEN}" \
+  -H "X-CLI-Version: 1.0.3" \
   -H "Content-Type: application/json" \
   -H "X-Session-Id: run-123" \
   -d '{"datasource_id":1,"domains":["sales"]}'
 ```
 
-接口返回统一 JSON 外层，工具调用的 `data` 包含 `text`、`metadata` 和 `traceId`。PAT 鉴权失败、请求 JSON 无法解析等进入工具服务前的错误使用对应 HTTP 状态，响应包含数字 `code`、业务 `errorCode`、失败原因 `message` 和恢复建议 `hint`，并保留 `data` 字段。`/agent/health`、`/agent/tools`、`/agent/metric-choice` 的失败也使用这一 HTTP 错误结构。
+公开只读接口不需要 PAT，也不校验 CLI 版本：
+
+```bash
+curl http://localhost:8080/public/agent/skill
+curl http://localhost:8080/public/agent/meta
+```
+
+`GET /public/agent/skill` 的 `data.content` 是当前后端内置的工具工作流与参数说明片段；`GET /public/agent/meta` 的 `data.minVersion` 是当前最低 CLI 版本。`data-agent-cli skill` 会把 CLI 本地固定的认证、工具发现、session 与输出约定和该服务端片段拼接输出。服务端不可用时 CLI 仍会输出本地部分，并追加服务不可用提示及排查建议。
+
+接口返回统一 JSON 外层，工具调用的 `data` 包含 `text`、`metadata` 和 `traceId`。CLI 版本校验失败、PAT 鉴权失败、请求 JSON 无法解析等进入工具服务前的错误使用对应 HTTP 状态，响应包含数字 `code`、业务 `errorCode`、失败原因 `message` 和恢复建议 `hint`，并保留 `data` 字段。`/agent/health`、`/agent/tools`、`/agent/metric-choice` 的失败也使用这一 HTTP 错误结构。
 
 `POST /agent/tools/{name}` 进入工具服务后，会话上下文建立、工具查找、工具参数转换、风险检查和实际执行失败均返回结构化工具结果。HTTP 状态及外层 `code` 仍为 `200`，外层 `errorCode` 为 `null`；内层 `data.metadata` 包含错误的数字 `code`、业务 `errorCode`、`message`、`hint` 及 `success: false`。`data.text` 是相同四个错误字段组成的 JSON 字符串，使 Agent 模型也能读取失败原因与处理建议。
 
@@ -238,7 +251,7 @@ REST 确认入口为 `POST /agent/metric-choice`，请求体 `{"metricKey":"aver
 - 适用场景
 - 基本使用方法
 - 推荐问数流程
-- 如何通过 `data-agent-cli skill` 获取更详细说明
+- 如何通过 `data-agent-cli skill` 从当前服务获取更详细说明（无需 PAT，但需要能访问已配置的 Base URL）
 - session、输出和退出码约定
 
 复制方式：
@@ -288,13 +301,14 @@ Windows:     %APPDATA%\data-agent-cli\config.json
 
 Token 优先级：`--token` > 配置文件 > `DATAAGENT_TOKEN`。
 
-Base URL 的解析顺序为 `--base-url` > 配置文件 > `DATAAGENT_BASE_URL` > 默认地址；当前配置加载器会填入默认地址，因此部署到其他地址时建议通过 `auth login --base-url ...` 显式保存。`auth login` 的 Token 来源为 `--token`、`DATAAGENT_TOKEN` 或交互输入，不复用已存 Token。默认请求超时 60 秒，可用 `--timeout` 覆盖。
+Base URL 的解析顺序为 `--base-url` > 配置文件 > `DATAAGENT_BASE_URL` > 默认地址；当前配置加载器会填入默认地址，因此部署到其他地址时建议通过 `auth login --base-url ...` 显式保存。交互式终端执行 `auth login` 时会显示当前 Base URL 和脱敏 PAT 前缀，可直接修改或回车保留；非交互式终端使用 `--token`、`DATAAGENT_TOKEN`，缺失时报错。默认请求超时 60 秒，可用 `--timeout` 覆盖。
 
 更多命令和退出码说明见 [data-agent-cli/README.md](../data-agent-cli/README.md)。
 
 ## 9. 安全与边界
 
-- PAT 只能访问 `/agent/**`，不能访问 `/api/**` 用户接口。
+- PAT 只能访问 `/agent/**`，不能访问 `/api/**` 用户接口；`/public/agent/**` 仅提供公开指南与最低版本。
+- 所有 `/agent/**` 请求必须带合法的 `X-CLI-Version`；CLI 低于后端最低版本时会被拒绝并提示升级。
 - 工具内部仍会重新检查功能权限、数据源权限、表白名单和隐藏列。
 - CLI 不保存明文 Token 到日志或错误信息。
 - 配置文件以 0600 权限创建；Windows 的权限语义不同，应通过用户目录的访问控制保护本地配置。

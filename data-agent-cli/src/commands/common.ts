@@ -49,6 +49,20 @@ export function addCommonOptions(command: Command): Command {
     .option('--verbose', 'print request details to stderr');
 }
 
+export async function createPublicClient(options: CommonOptions): Promise<DataAgentClient> {
+  const config = await loadConfig();
+  const baseUrl = resolveBaseUrl(options, config);
+  const timeoutSeconds = resolveTimeoutSeconds(options, config);
+  return new DataAgentClient({
+    baseUrl,
+    timeoutMs: timeoutSeconds * 1000,
+    version: VERSION,
+    verbose: options.verbose,
+    logger: options.verbose ? line => process.stderr.write(`${line}\n`) : undefined,
+    traceProvider: sessionKey => nextTrace(sessionKey),
+  });
+}
+
 export async function createRuntime(options: CommonOptions): Promise<Runtime> {
   const config = await loadConfig();
   const baseUrl = resolveBaseUrl(options, config);

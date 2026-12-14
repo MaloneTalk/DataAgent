@@ -12,19 +12,45 @@
  * GNU Affero General Public License for more details.
  *
  * You should have received a copy of the GNU Affero General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
 import type { Command } from 'commander';
-import { DATA_QUERY_SKILL } from '../skill/data-query.js';
+import { exitCodeOf, toErrorPayload } from '../errors.js';
+import type { CommonOptions } from '../options.js';
+import { CLI_SKILL_PREFIX, CLI_SKILL_SUFFIX } from '../skill/guide.js';
+import { createPublicClient } from './common.js';
 
 export function registerSkillCommand(program: Command): void {
-  program
+  const skill = program
     .command('skill')
     .description('Print the agent guide for data query workflows')
-    .action(() => {
-      process.stdout.write(
-        DATA_QUERY_SKILL.endsWith('\n') ? DATA_QUERY_SKILL : DATA_QUERY_SKILL + '\n',
+    .option('--base-url <url>', 'DataAgent base URL')
+    .option('--timeout <seconds>', 'request timeout in seconds')
+    .option('--verbose', 'print request details to stderr');
+  skill.action(async () => {
+    const options = skill.opts<CommonOptions>();
+    writeSection(CLI_SKILL_PREFIX);
+    try {
+      const client = await createPublicClient(options);
+      const result = await client.skill();
+      writeSection(result.content);
+      writeSection(CLI_SKILL_SUFFIX);
+    } catch (error) {
+      const payload = toErrorPayload(error);
+      writeSection(
+        `> 服务端问数指南暂不可用（${payload.errorCode}: ${payload.message}）。` +
+          '请检查网络连接和 Base URL 配置，或执行 `data-agent-cli auth login` 检查登录状态；' +
+          '如仍无法恢复，请联系管理员。',
       );
-    });
+      process.exitCode = exitCodeOf(error);
+    }
+  });
+}
+
+function writeSection(text: string): void {
+  const trimmed = text.trim();
+  if (trimmed) {
+    process.stdout.write(`${trimmed}\n\n`);
+  }
 }

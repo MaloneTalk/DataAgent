@@ -140,4 +140,4 @@ Agent 调用时建议使用 `--json`，或确保 stdout 不是 TTY。stdout 输�
 data-agent-cli skill
 ```
 
-该命令无需登录或访问网络，输出认证、工具调用、session 和错误处理指南。工具名与参数以 `tools list` 和 `tools describe <tool-name>` 返回的定义为准。
+该命令从当前配置的 Base URL 获取服务端指南片段，并与 CLI 本地的认证、工具发现、session 和错误处理约定拼接，不需要 PAT，但需要能访问服务。服务端不可用时仍会显示本地部分并提示排查。工具名与参数以 `tools list` 和 `tools describe <tool-name>` 返回的定义为准。

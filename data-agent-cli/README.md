@@ -26,7 +26,7 @@ data-agent-cli auth login
 data-agent-cli auth login --token pat_xxx
 ```
 
-`auth login` 会调用 `GET /agent/health` 校验 Token，成功后把 Token 和 Base URL 保存到本地配置。
+交互式终端会显示当前 Base URL 和脱敏 PAT 前缀，可直接修改或回车保留。`auth login` 会调用 `GET /agent/health` 校验 Token，成功后把 Token 和 Base URL 保存到本地配置。CLI 请求会携带 `X-CLI-Version`，低于服务端最低版本时会被拒绝并提示升级。
 
 ```bash
 data-agent-cli auth status
@@ -71,13 +71,13 @@ printf '{"datasource_id":1}' | data-agent-cli tools call get_domains --input -
 
 ## Agent 指南
 
-输出面向外部 Agent 的 Markdown 使用指南：
+从当前配置的服务端获取面向外部 Agent 的 Markdown 使用指南：
 
 ```bash
 data-agent-cli skill
 ```
 
-指南包含认证检查、工具发现、推荐问数流程、session 处理以及输出与错误约定。
+该命令不需要 PAT，但需要能访问 Base URL，支持 `--base-url`、`--timeout` 和 `--verbose`。认证检查、工具发现、session 与输出约定由 CLI 本地提供，服务端提供推荐问数流程与工具参数说明并拼接输出；服务端不可用时仍会输出本地部分并提示检查登录、网络或联系管理员。
 
 ## Session 与 Trace
 
@@ -125,7 +125,7 @@ TRACEPARENT
 
 Token 优先级：`--token` > 配置文件 > `DATAAGENT_TOKEN`。
 
-`auth login` 使用 `--token`、`DATAAGENT_TOKEN` 或交互输入；不会复用配置中已有 Token。部署到其他地址时使用 `auth login --base-url https://dataagent.example.com --token pat_xxx` 保存服务根地址，不追加 `/api`。配置加载器会填入默认 Base URL，因此建议显式保存地址，不依赖 `DATAAGENT_BASE_URL` 覆盖已加载配置。
+交互式终端执行 `auth login` 时，会显示当前 Base URL 和脱敏后的 PAT 前缀（没有 PAT 时必须输入），回车保留当前值，输入新内容则覆盖。非交互式终端保持 `--token`、`DATAAGENT_TOKEN` 或报错的逻辑，不读取配置中的 Token。部署到其他地址时使用 `auth login --base-url https://dataagent.example.com --token pat_xxx` 保存服务根地址，不追加 `/api`。配置加载器会填入默认 Base URL，因此建议显式保存地址，不依赖 `DATAAGENT_BASE_URL` 覆盖已加载配置。
 
 ## 输出
 

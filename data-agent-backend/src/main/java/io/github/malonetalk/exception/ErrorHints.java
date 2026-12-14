@@ -62,6 +62,13 @@ public final class ErrorHints {
     public static final String SCHEMA_UPGRADE_REQUIRED =
             "请备份数据库并停止后端，执行 sql/migration.sql 后重启服务（参考 docs/getting-started.md）；非管理员请联系维护者。";
 
+    /** 提供 major.minor.patch 格式的 CLI 版本请求头。 */
+    public static final String CLI_VERSION_INVALID =
+            "请提供符合 major.minor.patch 格式的 X-CLI-Version 请求头，或升级 data-agent-cli。";
+
+    /** 升级外部 CLI 后重试。 */
+    public static final String CLI_VERSION_UNSUPPORTED = "请升级 data-agent-cli 到服务端要求的最低版本或更高版本后再重试。";
+
     /** 确认旧数据库任务终止前不启动新查询。 */
     public static final String CONFIRM_DATABASE_TERMINATION =
             "在确认上一次执行已停止前，请勿发起新查询；请联系管理员检查仍在运行的数据库任务。";

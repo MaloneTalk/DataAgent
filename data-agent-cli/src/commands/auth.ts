@@ -17,7 +17,13 @@
 
 import type { Command } from 'commander';
 import { DataAgentClient } from '../client/DataAgentClient.js';
-import { loadConfig, resolveBaseUrl, resolveTimeoutSeconds, saveConfig } from '../config/store.js';
+import {
+  loadConfig,
+  normalizeBaseUrl,
+  resolveBaseUrl,
+  resolveTimeoutSeconds,
+  saveConfig,
+} from '../config/store.js';
 import type { CommonOptions } from '../options.js';
 import {
   expiryWarning,
@@ -27,7 +33,7 @@ import {
   printText,
   warn,
 } from '../output.js';
-import { promptToken } from '../prompt.js';
+import { promptLogin, promptToken } from '../prompt.js';
 import { nextTrace } from '../trace/store.js';
 import { VERSION } from '../version.js';
 import { addCommonOptions, createRuntime } from './common.js';
@@ -39,9 +45,17 @@ export function registerAuthCommands(program: Command): void {
   login.action(async () => {
     const options = login.opts<CommonOptions>();
     const config = await loadConfig();
-    const baseUrl = resolveBaseUrl(options, config);
     const timeoutSeconds = resolveTimeoutSeconds(options, config);
-    const token = options.token ?? process.env.DATAAGENT_TOKEN ?? (await promptToken());
+    let baseUrl = resolveBaseUrl(options, config);
+    let token: string;
+    if (process.stdin.isTTY && process.stdout.isTTY) {
+      const currentToken = options.token ?? process.env.DATAAGENT_TOKEN ?? config.token;
+      const prompted = await promptLogin(baseUrl, currentToken);
+      baseUrl = normalizeBaseUrl(prompted.baseUrl);
+      token = prompted.token;
+    } else {
+      token = options.token ?? process.env.DATAAGENT_TOKEN ?? (await promptToken());
+    }
     const client = new DataAgentClient({
       baseUrl,
       token,
