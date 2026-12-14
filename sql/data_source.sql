@@ -309,6 +309,21 @@ CREATE TABLE IF NOT EXISTS sys_role_permission (
     PRIMARY KEY (role_id, permission_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='角色功能权限';
 
+CREATE TABLE IF NOT EXISTS `role_capability_log` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `role_id` INT NOT NULL COMMENT '角色ID',
+    `operator_name` VARCHAR(64) DEFAULT NULL COMMENT '操作人名称快照',
+    `before_codes` JSON NOT NULL COMMENT '修改前权限点',
+    `after_codes` JSON NOT NULL COMMENT '修改后权限点',
+    `creator_id` BIGINT DEFAULT NULL COMMENT '操作人ID',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '操作时间',
+    `updater_id` BIGINT DEFAULT NULL,
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `is_deleted` TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_role_capability_log_role_time` (`role_id`, `create_time`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='角色功能权限变更日志';
+
 -- CSV import registry (MySQL 5.7). Physical CSV tables live in a separate database.
 CREATE TABLE IF NOT EXISTS `csv_import` (
     `id` CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,

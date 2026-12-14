@@ -19,11 +19,14 @@ package io.github.malonetalk.model.converter;
 
 import io.github.malonetalk.model.bo.ColumnPermissionBo;
 import io.github.malonetalk.model.bo.RoleBo;
+import io.github.malonetalk.model.bo.RoleCapabilityLogBo;
 import io.github.malonetalk.model.bo.TablePermissionBo;
+import io.github.malonetalk.model.po.RoleCapabilityLogPo;
 import io.github.malonetalk.model.po.RoleHiddenColumn;
 import io.github.malonetalk.model.po.RoleTablePermission;
 import io.github.malonetalk.model.po.SysRole;
 import io.github.malonetalk.model.vo.ColumnPermissionResponse;
+import io.github.malonetalk.model.vo.RoleCapabilityLogVo;
 import io.github.malonetalk.model.vo.RoleResponse;
 import io.github.malonetalk.model.vo.TablePermissionResponse;
 import java.util.List;
@@ -36,6 +39,12 @@ import org.mapstruct.Mapping;
 /** 转换角色与数据权限的字段结构；授权校验和持久化由业务服务完成。 */
 @Mapper(componentModel = "spring")
 public interface RoleConverter {
+
+    /** 将审计记录的创建人映射为权限变更操作人。 */
+    @Mapping(target = "operatorId", source = "creatorId")
+    RoleCapabilityLogBo toLogBo(RoleCapabilityLogPo log);
+
+    RoleCapabilityLogVo toVo(RoleCapabilityLogBo log);
 
     /** 将角色业务模型转换为 HTTP 响应。 */
     RoleResponse toVo(RoleBo value);

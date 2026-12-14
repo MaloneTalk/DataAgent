@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -33,6 +34,7 @@ import io.github.malonetalk.aop.PermissionMethodAuthorizer;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
+import io.github.malonetalk.mapper.RoleCapabilityLogMapper;
 import io.github.malonetalk.mapper.RoleCapabilityMapper;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
@@ -47,6 +49,7 @@ import io.github.malonetalk.model.dto.SaveColumnPermissionRequest;
 import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.ColumnInfo;
+import io.github.malonetalk.model.po.RoleCapabilityLogPo;
 import io.github.malonetalk.model.po.RoleHiddenColumn;
 import io.github.malonetalk.model.po.RoleTablePermission;
 import io.github.malonetalk.model.po.SysUserPo;
@@ -81,6 +84,7 @@ class RolePermissionServiceTest {
     private final PermissionService permissions =
             new PermissionServiceImpl(
                     mock(SysUserMapper.class), capabilities, mock(UserConverter.class));
+    private final RoleCapabilityLogMapper capabilityLogs = mock(RoleCapabilityLogMapper.class);
     private final RolePermissionService service =
             new RolePermissionServiceImpl(
                     tableMetadata,
@@ -89,7 +93,8 @@ class RolePermissionServiceTest {
                     tables,
                     columns,
                     roles,
-                    Mappers.getMapper(RoleConverter.class));
+                    Mappers.getMapper(RoleConverter.class),
+                    capabilityLogs);
 
     @Test
     void everyGrantTypeUsesTheSameSuperAdminGuard() {
@@ -135,6 +140,7 @@ class RolePermissionServiceTest {
     void emptyScopeStillRevokesGrants() {
         var actor = UserContextBo.builder().userId(1).superAdmin(true).build();
         when(roles.lockById(2)).thenReturn(2);
+        when(capabilities.selectCodes(2)).thenReturn(List.of("analysis:chat:use"));
         service.saveCapabilities(actor, 2, Set.of());
         service.saveDataScope(actor, 2, new RoleDataScopeDto(1, List.of(), Map.of()));
         verify(capabilities).deleteByRoleId(2);
@@ -171,6 +177,14 @@ class RolePermissionServiceTest {
 
         verify(capabilities).deleteByRoleId(2);
         codes.forEach(code -> verify(capabilities).insert(2, code));
+        verify(capabilityLogs)
+                .insert(
+                        argThat(
+                                (RoleCapabilityLogPo log) ->
+                                        log.getRoleId().equals(2)
+                                                && log.getBeforeCodes().isEmpty()
+                                                && log.getAfterCodes()
+                                                        .equals(codes.stream().sorted().toList())));
     }
 
     @Test
@@ -285,6 +299,53 @@ class RolePermissionServiceTest {
                                 actor, 2, new RoleDataScopeDto(1, List.of(), Map.of())));
 
         verify(tables).deleteByRoleAndDatasource(2, 1);
+        verify(connection).rollback();
+        verify(connection, never()).commit();
+    }
+
+    @Test
+    void unchangedCapabilitiesDoNotWriteOrCreateALog() {
+        var actor = UserContextBo.builder().userId(1).superAdmin(true).build();
+        when(roles.lockById(2)).thenReturn(2);
+        when(capabilities.selectCodes(2)).thenReturn(List.of("analysis:chat:use"));
+
+        service.saveCapabilities(actor, 2, Set.of("analysis:chat:use"));
+
+        verify(capabilities, never()).deleteByRoleId(any());
+        verify(capabilities, never()).insert(any(), any());
+        verifyNoInteractions(capabilityLogs);
+    }
+
+    @Test
+    void capabilityLogFailureRollsBackPermissionChanges() throws Exception {
+        var actor = UserContextBo.builder().userId(1).superAdmin(true).build();
+        when(roles.lockById(2)).thenReturn(2);
+        when(capabilities.selectCodes(2)).thenReturn(List.of("analysis:chat:use"));
+        var dataSource = mock(javax.sql.DataSource.class);
+        var connection = mock(Connection.class);
+        when(dataSource.getConnection()).thenReturn(connection);
+        when(connection.getAutoCommit()).thenReturn(true);
+        doAnswer(
+                        invocation -> {
+                            assertTrue(
+                                    TransactionSynchronizationManager.isActualTransactionActive());
+                            throw new IllegalStateException("Audit insert failed");
+                        })
+                .when(capabilityLogs)
+                .insert(any(RoleCapabilityLogPo.class));
+        var factory = new ProxyFactory(service);
+        factory.addAdvice(
+                new TransactionInterceptor(
+                        new DataSourceTransactionManager(dataSource),
+                        new AnnotationTransactionAttributeSource()));
+        var transactionalService = (RolePermissionService) factory.getProxy();
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> transactionalService.saveCapabilities(actor, 2, Set.of("sys:role:read")));
+
+        verify(capabilities).deleteByRoleId(2);
+        verify(capabilities).insert(2, "sys:role:read");
         verify(connection).rollback();
         verify(connection, never()).commit();
     }

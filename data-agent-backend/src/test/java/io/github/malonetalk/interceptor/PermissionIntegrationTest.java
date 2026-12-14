@@ -21,6 +21,7 @@ import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
@@ -36,6 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.github.malonetalk.agent.impl.AgentServiceImpl;
 import io.github.malonetalk.annotation.LoginRequired;
 import io.github.malonetalk.annotation.RequirePermission;
@@ -184,12 +186,11 @@ class PermissionIntegrationTest {
         var jwt = mock(JwtUtils.class);
         when(jwt.parseUserId("valid")).thenReturn(7);
         var grants = mock(RolePermissionService.class);
+        var capabilities = mock(RoleCapabilityMapper.class);
         var holder = new UserContextHolder();
         var permissions =
                 new PermissionServiceImpl(
-                        users,
-                        mock(RoleCapabilityMapper.class),
-                        Mappers.getMapper(UserConverter.class));
+                        users, capabilities, Mappers.getMapper(UserConverter.class));
         var mvc =
                 MockMvcBuilders.standaloneSetup(
                                 authorize(
@@ -239,7 +240,15 @@ class PermissionIntegrationTest {
                 .andExpect(status().isForbidden());
         mvc.perform(put("/api/sys/role/2/data-scope").content(scopeBody))
                 .andExpect(status().isForbidden());
+        mvc.perform(get("/api/sys/role/2/capability-logs")).andExpect(status().isForbidden());
         verifyNoInteractions(grants);
+
+        when(capabilities.selectCodes(2)).thenReturn(List.of("sys:role:read"));
+        when(grants.getCapabilityLogs(eq(2), any())).thenReturn(new Page<>(1, 20));
+        mvc.perform(get("/api/sys/role/2/capability-logs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items").isArray())
+                .andExpect(jsonPath("$.data.total").value(0));
     }
 
     @Test

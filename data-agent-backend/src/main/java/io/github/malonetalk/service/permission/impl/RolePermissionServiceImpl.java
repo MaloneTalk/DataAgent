@@ -17,26 +17,34 @@
  */
 package io.github.malonetalk.service.permission.impl;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.github.malonetalk.annotation.OperationLog;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
+import io.github.malonetalk.mapper.RoleCapabilityLogMapper;
 import io.github.malonetalk.mapper.RoleCapabilityMapper;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.mapper.SysRoleMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.ColumnPermissionBo;
+import io.github.malonetalk.model.bo.RoleCapabilityLogBo;
 import io.github.malonetalk.model.bo.TablePermissionBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.RoleConverter;
+import io.github.malonetalk.model.dto.BaseBatchQueryDto;
 import io.github.malonetalk.model.dto.RoleDataScopeDto;
 import io.github.malonetalk.model.dto.SaveColumnPermissionRequest;
 import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
+import io.github.malonetalk.model.po.RoleCapabilityLogPo;
 import io.github.malonetalk.model.po.RoleHiddenColumn;
 import io.github.malonetalk.service.permission.RolePermissionService;
+import io.github.malonetalk.utils.PageQueryUtils;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -56,6 +64,23 @@ public class RolePermissionServiceImpl implements RolePermissionService {
     private final RoleHiddenColumnMapper roleHiddenColumnMapper;
     private final SysRoleMapper roleMapper;
     private final RoleConverter converter;
+    private final RoleCapabilityLogMapper capabilityLogs;
+
+    @Override
+    public IPage<RoleCapabilityLogBo> getCapabilityLogs(Integer roleId, BaseBatchQueryDto query) {
+        requireRole(roleId);
+        int current = PageQueryUtils.resolvePage(query.getPage());
+        int size = PageQueryUtils.resolvePageSize(query.getPageSize());
+        return capabilityLogs
+                .selectPage(
+                        new Page<>(current, size),
+                        Wrappers.<RoleCapabilityLogPo>lambdaQuery()
+                                .eq(RoleCapabilityLogPo::getRoleId, roleId)
+                                .orderByDesc(
+                                        RoleCapabilityLogPo::getCreateTime,
+                                        RoleCapabilityLogPo::getId))
+                .convert(converter::toLogBo);
+    }
 
     @Override
     public Set<String> getCapabilities(Integer roleId) {
@@ -88,8 +113,17 @@ public class RolePermissionServiceImpl implements RolePermissionService {
                                 .message("Permission is super-admin only: " + code)
                                 .toException();
                 });
+        Set<String> previous = Set.copyOf(mapper.selectCodes(roleId));
+        if (previous.equals(codes)) return;
+
+        RoleCapabilityLogPo log = new RoleCapabilityLogPo();
+        log.setRoleId(roleId);
+        log.setOperatorName(actor.displayName());
+        log.setBeforeCodes(previous.stream().sorted().toList());
+        log.setAfterCodes(codes.stream().sorted().toList());
         mapper.deleteByRoleId(roleId);
-        codes.forEach(code -> mapper.insert(roleId, code));
+        log.getAfterCodes().forEach(code -> mapper.insert(roleId, code));
+        capabilityLogs.insert(log);
     }
 
     @Override

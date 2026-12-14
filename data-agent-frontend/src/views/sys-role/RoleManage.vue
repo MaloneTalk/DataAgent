@@ -20,6 +20,7 @@
   import { computed, ref, reactive, onMounted } from 'vue';
   import RoleDataScopeDialog from './RoleDataScopeDialog.vue';
   import RoleCapabilitiesDialog from './RoleCapabilitiesDialog.vue';
+  import RoleCapabilityLogDrawer from './RoleCapabilityLogDrawer.vue';
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus';
   import * as sysRoleApi from '@/api/sysRole';
   import type { RoleResponse } from '@/api/sysRole';
@@ -27,6 +28,9 @@
 
   const capabilitiesVisible = ref(false);
   const capabilitiesRoleId = ref<number | null>(null);
+  const logVisible = ref(false);
+  const logRoleId = ref<number | null>(null);
+  const logRoleName = ref('');
 
   const loading = ref(false);
   const roles = ref<RoleResponse[]>([]);
@@ -101,6 +105,12 @@
     permVisible.value = true;
   }
 
+  function openCapabilityLogs(role: RoleResponse) {
+    logRoleId.value = role.id;
+    logRoleName.value = role.name;
+    logVisible.value = true;
+  }
+
   onMounted(reload);
 </script>
 
@@ -125,7 +135,7 @@
           {{ formatDateTime(row.createTime) }}
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="340" align="center" fixed="right">
+      <el-table-column label="操作" width="420" align="center" fixed="right">
         <template #default="{ row }">
           <el-button v-permission="'sys:role:update'" size="small" @click="openEdit(row)">
             编辑
@@ -144,6 +154,7 @@
           <el-button v-permission="'sys:role:grant'" size="small" @click="openPermission(row)">
             数据范围
           </el-button>
+          <el-button size="small" @click="openCapabilityLogs(row)">变更日志</el-button>
           <el-button
             v-permission="'sys:role:delete'"
             size="small"
@@ -157,6 +168,7 @@
     </el-table>
 
     <RoleCapabilitiesDialog v-model="capabilitiesVisible" :role-id="capabilitiesRoleId" />
+    <RoleCapabilityLogDrawer v-model="logVisible" :role-id="logRoleId" :role-name="logRoleName" />
     <!-- Create / Edit dialog -->
     <el-dialog
       v-model="formVisible"

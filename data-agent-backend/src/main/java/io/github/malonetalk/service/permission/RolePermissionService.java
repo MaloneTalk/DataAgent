@@ -17,9 +17,12 @@
  */
 package io.github.malonetalk.service.permission;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.malonetalk.model.bo.ColumnPermissionBo;
+import io.github.malonetalk.model.bo.RoleCapabilityLogBo;
 import io.github.malonetalk.model.bo.TablePermissionBo;
 import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.dto.BaseBatchQueryDto;
 import io.github.malonetalk.model.dto.RoleDataScopeDto;
 import io.github.malonetalk.model.dto.SaveColumnPermissionRequest;
 import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
@@ -28,6 +31,9 @@ import java.util.Set;
 
 /** 角色授权业务契约；实现与事务边界位于 impl 包。 */
 public interface RolePermissionService {
+
+    /** 按操作时间倒序分页查询指定角色的功能权限变更快照。 */
+    IPage<RoleCapabilityLogBo> getCapabilityLogs(Integer roleId, BaseBatchQueryDto query);
 
     /** 先确认角色存在，再返回已授予该角色的功能权限编码集合，供角色授权页面回显。 */
     Set<String> getCapabilities(Integer roleId);
