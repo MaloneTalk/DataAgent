@@ -68,4 +68,14 @@ export const CLI_SKILL_SUFFIX = `## session 规则
   - 4：网络错误或超时
   - 5：服务端错误或工具执行失败
 - 工具执行失败时可能仍是 HTTP 200，需要检查 metadata.errorCode。
-- 不要依赖中文错误文案做逻辑判断，优先使用 errorCode。`;
+- 不要依赖中文错误文案做逻辑判断，优先使用 errorCode。
+
+## 导出 SQL 完整结果为 CSV
+
+需要将只读 SELECT 的完整结果流式保存到本地文件时执行：
+
+~~~bash
+data-agent-cli export --input '{"datasource_id":1,"sql":"SELECT ..."}' --output result.csv
+~~~
+
+CLI 流式接收结果并写入本地文件，不把完整结果输出到终端；查询仍受只读 SQL、表列权限、指标澄清和服务端导出上限约束。`;

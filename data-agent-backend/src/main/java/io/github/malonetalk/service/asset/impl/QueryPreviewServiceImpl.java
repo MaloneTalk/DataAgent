@@ -17,12 +17,12 @@
  */
 package io.github.malonetalk.service.asset.impl;
 
+import io.github.malonetalk.model.bo.PreparedSqlQueryBo;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.converter.ResultPreviewConverter;
 import io.github.malonetalk.model.converter.ResultSnapshotConverter;
-import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.properties.ResultSnapshotProperties;
 import io.github.malonetalk.service.asset.QueryPreviewService;
 import io.github.malonetalk.service.asset.ResultSnapshotService;
@@ -41,11 +41,12 @@ public class QueryPreviewServiceImpl implements QueryPreviewService {
     private final ResultPreviewConverter preview;
 
     @Override
-    public ToolResultBo preview(DatasourcePo datasource, String sql, ToolCallContext context) {
+    public ToolResultBo preview(PreparedSqlQueryBo query, ToolCallContext context) {
+        var datasource = query.datasource();
         var execution =
-                sqlExecution.executeDetailed(
+                sqlExecution.executeAuthorized(
                         datasource,
-                        sql,
+                        query.authorizedSql(),
                         context,
                         properties.getMaxRows(),
                         properties.getMaxBytes());
@@ -56,7 +57,7 @@ public class QueryPreviewServiceImpl implements QueryPreviewService {
                         execution.result(),
                         execution.authorizedColumns());
         var snapshot =
-                converter.querySnapshot(sql, execution.result()).toBuilder()
+                converter.querySnapshot(query.originalSql(), execution.result()).toBuilder()
                         .source(metadata)
                         .build();
         var resultMetadata = converter.toPublicMetadata(metadata);

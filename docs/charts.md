@@ -190,6 +190,10 @@ analysis-results.directory/
 | `analysis-results.max-rows` | `10000` | 查询、Python 快照及表格导出的行数上限，最大可设 `50000` |
 | `analysis-results.max-bytes` | `67108864` | 结果文件大小限制，默认 64 MiB |
 | `analysis-results.python-command` | `python3` | 本机 Python 可执行命令 |
+| `analysis-results.export-chunk-rows` | `100` | 外部 PAT 流式 SQL 导出每批行数 |
+| `analysis-results.export-max-rows` | `1000000` | 外部 PAT 流式 SQL 导出总行数上限 |
+| `analysis-results.export-max-bytes` | `536870912` | 外部 PAT 流式 SQL 导出 NDJSON 总字节数上限，默认 512 MiB |
+| `analysis-results.export-timeout-seconds` | `300` | 外部 PAT 流式 SQL 导出查询超时时间 |
 
 部署和备份需保留完整结果目录，多实例必须共享访问。缺少元信息或行数据文件时需重新查询；读取结果引用不会自动重跑 SQL。
 

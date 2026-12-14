@@ -44,4 +44,20 @@ public class ResultSnapshotProperties {
     private long maxBytes = 64L * 1024 * 1024;
 
     @NotBlank private String pythonCommand = "python3";
+
+    @Min(1)
+    @Max(10_000)
+    private int exportChunkRows = 100;
+
+    @Min(1)
+    @Max(1_000_000)
+    private int exportMaxRows = 1_000_000;
+
+    @Min(1024)
+    @Max(4_294_967_296L)
+    private long exportMaxBytes = 512L * 1024 * 1024;
+
+    @Min(1)
+    @Max(3600)
+    private int exportTimeoutSeconds = 300;
 }

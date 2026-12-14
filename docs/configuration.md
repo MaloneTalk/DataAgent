@@ -239,5 +239,9 @@ export ADMIN_INIT_PASSWORD="你的管理员密码"
 | `analysis-results.max-rows` | `10000` | 查询、Python 快照及表格导出的行数上限，最大可设 `50000` |
 | `analysis-results.max-bytes` | `67108864` | 结果文件大小限制，默认 64 MiB，最大可设 256 MiB |
 | `analysis-results.python-command` | `python3` | Python 可执行命令 |
+| `analysis-results.export-chunk-rows` | `100` | 流式 SQL 导出每批行数，控制单批内存与响应 flush 频率 |
+| `analysis-results.export-max-rows` | `1000000` | 流式 SQL 导出总行数上限，最大可设 `1000000` |
+| `analysis-results.export-max-bytes` | `536870912` | 流式 SQL 导出 NDJSON 总字节数上限，默认 512 MiB |
+| `analysis-results.export-timeout-seconds` | `300` | 流式 SQL 导出查询超时时间 |
 
 快照按会话保存，不自动过期或定时清理；备份需包含整个结果目录。展示限制、下载参数和图表用法见[图表与结果](charts.md)。
