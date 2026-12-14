@@ -153,7 +153,7 @@ public class AgentToolInvoker {
                     continue;
                 }
                 method.setAccessible(true);
-                var tool = new ExposedTool(bean, method, annotation, bindParameters(method));
+                var tool = new ExposedTool(bean, method, annotation, "", bindParameters(method));
                 if (!names.add(tool.name())) {
                     throw new IllegalStateException("Duplicate SDK tool name: " + tool.name());
                 }
@@ -164,7 +164,7 @@ public class AgentToolInvoker {
 
     /** 只适配 SDK 的元信息与返回类型；实际执行和参数绑定继续复用同一个代理调用入口。 */
     private AgentTool sdkTool(ExposedTool tool, ToolExceptionMapper exceptions) {
-        var definition = definition(tool);
+        var definition = definition(tool, tool.tool().description());
         var converter = BeanUtils.instantiateClass(tool.tool().converter());
         return new AgentTool() {
             @Override
@@ -229,10 +229,17 @@ public class AgentToolInvoker {
             throw new IllegalStateException("@RestTool method must also have @Tool: " + method);
         }
         method.setAccessible(true);
+        RestTool restTool = method.getAnnotation(RestTool.class);
         String name = tool.name().isBlank() ? method.getName() : tool.name();
         ExposedTool existing =
                 exposed.putIfAbsent(
-                        name, new ExposedTool(bean, method, tool, bindParameters(method)));
+                        name,
+                        new ExposedTool(
+                                bean,
+                                method,
+                                tool,
+                                restTool == null ? "" : restTool.description(),
+                                bindParameters(method)));
         if (existing != null) {
             throw new IllegalStateException("Duplicate REST tool name: " + name);
         }
@@ -265,6 +272,14 @@ public class AgentToolInvoker {
     }
 
     private AgentToolDefinitionBo definition(ExposedTool tool) {
+        String description =
+                tool.restDescription().isBlank()
+                        ? tool.tool().description()
+                        : tool.restDescription();
+        return definition(tool, description);
+    }
+
+    private AgentToolDefinitionBo definition(ExposedTool tool, String annotatedDescription) {
         Map<String, Object> properties = new LinkedHashMap<>();
         List<String> required = new ArrayList<>();
         Map<String, Object> definitions = new LinkedHashMap<>();
@@ -299,9 +314,7 @@ public class AgentToolInvoker {
         }
 
         String description =
-                tool.tool().description().isBlank()
-                        ? "Tool: " + tool.name()
-                        : tool.tool().description();
+                annotatedDescription.isBlank() ? "Tool: " + tool.name() : annotatedDescription;
         return new AgentToolDefinitionBo(tool.name(), description, parameters);
     }
 
@@ -309,7 +322,11 @@ public class AgentToolInvoker {
             String name, boolean required, Type type, int index, String description) {}
 
     private record ExposedTool(
-            DataAgentTool bean, Method method, Tool tool, List<BoundParameter> parameters) {
+            DataAgentTool bean,
+            Method method,
+            Tool tool,
+            String restDescription,
+            List<BoundParameter> parameters) {
         String name() {
             return tool.name().isBlank() ? method.getName() : tool.name();
         }

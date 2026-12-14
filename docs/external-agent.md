@@ -46,7 +46,7 @@ preview_data
 | `AgentAuthInterceptor` | 校验 `/agent/**` 的 `X-CLI-Version` 和 PAT，加载用户并检查启用状态 |
 | `AgentToolController` | 提供 `/agent/health`、`/agent/tools`、`/agent/tools/{name}`、`/agent/metric-choice` |
 | `AgentPublicController` | 提供无需 PAT 的 `/public/agent/skill` 和 `/public/agent/meta` |
-| `DataAgentTool.restToolMethods()` + `@RestTool` | 声明哪些 `@Tool` 方法同时暴露为 REST 工具 |
+| `DataAgentTool.restToolMethods()` + `@RestTool` | 声明哪些 `@Tool` 方法同时暴露为 REST 工具；`@RestTool(description = ...)` 可提供只描述 REST/CLI 可见能力的对外描述 |
 | `AgentToolInvoker` | 通过 Spring 代理调用工具，保留方法级权限切面，返回 `ToolResultBo` |
 
 工具适配器将工作委托给业务服务。固定权限由 `@RequirePermission` 检查，表列授权和 SQL 校验由 Service 执行；异常统一转换为工具失败结果，`success=false` 不会记成操作成功。
