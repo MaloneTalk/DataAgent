@@ -12,7 +12,7 @@ Data Agent 支持外部 Agent 通过 PAT 调用一组只读数据工具，由调
 | `/public/agent/**` 只读接口 | 无需 PAT，提供 CLI 指南与最低 CLI 版本 |
 | 工具 REST 暴露 | 通过 `@RestTool` 把指定 `@Tool` 方法暴露为 REST 工具 |
 | `data-agent-cli` | npm CLI，负责登录、工具发现、工具调用、session 和 trace |
-| `data-agent-skill` | 可直接复制到外部 Agent Skill 目录的问数指南 |
+| `data-agent-cli skill-template` | 输出可保存到外部 Agent Skill 目录的 `SKILL.md` 内容 |
 
 当前暴露的只读工具：
 
@@ -245,22 +245,15 @@ REST 确认入口为 `POST /agent/metric-choice`，请求体 `{"metricKey":"aver
 
 ## 6. 安装 Skill
 
-`data-agent-skill/` 是可直接复制到外部 Agent Skill 存储目录的文件夹，其中 `SKILL.md` 包含：
-
-- CLI 安装与 PAT 配置
-- 适用场景
-- 基本使用方法
-- 推荐问数流程
-- 如何通过 `data-agent-cli skill` 从当前服务获取更详细说明（无需 PAT，但需要能访问已配置的 Base URL）
-- session、输出和退出码约定
-
-复制方式：
+外部 Agent Skill 的 `SKILL.md` 由 `data-agent-cli` 内置输出，不再维护独立目录：
 
 ```bash
-cp -R data-agent-skill <your-agent-skill-directory>/
+data-agent-cli skill-template
 ```
 
-不同 Agent 的 Skill 目录不同，请参考对应 Agent 的文档。复制后 Agent 可以通过 `data-agent-cli skill` 获取完整指南，通过 `data-agent-cli tools list` 和 `data-agent-cli tools describe` 获取当前工具定义。
+该命令不需要登录或访问网络，输出内容包含 `author: MaloneTalk`、`version: 1.0.3` 等元信息、触发场景、缺少 CLI 时先征询用户是否允许 npm 全局安装，以及调用 `data-agent-cli skill` 获取完整认证、工具发现、问数流程、参数规则、session 和错误处理指南的说明。
+
+不同 Agent 的 Skill 目录不同（Claude Code、Codex、Cursor、OpenCode 等），请按对应 Agent 约定将输出保存为 `data-query/SKILL.md`。如果已有旧版本同名 Skill，应按元信息识别并更新现有文件，不要新建重复 Skill。保存后 Agent 可以通过 `data-agent-cli skill` 获取当前服务端指南，通过 `data-agent-cli tools list` 和 `data-agent-cli tools describe` 获取当前工具定义。
 
 ## 7. Session 与 Trace
 

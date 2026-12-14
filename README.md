@@ -1,6 +1,8 @@
 # Data Agent
 
 > An LLM-powered data query agent that maps business language to data through a semantic layer.
+>
+> 推荐通过外部 Agent 接入使用，该接入方式目前仍在测试中，欢迎反馈问题与建议。[查看外部 Agent 接入与安装提示词](#external-agent-prompt)。
 
 **Data Agent** 是一个面向业务人员的自然语言数据分析智能体：你用中文提问，它把问题理解成 SQL 或 Python 分析代码、执行查询与统计计算，并以流式对话的方式把结果与分析返回给你。它内置**语义层**，把"业务语言"映射到"数据表示"，让 LLM 真正"懂业务"。
 
@@ -34,7 +36,7 @@
 - **资产与数据证据**：内置报表、CSV 导出与数据证据视图，记录回答涉及的 SQL、指标、Python 执行及表列来源。
 - **Skill 系统**：从文件系统 / Git / Nacos 多源加载可复用的查询流程（"已验证查询模式"）。
 - **MCP 配置管理（开发中）**：提供外部 MCP Server 的配置增删改查与启停状态管理；当前尚未将外部 MCP 工具接入 Agent 工具箱。
-- **外部 Agent 接入**：可直接通过 npm 安装 `data-agent-cli`，并提供可直接复制到 Claude Code、Codex、Cursor、OpenCode 等 Skill 目录的 `data-agent-skill/`。
+- **外部 Agent 接入**：可直接通过 npm 安装 `data-agent-cli`，并通过 `data-agent-cli skill-template` 输出可保存到 Claude Code、Codex、Cursor、OpenCode 等 Skill 目录的 `SKILL.md`。
 - **可观测性（OpenTelemetry）**：HTTP、Agent、LLM、工具与 JDBC 调用统一走 OTel trace；标准 OTLP 导出，可接入任意 OTel 后端（Jaeger / Tempo / SigNoz / Langfuse 等），仓库自带 Grafana LGTM 本地示例。
 
 ## 💡 核心设计
@@ -89,7 +91,7 @@ Data Agent 支持面向外部 Agent 的只读接入：
 - 用户在「API 访问令牌」页面（`/settings/tokens`）创建 PAT
 - 通过 `/agent/health`、`/agent/tools`、`/agent/tools/{name}` 调用只读工具
 - 使用 `data-agent-cli` 完成登录、工具发现和工具调用
-- 将 `data-agent-skill/` 复制到外部 Agent 的 Skill 存储目录，即可安装问数 Skill
+- 通过 `data-agent-cli skill-template` 获取 `SKILL.md` 内容并保存到外部 Agent 的 Skill 目录，即可安装问数 Skill
 
 ```bash
 npm install -g @malone-talk/data-agent-cli
@@ -98,10 +100,16 @@ data-agent-cli tools list
 data-agent-cli skill
 ```
 
-外部 Agent 可按自身约定复制 Skill：
+<a id="external-agent-prompt"></a>
 
-```bash
-cp -R data-agent-skill <your-agent-skill-directory>/
+可将下面这段提示词发送给外部 Agent 完成 Skill 安装或升级：
+
+```text
+请先检查你自身的 Skill 目录中是否已有 DataAgent 问数 Skill（如 `data-query/SKILL.md`，可通过元信息中的 `author: MaloneTalk` 识别）：
+1. 如果环境中没有 data-agent-cli，请先询问我是否允许执行 `npm install -g @malone-talk/data-agent-cli`，得到允许后再安装；未得到允许时等待我自行安装，不要擅自安装。
+2. 执行 `data-agent-cli skill-template` 获取最新版 SKILL.md 内容（元信息包含 author 和 version）。
+3. 如果已有旧版本的 `data-query/SKILL.md`，请更新现有 SKILL.md 而不是新建另一个 Skill；如果不存在，则按你自身的 Skill 目录约定（例如 Claude Code、Codex、Cursor、OpenCode 的对应目录）创建 `data-query/SKILL.md`。不要创建重复的 data-query Skill。
+4. 保存或更新后，请按该 Skill 的说明继续使用。
 ```
 
 当前对外暴露 `get_datasources`、`get_domains`、`get_tables`、`get_table_schema`、`get_metric_caliber` 和 `preview_data` 这 6 个只读工具。查询只展示最多 100 行预览，完整有界结果保存为 `result_id`。内置聊天可继续调用 Python 分析或 CSV 导出，结果上限由配置控制；这两个工具不对 REST / CLI 开放。完整说明见 [docs/external-agent.md](docs/external-agent.md)。

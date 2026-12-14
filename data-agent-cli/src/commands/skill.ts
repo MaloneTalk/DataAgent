@@ -20,6 +20,7 @@ import { loadConfig } from '../config/store.js';
 import { ExitCode, exitCodeOf, toErrorPayload } from '../errors.js';
 import type { CommonOptions } from '../options.js';
 import { CLI_SKILL_PREFIX, CLI_SKILL_SUFFIX } from '../skill/guide.js';
+import { AGENT_SKILL_TEMPLATE } from '../skill/template.js';
 import { createPublicClient } from './common.js';
 
 export function registerSkillCommand(program: Command): void {
@@ -57,6 +58,13 @@ export function registerSkillCommand(program: Command): void {
       process.exitCode = exitCodeOf(error);
     }
   });
+
+  program
+    .command('skill-template')
+    .description('Print SKILL.md content for installing the DataAgent agent skill')
+    .action(() => {
+      process.stdout.write(AGENT_SKILL_TEMPLATE);
+    });
 }
 
 function writeSection(text: string): void {

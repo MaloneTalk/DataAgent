@@ -17,4 +17,4 @@
 | 本地检查、CI 与提交 | [开发与提交](contributing.md) |
 | 了解前端结构与命令 | [前端说明](../data-agent-frontend/README.md) |
 
-代码目录：`data-agent-backend` 为后端，`data-agent-frontend` 为前端，`data-agent-cli` 为 CLI；`skills` 为后端 Skill，`data-agent-skill` 为外部 Agent Skill。数据库脚本在 `sql`，容器部署配置在 `docker`。
+代码目录：`data-agent-backend` 为后端，`data-agent-frontend` 为前端，`data-agent-cli` 为 CLI；`skills` 为后端 Skill，外部 Agent Skill 模板由 `data-agent-cli skill-template` 输出。数据库脚本在 `sql`，容器部署配置在 `docker`。

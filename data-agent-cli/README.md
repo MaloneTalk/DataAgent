@@ -79,6 +79,14 @@ data-agent-cli skill
 
 该命令需要本地先完成登录（或设置 `DATAAGENT_TOKEN`），否则会提示 Agent 向用户询问 Base URL 和 PAT 并执行 `auth login --base-url <url> --token <pat>`；公开指南接口本身不校验 PAT，但需要能访问 Base URL，支持 `--base-url`、`--timeout` 和 `--verbose`。认证检查、工具发现、session 与输出约定由 CLI 本地提供，服务端提供推荐问数流程与工具参数说明并拼接输出；登录后服务端不可用时仍会输出本地部分并提示检查网络或联系管理员。
 
+输出可保存到外部 Agent Skill 目录的 `SKILL.md` 模板：
+
+```bash
+data-agent-cli skill-template
+```
+
+该命令不需要登录或访问网络。
+
 ## Session 与 Trace
 
 通过 `--session-id` 让多次调用属于同一个业务会话：
