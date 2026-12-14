@@ -25,6 +25,7 @@ import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.properties.ResultSnapshotProperties;
 import io.github.malonetalk.service.sql.SqlExecutionService;
 import io.github.malonetalk.service.sql.SqlExportService;
+import io.github.malonetalk.utils.LogValueUtils;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
@@ -32,11 +33,14 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class SqlExportServiceImpl implements SqlExportService {
     private final SqlExecutionService sqlExecution;
     private final ResultSnapshotProperties properties;
@@ -44,6 +48,7 @@ public class SqlExportServiceImpl implements SqlExportService {
 
     @Override
     public void stream(PreparedSqlQueryBo query, ToolCallContext context, OutputStream output) {
+        long startedAt = System.nanoTime();
         NdjsonStreamWriter writer =
                 new NdjsonStreamWriter(objectMapper, output, properties.getExportMaxBytes());
         sqlExecution.streamAuthorized(
@@ -65,6 +70,15 @@ public class SqlExportServiceImpl implements SqlExportService {
             writer.writeMeta(List.of());
         }
         writer.writeEnd();
+        log.info(
+                "operation=agent.sql.export outcome=completed userId={} sessionId={}"
+                        + " datasourceId={} rowCount={} bytes={} durationMs={}",
+                LogValueUtils.identifier(context.userId()),
+                LogValueUtils.identifier(context.sessionId()),
+                LogValueUtils.identifier(query.datasource().getId()),
+                writer.rowCount(),
+                writer.writtenBytes(),
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt));
     }
 
     private List<List<Object>> convertRows(List<List<Object>> rows) {
@@ -106,6 +120,14 @@ public class SqlExportServiceImpl implements SqlExportService {
 
         private boolean metaWritten() {
             return metaWritten;
+        }
+
+        private int rowCount() {
+            return rowCount;
+        }
+
+        private long writtenBytes() {
+            return writtenBytes;
         }
 
         private void writeMeta(List<String> columns) {
@@ -155,8 +177,9 @@ public class SqlExportServiceImpl implements SqlExportService {
                 output.write('\n');
                 output.flush();
             } catch (IOException exception) {
-                throw BusinessErrorBuilder.forType(ErrorType.OPERATION_FAILED)
-                        .message("Failed to stream export result.")
+                // 客户端断连或中途关闭响应流属于可预期的流式取消，不按服务端故障记录 ERROR 堆栈。
+                throw BusinessErrorBuilder.forType(ErrorType.REQUEST_CANCELLED)
+                        .message("Export stream was interrupted by the client.")
                         .cause(exception)
                         .toException();
             }
