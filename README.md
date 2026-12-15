@@ -2,7 +2,7 @@
 
 > An LLM-powered data query agent that maps business language to data through a semantic layer.
 >
-> 推荐通过外部 Agent 接入使用，该接入方式目前仍在测试中，欢迎反馈问题与建议。[查看外部 Agent 接入与安装提示词](#external-agent-prompt)。
+> 推荐通过外部 Agent 接入使用，该接入方式目前仍在测试中，欢迎反馈问题与建议。
 
 **Data Agent** 是一个面向业务人员的自然语言数据分析智能体：你用中文提问，它把问题理解成 SQL 或 Python 分析代码、执行查询与统计计算，并以流式对话的方式把结果与分析返回给你。它内置**语义层**，把"业务语言"映射到"数据表示"，让 LLM 真正"懂业务"。
 
@@ -14,6 +14,68 @@
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/MaloneTalk/DataAgent)
 
 > **项目状态**：由于开发时间有限，项目仍在持续打磨中，部分功能与文档可能尚未完善。开发者会持续迭代，同时也非常期待社区的参与——欢迎提交 Issue 与 PR。
+
+## 🚀 快速开始
+
+> 完整配置、源码运行与本地构建方式见 [docs/getting-started.md](docs/getting-started.md)。
+
+### Docker Compose 部署
+
+无需克隆仓库，下载单文件 Compose 配置即可：
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/MaloneTalk/DataAgent/main/docker/docker-compose.yml
+```
+
+在同目录创建 `.env`，至少配置模型 API Key；生产环境建议同时设置 `JWT_SECRET` 和管理员密码。完整配置项见 [`docker/.env.example`](docker/.env.example)，也可以直接下载示例后重命名为 `.env` 再编辑：
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/MaloneTalk/DataAgent/main/docker/.env.example
+mv .env.example .env
+```
+
+或者先写入最小配置：
+
+```bash
+cat > .env <<'EOF'
+IO_GITHUB_MALONETALK_MODEL_API_KEY=你的模型 API Key
+IO_GITHUB_MALONETALK_MODEL_PROVIDER=openai
+IO_GITHUB_MALONETALK_MODEL_NAME=deepseek-v4-flash
+IO_GITHUB_MALONETALK_MODEL_BASE_URL=https://api.deepseek.com
+JWT_SECRET=至少32字节的随机字符串
+ADMIN_INIT_PASSWORD=你的管理员初始密码
+EOF
+```
+
+启动服务：
+
+```bash
+docker compose up -d
+```
+
+首次启动会拉取 `ghcr.io/malonetalk/data-agent-{mysql,backend,frontend}` 镜像（默认 `dev`），并由 MySQL 镜像在全新数据卷上初始化数据库；已有数据卷升级请按文档手动执行 `sql/migration.sql`。镜像版本可通过 `BACKEND_IMAGE_TAG`、`FRONTEND_IMAGE_TAG`、`MYSQL_IMAGE_TAG` 固定，例如 `latest` 或具体版本号。
+
+> 产品基础功能仍在快速迭代中，因此默认拉取 `dev` 镜像；1.0.0 正式发布后，默认镜像将切换为 `latest`。
+
+- 前端：http://localhost:3000
+- 后端：http://localhost:8080
+- 管理员账号：`admin` / `ADMIN_INIT_PASSWORD`（未设置时为 `admin`）
+
+登录后先在「数据源管理」接入并激活业务库（新建数据源默认禁用），在「语义管理」同步表或普通视图并维护指标口径，然后在聊天页提问。例如：*"上个月各区域销售额是多少？请用柱状图展示。"* 权限配置见[权限说明](docs/permissions.md)，数据源与语义配置见[配置文档](docs/configuration.md)与[语义层指南](docs/semantic-layer.md)。
+
+#### DataAgent SKILL
+
+本地 Agent 安装好 Skill 和 CLI 后，将 Data Agent 服务通过 Docker Compose 或其他方式部署在本机、内网其他机器或远程服务器上（不建议直接部署在公网），登录前端页面创建用户 PAT，即可通过本地 Agent 进行问数操作。
+
+可将下面这段提示词发送给其他 Agent （比如 OpenCode、Codex 等等）来完成 DataAgent Skill 安装或升级：
+
+```text
+请先检查你自身的 Skill 目录中是否已有 DataAgent 问数 Skill（如 `data-query/SKILL.md`，可通过元信息中的 `author: MaloneTalk` 识别）：
+1. 如果环境中没有 data-agent-cli，请先询问我是否允许执行 `npm install -g @malone-talk/data-agent-cli`，得到允许后再安装；未得到允许时等待我自行安装，不要擅自安装。
+2. 执行 `data-agent-cli skill-template` 获取最新版 SKILL.md 内容（元信息包含 author 和 version）。
+3. 如果已有旧版本的 `data-query/SKILL.md`，请更新现有 SKILL.md 而不是新建另一个 Skill；如果不存在，则按你自身的 Skill 目录约定（例如 Codex、Cursor、OpenCode 的对应目录）创建 `data-query/SKILL.md`。不要创建重复的 data-query Skill。
+4. 保存或更新后，请按该 Skill 的说明继续使用。
+```
 
 ## ✨ 特性
 
@@ -36,7 +98,7 @@
 - **资产与数据证据**：内置报表、CSV 导出与数据证据视图，记录回答涉及的 SQL、指标、Python 执行及表列来源。
 - **Skill 系统**：从文件系统 / Git / Nacos 多源加载可复用的查询流程（"已验证查询模式"）。
 - **MCP 配置管理（开发中）**：提供外部 MCP Server 的配置增删改查与启停状态管理；当前尚未将外部 MCP 工具接入 Agent 工具箱。
-- **外部 Agent 接入**：可直接通过 npm 安装 `data-agent-cli`，并通过 `data-agent-cli skill-template` 输出可保存到 Claude Code、Codex、Cursor、OpenCode 等 Skill 目录的 `SKILL.md`。
+- **外部 Agent 接入**：本地 Agent 安装 CLI 与 DataAgent Skill 后，将服务通过 Docker Compose 或其他方式部署在本机、内网或远程环境（不建议部署在公网），登录前端创建用户 PAT 后即可通过本地 Agent 问数；CLI 可直接通过 npm 安装 `data-agent-cli`，并通过 `data-agent-cli skill-template` 输出可保存到 Codex、Cursor、OpenCode 等 Skill 目录的 `SKILL.md`。
 - **可观测性（OpenTelemetry）**：HTTP、Agent、LLM、工具与 JDBC 调用统一走 OTel trace；标准 OTLP 导出，可接入任意 OTel 后端（Jaeger / Tempo / SigNoz / Langfuse 等），仓库自带 Grafana LGTM 本地示例。
 
 ## 💡 核心设计
@@ -82,75 +144,22 @@
 - 应用日志不落库，默认只写控制台；Logback 关联 traceId/spanId，日志、指标和链路可分别开启标准 OTLP/HTTP 导出。
 - 仓库自带 `docker/observability/docker-compose.yml`（Grafana LGTM）作为本地示例，一条命令即可查看 trace/metrics/logs。
 
+仓库内启动观测栈：
+
+```bash
+docker compose -f docker/observability/docker-compose.yml up -d
+```
+
+仅下载部署时，先启动主栈，再执行：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/MaloneTalk/DataAgent/main/docker/observability/docker-compose.yml -o docker-compose.observability.yml
+docker compose -f docker-compose.observability.yml up -d
+```
+
+在 `.env` 中开启 `TRACING_OTLP_EXPORT_ENABLED`、`METRICS_OTLP_EXPORT_ENABLED`、`LOGS_OTLP_EXPORT_ENABLED`（配置示例见 `docker/.env.example`）并重建后端后，可访问 Grafana：http://localhost:3001（默认 `admin` / `admin`）。
+
 详见 [docs/observability.md](docs/observability.md)。
-
-## 🤖 外部 Agent 接入
-
-Data Agent 支持面向外部 Agent 的只读接入：
-
-- 用户在「API 访问令牌」页面（`/settings/tokens`）创建 PAT
-- 通过 `/agent/health`、`/agent/tools`、`/agent/tools/{name}` 调用只读工具
-- 使用 `data-agent-cli` 完成版本检查、登录、工具发现和工具调用
-- 使用 `data-agent-cli export-result` 将已有未截断快照导出为本地 CSV，再在本地使用 Python 脚本分析
-- 通过 `data-agent-cli skill-template` 获取 `SKILL.md` 内容并保存到外部 Agent 的 Skill 目录，即可安装问数 Skill
-
-```bash
-npm install -g @malone-talk/data-agent-cli
-data-agent-cli check-update
-data-agent-cli auth login --token pat_xxx
-data-agent-cli tools list
-data-agent-cli skill
-```
-
-<a id="external-agent-prompt"></a>
-
-可将下面这段提示词发送给外部 Agent 完成 Skill 安装或升级：
-
-```text
-请先检查你自身的 Skill 目录中是否已有 DataAgent 问数 Skill（如 `data-query/SKILL.md`，可通过元信息中的 `author: MaloneTalk` 识别）：
-1. 如果环境中没有 data-agent-cli，请先询问我是否允许执行 `npm install -g @malone-talk/data-agent-cli`，得到允许后再安装；未得到允许时等待我自行安装，不要擅自安装。
-2. 执行 `data-agent-cli skill-template` 获取最新版 SKILL.md 内容（元信息包含 author 和 version）。
-3. 如果已有旧版本的 `data-query/SKILL.md`，请更新现有 SKILL.md 而不是新建另一个 Skill；如果不存在，则按你自身的 Skill 目录约定（例如 Claude Code、Codex、Cursor、OpenCode 的对应目录）创建 `data-query/SKILL.md`。不要创建重复的 data-query Skill。
-4. 保存或更新后，请按该 Skill 的说明继续使用。
-```
-
-当前对外暴露的只读工具和参数以 `data-agent-cli tools list` / `tools describe` 返回为准。`preview_data` 文本只展示最多 100 行预览，完整有界结果保存为 `result_id`；未截断快照可通过 `data-agent-cli export-result` 按相同会话导出 CSV，并在外部 Agent 本地使用 Python 脚本分析。完整说明见 [docs/external-agent.md](docs/external-agent.md)。
-
-## 🚀 快速开始
-
-> Docker 与手动搭建步骤见 [docs/getting-started.md](docs/getting-started.md)。以下命令使用 Bash；Windows PowerShell 的环境变量写法见该文档。
-
-**前置依赖**：JDK 17+、Maven 3.9+、Node.js 22（≥ 22.13）与 npm、MySQL 8（Docker 示例版本）。Python 分析另需后端运行环境提供 `python3` 及 pandas、numpy、scipy。
-
-```bash
-# 1. 建元数据库并初始化表结构
-mysql -u root -p -e "CREATE DATABASE data_agent CHARACTER SET utf8mb4;"
-mysql -u root -p data_agent < sql/data_source.sql
-
-# 2. 配置首启必需环境变量
-export ADMIN_INIT_PASSWORD="你的管理员初始密码"
-export IO_GITHUB_MALONETALK_MODEL_API_KEY="你的模型 API Key"
-
-# 可选：默认走 OpenAI 兼容接口，application.properties 当前示例指向 DeepSeek
-export IO_GITHUB_MALONETALK_MODEL_PROVIDER="openai"
-export IO_GITHUB_MALONETALK_MODEL_NAME="deepseek-v4-flash"
-export IO_GITHUB_MALONETALK_MODEL_BASE_URL="https://api.deepseek.com"
-
-# 3. 启动后端（默认端口 8080）
-cd data-agent-backend
-mvn spring-boot:run "-Dspring-boot.run.arguments=--io.github.malonetalk.skill.filesystem[0].path=../skills"
-
-# 4. 另开终端，从仓库根目录启动前端（默认端口 3000）
-cd data-agent-frontend
-npm ci
-npm run dev
-```
-
-数据库初始化与更新步骤见[准备元数据库](docs/getting-started.md#2-准备元数据库)，指标配置示例见[语义层指南](docs/semantic-layer.md)。
-
-浏览器打开 http://localhost:3000 ，使用 `admin` / `ADMIN_INIT_PASSWORD` 登录后，先在「数据源管理」接入并激活业务库（新建数据源默认禁用），在「语义管理」同步表或普通视图并维护表/列/指标口径，再到聊天框用自然语言提问，例如：*"上个月各区域销售额是多少？请用柱状图展示。"* 用户与角色入口在「系统管理」。
-
-新会话由后端创建，再用返回的会话 ID 发起 SSE 请求。聊天页顶部可选择数据源，留空时使用全部可访问的启用数据源；反问续接沿用原范围，详见[会话协议](docs/architecture.md#会话与数据源协议)。普通用户需先获得功能权限和表列授权，配置步骤见[权限说明](docs/permissions.md)。
 
 ## 📚 文档
 

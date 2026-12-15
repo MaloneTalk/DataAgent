@@ -51,5 +51,5 @@ docs/
 AGENTS.md
 LICENSE
 
-# SQL files (通过 volume 挂载，不需要复制)
-sql/
+# SQL files (data_source.sql is copied into the MySQL init image)
+sql/migration.sql

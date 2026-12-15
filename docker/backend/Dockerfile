@@ -1,5 +1,5 @@
 # Stage 1: Build (使用 maven 镜像，自带 Maven)
-FROM maven:3.9-eclipse-temurin-17 AS builder
+FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-17 AS builder
 
 WORKDIR /app
 

@@ -1,0 +1,21 @@
+# 本地开发用：从仓库源码构建镜像，覆盖 docker-compose.yml 中的远程镜像。
+# 用法：
+#   docker compose -f docker/docker-compose.yml -f docker/docker-compose.build.yml up -d --build
+
+services:
+  mysql:
+    build:
+      context: ..
+      dockerfile: docker/mysql/Dockerfile
+
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/backend/Dockerfile
+      # 构建阶段共享宿主机网络
+      network: host
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: docker/frontend/Dockerfile

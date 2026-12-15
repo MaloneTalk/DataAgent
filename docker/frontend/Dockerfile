@@ -1,16 +1,19 @@
 # Stage 1: Build
-FROM node:22-alpine AS builder
+FROM --platform=$BUILDPLATFORM node:22-alpine AS builder
 
 WORKDIR /app
 
 # 直接安装 pnpm（不使用 corepack；项目 pnpm-workspace.yaml 用了 allowBuilds，需 pnpm 11）
 RUN npm install -g pnpm@11.24.0
 
-# 先复制所有源代码（.dockerignore 会排除不需要的文件）
-COPY data-agent-frontend/ .
+# 先复制依赖清单，利用层缓存
+COPY data-agent-frontend/package.json data-agent-frontend/pnpm-lock.yaml data-agent-frontend/pnpm-workspace.yaml ./
 
-# 再安装依赖
+# 安装依赖
 RUN pnpm install --frozen-lockfile
+
+# 复制源代码（.dockerignore 会排除不需要的文件）
+COPY data-agent-frontend/ .
 
 # Build the application (跳过类型检查，直接打包)
 RUN pnpm vite build

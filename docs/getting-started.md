@@ -2,7 +2,7 @@
 
 本文带你从零把 Data Agent 跑起来，并在前端用自然语言提第一个问题。预计耗时 10–20 分钟。
 
-## 方式一：Docker 启动（推荐）
+## 方式一：Docker Compose 部署（推荐）
 
 最快的方式，自动搭建 MySQL、后端、前端。
 
@@ -48,17 +48,30 @@ ADMIN_INIT_PASSWORD=
 ### 启动
 
 ```bash
-docker compose -f docker/docker-compose.yml up -d --build
+docker compose -f docker/docker-compose.yml up -d
 ```
 
 首次启动会自动：
 
-- 构建后端/前端镜像
-- 下载 MySQL 镜像
-- 在全新 MySQL 数据卷上执行 `sql/data_source.sql` 初始化数据库；已有数据卷需手动执行 `sql/migration.sql`
+- 拉取 MySQL、后端、前端官方镜像（`ghcr.io/malonetalk/data-agent-*`）
+- 由 MySQL 镜像内置的 `data_source.sql` 在全新数据卷上初始化数据库；已有数据卷需手动执行 `sql/migration.sql`
 - 启动所有服务
 
-修改 `docker/.env` 后执行 `docker compose -f docker/docker-compose.yml up -d`，重新创建受影响的容器；修改代码或镜像内的 Skill 后增加 `--build`。`restart` 不会更新容器环境变量。
+镜像默认使用 `dev`，可通过 `BACKEND_IMAGE_TAG`、`FRONTEND_IMAGE_TAG`、`MYSQL_IMAGE_TAG` 固定到具体版本或 `latest`。也可以只下载 `docker/docker-compose.yml`，在同目录 `.env` 中配置环境变量后直接执行 `docker compose up -d`，无需克隆仓库。
+
+> 产品基础功能仍在快速迭代中，因此默认拉取 `dev` 镜像；1.0.0 正式发布后，默认镜像将切换为 `latest`。
+
+修改 `docker/.env` 后执行 `docker compose -f docker/docker-compose.yml up -d`，重新创建受影响的容器。
+
+### 从源码构建镜像（开发）
+
+需要基于本地代码构建镜像时，使用构建覆盖文件：
+
+```bash
+docker compose -f docker/docker-compose.yml -f docker/docker-compose.build.yml up -d --build
+```
+
+`restart` 不会更新容器环境变量。
 
 ### 访问
 
@@ -66,7 +79,7 @@ docker compose -f docker/docker-compose.yml up -d --build
 - **后端**: http://localhost:8080
 - **管理员账号**: `admin` / `admin`（或你设置的 `ADMIN_INIT_PASSWORD`）
 
-仓库当前后端镜像只安装 Java 运行时，未安装 Python。需要 `execute_python` 时，需在后端运行环境补齐 `python3`、pandas、numpy、scipy。
+后端镜像已安装 Python 运行时及 pandas、numpy、scipy、openpyxl，可直接使用 `execute_python`。
 
 ### 可观测性（可选）
 
@@ -79,16 +92,16 @@ docker compose -f docker/observability/docker-compose.yml up -d
 在 `docker/.env` 中把 `TRACING_OTLP_EXPORT_ENABLED`、`METRICS_OTLP_EXPORT_ENABLED`、`LOGS_OTLP_EXPORT_ENABLED` 设为 `true`，然后重建并重启后端：
 
 ```bash
-docker compose -f docker/docker-compose.yml up -d --build backend
+docker compose -f docker/docker-compose.yml up -d backend
 ```
 
 Grafana：http://localhost:3001（`admin` / `admin`），在 Explore 中分别查看 Tempo（trace）、Prometheus（metrics）、Loki（logs）。这只是本地示例——导出走标准 OTLP/HTTP，也可以直接把 endpoint 指向 Jaeger、SigNoz、Langfuse 等任意 OTel 后端。详见 [observability.md](observability.md)。
 
 ---
 
-## 方式二：手动搭建
+## 方式二：源码运行
 
-适合开发调试或不想用 Docker 的场景。
+适合开发调试或只想直接运行源码的场景。
 
 ### 1. 前置依赖
 

@@ -1,8 +1,12 @@
 {
   "name": "data-agent-frontend",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.9.0-dev",
+  "description": "Web frontend for DataAgent.",
   "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "test": "node --test",
     "dev": "vite",
@@ -39,5 +43,33 @@
     "vite-plugin-eslint": "^1.8.1",
     "vue-eslint-parser": "^10.4.0",
     "vue-tsc": "^2.2.0"
+  },
+  "license": "AGPL-3.0-or-later",
+  "author": {
+    "name": "MaloneTalk",
+    "url": "https://github.com/MaloneTalk"
+  },
+  "contributors": [
+    {
+      "name": "lzq",
+      "url": "https://github.com/lzq986"
+    },
+    {
+      "name": "VLSMB",
+      "url": "https://github.com/VLSMB"
+    },
+    {
+      "name": "mengnankkkk",
+      "url": "https://github.com/mengnankkkk"
+    }
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MaloneTalk/DataAgent.git",
+    "directory": "data-agent-frontend"
+  },
+  "homepage": "https://github.com/MaloneTalk/DataAgent",
+  "bugs": {
+    "url": "https://github.com/MaloneTalk/DataAgent/issues"
   }
 }

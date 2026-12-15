@@ -279,7 +279,7 @@ data-agent-cli skill-template
 
 该命令不需要登录或访问网络，输出内容包含 `author: MaloneTalk`、`version`（取当前 CLI `package.json` 版本）等元信息、触发场景、缺少 CLI 时先征询用户是否允许 npm 全局安装，以及调用 `data-agent-cli skill` 获取完整认证、工具发现、问数流程、参数规则、session 和错误处理指南的说明。
 
-不同 Agent 的 Skill 目录不同（Claude Code、Codex、Cursor、OpenCode 等），请按对应 Agent 约定将输出保存为 `data-query/SKILL.md`。如果已有旧版本同名 Skill，应按元信息识别并更新现有文件，不要新建重复 Skill。保存后 Agent 可以通过 `data-agent-cli skill` 获取当前服务端指南，通过 `data-agent-cli tools list` 和 `data-agent-cli tools describe` 获取当前工具定义。
+不同 Agent 的 Skill 目录不同（Codex、Cursor、OpenCode 等），请按对应 Agent 约定将输出保存为 `data-query/SKILL.md`。如果已有旧版本同名 Skill，应按元信息识别并更新现有文件，不要新建重复 Skill。保存后 Agent 可以通过 `data-agent-cli skill` 获取当前服务端指南，通过 `data-agent-cli tools list` 和 `data-agent-cli tools describe` 获取当前工具定义。
 
 ## 7. Session 与 Trace
 
