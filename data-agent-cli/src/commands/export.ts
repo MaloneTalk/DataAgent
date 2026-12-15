@@ -40,17 +40,7 @@ interface ExportSummary {
 
 export function registerExportCommand(program: Command): void {
   const command = addCommonOptions(
-    program
-      .command('export')
-      .description('Stream full SQL query results to a local CSV file for local analysis'),
-  );
-  command.addHelpText(
-    'after',
-    [
-      '',
-      'Use preview_data for a 100-row preview; use export to stream complete SELECT rows within server limits.',
-      'Write and run a local Python script against the exported CSV for analysis instead of printing full data.',
-    ].join('\n'),
+    program.command('export').description('Stream SQL query results to a local CSV file'),
   );
   command.requiredOption(
     '--input <json>',

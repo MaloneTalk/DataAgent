@@ -251,8 +251,6 @@ data-agent-cli export \
 
 该命令调用 PAT 接口 `POST /agent/export/sql`（仍需 `X-CLI-Version` 和 `X-Session-Id`），服务端按 NDJSON 分帧返回：首帧 `meta` 提供列名，`rows` 帧每次最多传输配置的批大小（默认 100 行），末帧 `end` 提供总行数；CLI 逐帧转换为本地 CSV，先写临时文件，完成后重命名，失败或中断时清理临时文件。服务端不保存完整结果文件，也不返回 `result_id`；权限校验与 `preview_data` 共用指标澄清、数据源范围、只读 SQL、表列和 JOIN 权限校验。总行数、NDJSON 字节数和查询超时分别由 `analysis-results.export-max-rows`、`export-max-bytes` 和 `export-timeout-seconds` 控制，超过上限直接失败，不截断结果。
 
-需要进一步统计或探索分析时，外部 Agent 可在本地终端编写并运行 Python 脚本（使用本机可用的 Python/pandas 等）读取导出的 CSV，只输出必要汇总结果；不要把完整 CSV 打印到对话上下文。`preview_data` 返回 `truncated=true` 时其快照不完整，如确需完整明细且数据量在导出上限内，可用相同 SQL 调用导出命令，或先在 SQL 中聚合/筛选。
-
 数据源「检查」、表关系图及指标「拆解」属于 Web 管理功能，操作见[语义层文档](semantic-layer.md)。指标图接口 `GET /api/metric/{id}/dependencies` 使用 Web JWT，返回图节点、边、直接使用方及定义版本；受限用户读取该图时，须配置可验证的来源表并具备全部依赖字段授权。PAT 不提供这些管理接口的访问权限。
 
 ## 6. 安装 Skill

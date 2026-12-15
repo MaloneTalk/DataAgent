@@ -70,25 +70,12 @@ export const CLI_SKILL_SUFFIX = `## session 规则
 - 工具执行失败时可能仍是 HTTP 200，需要检查 metadata.errorCode。
 - 不要依赖中文错误文案做逻辑判断，优先使用 errorCode。
 
-## 导出 SQL 完整结果与本地分析
+## 导出 SQL 完整结果为 CSV
 
-\`preview_data\` 的文本只展示前 100 行，且快照有行数和字节上限；需要完整明细或超过预览范围的数据时，使用流式导出保存为本地 CSV：
-
-~~~bash
-data-agent-cli export \\
-  --input '{"datasource_id":1,"sql":"SELECT ..."}' \\
-  --output result.csv
-~~~
-
-- \`--input\` 支持 JSON、\`@file\` 和 \`-\`；SQL 仍须是只读 SELECT，并遵守与 \`preview_data\` 相同的数据源、指标澄清、表列权限和 JOIN 校验。
-- CLI 流式接收服务端 NDJSON 分帧数据并写入本地文件，不会把完整结果输出到终端或模型上下文。
-- \`preview_data\` 返回 truncated=true 时快照不完整；如确实需要完整明细且数据量在导出上限内，可直接用同一 SQL 执行 \`export\` 流式导出。
-- 导出仍受服务端 \`analysis-results.export-max-rows\`、\`export-max-bytes\` 和 \`export-timeout-seconds\` 限制；超过上限会失败，不会静默截断。
-
-需要进行统计、回归、分组或探索分析时，由外部 Agent 在自己的终端编写并运行 Python 脚本（使用本机可用的 Python/pandas 等库）读取导出的 CSV，例如：
+需要将只读 SELECT 的完整结果流式保存到本地文件时执行：
 
 ~~~bash
-python3 analyze.py --input result.csv
+data-agent-cli export --input '{"datasource_id":1,"sql":"SELECT ..."}' --output result.csv
 ~~~
 
-Python 脚本只输出必要的汇总、统计量或结论；不要将整个 CSV 或大段原始数据打印到对话中，也不要编造未导出的数据。导出前先通过 \`get_tables\`、\`get_table_schema\` 和 \`preview_data\` 确认 SQL、口径和查询范围，避免无意义的大导出。`;
+CLI 流式接收结果并写入本地文件，不把完整结果输出到终端；查询仍受只读 SQL、表列权限、指标澄清和服务端导出上限约束。`;
