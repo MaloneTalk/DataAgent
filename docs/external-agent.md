@@ -241,6 +241,14 @@ REST 确认入口为 `POST /agent/metric-choice`，请求体 `{"metricKey":"aver
 
 `tools call` 支持 `--session-id`、`--json`、`--base-url`、`--token`、`--timeout` 和 `--verbose`；多数据源时须在 `--input` 的 JSON 中传 `datasource_id`。
 
+需要获取 `preview_data` 返回的完整有界快照时，使用相同 session 执行：
+
+```bash
+data-agent-cli export-result <result-id> --output result.csv
+```
+
+该命令调用 PAT 接口 `GET /agent/results/{resultId}/export`（同样需要 `X-CLI-Version` 和 `X-Session-Id`），只读取已有快照并按既有 CSV 规则流式返回 `text/csv`，不重新执行 SQL。它会重新校验当前用户、会话归属、来源表列权限、导出权限和未截断状态；`truncated=true` 的快照会被拒绝。CLI 将响应流写入本地文件并在失败或中断时清理临时文件，不打印 CSV 内容。需要进一步分析时，由外部 Agent 在本地终端运行 Python 脚本读取导出的 CSV，只输出必要汇总结果。
+
 数据源「检查」、表关系图及指标「拆解」属于 Web 管理功能，操作见[语义层文档](semantic-layer.md)。指标图接口 `GET /api/metric/{id}/dependencies` 使用 Web JWT，返回图节点、边、直接使用方及定义版本；受限用户读取该图时，须配置可验证的来源表并具备全部依赖字段授权。PAT 不提供这些管理接口的访问权限。
 
 ## 6. 安装 Skill

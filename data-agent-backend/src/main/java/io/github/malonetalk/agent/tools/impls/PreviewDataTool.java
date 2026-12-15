@@ -52,10 +52,9 @@ public class PreviewDataTool implements DataAgentTool {
                     适用于查看真实样本、验证筛选条件，或查询后续分析所需的数据。
                     查询前使用 get_tables/get_table_schema 确认表列；涉及指标时先用 get_metric_caliber 确认口径。
                     返回 Result ID、已保存行数、列统计和预览文本；列统计覆盖全部已保存行，不自动代表整张表。
-                    truncated=true 表示原 SQL 还有结果未保存，总查询行数未知，不能把该结果当作完整结果进行总体统计。
-                    总体统计应先在 SQL 中聚合，不能仅汇总展示的前 100 行。
-                    SQL 中显式 LIMIT 只定义本次查询范围，truncated=false 也不代表已读取整张表。
-                    请求追踪 traceId 不能替代 Result ID。
+                    truncated=true 表示原 SQL 还有结果未保存，总查询行数未知，不能把该结果当作完整结果进行总体统计，也不能导出；应调整 SQL 聚合或筛选后重新调用 preview_data。
+                    未截断结果需要完整数据时，可凭 Result ID 使用 data-agent-cli export-result 按相同会话导出 CSV，再由外部 Agent 在本地用 Python 脚本分析。
+                    请求追踪 traceId 不能替代 Result ID；不要把完整 CSV 或全量数据打印到对话上下文。
                     不支持 INSERT、UPDATE、DELETE 等写操作。预览文本还受字符上限限制。
                     """)
     @Tool(

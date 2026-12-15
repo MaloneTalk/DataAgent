@@ -57,6 +57,19 @@ export const CLI_SKILL_SUFFIX = `## session 规则
 - 也可以通过 DATAAGENT_SESSION_ID 环境变量提供。
 - 不提供时后端使用默认会话。
 
+## 导出完整快照与本地分析
+
+\`preview_data\` 文本只展示前 100 行，但返回的 \`result_id\` 指向服务端保存的完整有界快照。需要完整数据时，使用与 \`preview_data\` 相同的会话执行：
+
+~~~bash
+data-agent-cli export-result <result-id> --output result.csv
+~~~
+
+- 必须沿用同一 \`--session-id\`（或 \`DATAAGENT_SESSION_ID\`），且只能导出当前用户、当前会话下未截断的快照；导出需要 \`asset:export:create\` 权限。
+- 命令会把服务端 CSV 直接写入本地文件，不在终端打印结果；失败或中断时清理临时文件并返回非零退出码。
+- \`truncated=true\` 的快照不完整，不能导出，应调整 SQL 聚合或筛选后重新调用 \`preview_data\`。
+- 需要统计、回归、分组或探索分析时，由外部 Agent 在自己的终端编写并运行 Python 脚本（使用本机可用的 Python/pandas 等库）读取导出的 CSV，只输出必要汇总或结论；不要把完整 CSV 打印到对话，也不要基于 \`truncated=true\` 的部分结果推断总体。
+
 ## 输出与错误
 
 - 推荐使用 --json，或确保 stdout 不是 TTY。

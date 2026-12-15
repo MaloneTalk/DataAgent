@@ -59,6 +59,18 @@ data-agent-cli tools call preview_data --input @query.json
 printf '{"datasource_id":1}' | data-agent-cli tools call get_domains --input -
 ```
 
+### 导出已有快照为 CSV
+
+`preview_data` 返回的 `result_id` 指向服务端保存的完整有界快照，终端预览只展示前 100 行。需要完整数据时，沿用相同 session 导出为本地 CSV：
+
+```bash
+data-agent-cli export-result <result-id> --output result.csv
+```
+
+- 仅支持当前用户、当前会话下的未截断快照，`truncated=true` 会被拒绝；需要 `asset:export:create` 权限。
+- CLI 直接把返回的 CSV 写入本地文件，先写临时文件再原子重命名，失败或中断时清理临时文件；不会把 CSV 内容打印到终端。
+- 需要进一步统计或探索分析时，由外部 Agent 在本地终端编写并运行 Python 脚本（使用本机可用的 Python/pandas 等库）读取导出的 CSV，只输出必要汇总结果。
+
 `preview_data` 只支持 SELECT，展示最多 100 行且不超过 16000 字符的预览，并返回 `result_id`。服务端保存完整有界结果，`analysis-results.max-rows` 默认 10000 行、硬上限 50000 行；预览省略后续行不等于快照被截断。
 
 检查结果的 `truncated`：为 `true` 时快照不完整，应调整 SQL 的范围或聚合后重新查询。需要完整结果的 Python 分析或 CSV 下载时，在内置聊天把未截断的 `result_id` 交给 `execute_python` 或 `export_table`；后者只需 `result_id` 和 `title`，最多导出 10000 行，不重新查询数据库。CLI 本身不能调用这两个工具。

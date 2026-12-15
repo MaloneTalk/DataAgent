@@ -18,6 +18,7 @@
 
 import { Command } from 'commander';
 import { registerAuthCommands } from './commands/auth.js';
+import { registerExportResultCommand } from './commands/export-result.js';
 import { registerSkillCommand } from './commands/skill.js';
 import { registerToolsCommands } from './commands/tools.js';
 import { exitCodeOf } from './errors.js';
@@ -47,6 +48,7 @@ async function main(): Promise<void> {
 
   registerAuthCommands(program);
   registerToolsCommands(program);
+  registerExportResultCommand(program);
   registerSkillCommand(program);
 
   await program.parseAsync(process.argv);

@@ -112,11 +112,89 @@ export class DataAgentClient {
     return this.request('POST', '/agent/metric-choice', { metricKey });
   }
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  async exportResult(
+    resultId: string,
+    onResponse: (response: Response) => Promise<void>,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const path = `/agent/results/${encodeURIComponent(resultId)}/export`;
+    const headers = await this.buildHeaders('text/csv, application/json', false);
+    const controller = new AbortController();
+    const forwardAbort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) {
+        controller.abort();
+      } else {
+        signal.addEventListener('abort', forwardAbort, { once: true });
+      }
+    }
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    this.log(`GET ${path}`);
+    try {
+      const response = await fetch(`${this.baseUrl}${path}`, {
+        method: 'GET',
+        headers,
+        signal: controller.signal,
+      });
+      this.log(`GET ${path} -> ${response.status}`);
+      if (!response.ok) {
+        const text = await response.text();
+        let envelope: ApiEnvelope<unknown> | undefined;
+        try {
+          envelope = parseEnvelope<unknown>(text);
+        } catch {
+          envelope = undefined;
+        }
+        throw httpError(response.status, envelope);
+      }
+      const contentType = response.headers.get('content-type') ?? '';
+      if (!contentType.toLowerCase().startsWith('text/csv')) {
+        const text = await response.text();
+        const envelope = parseEnvelope<unknown>(text);
+        if (envelope === undefined) {
+          throw new CliError(
+            ExitCode.Server,
+            'INVALID_RESPONSE',
+            'Server returned empty response.',
+          );
+        }
+        if (envelope.code !== 200 || envelope.errorCode) {
+          throw envelopeError(envelope);
+        }
+        throw new CliError(
+          ExitCode.Server,
+          'INVALID_RESPONSE',
+          `Unexpected export response content type: ${contentType || 'unknown'}`,
+        );
+      }
+      await onResponse(response);
+    } catch (error) {
+      if (error instanceof CliError) {
+        throw error;
+      }
+      if (isAbortError(error)) {
+        if (signal?.aborted) {
+          throw new CliError(ExitCode.Network, 'ABORTED', 'Export was cancelled.');
+        }
+        throw new CliError(
+          ExitCode.Network,
+          'TIMEOUT',
+          `Request timed out after ${this.timeoutMs} ms.`,
+        );
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      throw new CliError(ExitCode.Network, 'NETWORK_ERROR', `Request failed: ${message}`);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', forwardAbort);
+    }
+  }
+
+  private async buildHeaders(accept: string, hasBody: boolean): Promise<Record<string, string>> {
     const sessionKey = this.sessionId ?? DEFAULT_SESSION_KEY;
     const trace = await this.traceProvider(sessionKey);
     const headers: Record<string, string> = {
-      Accept: 'application/json',
+      Accept: accept,
       'User-Agent': `data-agent-cli/${this.version}`,
       'X-CLI-Version': this.version,
       traceparent: trace.traceparent,
@@ -127,10 +205,14 @@ export class DataAgentClient {
     if (this.sessionId) {
       headers['X-Session-Id'] = this.sessionId;
     }
-    if (body !== undefined) {
+    if (hasBody) {
       headers['Content-Type'] = 'application/json';
     }
+    return headers;
+  }
 
+  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const headers = await this.buildHeaders('application/json', body !== undefined);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     this.log(`${method} ${path}`);
