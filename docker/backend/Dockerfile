@@ -24,19 +24,23 @@ COPY data-agent-backend/src ./src
 RUN --mount=type=cache,target=/root/.m2 mvn -B clean package -DskipTests
 
 # Stage 2: Runtime
-FROM eclipse-temurin:17-jre-alpine
+# eclipse-temurin alpine variants only publish linux/amd64; use the multi-arch Debian base.
+FROM eclipse-temurin:17-jre-jammy
 
 WORKDIR /app
 
-RUN apk add --no-cache python3 py3-pandas py3-numpy py3-scipy py3-openpyxl && \
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      python3 python3-pandas python3-numpy python3-scipy python3-openpyxl wget && \
+    rm -rf /var/lib/apt/lists/* && \
     python3 -I -c "import pandas, numpy, scipy, openpyxl"
 
 # Skills 目录（skill.properties 的 filesystem 源）
 COPY skills/ /app/skills/
 
 # Add non-root user
-RUN addgroup -g 1001 appgroup && \
-    adduser -u 1001 -G appgroup -D appuser
+RUN groupadd -g 1001 appgroup && \
+    useradd -u 1001 -g appgroup -M -s /usr/sbin/nologin appuser
 
 # Copy the built jar
 COPY --from=builder /app/target/*.jar app.jar
