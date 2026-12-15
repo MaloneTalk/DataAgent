@@ -9,7 +9,7 @@ Data Agent 支持外部 Agent 通过 PAT 调用一组只读数据工具，由调
 | 个人访问令牌（PAT） | 用户自助创建、查看、吊销长期 Token；数据库只保存 SHA-256 哈希 |
 | `access:pat:manage` 权限 | 控制个人设置中的 PAT 管理页面和接口 |
 | `/agent/**` REST 接口 | 校验 `X-CLI-Version` 并使用 PAT 鉴权，与 `/api/**` 的 JWT 会话完全隔离 |
-| `/public/agent/**` 只读接口 | 无需 PAT，提供 CLI 指南与最低 CLI 版本 |
+| `/public/agent/**` 只读接口 | 无需 PAT，提供 CLI 指南、最低 CLI 版本与能力列表 |
 | 工具 REST 暴露 | 通过 `@RestTool` 把指定 `@Tool` 方法暴露为 REST 工具 |
 | `data-agent-cli` | npm CLI，负责登录、工具发现、工具调用、session 和 trace |
 | `data-agent-cli skill-template` | 输出可保存到外部 Agent Skill 目录的 `SKILL.md` 内容 |
@@ -27,7 +27,7 @@ preview_data
 
 `preview_data` 只允许 SELECT，超时 30 秒，展示最多 100 行、16000 字符的预览并返回 `result_id`。服务端保存完整有界结果，`analysis-results.max-rows` 默认 10000 行、硬上限 50000 行；预览省略后续行不等于快照被截断。
 
-检查结果的 `truncated`：为 `true` 时快照不完整，应调整 SQL 范围或聚合后重新查询。快照绑定本次调用的用户与会话，不能跨会话复用。Python、图表、报告与导出只用于内置聊天，不属于 REST / CLI 工具范围。
+检查结果的 `truncated`：为 `true` 时快照不完整，应调整 SQL 范围或聚合后重新查询。快照绑定本次调用的用户与会话，不能跨会话复用。未截断快照可通过相同会话导出为 CSV：CLI 使用 `data-agent-cli export-result <result-id> --output result.csv`，或直接调用 `GET /agent/results/{resultId}/export`；导出不重新执行 SQL，导出后可在本地使用 Python 脚本分析。
 
 ## 2. 接入架构
 
@@ -36,6 +36,9 @@ preview_data
 ```text
 外部 Agent -> CLI 或 HTTP -> /agent/tools/{name}
     -> CLI 版本校验 -> PAT 认证 -> 工具适配器 -> 业务服务 -> JDBC / 快照
+
+外部 Agent -> CLI export-result -> /agent/results/{resultId}/export
+    -> CLI 版本校验 -> PAT 认证 -> 快照权限重验 -> CSV 流
 ```
 
 主要组件：
@@ -45,6 +48,7 @@ preview_data
 | `user_pat` / `/api/auth/pats` | PAT 创建、列表和吊销，仅保存哈希 |
 | `AgentAuthInterceptor` | 校验 `/agent/**` 的 `X-CLI-Version` 和 PAT，加载用户并检查启用状态 |
 | `AgentToolController` | 提供 `/agent/health`、`/agent/tools`、`/agent/tools/{name}`、`/agent/metric-choice` |
+| `AgentResultExportController` | 提供 `/agent/results/{resultId}/export`，按现有快照返回 CSV 流 |
 | `AgentPublicController` | 提供无需 PAT 的 `/public/agent/skill` 和 `/public/agent/meta` |
 | `DataAgentTool.restToolMethods()` + `@RestTool` | 声明哪些 `@Tool` 方法同时暴露为 REST 工具；`@RestTool(description = ...)` 可提供只描述 REST/CLI 可见能力的对外描述 |
 | `AgentToolInvoker` | 通过 Spring 代理调用工具，保留方法级权限切面，返回 `ToolResultBo` |
@@ -61,7 +65,7 @@ access:pat:manage 访问令牌：管理
 
 超级管理员默认拥有该权限，但仍需要给普通角色显式授权。
 
-`access:pat:manage` 只允许管理令牌。读取数据源和语义还需 `data:schema:read`，查询需 `analysis:sql:execute`，指标口径需 `semantic:metric:read`，并配置对应数据源下的表或视图及可见列。仅调用外部只读工具不要求 `analysis:chat:use`。权限在执行时重新检查；`/agent/health` 和工具目录可访问不代表数据查询一定可执行。
+`access:pat:manage` 只允许管理令牌。读取数据源和语义还需 `data:schema:read`，查询需 `analysis:sql:execute`，指标口径需 `semantic:metric:read`，并配置对应数据源下的表或视图及可见列。导出已有快照为 CSV 还需 `asset:export:create`。仅调用外部只读工具不要求 `analysis:chat:use`。权限在执行时重新检查；`/agent/health` 和工具目录可访问不代表数据查询一定可执行。
 
 ## 4. 创建 PAT
 
@@ -172,6 +176,18 @@ curl http://localhost:8080/public/agent/meta
 
 `GET /public/agent/skill` 的 `data.content` 是当前后端内置的工具工作流与参数说明片段；`GET /public/agent/meta` 的 `data.minVersion` 是当前最低 CLI 版本，`data.features` 是当前服务端支持的 CLI 能力列表（例如 `resultExport`）。`data-agent-cli skill` 需要本地已登录（或设置 `DATAAGENT_TOKEN`），否则提示 Agent 向用户询问 Base URL 和 PAT 并代为执行 `auth login --base-url <url> --token <pat>`；登录后会把 CLI 本地固定的认证、工具发现、session 与输出约定和该服务端片段拼接输出。服务端不可用时 CLI 仍会输出本地部分，并追加服务不可用提示及排查建议。
 
+导出已有快照时，直接 REST 调用为：
+
+```bash
+curl -H "Authorization: Bearer ${DATAAGENT_TOKEN}" \
+  -H "X-CLI-Version: 1.0.3" \
+  -H "X-Session-Id: run-123" \
+  http://localhost:8080/agent/results/<resultId>/export \
+  -o result.csv
+```
+
+该接口只读取已有 `result_id` 快照，不接收 SQL、不重新查询数据库；要求结果属于当前用户和 `X-Session-Id`、当前来源权限仍有效、具备 `asset:export:create` 权限且 `truncated=false`。CLI 在旧服务端上遇到导出接口 404 时会结合 `/public/agent/meta` 的 `features` 判断是否支持 `resultExport`，缺失能力时提示升级服务端。
+
 接口返回统一 JSON 外层，工具调用的 `data` 包含 `text`、`metadata` 和 `traceId`。CLI 版本校验失败、PAT 鉴权失败、请求 JSON 无法解析等进入工具服务前的错误使用对应 HTTP 状态，响应包含数字 `code`、业务 `errorCode`、失败原因 `message` 和恢复建议 `hint`，并保留 `data` 字段。`/agent/health`、`/agent/tools`、`/agent/metric-choice` 的失败也使用这一 HTTP 错误结构。
 
 `POST /agent/tools/{name}` 进入工具服务后，会话上下文建立、工具查找、工具参数转换、风险检查和实际执行失败均返回结构化工具结果。HTTP 状态及外层 `code` 仍为 `200`，外层 `errorCode` 为 `null`；内层 `data.metadata` 包含错误的数字 `code`、业务 `errorCode`、`message`、`hint` 及 `success: false`。`data.text` 是相同四个错误字段组成的 JSON 字符串，使 Agent 模型也能读取失败原因与处理建议。
@@ -261,7 +277,7 @@ data-agent-cli export-result <result-id> --output result.csv
 data-agent-cli skill-template
 ```
 
-该命令不需要登录或访问网络，输出内容包含 `author: MaloneTalk`、`version: 1.0.3` 等元信息、触发场景、缺少 CLI 时先征询用户是否允许 npm 全局安装，以及调用 `data-agent-cli skill` 获取完整认证、工具发现、问数流程、参数规则、session 和错误处理指南的说明。
+该命令不需要登录或访问网络，输出内容包含 `author: MaloneTalk`、`version`（取当前 CLI `package.json` 版本）等元信息、触发场景、缺少 CLI 时先征询用户是否允许 npm 全局安装，以及调用 `data-agent-cli skill` 获取完整认证、工具发现、问数流程、参数规则、session 和错误处理指南的说明。
 
 不同 Agent 的 Skill 目录不同（Claude Code、Codex、Cursor、OpenCode 等），请按对应 Agent 约定将输出保存为 `data-query/SKILL.md`。如果已有旧版本同名 Skill，应按元信息识别并更新现有文件，不要新建重复 Skill。保存后 Agent 可以通过 `data-agent-cli skill` 获取当前服务端指南，通过 `data-agent-cli tools list` 和 `data-agent-cli tools describe` 获取当前工具定义。
 
@@ -304,16 +320,16 @@ Windows:     %APPDATA%\data-agent-cli\config.json
 
 Token 优先级：`--token` > 配置文件 > `DATAAGENT_TOKEN`。
 
-Base URL 的解析顺序为 `--base-url` > 配置文件 > `DATAAGENT_BASE_URL` > 默认地址；当前配置加载器会填入默认地址，因此部署到其他地址时建议通过 `auth login --base-url ...` 显式保存。交互式终端执行 `auth login` 时会显示当前 Base URL 和脱敏 PAT 前缀，可直接修改或回车保留；非交互式终端使用 `--token`、`DATAAGENT_TOKEN`，缺失时报错。默认请求超时 60 秒，可用 `--timeout` 覆盖。
+Base URL 的解析顺序为 `--base-url` > 配置文件 > `DATAAGENT_BASE_URL` > 默认地址；当前配置加载器会填入默认地址，因此部署到其他地址时建议通过 `auth login --base-url ...` 显式保存。交互式终端执行 `auth login` 时会显示当前 Base URL 和脱敏 PAT 前缀，可直接修改或回车保留；非交互式终端使用 `--token`、`DATAAGENT_TOKEN`，缺失时报错。默认请求超时 60 秒，可用 `--timeout` 覆盖。CLI 自动更新检查结果缓存到配置目录的 `update-check.json`，设置 `DATAAGENT_NO_UPDATE_CHECK=1` 可关闭自动检查；`data-agent-cli check-update` 可主动检查。
 
 更多命令和退出码说明见 [data-agent-cli/README.md](../data-agent-cli/README.md)。
 
 ## 9. 安全与边界
 
-- PAT 只能访问 `/agent/**`，不能访问 `/api/**` 用户接口；`/public/agent/**` 仅提供公开指南与最低版本。
+- PAT 只能访问 `/agent/**`，不能访问 `/api/**` 用户接口；`/public/agent/**` 仅提供公开指南、最低版本与能力列表。
 - 所有 `/agent/**` 请求必须带合法的 `X-CLI-Version`；CLI 低于后端最低版本时会被拒绝并提示升级。
 - 工具内部仍会重新检查功能权限、数据源权限、表白名单和隐藏列。
 - CLI 不保存明文 Token 到日志或错误信息。
 - 配置文件以 0600 权限创建；Windows 的权限语义不同，应通过用户目录的访问控制保护本地配置。
-- 外部接入范围为本文列出的 6 个只读工具；Python、图表、导出与报告在 Web 聊天中使用。
+- 外部接入范围为工具目录暴露的只读工具，以及基于已有 `result_id` 导出未截断快照 CSV。
 - `preview_data` 只允许 SELECT，不替代数据库自身的只读账号约束。

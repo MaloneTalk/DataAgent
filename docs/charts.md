@@ -216,7 +216,7 @@ analysis-results.directory/
 }
 ```
 
-典型流程是 `preview_data` → `execute_python(result_id, code)` → 使用新 Result ID 绘图或写报告；若只需 CSV，则直接 `preview_data` → `export_table(result_id, title)`。Python 的 `output_format` 用于同时导出本次计算结果。Python 与导出工具都只用于内置聊天，不对 REST / CLI 暴露。
+典型流程是 `preview_data` → `execute_python(result_id, code)` → 使用新 Result ID 绘图或写报告；若只需 CSV，则直接 `preview_data` → `export_table(result_id, title)`。Python 的 `output_format` 用于同时导出本次计算结果。Python 与内置导出工具只用于内置聊天，不对 REST / CLI 暴露；外部 CLI 的 `export-result` 仅读取已有未截断快照生成 CSV，不重新查询数据库，见[外部 Agent 接入](external-agent.md)。
 
 在「表格导出 → 结果文件」按会话查看和下载附件。删除某个 CSV / XLSX / JSON 附件会保留快照数据，仍可继续分析。附件列表来自文件系统，先按权限筛选再分页。
 

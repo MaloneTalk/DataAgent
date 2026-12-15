@@ -55,6 +55,7 @@ export IO_GITHUB_MALONETALK_MODEL_THINKING_ENABLED="true"
 | `server.port` | `8080` | 后端端口 |
 | `spring.application.name` | `data-agent-management` | 应用名 |
 | `spring.config.import` | `classpath:skill.properties` | 引入 Skill 配置 |
+| `io.github.malonetalk.cli.min-version` | `1.0.3` | 外部 CLI 最低兼容版本（环境变量 `CLI_MIN_VERSION`）；所有 `/agent/**` 请求需携带 `X-CLI-Version`，预发布后缀按正式版本比较 |
 
 ## 4. 查询数据源
 
@@ -88,6 +89,8 @@ export IO_GITHUB_MALONETALK_MODEL_THINKING_ENABLED="true"
 `export_table(result_id, title)` 从本会话未截断的查询或 Python 快照生成 CSV，不重新查询数据库。导出行数上限由 `analysis-results.max-rows` 控制，默认 10000 行。CSV 作为同一 Result ID 的附件保存到文件目录，不写数据库。
 
 导出遵从快照的列顺序和行顺序，`NULL` 输出为空单元格，小数保留原始精度，必要时使用科学计数法。CSV 使用 UTF-8 BOM，文本按 CSV 规则转义，并对可能触发电子表格公式的内容添加单引号前缀。若需要不同字段、筛选条件或类型转换，应先生成新的查询或 Python 结果，再导出该 Result ID。
+
+外部 CLI 可通过 `data-agent-cli export-result <result-id> --output result.csv`（PAT 接口 `GET /agent/results/{resultId}/export`）导出当前用户和会话下未截断的快照 CSV；不重新查询数据库，复用相同的 CSV 规则，需要 `asset:export:create` 权限，`truncated=true` 的快照会被拒绝。
 
 > 上述列表之外的 JDBC 数据库，需扩展 `DataSourceType` 枚举、添加驱动，并验证元数据、SQL 授权与分页行为（见 [contributing.md](contributing.md)）。
 
@@ -189,7 +192,7 @@ export ADMIN_INIT_PASSWORD="你的管理员密码"
 - 登录接口 `POST /api/auth/login` 接受 `{ username, password }`，返回 `{ token, user }`。前端将 token 存入 `localStorage`，后续请求通过 `Authorization: Bearer <token>` 携带。
 - `AuthInterceptor` 负责 `/api/**` 的 JWT 认证、身份建立和清理；登录接口允许匿名访问。
 - 本人资料、修改本人密码等基础接口使用 `@LoginRequired`；固定功能权限由 `@RequirePermission` 和方法切面校验，未声明策略的接口默认拒绝。表列范围及会话归属仍由业务服务检查。超级管理员由 `is_super_admin=1` 标记。
-- 外部 Agent 使用 PAT 访问 `/agent/**`，由 `AgentAuthInterceptor` 校验令牌及用户状态；Web JWT 与 PAT 的访问范围隔离。PAT 管理接口 `/api/auth/pats` 仍使用 JWT 和 `access:pat:manage` 权限。有效期、CLI 与 REST 调用见 [external-agent.md](external-agent.md)。
+- 外部 Agent 使用 PAT 访问 `/agent/**`，所有请求还需携带 `X-CLI-Version`；由 `AgentAuthInterceptor` 校验 CLI 版本、令牌及用户状态。Web JWT 与 PAT 的访问范围隔离。PAT 管理接口 `/api/auth/pats` 仍使用 JWT 和 `access:pat:manage` 权限。有效期、CLI 与 REST 调用见 [external-agent.md](external-agent.md)。
 - 「系统管理」中可配置角色功能权限、表白名单与隐藏列黑名单，再为用户分配一个角色。Agent 语义工具、SQL 查询、导出与相关管理操作均执行后端权限校验；权限变更在后续请求和敏感工具调用时重新读取，不写入 JWT。`GET /api/auth/me` 返回当前用户、角色、超级管理员标记与有效权限编码，前端据此控制路由和按钮。完整授权规则见 [permissions.md](permissions.md)。
 
 ## 8. 安全提示

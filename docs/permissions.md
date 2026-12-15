@@ -88,7 +88,7 @@ SQL 执行由 `SqlExecutionService` 编排：
 
 - 会话归属以数据库记录为准，不通过解析 sessionId 授权。`read-all` 只扩大会话读取范围，不授予删除他人会话或读取他人数据证据的权限。
 - 普通用户的报告、导出和证据限本人会话，超级管理员可访问全量范围。
-- SQL/Python 快照按 session 保存。后续分析、绘图、下载必须匹配 session 和结果引用，并重新检查当前数据源、表列及 JOIN 权限。
+- SQL/Python 快照按 session 保存。后续分析、绘图、下载必须匹配 session 和结果引用，并重新检查当前数据源、表列及 JOIN 权限；外部 CLI 导出快照 CSV 同样需要 `asset:export:create` 并重验这些归属与权限。
 - 快照没有有效期或定时清理。`truncated=true` 的结果不能用于完整分析或导出；导出行数上限跟随 `analysis-results.max-rows`。
 - 历史图表展示会重验源快照权限；已生成报告是独立成品，按报告能力和会话归属访问。
 - PAT 使用所属用户的当前权限；工具发现成功不代表可以执行所有工具。

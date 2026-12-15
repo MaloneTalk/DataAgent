@@ -90,11 +90,13 @@ Data Agent 支持面向外部 Agent 的只读接入：
 
 - 用户在「API 访问令牌」页面（`/settings/tokens`）创建 PAT
 - 通过 `/agent/health`、`/agent/tools`、`/agent/tools/{name}` 调用只读工具
-- 使用 `data-agent-cli` 完成登录、工具发现和工具调用
+- 使用 `data-agent-cli` 完成版本检查、登录、工具发现和工具调用
+- 使用 `data-agent-cli export-result` 将已有未截断快照导出为本地 CSV，再在本地使用 Python 脚本分析
 - 通过 `data-agent-cli skill-template` 获取 `SKILL.md` 内容并保存到外部 Agent 的 Skill 目录，即可安装问数 Skill
 
 ```bash
 npm install -g @malone-talk/data-agent-cli
+data-agent-cli check-update
 data-agent-cli auth login --token pat_xxx
 data-agent-cli tools list
 data-agent-cli skill
@@ -112,7 +114,7 @@ data-agent-cli skill
 4. 保存或更新后，请按该 Skill 的说明继续使用。
 ```
 
-当前对外暴露 `get_datasources`、`get_domains`、`get_tables`、`get_table_schema`、`get_metric_caliber` 和 `preview_data` 这 6 个只读工具。查询只展示最多 100 行预览，完整有界结果保存为 `result_id`。内置聊天可继续调用 Python 分析或 CSV 导出，结果上限由配置控制；这两个工具不对 REST / CLI 开放。完整说明见 [docs/external-agent.md](docs/external-agent.md)。
+当前对外暴露的只读工具和参数以 `data-agent-cli tools list` / `tools describe` 返回为准。`preview_data` 文本只展示最多 100 行预览，完整有界结果保存为 `result_id`；未截断快照可通过 `data-agent-cli export-result` 按相同会话导出 CSV，并在外部 Agent 本地使用 Python 脚本分析。完整说明见 [docs/external-agent.md](docs/external-agent.md)。
 
 ## 🚀 快速开始
 

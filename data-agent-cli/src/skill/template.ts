@@ -15,10 +15,12 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { VERSION } from '../version.js';
+
 export const AGENT_SKILL_TEMPLATE = `---
 name: data-query
 author: MaloneTalk
-version: 1.0.3
+version: ${VERSION}
 description: Query DataAgent datasources, tables, schemas, metrics, and SELECT results with data-agent-cli. Use when the user asks to explore data, inspect tables or metric definitions, check table relationships, or generate and preview SQL analysis through DataAgent.
 ---
 

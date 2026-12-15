@@ -73,11 +73,9 @@ data-agent-cli export-result <result-id> --output result.csv
 
 `preview_data` 只支持 SELECT，展示最多 100 行且不超过 16000 字符的预览，并返回 `result_id`。服务端保存完整有界结果，`analysis-results.max-rows` 默认 10000 行、硬上限 50000 行；预览省略后续行不等于快照被截断。
 
-检查结果的 `truncated`：为 `true` 时快照不完整，应调整 SQL 的范围或聚合后重新查询。需要完整结果的 Python 分析或 CSV 下载时，在内置聊天把未截断的 `result_id` 交给 `execute_python` 或 `export_table`；后者只需 `result_id` 和 `title`，最多导出 10000 行，不重新查询数据库。CLI 本身不能调用这两个工具。
+检查结果的 `truncated`：为 `true` 时快照不完整，应调整 SQL 的范围或聚合后重新查询。需要完整数据时，通过 `data-agent-cli export-result` 导出当前会话的未截断快照；`truncated=true` 的结果不能导出。
 
-内置聊天的 Python 结果不超过 100 行且完整文本不超过 16000 字符时完整展示，不截断单元格；超过任一条件则自动导出完整文件，只返回摘要与下载链接。自动导出仍要求 `asset:export:create`，缺少权限时返回错误，不会越权导出或将部分行当作完整结果。
-
-当前 REST 工具仅有 `get_datasources`、`get_domains`、`get_tables`、`get_table_schema`、`get_metric_caliber` 和 `preview_data` 这 6 个。多数据源时显式传 `datasource_id`；表与普通视图共用语义和授权。多表查询按指标粒度确定主表，通过 `get_table_schema` 的可选 `target_tables` 同时获取主表字段和候选路径，再读取其他参与表结构。`execute_python`、`generate_chart`、`generate_report`、`export_table` 等内置聊天工具不对 CLI 暴露。
+可用工具及参数以 `data-agent-cli tools list` 和 `tools describe <tool-name>` 返回结果为准。多数据源时显式传 `datasource_id`；表与普通视图共用语义和授权；多表查询按指标粒度确定主表，通过 `get_table_schema` 的 `target_tables` 同时获取主表字段和候选路径，再读取其他参与表结构。
 
 创建 PAT 需要 `access:pat:manage`，工具执行仍要求所属用户具备 schema、SQL 或指标权限及目标表列授权。完整权限及直接 REST 调用说明见[外部接入指南](../docs/external-agent.md)。
 
@@ -140,6 +138,7 @@ Windows:     %APPDATA%\data-agent-cli\config.json
 DATAAGENT_TOKEN
 DATAAGENT_BASE_URL
 DATAAGENT_SESSION_ID
+DATAAGENT_NO_UPDATE_CHECK
 TRACEPARENT
 ```
 
