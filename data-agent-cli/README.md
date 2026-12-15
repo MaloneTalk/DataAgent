@@ -59,18 +59,6 @@ data-agent-cli tools call preview_data --input @query.json
 printf '{"datasource_id":1}' | data-agent-cli tools call get_domains --input -
 ```
 
-### 流式导出 SQL 完整结果
-
-需要导出超过 `preview_data` 100 行预览的完整只读 SELECT 结果时，使用流式导出命令：
-
-```bash
-data-agent-cli export \
-  --input '{"datasource_id":1,"sql":"SELECT ..."}' \
-  --output result.csv
-```
-
-`--input` 同样支持 `@file` 和 `-`。CLI 接收服务端 NDJSON 分帧数据并在本地生成 CSV，先写入临时文件，完成后原子重命名为 `--output`；失败或中断会清理临时文件并返回非零退出码。服务端不保存完整结果文件，权限校验与 `preview_data` 一致，导出仍受 `analysis-results.export-max-rows`、`export-max-bytes` 和 `export-timeout-seconds` 限制。默认请求超时 300 秒，可用 `--timeout` 覆盖。
-
 `preview_data` 只支持 SELECT，展示最多 100 行且不超过 16000 字符的预览，并返回 `result_id`。服务端保存完整有界结果，`analysis-results.max-rows` 默认 10000 行、硬上限 50000 行；预览省略后续行不等于快照被截断。
 
 检查结果的 `truncated`：为 `true` 时快照不完整，应调整 SQL 的范围或聚合后重新查询。需要完整结果的 Python 分析或 CSV 下载时，在内置聊天把未截断的 `result_id` 交给 `execute_python` 或 `export_table`；后者只需 `result_id` 和 `title`，最多导出 10000 行，不重新查询数据库。CLI 本身不能调用这两个工具。

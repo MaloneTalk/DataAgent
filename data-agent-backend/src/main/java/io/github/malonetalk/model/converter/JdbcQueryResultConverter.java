@@ -37,7 +37,7 @@ public final class JdbcQueryResultConverter {
 
     public static QueryResult read(
             ResultSet rs, Runnable checkCancelled, int maxRows, long maxBytes) throws SQLException {
-        var columns = readColumns(rs.getMetaData());
+        var columns = columnLabels(rs.getMetaData());
         QueryResult.Builder builder = QueryResult.builder();
         columns.forEach(builder::addColumn);
 
@@ -68,8 +68,7 @@ public final class JdbcQueryResultConverter {
         return builder.build();
     }
 
-    /** 读取结果列名并校验唯一性；快照和流式导出共用同一列名规则。 */
-    public static List<String> readColumns(ResultSetMetaData metadata) throws SQLException {
+    private static List<String> columnLabels(ResultSetMetaData metadata) throws SQLException {
         List<String> columns = new ArrayList<>();
         Set<String> labels = new HashSet<>();
         for (int index = 1; index <= metadata.getColumnCount(); index++) {
@@ -84,21 +83,11 @@ public final class JdbcQueryResultConverter {
         return columns;
     }
 
-    /** 按列顺序读取当前行值，供流式导出避免构造列名到值的 Map。 */
-    public static List<Object> readValues(ResultSet result, int columnCount) throws SQLException {
-        List<Object> values = new ArrayList<>(columnCount);
-        for (int index = 0; index < columnCount; index++) {
-            values.add(result.getObject(index + 1));
-        }
-        return values;
-    }
-
     private static Map<String, Object> readRow(ResultSet result, List<String> columns)
             throws SQLException {
-        List<Object> values = readValues(result, columns.size());
         Map<String, Object> row = new LinkedHashMap<>();
         for (int index = 0; index < columns.size(); index++) {
-            row.put(columns.get(index), values.get(index));
+            row.put(columns.get(index), result.getObject(index + 1));
         }
         return row;
     }

@@ -21,7 +21,6 @@ import static io.github.malonetalk.infrastructure.sql.SelectSqlPolicy.applyRowLi
 import static io.github.malonetalk.infrastructure.sql.SelectSqlPolicy.parseAllowedSelect;
 
 import io.github.malonetalk.infrastructure.sql.SqlExecutor;
-import io.github.malonetalk.infrastructure.sql.SqlRowChunkConsumer;
 import io.github.malonetalk.model.bo.AuthorizedSqlBo;
 import io.github.malonetalk.model.bo.SqlExecutionBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
@@ -49,45 +48,12 @@ public class SqlExecutionServiceImpl implements SqlExecutionService {
             ToolCallContext context,
             int maxRows,
             long maxBytes) {
-        return executeAuthorized(
-                datasource,
-                authorizeSelect(datasource, sql, context.userId()),
-                context,
-                maxRows,
-                maxBytes);
-    }
-
-    @Override
-    public SqlExecutionBo executeAuthorized(
-            DatasourcePo datasource,
-            AuthorizedSqlBo authorized,
-            ToolCallContext context,
-            int maxRows,
-            long maxBytes) {
+        var authorized = authorizeSelect(datasource, sql, context.userId());
         String executedSql = applyRowLimit(authorized.select(), maxRows);
         return new SqlExecutionBo(
                 executedSql,
                 executor.execute(datasource, executedSql, context.execution(), maxRows, maxBytes),
                 authorized.authorizedColumns());
-    }
-
-    @Override
-    public void streamAuthorized(
-            DatasourcePo datasource,
-            AuthorizedSqlBo authorized,
-            ToolCallContext context,
-            int maxRows,
-            int chunkRows,
-            int timeoutSeconds,
-            SqlRowChunkConsumer consumer) {
-        executor.stream(
-                datasource,
-                authorized.select().toString(),
-                context.execution(),
-                maxRows,
-                chunkRows,
-                timeoutSeconds,
-                consumer);
     }
 
     @Override

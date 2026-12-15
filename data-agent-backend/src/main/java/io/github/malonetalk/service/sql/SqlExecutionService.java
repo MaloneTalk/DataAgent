@@ -17,7 +17,6 @@
  */
 package io.github.malonetalk.service.sql;
 
-import io.github.malonetalk.infrastructure.sql.SqlRowChunkConsumer;
 import io.github.malonetalk.model.bo.AuthorizedSqlBo;
 import io.github.malonetalk.model.bo.SqlExecutionBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
@@ -38,27 +37,6 @@ public interface SqlExecutionService {
             ToolCallContext context,
             int maxRows,
             long maxBytes);
-
-    /** 使用已授权查询执行有界 JDBC 查询，按 maxRows 探测截断并按 maxBytes 限制结果大小。 */
-    SqlExecutionBo executeAuthorized(
-            DatasourcePo datasource,
-            AuthorizedSqlBo authorized,
-            ToolCallContext context,
-            int maxRows,
-            long maxBytes);
-
-    /**
-     * 使用已授权查询流式执行只读 SQL，不保存完整结果列表；每批最多回调 chunkRows 行。
-     * 超过 maxRows、查询超时、取消或写出失败时中止执行并关闭 JDBC 查询。
-     */
-    void streamAuthorized(
-            DatasourcePo datasource,
-            AuthorizedSqlBo authorized,
-            ToolCallContext context,
-            int maxRows,
-            int chunkRows,
-            int timeoutSeconds,
-            SqlRowChunkConsumer consumer);
 
     /**
      * 解析单条只读 SELECT，校验用户执行和表列权限，并在授权通过后校验原 SQL 的 JOIN 关系。
