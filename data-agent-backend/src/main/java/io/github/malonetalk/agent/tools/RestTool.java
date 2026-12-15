@@ -25,4 +25,7 @@ import java.lang.annotation.Target;
 /** 标记某个 {@code @Tool} 方法同时暴露为 REST 工具。 */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
-public @interface RestTool {}
+public @interface RestTool {
+    /** 可选 REST 专用描述；非空时覆盖 @Tool 描述，避免暴露内部 Agent 才有能力。 */
+    String description() default "";
+}

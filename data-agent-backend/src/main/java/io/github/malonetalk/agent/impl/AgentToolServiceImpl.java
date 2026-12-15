@@ -18,16 +18,15 @@
 package io.github.malonetalk.agent.impl;
 
 import io.github.malonetalk.agent.AgentToolService;
+import io.github.malonetalk.agent.tools.AgentToolContextBuilder;
 import io.github.malonetalk.agent.tools.AgentToolInvoker;
 import io.github.malonetalk.agent.tools.ToolExceptionMapper;
-import io.github.malonetalk.helper.session.SessionIdHelper;
 import io.github.malonetalk.model.bo.AgentToolCallResultBo;
 import io.github.malonetalk.model.bo.AgentToolDefinitionBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.service.metric.MetricClarificationService;
-import io.github.malonetalk.service.permission.DataPermissionService;
 import io.micrometer.tracing.Tracer;
 import java.util.List;
 import java.util.Map;
@@ -39,12 +38,10 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class AgentToolServiceImpl implements AgentToolService {
-    private static final String CLIENT_AGENT_CODE = "CLIENT";
-    private static final String DEFAULT_SESSION = "__default__";
     private final AgentToolInvoker invoker;
     private final ToolExceptionMapper toolExceptions;
     private final MetricClarificationService metricClarification;
-    private final DataPermissionService dataPermissions;
+    private final AgentToolContextBuilder contexts;
     private final Tracer tracer;
 
     @Override
@@ -61,15 +58,16 @@ public class AgentToolServiceImpl implements AgentToolService {
             Optional<String> externalSessionId) {
         Optional<String> traceId =
                 Optional.ofNullable(tracer.currentSpan()).map(span -> span.context().traceId());
-        String sessionId = sessionId(user, externalSessionId);
+        ToolCallContext context = contexts.build(user, externalSessionId);
         // 数据源范围加载也可能失败；先以可信身份建立日志上下文，再在唯一工具边界内加载范围。
         ToolCallContext logContext =
-                ToolCallContext.builder().sessionId(sessionId).userId(user.userId()).build();
+                ToolCallContext.builder()
+                        .sessionId(context.sessionId())
+                        .userId(user.userId())
+                        .build();
         ToolResultBo result =
                 toolExceptions.runOperation(
-                        name,
-                        Optional.of(logContext),
-                        () -> invoker.invoke(name, input, context(user, sessionId)));
+                        name, Optional.of(logContext), () -> invoker.invoke(name, input, context));
         return new AgentToolCallResultBo(result, traceId);
     }
 
@@ -77,23 +75,6 @@ public class AgentToolServiceImpl implements AgentToolService {
     public boolean confirmMetricChoice(
             String metricKey, UserContextBo user, Optional<String> externalSessionId) {
         return metricClarification.confirmChoice(
-                context(user, sessionId(user, externalSessionId)), metricKey);
-    }
-
-    /** 将外部会话归入 CLIENT 命名空间，并重新读取当前允许使用的数据源。 */
-    private ToolCallContext context(UserContextBo user, String sessionId) {
-        return ToolCallContext.builder()
-                .sessionId(sessionId)
-                .userId(user.userId())
-                .datasourceIds(
-                        dataPermissions.accessibleDatasourceIds(user).stream().sorted().toList())
-                .build();
-    }
-
-    private String sessionId(UserContextBo user, Optional<String> externalSessionId) {
-        return SessionIdHelper.buildSessionId(
-                CLIENT_AGENT_CODE,
-                user.userId(),
-                externalSessionId.map(String::trim).orElse(DEFAULT_SESSION));
+                contexts.build(user, externalSessionId), metricKey);
     }
 }

@@ -22,7 +22,9 @@ import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.TableExportCommandBo;
 import io.github.malonetalk.model.bo.TableExportResource;
 import io.github.malonetalk.model.bo.TableExportResponse;
+import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.dto.TableExportPageQuery;
+import java.io.OutputStream;
 
 /** 表格导出业务契约；实现与事务边界位于 impl 包。 */
 public interface TableExportService {
@@ -32,6 +34,12 @@ public interface TableExportService {
      * 由快照服务检查会话与结果归属；本服务检查未截断状态和配置行数上限，不重新查询数据库或新增历史导出记录。
      */
     TableExportResponse create(TableExportCommandBo command);
+
+    /**
+     * 按当前工具上下文解析 resultId 对应的外部快照，校验会话归属、来源权限、未截断和导出行数上限，
+     * 并按与内部导出相同的 CSV 规则直接写入 output；不创建服务端附件或下载链接，返回导出行数。
+     */
+    int streamCsv(ToolCallContext context, String resultId, OutputStream output);
 
     /**
      * 在 scope 范围内按可选会话筛选已发布附件，按创建时间倒序返回分页展示信息。

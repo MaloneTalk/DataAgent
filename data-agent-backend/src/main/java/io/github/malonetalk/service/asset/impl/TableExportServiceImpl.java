@@ -22,22 +22,27 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.infrastructure.result.ResultExportFileStore;
 import io.github.malonetalk.mapper.TableExportMapper;
 import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.QueryResult;
 import io.github.malonetalk.model.bo.TableExportCommandBo;
 import io.github.malonetalk.model.bo.TableExportResource;
 import io.github.malonetalk.model.bo.TableExportResponse;
+import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.converter.TableExportConverter;
 import io.github.malonetalk.model.dto.TableExportPageQuery;
 import io.github.malonetalk.model.po.TableExport;
 import io.github.malonetalk.properties.ResultSnapshotProperties;
+import io.github.malonetalk.service.asset.QueryResultService;
 import io.github.malonetalk.service.asset.ResultSnapshotService;
 import io.github.malonetalk.service.asset.TableExportService;
 import io.github.malonetalk.service.permission.SessionOwnershipService;
 import io.github.malonetalk.utils.PageQueryUtils;
 import io.github.malonetalk.utils.RequestAssertUtils;
 import io.github.malonetalk.utils.SemanticUtils;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -55,6 +60,8 @@ public class TableExportServiceImpl implements TableExportService {
     private final ResultSnapshotService snapshots;
     private final ResultSnapshotProperties properties;
     private final TableExportConverter converter;
+    private final QueryResultService queryResults;
+    private final ResultExportFileStore exportFiles;
 
     @Override
     public TableExportResponse create(TableExportCommandBo command) {
@@ -65,6 +72,23 @@ public class TableExportServiceImpl implements TableExportService {
         requireExportable(snapshot.result());
         var attachment = snapshots.publishCsv(snapshot, exportTitle(command.title()), context);
         return converter.fromSnapshot(snapshot, context.sessionId(), attachment);
+    }
+
+    @Override
+    public int streamCsv(ToolCallContext context, String resultId, OutputStream output) {
+        // 外部会话没有聊天消息；只允许读取已发布到快照文件的结果，不重跑来源 SQL。
+        var snapshot = queryResults.resolve(resultId, List.of(), context);
+        requireExportable(snapshot.result());
+        try {
+            exportFiles.writeCsv(output, snapshot.result(), () -> {});
+        } catch (IOException exception) {
+            // 响应流被客户端中断按取消处理，最终由异常出口记录一次。
+            throw BusinessErrorBuilder.forType(ErrorType.REQUEST_CANCELLED)
+                    .message("Export stream was interrupted by the client.")
+                    .cause(exception)
+                    .toException();
+        }
+        return snapshot.result().rows().size();
     }
 
     /** 不能把只有元数据或被截断的结果当作完整文件发布。 */

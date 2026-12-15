@@ -40,13 +40,22 @@ export interface ToolResultVo {
   traceId?: string | null;
 }
 
+export interface CliSkillVo {
+  content: string;
+}
+
+export interface CliMetaVo {
+  minVersion: string;
+  features?: string[];
+}
+
 export interface TraceProvider {
   (sessionKey: string): Promise<{ traceparent: string; traceId: string }>;
 }
 
 export interface DataAgentClientOptions {
   baseUrl: string;
-  token: string;
+  token?: string;
   timeoutMs: number;
   version: string;
   sessionId?: string;
@@ -64,7 +73,7 @@ interface ApiEnvelope<T> {
 
 export class DataAgentClient {
   private readonly baseUrl: string;
-  private readonly token: string;
+  private readonly token?: string;
   private readonly timeoutMs: number;
   private readonly version: string;
   private readonly sessionId?: string;
@@ -87,6 +96,14 @@ export class DataAgentClient {
     return this.request<UserPatVo>('GET', '/agent/health');
   }
 
+  skill(): Promise<CliSkillVo> {
+    return this.request<CliSkillVo>('GET', '/public/agent/skill');
+  }
+
+  meta(): Promise<CliMetaVo> {
+    return this.request<CliMetaVo>('GET', '/public/agent/meta');
+  }
+
   listTools(): Promise<AgentToolVo[]> {
     return this.request<AgentToolVo[]>('GET', '/agent/tools');
   }
@@ -104,22 +121,132 @@ export class DataAgentClient {
     return this.request('POST', '/agent/metric-choice', { metricKey });
   }
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  async exportResult(
+    resultId: string,
+    onResponse: (response: Response) => Promise<void>,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const path = `/agent/results/${encodeURIComponent(resultId)}/export`;
+    const headers = await this.buildHeaders('text/csv, application/json', false);
+    const controller = new AbortController();
+    const forwardAbort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) {
+        controller.abort();
+      } else {
+        signal.addEventListener('abort', forwardAbort, { once: true });
+      }
+    }
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    this.log(`GET ${path}`);
+    try {
+      const response = await fetch(`${this.baseUrl}${path}`, {
+        method: 'GET',
+        headers,
+        signal: controller.signal,
+      });
+      this.log(`GET ${path} -> ${response.status}`);
+      if (!response.ok) {
+        const text = await response.text();
+        let envelope: ApiEnvelope<unknown> | undefined;
+        try {
+          envelope = parseEnvelope<unknown>(text);
+        } catch {
+          envelope = undefined;
+        }
+        if (response.status === 404) {
+          const supported = await this.supportsFeature('resultExport');
+          if (supported === false) {
+            throw new CliError(
+              ExitCode.Server,
+              'SERVER_VERSION_UNSUPPORTED',
+              'The DataAgent server does not support result export. Please upgrade the DataAgent server.',
+            );
+          }
+        }
+        throw httpError(response.status, envelope);
+      }
+      const contentType = response.headers.get('content-type') ?? '';
+      if (!contentType.toLowerCase().startsWith('text/csv')) {
+        const text = await response.text();
+        const envelope = parseEnvelope<unknown>(text);
+        if (envelope === undefined) {
+          throw new CliError(
+            ExitCode.Server,
+            'INVALID_RESPONSE',
+            'Server returned empty response.',
+          );
+        }
+        if (envelope.code !== 200 || envelope.errorCode) {
+          throw envelopeError(envelope);
+        }
+        throw new CliError(
+          ExitCode.Server,
+          'INVALID_RESPONSE',
+          `Unexpected export response content type: ${contentType || 'unknown'}`,
+        );
+      }
+      await onResponse(response);
+    } catch (error) {
+      if (error instanceof CliError) {
+        throw error;
+      }
+      if (isAbortError(error)) {
+        if (signal?.aborted) {
+          throw new CliError(ExitCode.Network, 'ABORTED', 'Export was cancelled.');
+        }
+        throw new CliError(
+          ExitCode.Network,
+          'TIMEOUT',
+          `Request timed out after ${this.timeoutMs} ms.`,
+        );
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      throw new CliError(ExitCode.Network, 'NETWORK_ERROR', `Request failed: ${message}`);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', forwardAbort);
+    }
+  }
+
+  private async supportsFeature(feature: string): Promise<boolean | undefined> {
+    try {
+      const meta = await this.meta();
+      return Array.isArray(meta.features) ? meta.features.includes(feature) : false;
+    } catch (error) {
+      if (
+        error instanceof CliError &&
+        (error.errorCode === 'HTTP_404' || error.errorCode === 'RESOURCE_NOT_FOUND')
+      ) {
+        return false;
+      }
+      return undefined;
+    }
+  }
+
+  private async buildHeaders(accept: string, hasBody: boolean): Promise<Record<string, string>> {
     const sessionKey = this.sessionId ?? DEFAULT_SESSION_KEY;
     const trace = await this.traceProvider(sessionKey);
     const headers: Record<string, string> = {
-      Accept: 'application/json',
-      Authorization: `Bearer ${this.token}`,
+      Accept: accept,
       'User-Agent': `data-agent-cli/${this.version}`,
+      'X-CLI-Version': this.version,
       traceparent: trace.traceparent,
     };
+    if (this.token) {
+      headers.Authorization = `Bearer ${this.token}`;
+    }
     if (this.sessionId) {
       headers['X-Session-Id'] = this.sessionId;
     }
-    if (body !== undefined) {
+    if (hasBody) {
       headers['Content-Type'] = 'application/json';
     }
+    return headers;
+  }
 
+  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const headers = await this.buildHeaders('application/json', body !== undefined);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     this.log(`${method} ${path}`);
@@ -186,16 +313,29 @@ function parseEnvelope<T>(text: string): ApiEnvelope<T> | undefined {
 
 function httpError<T>(status: number, envelope: ApiEnvelope<T> | undefined): CliError {
   const errorCode = envelope?.errorCode || `HTTP_${status}`;
-  const message = envelope?.message || `Request failed with HTTP ${status}.`;
+  const message = withCliUpgradeHint(
+    errorCode,
+    envelope?.message || `Request failed with HTTP ${status}.`,
+  );
   return new CliError(statusExitCode(status), errorCode, message);
 }
 
 function envelopeError<T>(envelope: ApiEnvelope<T>): CliError {
   const status = typeof envelope.code === 'number' ? envelope.code : 500;
+  const errorCode = envelope.errorCode || 'REQUEST_FAILED';
   return new CliError(
     statusExitCode(status),
-    envelope.errorCode || 'REQUEST_FAILED',
-    envelope.message || 'Request failed.',
+    errorCode,
+    withCliUpgradeHint(errorCode, envelope.message || 'Request failed.'),
+  );
+}
+
+function withCliUpgradeHint(errorCode: string, message: string): string {
+  if (errorCode !== 'CLI_VERSION_UNSUPPORTED') {
+    return message;
+  }
+  return (
+    `${message} Upgrade required: run ` + '`npm install -g @malone-talk/data-agent-cli@latest`.'
   );
 }
 

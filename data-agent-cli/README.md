@@ -26,7 +26,7 @@ data-agent-cli auth login
 data-agent-cli auth login --token pat_xxx
 ```
 
-`auth login` 会调用 `GET /agent/health` 校验 Token，成功后把 Token 和 Base URL 保存到本地配置。
+交互式终端会显示当前 Base URL 和脱敏 PAT 前缀，可直接修改或回车保留。`auth login` 会调用 `GET /agent/health` 校验 Token，成功后把 Token 和 Base URL 保存到本地配置。CLI 请求会携带 `X-CLI-Version`，低于服务端最低版本时会被拒绝并提示升级。
 
 ```bash
 data-agent-cli auth status
@@ -59,25 +59,43 @@ data-agent-cli tools call preview_data --input @query.json
 printf '{"datasource_id":1}' | data-agent-cli tools call get_domains --input -
 ```
 
+### 导出已有快照为 CSV
+
+`preview_data` 返回的 `result_id` 指向服务端保存的完整有界快照，终端预览只展示前 100 行。需要完整数据时，沿用相同 session 导出为本地 CSV：
+
+```bash
+data-agent-cli export-result <result-id> --output result.csv
+```
+
+- 仅支持当前用户、当前会话下的未截断快照，`truncated=true` 会被拒绝；需要 `asset:export:create` 权限。
+- CLI 直接把返回的 CSV 写入本地文件，先写临时文件再原子重命名，失败或中断时清理临时文件；不会把 CSV 内容打印到终端。
+- 需要进一步统计或探索分析时，由外部 Agent 在本地终端编写并运行 Python 脚本（使用本机可用的 Python/pandas 等库）读取导出的 CSV，只输出必要汇总结果。
+
 `preview_data` 只支持 SELECT，展示最多 100 行且不超过 16000 字符的预览，并返回 `result_id`。服务端保存完整有界结果，`analysis-results.max-rows` 默认 10000 行、硬上限 50000 行；预览省略后续行不等于快照被截断。
 
-检查结果的 `truncated`：为 `true` 时快照不完整，应调整 SQL 的范围或聚合后重新查询。需要完整结果的 Python 分析或 CSV 下载时，在内置聊天把未截断的 `result_id` 交给 `execute_python` 或 `export_table`；后者只需 `result_id` 和 `title`，最多导出 10000 行，不重新查询数据库。CLI 本身不能调用这两个工具。
+检查结果的 `truncated`：为 `true` 时快照不完整，应调整 SQL 的范围或聚合后重新查询。需要完整数据时，通过 `data-agent-cli export-result` 导出当前会话的未截断快照；`truncated=true` 的结果不能导出。
 
-内置聊天的 Python 结果不超过 100 行且完整文本不超过 16000 字符时完整展示，不截断单元格；超过任一条件则自动导出完整文件，只返回摘要与下载链接。自动导出仍要求 `asset:export:create`，缺少权限时返回错误，不会越权导出或将部分行当作完整结果。
-
-当前 REST 工具仅有 `get_datasources`、`get_domains`、`get_tables`、`get_table_schema`、`get_metric_caliber` 和 `preview_data` 这 6 个。多数据源时显式传 `datasource_id`；表与普通视图共用语义和授权。多表查询按指标粒度确定主表，通过 `get_table_schema` 的可选 `target_tables` 同时获取主表字段和候选路径，再读取其他参与表结构。`execute_python`、`generate_chart`、`generate_report`、`export_table` 等内置聊天工具不对 CLI 暴露。
+可用工具及参数以 `data-agent-cli tools list` 和 `tools describe <tool-name>` 返回结果为准。多数据源时显式传 `datasource_id`；表与普通视图共用语义和授权；多表查询按指标粒度确定主表，通过 `get_table_schema` 的 `target_tables` 同时获取主表字段和候选路径，再读取其他参与表结构。
 
 创建 PAT 需要 `access:pat:manage`，工具执行仍要求所属用户具备 schema、SQL 或指标权限及目标表列授权。完整权限及直接 REST 调用说明见[外部接入指南](../docs/external-agent.md)。
 
 ## Agent 指南
 
-输出面向外部 Agent 的 Markdown 使用指南：
+从当前配置的服务端获取面向外部 Agent 的 Markdown 使用指南：
 
 ```bash
 data-agent-cli skill
 ```
 
-指南包含认证检查、工具发现、推荐问数流程、session 处理以及输出与错误约定。
+该命令需要本地先完成登录（或设置 `DATAAGENT_TOKEN`），否则会提示 Agent 向用户询问 Base URL 和 PAT 并执行 `auth login --base-url <url> --token <pat>`；公开指南接口本身不校验 PAT，但需要能访问 Base URL，支持 `--base-url`、`--timeout` 和 `--verbose`。认证检查、工具发现、session 与输出约定由 CLI 本地提供，服务端提供推荐问数流程与工具参数说明并拼接输出；登录后服务端不可用时仍会输出本地部分并提示检查网络或联系管理员。
+
+输出可保存到外部 Agent Skill 目录的 `SKILL.md` 模板：
+
+```bash
+data-agent-cli skill-template
+```
+
+该命令不需要登录或访问网络。
 
 ## Session 与 Trace
 
@@ -120,12 +138,13 @@ Windows:     %APPDATA%\data-agent-cli\config.json
 DATAAGENT_TOKEN
 DATAAGENT_BASE_URL
 DATAAGENT_SESSION_ID
+DATAAGENT_NO_UPDATE_CHECK
 TRACEPARENT
 ```
 
 Token 优先级：`--token` > 配置文件 > `DATAAGENT_TOKEN`。
 
-`auth login` 使用 `--token`、`DATAAGENT_TOKEN` 或交互输入；不会复用配置中已有 Token。部署到其他地址时使用 `auth login --base-url https://dataagent.example.com --token pat_xxx` 保存服务根地址，不追加 `/api`。配置加载器会填入默认 Base URL，因此建议显式保存地址，不依赖 `DATAAGENT_BASE_URL` 覆盖已加载配置。
+交互式终端执行 `auth login` 时，会显示当前 Base URL 和脱敏后的 PAT 前缀（没有 PAT 时必须输入），回车保留当前值，输入新内容则覆盖。非交互式终端保持 `--token`、`DATAAGENT_TOKEN` 或报错的逻辑，不读取配置中的 Token。部署到其他地址时使用 `auth login --base-url https://dataagent.example.com --token pat_xxx` 保存服务根地址，不追加 `/api`。配置加载器会填入默认 Base URL，因此建议显式保存地址，不依赖 `DATAAGENT_BASE_URL` 覆盖已加载配置。
 
 ## 输出
 
@@ -134,6 +153,15 @@ Token 优先级：`--token` > 配置文件 > `DATAAGENT_TOKEN`。
 - `--json` 模式下错误也以 JSON 输出到 stdout
 - 日志、进度、警告和 `--verbose` 详情输出到 stderr
 - 工具内部失败也可能收到 HTTP 200；CLI 检查结果中的 `metadata.errorCode`，并以退出码 `5` 结束
+- CLI 会在可用时检查 npm 上的最新版本并在 stderr 提示升级；设置 `DATAAGENT_NO_UPDATE_CHECK=1` 可关闭检查。服务端拒绝当前 CLI 版本时会返回 `CLI_VERSION_UNSUPPORTED` 并附带升级命令
+
+### 主动检查版本与兼容性
+
+```bash
+data-agent-cli check-update
+```
+
+该命令主动查询 npm 最新版本和当前服务端的 `minVersion`/`features`，输出当前 CLI 版本、可用更新以及服务端是否支持当前 CLI。若服务端已不支持当前 CLI，命令返回非零退出码并给出升级命令；支持 `--base-url`、`--timeout`、`--json` 等通用参数。
 
 退出码：
 

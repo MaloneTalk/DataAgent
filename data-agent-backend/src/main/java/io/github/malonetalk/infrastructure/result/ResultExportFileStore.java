@@ -201,6 +201,18 @@ public class ResultExportFileStore {
         Files.deleteIfExists(file.getParent().resolve("export-" + format + ".json"));
     }
 
+    /** 将结果按统一 CSV 规则写入调用方提供的流，应用字节上限和不关闭底层流。 */
+    public void writeCsv(OutputStream output, QueryResult result, Runnable checkCancelled)
+            throws IOException {
+        var writer =
+                new BufferedWriter(
+                        new OutputStreamWriter(
+                                new LimitedOutputStream(output, properties.getMaxBytes()),
+                                StandardCharsets.UTF_8));
+        converter.write(result, writer, checkCancelled);
+        writer.flush();
+    }
+
     private void writeCsv(Path file, QueryResult result, Runnable checkCancelled)
             throws IOException {
         try (var writer =

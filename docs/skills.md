@@ -65,6 +65,6 @@ Docker 镜像将仓库 `skills/` 复制到 `/app/skills`，默认路径可直接
 | 目录 | 加载方 | 用途 |
 | --- | --- | --- |
 | `skills/` | 后端 AgentScope `SkillBox` | 指导内置聊天 Agent 使用服务端工具；由 `skill.properties` 配置来源，更新后重启后端 |
-| `data-agent-skill/` | 外部 Agent | 指导调用 `data-agent-cli`；复制到调用方的 Skill 目录，不通过后端加载 |
+| `data-agent-cli skill-template` | 外部 Agent | 输出调用 `data-agent-cli` 的 `SKILL.md` 内容，由用户或 Agent 保存到调用方的 Skill 目录，不通过后端加载 |
 
-两者不共用安装位置。外部 Agent 只能调用 REST 暴露的只读工具，不能因复制 Skill 获得 Python、图表或导出能力；安装与权限见 [external-agent.md](external-agent.md)。内置聊天的绘图流程及字段限制见 [charts.md](charts.md)。
+两者用途独立。外部 Agent 使用工具目录暴露的只读工具，并可通过 CLI 按 `result_id` 导出未截断快照 CSV；不能通过外部接口使用仅限内置聊天的能力。安装与权限见 [external-agent.md](external-agent.md)，内置聊天的流程及限制见 [charts.md](charts.md)。

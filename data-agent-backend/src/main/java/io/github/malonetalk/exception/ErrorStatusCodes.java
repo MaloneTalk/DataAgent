@@ -48,6 +48,9 @@ public final class ErrorStatusCodes {
     /** 与 HTTP SERVICE_UNAVAILABLE 状态保持一致。 */
     public static final int SERVICE_UNAVAILABLE = HttpStatus.SERVICE_UNAVAILABLE.value();
 
+    /** 与 HTTP UPGRADE_REQUIRED 状态保持一致。 */
+    public static final int UPGRADE_REQUIRED = HttpStatus.UPGRADE_REQUIRED.value();
+
     /** 与 HTTP BAD_GATEWAY 状态保持一致。 */
     public static final int BAD_GATEWAY = HttpStatus.BAD_GATEWAY.value();
 

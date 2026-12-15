@@ -22,6 +22,27 @@ type WritableInterface = readline.Interface & {
   _writeToOutput?: (text: string) => void;
 };
 
+const TOKEN_PREFIX_LENGTH = 12;
+
+export interface LoginInput {
+  baseUrl: string;
+  token: string;
+}
+
+export function maskToken(token: string): string {
+  return `${token.slice(0, Math.min(TOKEN_PREFIX_LENGTH, token.length))}...`;
+}
+
+export async function promptLogin(
+  currentBaseUrl: string,
+  currentToken?: string,
+): Promise<LoginInput> {
+  const baseUrlAnswer = await promptLine(`Base URL [${currentBaseUrl}]: `);
+  const baseUrl = baseUrlAnswer.trim() || currentBaseUrl;
+  const token = await promptPat(currentToken);
+  return { baseUrl, token };
+}
+
 export async function promptToken(): Promise<string> {
   if (!process.stdin.isTTY) {
     throw new CliError(
@@ -30,26 +51,56 @@ export async function promptToken(): Promise<string> {
       'No PAT provided. Use --token or DATAAGENT_TOKEN in non-interactive mode.',
     );
   }
+  return promptPat();
+}
 
-  process.stdout.write('PAT: ');
-  const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout,
-    terminal: true,
+function promptPat(currentToken?: string): Promise<string> {
+  const label = currentToken
+    ? `Input PAT [${maskToken(currentToken)}] (Enter to keep): `
+    : 'Input PAT: ';
+  return promptSecret(label).then(answer => {
+    const token = answer.trim() || currentToken?.trim() || '';
+    if (!token) {
+      throw new CliError(ExitCode.Usage, 'TOKEN_REQUIRED', 'PAT must not be empty.');
+    }
+    return token;
   });
-  const writable = rl as WritableInterface;
-  const originalWrite = writable._writeToOutput;
-  writable._writeToOutput = () => {};
+}
 
-  const token = await new Promise<string>(resolve => {
-    rl.question('', answer => resolve(answer));
+function promptLine(label: string): Promise<string> {
+  return new Promise(resolve => {
+    const rl = readline.createInterface({
+      input: process.stdin,
+      output: process.stdout,
+    });
+    rl.question(label, answer => {
+      rl.close();
+      resolve(answer);
+    });
   });
-  writable._writeToOutput = originalWrite;
-  rl.close();
-  process.stdout.write('\n');
+}
 
-  if (!token.trim()) {
-    throw new CliError(ExitCode.Usage, 'TOKEN_REQUIRED', 'PAT must not be empty.');
-  }
-  return token.trim();
+function promptSecret(label: string): Promise<string> {
+  return new Promise(resolve => {
+    const rl = readline.createInterface({
+      input: process.stdin,
+      output: process.stdout,
+      terminal: true,
+    });
+    const writable = rl as WritableInterface;
+    const originalWrite = writable._writeToOutput;
+    // 只保留 readline 首次输出的提示文本，输入字符和回车回显全部丢弃。
+    writable._writeToOutput = function (text: string) {
+      if (text === label && originalWrite) {
+        originalWrite.call(this, text);
+      }
+    };
+
+    rl.question(label, answer => {
+      writable._writeToOutput = originalWrite;
+      rl.close();
+      process.stdout.write('\n');
+      resolve(answer);
+    });
+  });
 }

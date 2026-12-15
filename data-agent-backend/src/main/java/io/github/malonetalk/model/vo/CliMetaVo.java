@@ -13,18 +13,11 @@
  *
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * limitations under the License.
  */
+package io.github.malonetalk.model.vo;
 
-import { describe, expect, it } from 'vitest';
-import { DATA_QUERY_SKILL } from '../src/skill/data-query.js';
+import java.util.List;
 
-describe('data query skill', () => {
-  it('contains the required workflow and no token', () => {
-    expect(DATA_QUERY_SKILL).toContain('# DataAgent 问数指南');
-    expect(DATA_QUERY_SKILL).toContain('data-agent-cli auth status');
-    expect(DATA_QUERY_SKILL).toContain('data-agent-cli tools list');
-    expect(DATA_QUERY_SKILL).toContain('data-agent-cli tools call preview_data');
-    expect(DATA_QUERY_SKILL).toContain('session_id');
-    expect(DATA_QUERY_SKILL).not.toContain('pat_');
-  });
-});
+/** 公开的 CLI 兼容信息与能力列表。 */
+public record CliMetaVo(String minVersion, List<String> features) implements BaseVo {}

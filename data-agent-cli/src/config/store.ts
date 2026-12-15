@@ -45,6 +45,10 @@ export function stateFilePath(dir = defaultConfigDir()): string {
   return join(dir, 'state.json');
 }
 
+export function updateCacheFilePath(dir = defaultConfigDir()): string {
+  return join(dir, 'update-check.json');
+}
+
 export async function loadConfig(dir = defaultConfigDir()): Promise<Config> {
   const path = configFilePath(dir);
   let text: string;

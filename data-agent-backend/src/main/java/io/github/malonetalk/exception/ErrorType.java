@@ -102,6 +102,18 @@ public enum ErrorType {
             ErrorMessages.SCHEMA_UPGRADE_REQUIRED,
             ErrorHints.SCHEMA_UPGRADE_REQUIRED),
 
+    CLI_VERSION_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.CLI_VERSION_INVALID,
+            ErrorMessages.CLI_VERSION_INVALID,
+            ErrorHints.CLI_VERSION_INVALID),
+
+    CLI_VERSION_UNSUPPORTED(
+            ErrorStatusCodes.UPGRADE_REQUIRED,
+            ErrorCode.CLI_VERSION_UNSUPPORTED,
+            ErrorMessages.CLI_VERSION_UNSUPPORTED,
+            ErrorHints.CLI_VERSION_UNSUPPORTED),
+
     SQL_TERMINATION_UNCONFIRMED(
             ErrorStatusCodes.SERVICE_UNAVAILABLE,
             ErrorCode.SQL_TERMINATION_UNCONFIRMED,

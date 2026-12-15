@@ -43,7 +43,20 @@ public class PreviewDataTool implements DataAgentTool {
     private final QueryPreviewService previews;
 
     /** 在当前会话权限内执行查询，以 Result ID 保存结果并返回有限预览和统计。 */
-    @RestTool
+    @RestTool(
+            description =
+                    """
+                    预览真实数据：执行经过表列授权和 JOIN 校验的单条只读 SELECT，仅向模型展示前 100 行及基础统计。
+                    服务端保存配置上限内的完整结果，返回 Result ID；前 100 行只是展示预览，不是快照的保存上限。
+                    会话历史只保存有限预览、统计和结果引用，完整数据及元信息都保存在快照文件中。
+                    适用于查看真实样本、验证筛选条件，或查询后续分析所需的数据。
+                    查询前使用 get_tables/get_table_schema 确认表列；涉及指标时先用 get_metric_caliber 确认口径。
+                    返回 Result ID、已保存行数、列统计和预览文本；列统计覆盖全部已保存行，不自动代表整张表。
+                    truncated=true 表示原 SQL 还有结果未保存，总查询行数未知，不能把该结果当作完整结果进行总体统计，也不能导出；应调整 SQL 聚合或筛选后重新调用 preview_data。
+                    未截断结果需要完整数据时，可凭 Result ID 使用 data-agent-cli export-result 按相同会话导出 CSV，再由外部 Agent 在本地用 Python 脚本分析。
+                    请求追踪 traceId 不能替代 Result ID；不要把完整 CSV 或全量数据打印到对话上下文。
+                    不支持 INSERT、UPDATE、DELETE 等写操作。预览文本还受字符上限限制。
+                    """)
     @Tool(
             name = ToolCallConstants.PREVIEW_DATA,
             converter = ToolResultBoConverter.class,
@@ -58,9 +71,8 @@ public class PreviewDataTool implements DataAgentTool {
                     truncated=true 表示原 SQL 还有结果未保存，总查询行数未知，不能把该快照交给 Python、图表、报告或导出。
                     总体统计可先在 SQL 中聚合，也可用 execute_python 读取未截断 Result ID 的完整数据计算，不能仅汇总展示的前 100 行。
                     SQL 中显式 LIMIT 只定义本次查询范围，truncated=false 也不代表已读取整张表。
-                    内置聊天后续计算使用 execute_python(result_id)，直接导出已有结果使用 export_table(result_id, title)，都不必重新查询。
+                    后续计算使用 execute_python(result_id)，直接导出已有结果使用 export_table(result_id, title)，都不必重新查询。
                     生成图表使用 generate_chart；保存报告使用 generate_report。请求追踪 traceId 不能替代 Result ID。
-                    execute_python、export_table、generate_chart、generate_report 仅供内置聊天使用；外部 REST/CLI 按实际工具目录调用。
                     不支持 INSERT、UPDATE、DELETE 等写操作。预览文本还受字符上限限制。
                     """)
     public ToolResultBo previewData(
