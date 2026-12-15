@@ -87,7 +87,7 @@ LOGS_OTLP_EXPORT_ENABLED=true
 主栈中的接收地址默认指向 `otel-lgtm:4318`。重新创建后端容器使环境变量生效：
 
 ```bash
-docker compose -f docker/docker-compose.yml up -d --build backend
+docker compose -f docker/docker-compose.yml up -d backend
 ```
 
 访问 [Grafana](http://localhost:3001)，默认账号和密码均为 `admin`。在 Explore 中选择 Tempo 查看 trace、Prometheus 查看指标、Loki 查看日志；服务名为 `data-agent-management`。

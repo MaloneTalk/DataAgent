@@ -59,4 +59,6 @@ Docker 镜像构建不替代 CI：后端镜像跳过测试，前端镜像直接�
 
 `data-agent-cli` 合并到主仓库 `main` 会触发 dev 包发布，非必要不修改。需要发布时按 `1.x.y` 递增版本并同步锁文件；规则见 [AGENTS.md](../AGENTS.md)。
 
+后端 `data-agent-backend/pom.xml` 和前端 `data-agent-frontend/package.json` 的版本独立管理：合并到 `main` 发布 dev 镜像，预发布版本改为干净的 `X.Y.Z` 时经 `image-release` 环境审批后发布 release 镜像并更新 `latest`。PR 中会自动评论提醒即将发布的正式版镜像；版本已存在于 ghcr.io 时检查失败。发布后需再提交下一个预发布版本。SQL 初始化镜像跟随后端版本发布。
+
 提交贡献须遵循 [AGPL-3.0](../LICENSE) 与[许可证说明](AGPLv3-NOTICE.md)。

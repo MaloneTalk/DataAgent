@@ -7,7 +7,7 @@
 services:
   # MySQL Database
   mysql:
-    image: mysql:8.0
+    image: ghcr.io/malonetalk/data-agent-mysql:${MYSQL_IMAGE_TAG:-dev}
     container_name: data-agent-mysql
     restart: unless-stopped
     environment:
@@ -22,8 +22,7 @@ services:
       - "${MYSQL_PORT:-3306}:3306"
     volumes:
       - data-agent-mysql:/var/lib/mysql
-      # 新库仅执行主文件；已有数据库升级时手动执行 sql/migration.sql
-      - ../sql/data_source.sql:/docker-entrypoint-initdb.d/data_source.sql:ro
+      # 新库由 data-agent-mysql 镜像内置的 data_source.sql 初始化；已有数据库升级时手动执行 sql/migration.sql
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
@@ -42,11 +41,7 @@ services:
 
   # Backend Service (Spring Boot)
   backend:
-    build:
-      context: ..
-      dockerfile: docker/backend/Dockerfile
-      # 构建阶段共享宿主机网络
-      network: host
+    image: ghcr.io/malonetalk/data-agent-backend:${BACKEND_IMAGE_TAG:-dev}
     container_name: data-agent-backend
     restart: unless-stopped
     environment:
@@ -108,9 +103,7 @@ services:
 
   # Frontend Service (Vue + Nginx)
   frontend:
-    build:
-      context: ..
-      dockerfile: docker/frontend/Dockerfile
+    image: ghcr.io/malonetalk/data-agent-frontend:${FRONTEND_IMAGE_TAG:-dev}
     container_name: data-agent-frontend
     restart: unless-stopped
     ports:
