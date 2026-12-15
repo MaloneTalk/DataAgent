@@ -154,6 +154,15 @@ Token 优先级：`--token` > 配置文件 > `DATAAGENT_TOKEN`。
 - `--json` 模式下错误也以 JSON 输出到 stdout
 - 日志、进度、警告和 `--verbose` 详情输出到 stderr
 - 工具内部失败也可能收到 HTTP 200；CLI 检查结果中的 `metadata.errorCode`，并以退出码 `5` 结束
+- CLI 会在可用时检查 npm 上的最新版本并在 stderr 提示升级；设置 `DATAAGENT_NO_UPDATE_CHECK=1` 可关闭检查。服务端拒绝当前 CLI 版本时会返回 `CLI_VERSION_UNSUPPORTED` 并附带升级命令
+
+### 主动检查版本与兼容性
+
+```bash
+data-agent-cli check-update
+```
+
+该命令主动查询 npm 最新版本和当前服务端的 `minVersion`/`features`，输出当前 CLI 版本、可用更新以及服务端是否支持当前 CLI。若服务端已不支持当前 CLI，命令返回非零退出码并给出升级命令；支持 `--base-url`、`--timeout`、`--json` 等通用参数。
 
 退出码：
 

@@ -19,6 +19,7 @@ package io.github.malonetalk.service.agent.impl;
 
 import io.github.malonetalk.properties.CliCompatibilityProperties;
 import io.github.malonetalk.service.agent.CliGuideService;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -129,5 +130,10 @@ data-agent-cli tools call preview_data \\
     @Override
     public String minCliVersion() {
         return cliProperties.getMinVersion();
+    }
+
+    @Override
+    public List<String> features() {
+        return List.of("resultExport");
     }
 }

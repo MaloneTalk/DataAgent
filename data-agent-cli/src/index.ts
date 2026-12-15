@@ -18,11 +18,13 @@
 
 import { Command } from 'commander';
 import { registerAuthCommands } from './commands/auth.js';
+import { registerCheckUpdateCommand } from './commands/check-update.js';
 import { registerExportResultCommand } from './commands/export-result.js';
 import { registerSkillCommand } from './commands/skill.js';
 import { registerToolsCommands } from './commands/tools.js';
 import { exitCodeOf } from './errors.js';
-import { printError } from './output.js';
+import { printError, warn } from './output.js';
+import { checkForUpdate, shouldCheckUpdate } from './update-check.js';
 import { AUTHOR, CONTRIBUTORS, VERSION } from './version.js';
 
 function versionText(): string {
@@ -49,9 +51,17 @@ async function main(): Promise<void> {
   registerAuthCommands(program);
   registerToolsCommands(program);
   registerExportResultCommand(program);
+  registerCheckUpdateCommand(program);
   registerSkillCommand(program);
 
+  const updateCheck = shouldCheckUpdate(process.argv)
+    ? checkForUpdate().catch(() => null)
+    : Promise.resolve(null);
   await program.parseAsync(process.argv);
+  const updateNotice = await updateCheck;
+  if (updateNotice) {
+    warn(updateNotice);
+  }
 }
 
 main().catch(error => {

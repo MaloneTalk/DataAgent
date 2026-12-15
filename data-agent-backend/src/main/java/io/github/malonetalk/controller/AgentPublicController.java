@@ -38,9 +38,9 @@ public class AgentPublicController {
         return new CliSkillVo(cliGuideService.skill());
     }
 
-    /** 返回当前后端要求的最低 CLI 版本。 */
+    /** 返回当前后端要求的最低 CLI 版本和可选能力标识。 */
     @GetMapping("/meta")
     public CliMetaVo meta() {
-        return new CliMetaVo(cliGuideService.minCliVersion());
+        return new CliMetaVo(cliGuideService.minCliVersion(), cliGuideService.features());
     }
 }

@@ -22,7 +22,17 @@ export const CLI_SKILL_PREFIX = `# DataAgent 问数指南
 
 ## 前置检查
 
-先执行：
+先检查 CLI 与服务端兼容性：
+
+~~~bash
+data-agent-cli check-update
+~~~
+
+- 如果提示有新的 CLI 版本，建议用户升级：\`npm install -g @malone-talk/data-agent-cli@latest\`。
+- 如果提示当前 CLI 已不被服务端支持（命令可能返回非零），必须先升级 CLI 再继续后续操作，不要忽略该提示。
+- 不要自动执行全局安装；升级前先征得用户同意，或请用户自行升级。
+
+然后执行认证检查：
 
 ~~~bash
 data-agent-cli auth status
@@ -33,6 +43,7 @@ data-agent-cli auth status
   PAT 可在 /settings/tokens 创建），然后由你执行
   \`data-agent-cli auth login --base-url <url> --token <pat>\` 完成登录后重试。
 - 不要在回复中回显 PAT，也不要将 PAT 写入文件、日志或持久化文档。
+- 服务端返回 CLI_VERSION_UNSUPPORTED 时，必须停止并强烈建议用户先升级 CLI。
 
 ## 工具发现
 

@@ -44,6 +44,11 @@ export interface CliSkillVo {
   content: string;
 }
 
+export interface CliMetaVo {
+  minVersion: string;
+  features?: string[];
+}
+
 export interface TraceProvider {
   (sessionKey: string): Promise<{ traceparent: string; traceId: string }>;
 }
@@ -93,6 +98,10 @@ export class DataAgentClient {
 
   skill(): Promise<CliSkillVo> {
     return this.request<CliSkillVo>('GET', '/public/agent/skill');
+  }
+
+  meta(): Promise<CliMetaVo> {
+    return this.request<CliMetaVo>('GET', '/public/agent/meta');
   }
 
   listTools(): Promise<AgentToolVo[]> {
@@ -145,6 +154,16 @@ export class DataAgentClient {
         } catch {
           envelope = undefined;
         }
+        if (response.status === 404) {
+          const supported = await this.supportsFeature('resultExport');
+          if (supported === false) {
+            throw new CliError(
+              ExitCode.Server,
+              'SERVER_VERSION_UNSUPPORTED',
+              'The DataAgent server does not support result export. Please upgrade the DataAgent server.',
+            );
+          }
+        }
         throw httpError(response.status, envelope);
       }
       const contentType = response.headers.get('content-type') ?? '';
@@ -187,6 +206,21 @@ export class DataAgentClient {
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', forwardAbort);
+    }
+  }
+
+  private async supportsFeature(feature: string): Promise<boolean | undefined> {
+    try {
+      const meta = await this.meta();
+      return Array.isArray(meta.features) ? meta.features.includes(feature) : false;
+    } catch (error) {
+      if (
+        error instanceof CliError &&
+        (error.errorCode === 'HTTP_404' || error.errorCode === 'RESOURCE_NOT_FOUND')
+      ) {
+        return false;
+      }
+      return undefined;
     }
   }
 
@@ -279,16 +313,29 @@ function parseEnvelope<T>(text: string): ApiEnvelope<T> | undefined {
 
 function httpError<T>(status: number, envelope: ApiEnvelope<T> | undefined): CliError {
   const errorCode = envelope?.errorCode || `HTTP_${status}`;
-  const message = envelope?.message || `Request failed with HTTP ${status}.`;
+  const message = withCliUpgradeHint(
+    errorCode,
+    envelope?.message || `Request failed with HTTP ${status}.`,
+  );
   return new CliError(statusExitCode(status), errorCode, message);
 }
 
 function envelopeError<T>(envelope: ApiEnvelope<T>): CliError {
   const status = typeof envelope.code === 'number' ? envelope.code : 500;
+  const errorCode = envelope.errorCode || 'REQUEST_FAILED';
   return new CliError(
     statusExitCode(status),
-    envelope.errorCode || 'REQUEST_FAILED',
-    envelope.message || 'Request failed.',
+    errorCode,
+    withCliUpgradeHint(errorCode, envelope.message || 'Request failed.'),
+  );
+}
+
+function withCliUpgradeHint(errorCode: string, message: string): string {
+  if (errorCode !== 'CLI_VERSION_UNSUPPORTED') {
+    return message;
+  }
+  return (
+    `${message} Upgrade required: run ` + '`npm install -g @malone-talk/data-agent-cli@latest`.'
   );
 }
 

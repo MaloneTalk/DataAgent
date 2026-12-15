@@ -17,5 +17,7 @@
  */
 package io.github.malonetalk.model.vo;
 
-/** 公开的 CLI 兼容信息。 */
-public record CliMetaVo(String minVersion) implements BaseVo {}
+import java.util.List;
+
+/** 公开的 CLI 兼容信息与能力列表。 */
+public record CliMetaVo(String minVersion, List<String> features) implements BaseVo {}

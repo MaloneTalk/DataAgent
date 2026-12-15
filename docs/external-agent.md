@@ -170,7 +170,7 @@ curl http://localhost:8080/public/agent/skill
 curl http://localhost:8080/public/agent/meta
 ```
 
-`GET /public/agent/skill` 的 `data.content` 是当前后端内置的工具工作流与参数说明片段；`GET /public/agent/meta` 的 `data.minVersion` 是当前最低 CLI 版本。`data-agent-cli skill` 需要本地已登录（或设置 `DATAAGENT_TOKEN`），否则提示 Agent 向用户询问 Base URL 和 PAT 并代为执行 `auth login --base-url <url> --token <pat>`；登录后会把 CLI 本地固定的认证、工具发现、session 与输出约定和该服务端片段拼接输出。服务端不可用时 CLI 仍会输出本地部分，并追加服务不可用提示及排查建议。
+`GET /public/agent/skill` 的 `data.content` 是当前后端内置的工具工作流与参数说明片段；`GET /public/agent/meta` 的 `data.minVersion` 是当前最低 CLI 版本，`data.features` 是当前服务端支持的 CLI 能力列表（例如 `resultExport`）。`data-agent-cli skill` 需要本地已登录（或设置 `DATAAGENT_TOKEN`），否则提示 Agent 向用户询问 Base URL 和 PAT 并代为执行 `auth login --base-url <url> --token <pat>`；登录后会把 CLI 本地固定的认证、工具发现、session 与输出约定和该服务端片段拼接输出。服务端不可用时 CLI 仍会输出本地部分，并追加服务不可用提示及排查建议。
 
 接口返回统一 JSON 外层，工具调用的 `data` 包含 `text`、`metadata` 和 `traceId`。CLI 版本校验失败、PAT 鉴权失败、请求 JSON 无法解析等进入工具服务前的错误使用对应 HTTP 状态，响应包含数字 `code`、业务 `errorCode`、失败原因 `message` 和恢复建议 `hint`，并保留 `data` 字段。`/agent/health`、`/agent/tools`、`/agent/metric-choice` 的失败也使用这一 HTTP 错误结构。
 
@@ -240,6 +240,8 @@ REST 确认入口为 `POST /agent/metric-choice`，请求体 `{"metricKey":"aver
 多表查询以指标来源表为 `table_name`，表和普通视图均可。省略 `target_tables` 或传空数组只返回结构；指定目标时，JOIN 候选 JSON 嵌在结果 `text` 的 `JOIN plans:` 后，包含中间表、完整字段配对、基数和阻断原因。最多传 5 个目标，每目标最多 3 跳，最终最多返回 3 个候选。仅采用 `joinPolicyStatus=ALLOWED` 的方案，继续读取中间表及其他参与表结构，结合业务口径选择路径。`truncated=true` 或 `NOT_FOUND_WITHIN_LIMITS` 不代表全局没有其他关联；实际 SQL 仍会重新授权和校验。详细规则见 [语义层文档](semantic-layer.md#4-agent-使用方式)。
 
 `tools call` 支持 `--session-id`、`--json`、`--base-url`、`--token`、`--timeout` 和 `--verbose`；多数据源时须在 `--input` 的 JSON 中传 `datasource_id`。
+
+可使用 `data-agent-cli check-update` 主动检查 npm 最新 CLI 版本以及当前服务端的 `minVersion`/`features`；服务端已不支持当前 CLI 时命令返回非零退出码并提示升级。CLI 自动更新检查可通过 `DATAAGENT_NO_UPDATE_CHECK=1` 关闭。
 
 需要获取 `preview_data` 返回的完整有界快照时，使用相同 session 执行：
 

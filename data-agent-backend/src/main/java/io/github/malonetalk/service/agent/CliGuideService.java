@@ -17,6 +17,8 @@
  */
 package io.github.malonetalk.service.agent;
 
+import java.util.List;
+
 /** 外部 CLI 使用的只读指南与兼容版本契约。 */
 public interface CliGuideService {
     /** 返回面向外部 Agent 的 CLI 问数指南，只描述当前外部接口已暴露的能力与契约。 */
@@ -24,4 +26,7 @@ public interface CliGuideService {
 
     /** 返回后端要求的外部 CLI 最低正式版本号。 */
     String minCliVersion();
+
+    /** 返回当前外部 CLI 能力标识列表，供 CLI 判断服务端是否支持可选功能。 */
+    List<String> features();
 }
