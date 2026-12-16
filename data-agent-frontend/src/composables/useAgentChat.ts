@@ -102,11 +102,14 @@ export function useAgentChat(initialSessionId?: string) {
     );
   }
 
-  async function ensureSession(): Promise<string> {
+  async function ensureSession(modelConfigId?: number): Promise<string> {
     if (sessionId.value) return sessionId.value;
     if (!sessionCreation) {
+      if (modelConfigId == null) {
+        throw new Error('请先选择模型');
+      }
       const version = sessionVersion;
-      const creation = createSession()
+      const creation = createSession(modelConfigId)
         .then(sid => {
           if (version === sessionVersion) sessionId.value = sid;
           return sid;
@@ -119,13 +122,13 @@ export function useAgentChat(initialSessionId?: string) {
     return sessionCreation;
   }
 
-  async function sendMessage(text: string) {
+  async function sendMessage(text: string, modelConfigId?: number) {
     if (isStreaming.value || !text.trim()) return;
 
     const pq = pendingQuestion.value;
     const datasourceIds = [...(pq?.datasourceIds ?? selectedDatasourceIds.value)];
     const version = sessionVersion;
-    const currentSessionId = await ensureSession();
+    const currentSessionId = await ensureSession(modelConfigId);
     if (version !== sessionVersion || isStreaming.value) return;
     addUserMessage(text);
     const agentMsg = addAgentMessage();

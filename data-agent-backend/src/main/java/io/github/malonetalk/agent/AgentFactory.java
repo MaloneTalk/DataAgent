@@ -24,14 +24,14 @@ import io.agentscope.core.memory.Memory;
 import io.agentscope.core.skill.SkillBox;
 import io.agentscope.core.tool.ToolExecutionContext;
 import io.agentscope.core.tool.Toolkit;
-import io.github.malonetalk.agent.models.ModelFactory;
-import io.github.malonetalk.agent.models.ModelProperties;
 import io.github.malonetalk.agent.skill.SkillLoaderService;
 import io.github.malonetalk.agent.tools.AgentToolInvoker;
 import io.github.malonetalk.agent.tools.ToolExceptionMapper;
+import io.github.malonetalk.model.bo.ModelConfigBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.service.metric.MetricClarificationService;
 import io.github.malonetalk.service.tool.ToolRiskService;
+import io.github.malonetalk.spi.model.ModelFactory;
 import io.github.malonetalk.utils.DateTimeUtils;
 import jakarta.annotation.PostConstruct;
 import java.time.LocalDate;
@@ -43,7 +43,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class AgentFactory {
     private final ModelFactory modelFactory;
-    private final ModelProperties modelProperties;
     private final AgentToolInvoker toolInvoker;
     private final SkillLoaderService skillLoaderService;
     private final MetricClarificationService metricClarification;
@@ -59,7 +58,8 @@ public class AgentFactory {
         this.skillBox = skillLoaderService.createSkillBox(toolkit);
     }
 
-    public ReActAgent create(ToolCallContext toolCallContext, Hook eventStream) {
+    public ReActAgent create(
+            ToolCallContext toolCallContext, Hook eventStream, ModelConfigBo modelConfig) {
         var memory = new InMemoryMemory();
         ToolExecutionContext context =
                 ToolExecutionContext.builder()
@@ -69,7 +69,7 @@ public class AgentFactory {
         return ReActAgent.builder()
                 .name("DataAgent")
                 .sysPrompt(systemPrompt())
-                .model(modelFactory.getInstance(modelProperties))
+                .model(modelFactory.getInstance(modelConfig))
                 .toolkit(toolkit)
                 .toolExecutionContext(context)
                 .hook(new MetricClarificationHook(toolCallContext, metricClarification))

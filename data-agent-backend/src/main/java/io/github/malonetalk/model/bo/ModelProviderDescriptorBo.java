@@ -15,11 +15,11 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.agent.models;
+package io.github.malonetalk.model.bo;
 
-import io.agentscope.core.model.Model;
-
-public interface ModelFactory {
-
-    Model getInstance(ModelConfig config);
-}
+/** Provider 能力描述；前端据此决定表单字段，实际校验仍由后端完成。 */
+public record ModelProviderDescriptorBo(
+        String provider,
+        boolean requiresApiKey,
+        boolean supportsBaseUrl,
+        boolean supportsThinking) {}

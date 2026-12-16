@@ -19,6 +19,8 @@ package io.github.malonetalk.agent.models;
 
 import io.agentscope.core.model.Model;
 import io.agentscope.core.model.OllamaChatModel;
+import io.github.malonetalk.model.bo.ModelConfigBo;
+import io.github.malonetalk.spi.model.ModelProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -30,10 +32,15 @@ public class OllamaModelProvider implements ModelProvider {
     }
 
     @Override
-    public Model createModel(ModelConfig config) {
-        OllamaChatModel.Builder builder = OllamaChatModel.builder().modelName(config.getName());
-        if (StringUtils.hasText(config.getBaseUrl())) {
-            builder.baseUrl(config.getBaseUrl());
+    public boolean requiresApiKey() {
+        return false;
+    }
+
+    @Override
+    public Model createModel(ModelConfigBo config) {
+        OllamaChatModel.Builder builder = OllamaChatModel.builder().modelName(config.modelName());
+        if (StringUtils.hasText(config.baseUrl())) {
+            builder.baseUrl(config.baseUrl());
         } else {
             builder.baseUrl("http://localhost:11434");
         }

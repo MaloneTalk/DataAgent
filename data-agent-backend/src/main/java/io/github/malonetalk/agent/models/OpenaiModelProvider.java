@@ -19,6 +19,8 @@ package io.github.malonetalk.agent.models;
 
 import io.agentscope.core.model.Model;
 import io.agentscope.core.model.OpenAIChatModel;
+import io.github.malonetalk.model.bo.ModelConfigBo;
+import io.github.malonetalk.spi.model.ModelProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -30,14 +32,14 @@ public class OpenaiModelProvider implements ModelProvider {
     }
 
     @Override
-    public Model createModel(ModelConfig config) {
+    public Model createModel(ModelConfigBo config) {
         OpenAIChatModel.Builder builder =
                 OpenAIChatModel.builder()
-                        .apiKey(config.getApiKey())
-                        .modelName(config.getName())
+                        .apiKey(config.apiKey())
+                        .modelName(config.modelName())
                         .stream(true);
-        if (StringUtils.hasText(config.getBaseUrl())) {
-            builder.baseUrl(config.getBaseUrl());
+        if (StringUtils.hasText(config.baseUrl())) {
+            builder.baseUrl(config.baseUrl());
         }
         return builder.build();
     }

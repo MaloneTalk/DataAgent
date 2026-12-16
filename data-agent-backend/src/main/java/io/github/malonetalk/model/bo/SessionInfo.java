@@ -25,6 +25,8 @@ public record SessionInfo(
         String title,
         String createdAt,
         String lastActiveAt,
+        Integer modelConfigId,
+        String modelName,
         List<Datasource> datasources) {
 
     public record Datasource(Integer id, String name) {}

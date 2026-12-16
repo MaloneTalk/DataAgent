@@ -1026,3 +1026,48 @@ CREATE TABLE IF NOT EXISTS `role_capability_log` (
     PRIMARY KEY (`id`),
     KEY `idx_role_capability_log_role_time` (`role_id`, `create_time`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='角色功能权限变更日志';
+
+-- 模型接入点、模型配置与会话模型绑定（MySQL 5.7）。
+
+CREATE TABLE IF NOT EXISTS `model_endpoint` (
+    `id` INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `name` VARCHAR(128) NOT NULL COMMENT '接入点展示名称',
+    `provider` VARCHAR(64) NOT NULL COMMENT '模型提供商标识',
+    `base_url` VARCHAR(500) DEFAULT NULL COMMENT '接入地址；空表示使用Provider默认地址',
+    `status` VARCHAR(32) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE/INACTIVE',
+    `description` VARCHAR(500) DEFAULT NULL COMMENT '描述',
+    `creator_id` BIGINT DEFAULT NULL COMMENT '创建人ID',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updater_id` BIGINT DEFAULT NULL COMMENT '修改人ID',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除标记',
+    PRIMARY KEY (`id`),
+    KEY `idx_model_endpoint_name` (`name`),
+    KEY `idx_model_endpoint_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='模型接入点白名单';
+
+CREATE TABLE IF NOT EXISTS `model_config` (
+    `id` INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `name` VARCHAR(128) NOT NULL COMMENT '配置展示名称',
+    `owner_user_id` INT NOT NULL DEFAULT 0 COMMENT '所有者用户ID；0表示全局共享配置',
+    `endpoint_id` INT NOT NULL COMMENT '模型接入点ID',
+    `model_name` VARCHAR(128) NOT NULL COMMENT '模型名称',
+    `api_key` VARCHAR(500) DEFAULT NULL COMMENT 'API密钥（明文存储）',
+    `thinking_enabled` TINYINT(1) DEFAULT NULL COMMENT '思考开关；仅支持该能力的Provider使用',
+    `status` VARCHAR(32) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE/INACTIVE',
+    `description` VARCHAR(500) DEFAULT NULL COMMENT '描述',
+    `creator_id` BIGINT DEFAULT NULL COMMENT '创建人ID',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updater_id` BIGINT DEFAULT NULL COMMENT '修改人ID',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除标记',
+    PRIMARY KEY (`id`),
+    KEY `idx_model_config_owner_name` (`owner_user_id`, `name`),
+    KEY `idx_model_config_owner_status` (`owner_user_id`, `status`),
+    KEY `idx_model_config_endpoint` (`endpoint_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='模型配置';
+
+SET @migration_sql = IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_session' AND COLUMN_NAME = 'model_config_id'), 'SELECT 1', 'ALTER TABLE user_session ADD COLUMN model_config_id INT DEFAULT NULL COMMENT ''会话绑定模型配置ID；创建后不可切换''');
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;

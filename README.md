@@ -27,7 +27,7 @@
 curl -fsSLO https://raw.githubusercontent.com/MaloneTalk/DataAgent/main/docker/docker-compose.yml
 ```
 
-在同目录创建 `.env`，至少配置模型 API Key；生产环境建议同时设置 `JWT_SECRET` 和管理员密码。完整配置项见 [`docker/.env.example`](docker/.env.example)，也可以直接下载示例后重命名为 `.env` 再编辑：
+在同目录创建 `.env`；生产环境建议设置 `JWT_SECRET` 和管理员密码。模型在服务启动后通过前端「模型配置」页面维护，无需重启。完整配置项见 [`docker/.env.example`](docker/.env.example)，也可以直接下载示例后重命名为 `.env` 再编辑：
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/MaloneTalk/DataAgent/main/docker/.env.example
@@ -38,10 +38,6 @@ mv .env.example .env
 
 ```bash
 cat > .env <<'EOF'
-IO_GITHUB_MALONETALK_MODEL_API_KEY=你的模型 API Key
-IO_GITHUB_MALONETALK_MODEL_PROVIDER=openai
-IO_GITHUB_MALONETALK_MODEL_NAME=deepseek-v4-flash
-IO_GITHUB_MALONETALK_MODEL_BASE_URL=https://api.deepseek.com
 JWT_SECRET=至少32字节的随机字符串
 ADMIN_INIT_PASSWORD=你的管理员初始密码
 EOF
@@ -81,7 +77,7 @@ docker compose up -d
 
 - **自然语言查数**：基于 LLM + ReAct 工具调用，把自然语言转为 SQL 并在目标库执行；完整有界结果保存为 `result_id`，对话只展示最多 100 行预览，全程流式输出。
 - **Python 数据分析**：读取未截断 `result_id` 的完整快照，执行相关性、回归、分布检验等统计分析；结果不超过 100 行且完整文本不超过 16000 字符时完整展示，否则自动导出完整文件，仅返回摘要与下载链接。
-- **多模型可切换**：内置 OpenAI 兼容接口 / Ollama / 通义 DashScope / Anthropic 等提供商，换底座模型不影响已沉淀的业务知识。
+- **多模型可切换**：内置 OpenAI 兼容接口 / Ollama / 通义 DashScope / Anthropic / Gemini 等提供商，可在前端维护接入点与模型配置、测试连接并按会话选择模型，换底座模型不影响已沉淀的业务知识。
 - **多数据源（JDBC 抽象）**：连接与元数据读取基于 JDBC 标准 API，内置类型覆盖 MySQL / PostgreSQL / Oracle / ClickHouse / SQL Server / 达梦 / OceanBase / SQLite；实际查询还受目标库方言和 SQL 授权支持范围约束。
 - **同一会话多数据源**：聊天页支持多选数据源，通过 `datasourceIds` 限定范围；未选择时使用当前用户所有可访问的启用数据源，工具按 `datasource_id` 执行。
 

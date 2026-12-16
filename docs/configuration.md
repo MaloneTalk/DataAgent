@@ -1,6 +1,6 @@
 # 配置
 
-本文汇总 Data Agent 的各项配置：元数据库、LLM 提供商、应用参数、查询数据源、CSV 导入、Skill、MCP 与认证。配置来源以 `data-agent-backend/src/main/resources/application.properties`、`skill.properties` 和 `docker/docker-compose.yml` 为准；密钥与部署差异通过环境变量覆盖。
+本文汇总 Data Agent 的各项配置：元数据库、模型配置、应用参数、查询数据源、CSV 导入、Skill、MCP 与认证。配置来源以 `data-agent-backend/src/main/resources/application.properties`、`skill.properties` 和 `docker/docker-compose.yml` 为准；密钥与部署差异通过环境变量覆盖。
 
 ## 1. 元数据库
 
@@ -15,38 +15,31 @@
 
 建库使用 `sql/data_source.sql`，数据库更新使用 `sql/migration.sql`，操作步骤集中在[准备元数据库](getting-started.md#2-准备元数据库)。CSV 物理库和账号需另行配置，见 [CSV 导入](csv-import.md)；表、视图与指标配置见[语义层](semantic-layer.md)。
 
-## 2. LLM 提供商
+## 2. 模型配置
 
-配置前缀：`io.github.malonetalk.model`。
+模型配置在「模型配置」页面由管理员和用户维护，修改后下一轮对话生效，无需重启服务。
 
-| 配置键 | 说明 | 示例 |
+- **模型接入点**：由拥有 `sys:model:*` 权限的用户统一维护 Provider 与可选的 `baseUrl`；普通用户创建私有模型时只能选择已启用的接入点，不能自行填写 `baseUrl`。
+- **全局模型配置**：所有者 `owner_user_id=0`，对拥有 `sys:model:read` 权限的用户可见，可由拥有 `sys:model:update` / `sys:model:set-status` 权限的用户维护和启停；启用后所有用户可用于新建会话。
+- **我的模型**：普通登录用户可在「模型配置 → 我的模型」添加私有配置，填写配置名称、管理员接入点、模型名称和 API Key；配置仅本人可见，可测试连接、启用、停用、删除。
+- **新建会话绑定模型**：创建会话时必须提交 `modelConfigId`，可用范围是启用的全局配置和当前用户启用的私有配置；会话创建后不提供切换模型接口，若配置或接入点后续被停用、删除，该会话对话返回 `MODEL_NOT_CONFIGURED`。
+- **连接测试**：`POST /api/model-config/shared/test` 和 `POST /api/model-config/mine/test` 使用最小探活请求验证模型名称、API Key 与接入点；失败时区分鉴权、超时和服务调用错误，不返回或记录 API Key。
+- **Provider**：当前内置 `openai`（OpenAI 兼容）、`ollama`、`dashscope`（通义）、`anthropic`、`gemini`。Provider 列表和能力由 `GET /api/model-config/providers` 动态返回；`baseUrl` 留空时使用对应 SDK 默认地址。
+- **密钥存储**：API Key 当前在元数据库明文保存，管理接口和列表永不返回完整 Key；编辑时留空表示保留已有 Key。请限制元数据库账号、网络与备份访问权限。
+- 没有可用模型时，聊天页显示不可用状态；创建会话和流式对话接口也会同步校验并返回错误。
+
+相关权限与接口：
+
+| 能力 | 接口 | 权限 |
 | --- | --- | --- |
-| `provider` | 提供商标识 | `openai` / `ollama` / `dashscope` / `anthropic` |
-| `name` | 模型名 | `gpt-4o-mini` / `deepseek-chat` / `qwen-plus` |
-| `base-url` | API 基址 | `https://api.openai.com/v1` |
-| `api-key` | 密钥（从环境变量 `IO_GITHUB_MALONETALK_MODEL_API_KEY` 注入，勿写死） | `sk-...` |
-| `thinking-enabled` | DashScope 模型是否开启思考能力，默认 `true`；其他 provider 当前会忽略该配置 | `true` / `false` |
+| 查看/维护全局接入点 | `/api/model-endpoint`、`/api/model-endpoint/{id}` | `sys:model:read` / `sys:model:update` |
+| 启停接入点 | `PUT /api/model-endpoint/{id}/enable`、`/disable` | `sys:model:set-status` |
+| 私有模型选择启用接入点 | `GET /api/model-endpoint/options` | `analysis:chat:use` |
+| 查看/维护全局模型配置 | `/api/model-config/shared` | `sys:model:read` / `sys:model:update` |
+| 管理我的模型 | `/api/model-config/mine` | `analysis:chat:use`，仅本人配置 |
+| 新建会话可用模型 | `GET /api/model-config/available` | `analysis:chat:use` |
 
-对应环境变量写法（Spring 把点号转为下划线大写）：
-
-```bash
-export IO_GITHUB_MALONETALK_MODEL_PROVIDER="openai"
-export IO_GITHUB_MALONETALK_MODEL_NAME="gpt-4o-mini"
-export IO_GITHUB_MALONETALK_MODEL_BASE_URL="https://api.openai.com/v1"
-export IO_GITHUB_MALONETALK_MODEL_API_KEY="sk-你的密钥"
-export IO_GITHUB_MALONETALK_MODEL_THINKING_ENABLED="true"
-```
-
-各提供商常见取值：
-
-- **openai**：`provider=openai`，`base-url=https://api.openai.com/v1`
-- **ollama**（本地）：`provider=ollama`，`base-url=http://localhost:11434`，`api-key` 可留空
-- **dashscope**（通义）：`provider=dashscope`，使用 `DashScopeChatModel`；当前实现读取 API Key、模型名和思考开关，不读取 `base-url`。需要自定义兼容端点时改用 `provider=openai`。
-- **anthropic**：`provider=anthropic`，`base-url=https://api.anthropic.com`
-
-> 切换底座模型只改这几项即可，已沉淀的语义层与指标口径等知识不受影响，可独立于模型底座维护。
-
-默认值需区分启动方式：`application.properties` 与 `docker/.env.example` 的模型示例为 `openai` / `deepseek-v4-flash` / `https://api.deepseek.com`；不提供 `.env` 时，Compose 的回退值为 `dashscope` / `qwen3-max`，思考开关为 `false`。部署时请显式配置模型参数。
+> 「管理员」指拥有 `sys:model:*` 固定功能权限的用户，不是角色名称；拥有该权限的用户仍然可以作为普通用户创建自己的私有模型。
 
 ## 3. 应用参数
 
@@ -183,7 +176,7 @@ export JWT_EXPIRATION_HOURS="24"
 export ADMIN_INIT_PASSWORD="你的管理员密码"
 ```
 
-> ⚠️ **不要把这几个值写进 `application.properties` 并提交到仓库**——尤其是 `admin.init-password` 和 `jwt.secret`，它们与 LLM 的 `api-key` 一样属于敏感信息。`application.properties` 中仅声明占位符 `${ADMIN_INIT_PASSWORD:}`、`${JWT_SECRET:}`，实际取值由环境变量注入。
+> ⚠️ **不要把这些值写进 `application.properties` 并提交到仓库**——尤其是 `admin.init-password` 和 `jwt.secret`。`application.properties` 中仅声明占位符 `${ADMIN_INIT_PASSWORD:}`、`${JWT_SECRET:}`，实际取值由环境变量注入。
 
 ### 工作原理
 
@@ -197,7 +190,7 @@ export ADMIN_INIT_PASSWORD="你的管理员密码"
 
 ## 8. 安全提示
 
-- 不要把 `IO_GITHUB_MALONETALK_MODEL_API_KEY`、`JWT_SECRET`、`ADMIN_INIT_PASSWORD` 写入仓库。
+- 不要把 `JWT_SECRET`、`ADMIN_INIT_PASSWORD` 或任何模型 API Key 写入仓库；模型 API Key 在页面录入并明文保存于元数据库，请限制元数据库访问权限。
 - 生产环境必须设置长度不少于 32 字节的 `JWT_SECRET`；留空只适合本地开发。
 - 目标数据源的连接信息会保存在元数据库中，请限制元数据库账号、网络与备份访问权限。
 

@@ -28,6 +28,7 @@
 
   const menuItems = [
     { path: '/chat', title: 'AI 智能分析' },
+    { path: '/model-config', title: '模型配置' },
     { path: '/data-source', title: '数据源管理' },
     {
       path: '/semantic',

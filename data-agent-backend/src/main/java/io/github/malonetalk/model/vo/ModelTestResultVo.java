@@ -15,13 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.agent.models;
+package io.github.malonetalk.model.vo;
 
-import io.agentscope.core.model.Model;
-
-public interface ModelProvider {
-
-    String provider();
-
-    Model createModel(ModelConfig config);
-}
+public record ModelTestResultVo(boolean success, String message, Long latencyMs)
+        implements BaseVo {}
