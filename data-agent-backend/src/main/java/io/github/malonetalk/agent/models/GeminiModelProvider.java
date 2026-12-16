@@ -20,7 +20,7 @@ package io.github.malonetalk.agent.models;
 import com.google.genai.types.HttpOptions;
 import io.agentscope.core.model.GeminiChatModel;
 import io.agentscope.core.model.Model;
-import io.github.malonetalk.model.bo.ModelConfigBo;
+import io.github.malonetalk.spi.model.ModelConfigBo;
 import io.github.malonetalk.spi.model.ModelProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;

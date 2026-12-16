@@ -18,7 +18,6 @@
 package io.github.malonetalk.spi.model;
 
 import io.agentscope.core.model.Model;
-import io.github.malonetalk.model.bo.ModelConfigBo;
 
 /** 单一模型提供商适配契约；实现由 Spring 注册，供 Agent 装配和配置测试共用。 */
 public interface ModelProvider {

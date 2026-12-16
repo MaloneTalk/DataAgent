@@ -15,11 +15,15 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.model.bo;
+package io.github.malonetalk.spi.model;
 
-/** Provider 能力描述；前端据此决定表单字段，实际校验仍由后端完成。 */
-public record ModelProviderDescriptorBo(
+import lombok.Builder;
+
+/** 运行时模型配置；由会话选中的模型配置与所属接入点组装，供 Provider 创建模型实例。 */
+@Builder
+public record ModelConfigBo(
         String provider,
-        boolean requiresApiKey,
-        boolean supportsBaseUrl,
-        boolean supportsThinking) {}
+        String modelName,
+        String baseUrl,
+        String apiKey,
+        Boolean thinkingEnabled) {}

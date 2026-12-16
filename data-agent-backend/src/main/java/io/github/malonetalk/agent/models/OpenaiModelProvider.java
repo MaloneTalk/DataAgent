@@ -19,7 +19,7 @@ package io.github.malonetalk.agent.models;
 
 import io.agentscope.core.model.Model;
 import io.agentscope.core.model.OpenAIChatModel;
-import io.github.malonetalk.model.bo.ModelConfigBo;
+import io.github.malonetalk.spi.model.ModelConfigBo;
 import io.github.malonetalk.spi.model.ModelProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;

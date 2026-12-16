@@ -18,9 +18,7 @@
 package io.github.malonetalk.model.converter;
 
 import io.github.malonetalk.model.bo.AvailableModelBo;
-import io.github.malonetalk.model.bo.ModelConfigBo;
 import io.github.malonetalk.model.bo.ModelConfigItemBo;
-import io.github.malonetalk.model.bo.ModelProviderDescriptorBo;
 import io.github.malonetalk.model.bo.ModelTestResultBo;
 import io.github.malonetalk.model.po.ModelConfigPo;
 import io.github.malonetalk.model.po.ModelEndpointPo;
@@ -30,6 +28,8 @@ import io.github.malonetalk.model.vo.ModelEndpointOptionVo;
 import io.github.malonetalk.model.vo.ModelEndpointResponse;
 import io.github.malonetalk.model.vo.ModelProviderVo;
 import io.github.malonetalk.model.vo.ModelTestResultVo;
+import io.github.malonetalk.spi.model.ModelConfigBo;
+import io.github.malonetalk.spi.model.ModelProviderDescriptorBo;
 import java.util.Objects;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;

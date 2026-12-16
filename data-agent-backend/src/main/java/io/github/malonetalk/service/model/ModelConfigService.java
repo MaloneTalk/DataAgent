@@ -19,11 +19,11 @@ package io.github.malonetalk.service.model;
 
 import io.github.malonetalk.enums.Status;
 import io.github.malonetalk.model.bo.AvailableModelBo;
-import io.github.malonetalk.model.bo.ModelConfigBo;
 import io.github.malonetalk.model.bo.ModelConfigItemBo;
 import io.github.malonetalk.model.bo.ModelTestResultBo;
 import io.github.malonetalk.model.dto.ModelConfigRequest;
 import io.github.malonetalk.model.dto.ModelConfigTestRequest;
+import io.github.malonetalk.spi.model.ModelConfigBo;
 import java.util.List;
 
 /** 模型配置业务契约；区分全局共享配置和当前用户私有配置，并解析会话实际使用的模型。 */

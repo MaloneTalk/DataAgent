@@ -18,8 +18,6 @@
 package io.github.malonetalk.spi.model;
 
 import io.agentscope.core.model.Model;
-import io.github.malonetalk.model.bo.ModelConfigBo;
-import io.github.malonetalk.model.bo.ModelProviderDescriptorBo;
 import java.util.List;
 
 /** 模型工厂跨层契约：按配置创建模型并暴露已注册 Provider 的能力信息。 */
