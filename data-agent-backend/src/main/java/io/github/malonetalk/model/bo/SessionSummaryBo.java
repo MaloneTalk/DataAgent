@@ -19,4 +19,9 @@ package io.github.malonetalk.model.bo;
 
 /** Lightweight session index, independent of the persisted conversation messages. */
 public record SessionSummaryBo(
-        String sessionId, String title, String createdAt, String lastActiveAt) {}
+        String sessionId,
+        String title,
+        String createdAt,
+        String lastActiveAt,
+        Integer modelConfigId,
+        String modelName) {}

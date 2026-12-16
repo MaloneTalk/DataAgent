@@ -55,6 +55,15 @@ const routes: RouteRecordRaw[] = [
     meta: { title: 'AI 智能分析', permission: ['analysis:chat:use', 'analysis:session:read'] },
   },
   {
+    path: '/model-config',
+    name: 'ModelConfig',
+    component: () => import('@/views/model/ModelConfigView.vue'),
+    meta: {
+      title: '模型配置',
+      permission: ['analysis:chat:use', 'sys:model:read'],
+    },
+  },
+  {
     path: '/data-source',
     name: 'DataSource',
     component: () => import('@/views/data-source/DataSource.vue'),

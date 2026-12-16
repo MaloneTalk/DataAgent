@@ -27,8 +27,17 @@ import org.apache.ibatis.annotations.Param;
 @Mapper
 public interface UserSessionMapper extends AuditableMapper<UserSessionPo> {
 
-    /** 首次访问声明归属；主键冲突静默忽略。 */
-    int insertIgnore(@Param("userId") int userId, @Param("sessionId") String sessionId);
+    /** 首次访问声明归属并绑定模型；主键冲突静默忽略。 */
+    int insertIgnore(
+            @Param("userId") int userId,
+            @Param("sessionId") String sessionId,
+            @Param("modelConfigId") Integer modelConfigId);
+
+    /** 查询会话绑定的模型配置 ID；老会话可能返回 null。 */
+    default Integer selectModelConfigId(String sessionId) {
+        UserSessionPo session = selectById(sessionId);
+        return session == null ? null : session.getModelConfigId();
+    }
 
     /** 查询指定用户是否拥有该会话，用于归属校验。 */
     default boolean exists(int userId, String sessionId) {

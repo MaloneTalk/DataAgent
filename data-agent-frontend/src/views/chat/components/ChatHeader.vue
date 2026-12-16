@@ -18,8 +18,12 @@
 <script setup lang="ts">
   import { onMounted } from 'vue';
   import { useDatasource } from '@/composables/useDatasource';
+  import type { AvailableModel } from '@/api/model';
 
   const props = defineProps<{
+    availableModels: AvailableModel[];
+    modelsLoading: boolean;
+    modelSelectionLocked: boolean;
     canChat: boolean;
     canReadSessions: boolean;
     showSessionList: boolean;
@@ -28,6 +32,7 @@
   }>();
 
   const selectedDatasourceIds = defineModel<number[]>({ required: true });
+  const modelConfigId = defineModel<number | null>('modelConfigId', { required: true });
   const emit = defineEmits<{
     'toggle-sessions': [];
     'show-reports': [];
@@ -60,6 +65,26 @@
     </div>
     <div class="chat-header__right">
       <template v-if="canChat">
+        <el-select
+          v-if="!modelSelectionLocked"
+          v-model="modelConfigId"
+          class="chat-header__model-select"
+          aria-label="选择会话模型"
+          placeholder="选择模型"
+          no-data-text="暂无可用模型"
+          :loading="modelsLoading"
+          :disabled="
+            isStreaming || hasPendingQuestion || modelsLoading || availableModels.length === 0
+          "
+        >
+          <el-option
+            v-for="model in availableModels"
+            :key="model.id"
+            :value="model.id"
+            :label="`${model.name}（${model.provider} / ${model.modelName}）`"
+          />
+        </el-select>
+        <el-tag v-else type="info" class="chat-header__model-locked">模型已锁定</el-tag>
         <el-select
           v-model="selectedDatasourceIds"
           class="chat-header__datasource-select"
@@ -129,6 +154,15 @@
     align-items: center;
     min-width: 0;
     gap: 4px;
+  }
+
+  .chat-header__model-select {
+    width: 220px;
+    max-width: 100%;
+  }
+
+  .chat-header__model-locked {
+    flex-shrink: 0;
   }
 
   .chat-header__datasource-select {

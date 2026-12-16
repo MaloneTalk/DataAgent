@@ -45,7 +45,8 @@
 
   function datasourceLabel(s: SessionInfo): string {
     const names = (s.datasources ?? []).map(d => d.name ?? `#${d.id}`);
-    return names.length ? names.join('、') : '未绑定数据源';
+    const datasource = names.length ? names.join('、') : '未绑定数据源';
+    return s.modelName ? `${s.modelName} · ${datasource}` : datasource;
   }
 
   function formatTime(iso: string): string {

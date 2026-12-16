@@ -93,9 +93,10 @@
 <style scoped>
   .login-page {
     display: flex;
+    flex: 1;
     align-items: center;
     justify-content: center;
-    min-height: 100vh;
+    min-height: 0;
     background-color: var(--app-bg-page);
   }
 

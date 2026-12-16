@@ -22,14 +22,18 @@
   import AppSidebar from './components/layout/AppSidebar.vue';
 
   const route = useRoute();
-  // 登录页全屏独立渲染，不挂顶栏/侧栏。
   const isLoginPage = computed(() => route.path === '/login');
 </script>
 
 <template>
-  <RouterView v-if="isLoginPage" />
+  <div v-if="isLoginPage" class="login-container">
+    <AppHeader :show-account="false" />
+    <div class="login-main">
+      <RouterView />
+    </div>
+  </div>
   <div v-else class="app-container">
-    <AppHeader />
+    <AppHeader show-account />
     <div class="app-main">
       <AppSidebar />
       <main class="app-content">
@@ -40,6 +44,20 @@
 </template>
 
 <style scoped>
+  .login-container {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    background-color: var(--app-bg-page);
+  }
+
+  .login-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
   .app-container {
     display: flex;
     flex-direction: column;

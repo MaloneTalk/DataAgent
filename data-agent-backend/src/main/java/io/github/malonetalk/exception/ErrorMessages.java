@@ -156,6 +156,10 @@ public final class ErrorMessages {
     /** 模型服务拒绝后端凭证，与用户登录状态无关。 */
     public static final String MODEL_AUTHENTICATION_FAILED = "Model authentication failed.";
 
+    /** 当前用户没有可用模型配置，或会话绑定的模型配置已不可用。 */
+    public static final String MODEL_NOT_CONFIGURED =
+            "No available model is configured for this session.";
+
     /** 数据服务暂时不可用。 */
     public static final String DATA_SERVICE_UNAVAILABLE =
             "The data service is temporarily unavailable.";

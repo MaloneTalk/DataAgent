@@ -32,6 +32,7 @@ import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.ChatCommandBo;
 import io.github.malonetalk.model.bo.ChatStreamEvent;
 import io.github.malonetalk.model.bo.PreparedChatTurnBo;
+import io.github.malonetalk.service.model.ModelConfigService;
 import io.github.malonetalk.service.permission.SessionOwnershipService;
 import io.github.malonetalk.service.provenance.AnswerProvenanceService;
 import io.github.malonetalk.service.session.SessionChartService;
@@ -39,6 +40,7 @@ import io.github.malonetalk.service.session.SessionService;
 import io.github.malonetalk.spi.ChatExecutionPort;
 import io.github.malonetalk.spi.ChatExecutionPort.Execution;
 import io.github.malonetalk.spi.ExecutionHandle;
+import io.github.malonetalk.spi.model.ModelConfigBo;
 import io.github.malonetalk.utils.LogValueUtils;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.instrumentation.reactor.v3_1.ContextPropagationOperator;
@@ -68,6 +70,7 @@ public class AgentServiceImpl implements AgentService {
     private final ChatTurnPreparationService turnPreparation;
     private final AgentFactory agentFactory;
     private final SessionChartService charts;
+    private final ModelConfigService modelConfigService;
 
     @Override
     public void cancel(int userId, String sessionId, String executionId) {
@@ -78,8 +81,13 @@ public class AgentServiceImpl implements AgentService {
     @Override
     public Flux<ChatStreamEvent> chatStream(ChatCommandBo command) {
         ownership.requireOwnership(AccessScope.ownedBy(command.userId()), command.sessionId());
+        // 流开始前同步解析会话绑定的模型；无可用模型直接映射为 HTTP 错误，不能落入 SSE。
+        ModelConfigBo modelConfig =
+                modelConfigService.requireUsableConfig(
+                        command.userId(),
+                        sessionService.getSessionModelConfigId(command.sessionId()));
         Context otelContext = Context.current();
-        return Flux.defer(() -> loggedStream(command))
+        return Flux.defer(() -> loggedStream(command, modelConfig))
                 .contextWrite(
                         ctx ->
                                 ContextPropagationOperator.storeOpenTelemetryContext(
@@ -92,7 +100,7 @@ public class AgentServiceImpl implements AgentService {
     }
 
     /** 每次订阅独立计时；结束确认完成后记录结果，错误映射前保留真实失败状态。 */
-    private Flux<ChatStreamEvent> loggedStream(ChatCommandBo command) {
+    private Flux<ChatStreamEvent> loggedStream(ChatCommandBo command, ModelConfigBo modelConfig) {
         long startedAt = System.nanoTime();
         var cancelled = new AtomicBoolean();
         return Flux.usingWhen(
@@ -101,7 +109,7 @@ public class AgentServiceImpl implements AgentService {
                                         chatExecutions.start(
                                                 command.sessionId(), command.executionId())),
                         execution ->
-                                Flux.defer(() -> streamAgent(command, execution))
+                                Flux.defer(() -> streamAgent(command, execution, modelConfig))
                                         .takeUntilOther(
                                                 execution
                                                         .cancellation()
@@ -159,10 +167,11 @@ public class AgentServiceImpl implements AgentService {
                         LogValueUtils.identifier(command.executionId()));
     }
 
-    private Flux<ChatStreamEvent> streamAgent(ChatCommandBo command, ExecutionHandle execution) {
+    private Flux<ChatStreamEvent> streamAgent(
+            ChatCommandBo command, ExecutionHandle execution, ModelConfigBo modelConfig) {
         PreparedChatTurnBo turn = turnPreparation.prepare(command, execution);
         var eventStream = new AgentEventStream();
-        ReActAgent agent = agentFactory.create(turn.context(), eventStream);
+        ReActAgent agent = agentFactory.create(turn.context(), eventStream, modelConfig);
         Session session = sessionService.getSession();
         String sessionId = turn.context().sessionId();
         agent.loadIfExists(session, sessionId);

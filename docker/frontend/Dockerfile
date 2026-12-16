@@ -16,6 +16,10 @@ RUN pnpm install --frozen-lockfile
 COPY data-agent-frontend/ .
 
 # Build the application (跳过类型检查，直接打包)
+ARG APP_VERSION=
+ARG APP_REVISION=
+ENV VITE_APP_VERSION=${APP_VERSION} \
+    VITE_APP_REVISION=${APP_REVISION}
 RUN pnpm vite build
 
 # Stage 2: Production with Nginx

@@ -33,6 +33,7 @@ import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.SessionHistoryConverter;
 import io.github.malonetalk.model.converter.SessionSummaryConverter;
 import io.github.malonetalk.service.metric.MetricClarificationService;
+import io.github.malonetalk.service.model.ModelConfigService;
 import io.github.malonetalk.service.permission.SessionOwnershipService;
 import io.github.malonetalk.service.provenance.AnswerProvenanceService;
 import io.github.malonetalk.service.session.SessionChartService;
@@ -64,6 +65,7 @@ public class SessionServiceImpl implements SessionService {
     private final SessionHistoryConverter sessionHistoryConverter;
     private final SessionSummaryConverter sessionSummaryConverter;
     private final SessionChartService charts;
+    private final ModelConfigService modelConfigService;
 
     @Getter(lazy = true)
     private final MysqlSession session =
@@ -78,22 +80,29 @@ public class SessionServiceImpl implements SessionService {
     }
 
     @Override
-    public String createAgentScopeSession(int userId) {
-        return createSession(userId, SessionIdHelper.AGENT_SCOPE, null);
+    public String createAgentScopeSession(int userId, Integer modelConfigId) {
+        return createSession(userId, SessionIdHelper.AGENT_SCOPE, null, modelConfigId);
     }
 
-    /** 创建会话：按 Agent 类型生成前缀化 ID，并登记用户归属。 */
+    /** 创建会话：先校验模型对当前用户可用，再按 Agent 类型生成前缀化 ID 并登记归属。 */
     @Override
-    public String createSession(int userId, String agentCode, String externalSessionId) {
+    public String createSession(
+            int userId, String agentCode, String externalSessionId, Integer modelConfigId) {
+        modelConfigService.requireUsableConfig(userId, modelConfigId);
         String base = SessionIdHelper.buildSessionId(agentCode, userId, externalSessionId);
         String sessionId = base;
         for (int i = 0; i < 5; i++) {
-            if (userSessionMapper.insertIgnore(userId, sessionId) > 0) {
+            if (userSessionMapper.insertIgnore(userId, sessionId, modelConfigId) > 0) {
                 return sessionId;
             }
             sessionId = base + "_" + System.currentTimeMillis() + "_" + collisionToken();
         }
         throw new IllegalStateException("Failed to allocate unique session id: " + base);
+    }
+
+    @Override
+    public Integer getSessionModelConfigId(String sessionId) {
+        return userSessionMapper.selectModelConfigId(sessionId);
     }
 
     private static String collisionToken() {

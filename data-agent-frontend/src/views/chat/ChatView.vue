@@ -18,6 +18,8 @@
 <script setup lang="ts">
   import { ref, nextTick, watch, onMounted, computed } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
+  import { ElMessage } from 'element-plus';
+  import { fetchAvailableModels, type AvailableModel } from '@/api/model';
   import { useAgentChat } from '@/composables/useAgentChat';
   import { useUserStore } from '@/stores/user';
   import ChatHeader from '@/views/chat/components/ChatHeader.vue';
@@ -33,6 +35,17 @@
   const userStore = useUserStore();
   const canChat = computed(() => userStore.hasPermission('analysis:chat:use'));
   const canReadSessions = computed(() => userStore.hasPermission('analysis:session:read'));
+
+  const availableModels = ref<AvailableModel[]>([]);
+  const modelsLoading = ref(false);
+  const modelsError = ref(false);
+  const selectedModelConfigId = ref<number | null>(null);
+  const modelUnavailable = computed(
+    () =>
+      canChat.value &&
+      !modelsLoading.value &&
+      (modelsError.value || availableModels.value.length === 0),
+  );
 
   const {
     messages,
@@ -61,6 +74,23 @@
   const userMessages = computed(() =>
     messages.value.filter(m => m.role === 'user').map(m => m.content),
   );
+
+  async function loadModels() {
+    if (!canChat.value) return;
+    modelsLoading.value = true;
+    modelsError.value = false;
+    try {
+      availableModels.value = await fetchAvailableModels();
+      const exists = availableModels.value.some(m => m.id === selectedModelConfigId.value);
+      if (!exists) {
+        selectedModelConfigId.value = availableModels.value[0]?.id ?? null;
+      }
+    } catch {
+      modelsError.value = true;
+    } finally {
+      modelsLoading.value = false;
+    }
+  }
 
   async function loadSession(sid: string) {
     if (canReadSessions.value) {
@@ -101,10 +131,15 @@
   watch(messages, () => scrollToBottom(), { deep: true });
 
   onMounted(async () => {
-    const sid = route.params.sessionId as string | undefined;
-    if (sid) {
-      await loadSession(sid);
-    }
+    await Promise.all([
+      loadModels(),
+      (async () => {
+        const sid = route.params.sessionId as string | undefined;
+        if (sid) {
+          await loadSession(sid);
+        }
+      })(),
+    ]);
   });
 
   watch(
@@ -126,18 +161,27 @@
   });
 
   async function handleSend(text: string) {
-    if (!canChat.value) return;
-    const sid = await ensureSession();
-    if (sessionId.value !== sid) return;
-    sendMessage(text);
-    if (!activeSessionId.value) {
-      router.replace(`/chat/${sid}`);
+    if (!canChat.value || modelsLoading.value || modelUnavailable.value) return;
+    if (!sessionId.value && selectedModelConfigId.value == null) {
+      ElMessage.warning('请先选择模型');
+      return;
+    }
+    try {
+      const sid = await ensureSession(selectedModelConfigId.value ?? undefined);
+      if (sessionId.value !== sid) return;
+      sendMessage(text, selectedModelConfigId.value ?? undefined);
+      if (!activeSessionId.value) {
+        router.replace(`/chat/${sid}`);
+      }
+    } catch {
+      // 创建会话失败时错误已由统一请求拦截器提示。
     }
   }
 
   function handleNewSession() {
     if (!canChat.value) return;
     newSession();
+    selectedModelConfigId.value = availableModels.value[0]?.id ?? null;
     router.push('/chat');
   }
 </script>
@@ -160,6 +204,10 @@
     <div class="chat-view__main">
       <ChatHeader
         v-model="selectedDatasourceIds"
+        v-model:model-config-id="selectedModelConfigId"
+        :available-models="availableModels"
+        :models-loading="modelsLoading"
+        :model-selection-locked="!!sessionId"
         :can-chat="canChat"
         :can-read-sessions="canReadSessions"
         :show-session-list="showSessionList"
@@ -172,11 +220,38 @@
       />
 
       <div ref="messagesContainer" class="chat-view__messages">
+        <el-alert
+          v-if="canChat && modelsError"
+          class="chat-view__model-alert"
+          type="error"
+          :closable="false"
+          show-icon
+          title="模型列表加载失败"
+        >
+          <el-button type="primary" link :loading="modelsLoading" @click="loadModels">
+            点击重试
+          </el-button>
+        </el-alert>
+        <el-alert
+          v-else-if="canChat && !modelsLoading && availableModels.length === 0"
+          class="chat-view__model-alert"
+          type="warning"
+          :closable="false"
+          show-icon
+          title="当前没有可用模型"
+          description="请联系拥有全局模型配置权限的用户配置并启用模型，或在模型配置中添加并启用私有模型。"
+        />
         <div v-if="messages.length === 0" class="chat-view__empty">
           <div class="chat-view__empty-text">
-            {{ canChat ? '开始对话，让 AI 帮你分析数据' : '选择会话查看历史记录' }}
+            {{
+              canChat
+                ? modelUnavailable
+                  ? '配置可用模型后即可开始 AI 智能分析'
+                  : '开始对话，让 AI 帮你分析数据'
+                : '选择会话查看历史记录'
+            }}
           </div>
-          <div v-if="canChat" class="chat-view__empty-hints">
+          <div v-if="canChat && !modelUnavailable" class="chat-view__empty-hints">
             <div
               class="hint-item"
               @click="handleSend('帮我查一下上个月高价值用户都买了哪些品类的商品？')"
@@ -206,7 +281,7 @@
       </div>
 
       <ChatInput
-        v-if="canChat"
+        v-if="canChat && !modelUnavailable"
         :key="sessionId ?? 'new'"
         :is-streaming="isStreaming"
         :is-stopping="isStopping"
@@ -295,6 +370,10 @@
     justify-content: center;
     padding: 60px 20px;
     color: var(--app-text-muted);
+  }
+
+  .chat-view__model-alert {
+    margin: 12px 20px 0;
   }
 
   .chat-view__empty-text {

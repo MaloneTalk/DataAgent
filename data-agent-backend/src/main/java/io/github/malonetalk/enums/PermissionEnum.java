@@ -78,6 +78,9 @@ public enum PermissionEnum {
     SYS_MCP_READ("sys:mcp:read", "MCP 配置：查看", "MCP 配置"),
     SYS_MCP_UPDATE("sys:mcp:update", "MCP 配置：修改", "MCP 配置"),
     SYS_MCP_SET_STATUS("sys:mcp:set-status", "MCP 配置：启停", "MCP 配置"),
+    SYS_MODEL_READ("sys:model:read", "模型配置：查看", "模型配置"),
+    SYS_MODEL_UPDATE("sys:model:update", "模型配置：修改", "模型配置"),
+    SYS_MODEL_SET_STATUS("sys:model:set-status", "模型配置：启停", "模型配置"),
     ACCESS_PAT_MANAGE("access:pat:manage", "访问令牌：管理", "访问令牌");
 
     private final String code;

@@ -29,11 +29,15 @@ import java.util.Optional;
 /** 会话生命周期业务契约；实现与事务边界位于 impl 包。 */
 public interface SessionService {
 
-    /** 为已认证的 userId 分配 AgentScope 会话 ID 并持久登记用户归属；调用入口负责聊天使用权限。 */
-    String createAgentScopeSession(int userId);
+    /** 为已认证的 userId 分配 AgentScope 会话 ID，绑定指定模型配置并登记归属；调用入口负责聊天使用权限。 */
+    String createAgentScopeSession(int userId, Integer modelConfigId);
 
-    /** 按 agentCode、userId 及可选外部会话标识分配唯一 ID，并登记用户归属；碰撞时重试，外部标识不授予会话访问权。 */
-    String createSession(int userId, String agentCode, String externalSessionId);
+    /** 按 agentCode、userId 及可选外部会话标识分配唯一 ID，绑定模型并登记归属；碰撞时重试，外部标识不授予会话访问权。 */
+    String createSession(
+            int userId, String agentCode, String externalSessionId, Integer modelConfigId);
+
+    /** 查询会话绑定的模型配置 ID；仅做归属记录的读取，调用方必须先完成会话归属校验。 */
+    Integer getSessionModelConfigId(String sessionId);
 
     /** 按调用方已授权的 scope 校验会话归属后返回 SDK 原始消息；消息存储尚未创建时返回空列表，入口另须校验调试权限。 */
     List<Msg> getSessionDebug(String sessionId, AccessScope scope);

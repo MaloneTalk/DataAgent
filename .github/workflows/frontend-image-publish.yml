@@ -103,6 +103,9 @@ jobs:
           file: docker/frontend/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
+          build-args: |
+            APP_VERSION=${{ steps.meta.outputs.tag }}
+            APP_REVISION=${{ github.sha }}
           tags: |
             ghcr.io/malonetalk/data-agent-frontend:dev
             ghcr.io/malonetalk/data-agent-frontend:${{ steps.meta.outputs.tag }}
@@ -153,6 +156,9 @@ jobs:
           file: docker/frontend/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
+          build-args: |
+            APP_VERSION=${{ needs.detect.outputs.version }}
+            APP_REVISION=${{ github.sha }}
           tags: |
             ghcr.io/malonetalk/data-agent-frontend:${{ needs.detect.outputs.version }}
             ghcr.io/malonetalk/data-agent-frontend:latest

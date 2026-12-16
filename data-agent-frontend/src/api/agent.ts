@@ -134,6 +134,8 @@ export interface SessionInfo {
   title: string;
   createdAt: string;
   lastActiveAt: string;
+  modelConfigId?: number | null;
+  modelName?: string | null;
   datasources: Array<{ id: number; name: string | null }>;
 }
 
@@ -160,8 +162,8 @@ function authHeaders(): Record<string, string> {
   return headers;
 }
 
-export async function createSession(): Promise<string> {
-  const response = await request.post<ApiResponse<string>>('/agent/session');
+export async function createSession(modelConfigId: number): Promise<string> {
+  const response = await request.post<ApiResponse<string>>('/agent/session', { modelConfigId });
   return response.data.data;
 }
 

@@ -69,6 +69,7 @@ import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.service.metric.MetricClarificationService;
+import io.github.malonetalk.service.model.ModelConfigService;
 import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.permission.RolePermissionService;
 import io.github.malonetalk.service.permission.SysRoleService;
@@ -78,6 +79,7 @@ import io.github.malonetalk.service.provenance.AnswerProvenanceService;
 import io.github.malonetalk.service.session.SessionChartService;
 import io.github.malonetalk.service.session.SessionDatasourceService;
 import io.github.malonetalk.service.session.impl.SessionServiceImpl;
+import io.github.malonetalk.spi.model.ModelConfigBo;
 import io.github.malonetalk.utils.JwtUtils;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -122,7 +124,10 @@ class PermissionIntegrationTest {
         var holder = new UserContextHolder();
         var database = mock(javax.sql.DataSource.class);
         var ownership = mock(UserSessionMapper.class);
-        when(ownership.insertIgnore(eq(7), anyString())).thenReturn(1);
+        when(ownership.insertIgnore(eq(7), anyString(), eq(11))).thenReturn(1);
+        var modelConfigService = mock(ModelConfigService.class);
+        when(modelConfigService.requireUsableConfig(eq(7), eq(11)))
+                .thenReturn(ModelConfigBo.builder().provider("openai").modelName("test").build());
         var provenance = mock(AnswerProvenanceService.class);
         var sessions =
                 new SessionServiceImpl(
@@ -134,7 +139,8 @@ class PermissionIntegrationTest {
                         provenance,
                         new SessionHistoryConverter(new SessionToolResultConverter()),
                         new SessionSummaryConverter(),
-                        mock(SessionChartService.class));
+                        mock(SessionChartService.class),
+                        modelConfigService);
         var agent = mock(AgentServiceImpl.class, CALLS_REAL_METHODS);
         ReflectionTestUtils.setField(
                 agent, "ownership", new SessionOwnershipServiceImpl(ownership, permissions));
@@ -159,13 +165,14 @@ class PermissionIntegrationTest {
                                         .contentType(MediaType.APPLICATION_JSON))
                         .build();
 
-        mvc.perform(post("/api/agent/session")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/agent/session").content("{\"modelConfigId\":11}"))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(ownership);
         when(capabilities.selectCodes(2)).thenReturn(List.of("analysis:chat:use"));
-        mvc.perform(post("/api/agent/session"))
+        mvc.perform(post("/api/agent/session").content("{\"modelConfigId\":11}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").value(startsWith("AGENTSCOPE_7_")));
-        verify(ownership).insertIgnore(eq(7), anyString());
+        verify(ownership).insertIgnore(eq(7), anyString(), eq(11));
         mvc.perform(
                         post("/api/agent/chat/stream")
                                 .content("{\"sessionId\":\"unowned\",\"message\":\"hello\"}"))

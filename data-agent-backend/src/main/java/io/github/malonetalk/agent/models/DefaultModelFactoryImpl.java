@@ -20,6 +20,11 @@ package io.github.malonetalk.agent.models;
 import io.agentscope.core.model.Model;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.spi.model.ModelConfigBo;
+import io.github.malonetalk.spi.model.ModelFactory;
+import io.github.malonetalk.spi.model.ModelProvider;
+import io.github.malonetalk.spi.model.ModelProviderDescriptorBo;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -54,18 +59,33 @@ public class DefaultModelFactoryImpl implements ModelFactory {
     }
 
     @Override
-    public Model getInstance(ModelConfig config) {
-        if (!StringUtils.hasText(config.getProvider())) {
+    public Model getInstance(ModelConfigBo config) {
+        String providerName = config == null ? null : config.provider();
+        if (!StringUtils.hasText(providerName)) {
             throw BusinessErrorBuilder.forType(ErrorType.MODEL_PROVIDER_UNAVAILABLE)
                     .message("Model provider should not be empty.")
                     .toException();
         }
-        ModelProvider provider = providerMap.get(config.getProvider());
+        ModelProvider provider = providerMap.get(providerName);
         if (provider == null) {
             throw BusinessErrorBuilder.forType(ErrorType.MODEL_PROVIDER_UNAVAILABLE)
-                    .message("Unsupported model provider: " + config.getProvider())
+                    .message("Unsupported model provider: " + providerName)
                     .toException();
         }
         return provider.createModel(config);
+    }
+
+    @Override
+    public List<ModelProviderDescriptorBo> providers() {
+        return providerMap.values().stream()
+                .map(
+                        provider ->
+                                new ModelProviderDescriptorBo(
+                                        provider.provider(),
+                                        provider.requiresApiKey(),
+                                        provider.supportsBaseUrl(),
+                                        provider.supportsThinking()))
+                .sorted(Comparator.comparing(ModelProviderDescriptorBo::provider))
+                .toList();
     }
 }

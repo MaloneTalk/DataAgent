@@ -15,13 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.agent.models;
+package io.github.malonetalk.model.vo;
 
-import io.github.malonetalk.common.Constants;
-import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.stereotype.Component;
-
-// TODO: 之后从yml硬编码配置改为可由用户通过http接口修改的配置
-@Component
-@ConfigurationProperties(prefix = Constants.PROPERTIES_PREFIX + ".model")
-public class ModelProperties extends ModelConfig {}
+public record ModelEndpointOptionVo(Integer id, String name, String provider, String baseUrl)
+        implements BaseVo {}

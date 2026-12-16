@@ -64,6 +64,12 @@ public class SessionSummaryConverter {
                         .filter(StringUtils::hasText)
                         .orElse(sessionId.substring(0, Math.min(sessionId.length(), 20)));
         return new SessionInfo(
-                sessionId, title, summary.createdAt(), summary.lastActiveAt(), datasources);
+                sessionId,
+                title,
+                summary.createdAt(),
+                summary.lastActiveAt(),
+                summary.modelConfigId(),
+                summary.modelName(),
+                datasources);
     }
 }
