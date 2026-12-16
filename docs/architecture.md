@@ -164,6 +164,7 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 | `/api/auth/*` | JWT 登录、本人资料及 PAT 管理 |
 | `/api/agent/session*` | 会话创建、历史、取消与删除 |
 | `/api/model-config*`、`/api/model-endpoint*` | 模型配置、接入点和可用模型查询 |
+| `/api/version` | 后端运行版本 |
 | `/api/agent/chat/stream` | 流式对话 |
 | `/api/agent/evidence` | 数据证据 |
 | `/api/datasource*` | 数据源、连接检查与对象查看 |

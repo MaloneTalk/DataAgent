@@ -27,6 +27,11 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B clean package -DskipTests
 # eclipse-temurin alpine variants only publish linux/amd64; use the multi-arch Debian base.
 FROM eclipse-temurin:17-jre-jammy
 
+ARG APP_VERSION=
+ARG APP_REVISION=
+ENV APP_VERSION=${APP_VERSION} \
+    APP_REVISION=${APP_REVISION}
+
 WORKDIR /app
 
 RUN apt-get update && \

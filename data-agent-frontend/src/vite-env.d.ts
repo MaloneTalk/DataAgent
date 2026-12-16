@@ -17,6 +17,9 @@
 
 /// <reference types="vite/client" />
 
+declare const __APP_VERSION__: string;
+declare const __APP_REVISION__: string;
+
 /**
  * Type declarations for Vue single-file components (.vue files)
  * Allows TypeScript to recognize .vue files and properly infer their types
