@@ -57,7 +57,7 @@ docker compose up -d
 - 后端：http://localhost:8080
 - 管理员账号：`admin` / `ADMIN_INIT_PASSWORD`（未设置时为 `admin`）
 
-登录后先在「数据源管理」接入并激活业务库（新建数据源默认禁用），在「语义管理」同步表或普通视图并维护指标口径，然后在聊天页提问。例如：*"上个月各区域销售额是多少？请用柱状图展示。"* 权限配置见[权限说明](docs/permissions.md)，数据源与语义配置见[配置文档](docs/configuration.md)与[语义层指南](docs/semantic-layer.md)。
+登录后先在「模型配置」中维护模型接入点和模型配置并测试连接，再在「数据源管理」接入并激活业务库（新建数据源默认禁用），在「语义管理」同步表或普通视图并维护指标口径，然后在聊天页选择模型和数据源并提问。例如：*"上个月各区域销售额是多少？请用柱状图展示。"* 权限配置见[权限说明](docs/permissions.md)，模型、数据源与语义配置见[配置文档](docs/configuration.md)与[语义层指南](docs/semantic-layer.md)。
 
 #### DataAgent SKILL
 
@@ -125,7 +125,7 @@ docker compose up -d
                      目标数据源 (已配置的 JDBC 数据库)
 ```
 
-- **元数据库**（存放语义层、数据源、会话、MCP 配置等）使用 MySQL。
+- **元数据库**（存放模型配置、语义层、数据源、会话、MCP 配置等）使用 MySQL。
 - **被查询的业务库**通过独立 JDBC 连接访问，驱动、方言及授权支持范围见[数据源配置](docs/configuration.md#4-查询数据源)。
 - **结果与附件**按 session 分目录保存在本地，访问时检查会话、用户和来源数据权限，不自动到期或定时清理。表格导出复用完整快照，行数上限由 `analysis-results.max-rows` 配置，默认 10000；CSV 保存为同一结果的附件，不重新执行 SQL。
 
@@ -164,7 +164,7 @@ docker compose -f docker-compose.observability.yml up -d
 | [docs/README.md](docs/README.md) | 文档导航索引 |
 | [docs/architecture.md](docs/architecture.md) | 整体架构与请求流转 |
 | [docs/getting-started.md](docs/getting-started.md) | 详细安装与启动 |
-| [docs/configuration.md](docs/configuration.md) | LLM、数据源连接检查、物理对象查看、Skill、MCP 配置 |
+| [docs/configuration.md](docs/configuration.md) | 模型配置、数据源连接检查、物理对象查看、Skill、MCP 配置 |
 | [docs/semantic-layer.md](docs/semantic-layer.md) | 语义同步、关联路径、指标公式与依赖拆解 |
 | [docs/permissions.md](docs/permissions.md) | 角色功能权限、表列数据范围与资产归属 |
 | [docs/csv-import.md](docs/csv-import.md) | CSV 托管库配置、导入、恢复与删除 |

@@ -36,7 +36,10 @@
 | 启停接入点 | `PUT /api/model-endpoint/{id}/enable`、`/disable` | `sys:model:set-status` |
 | 私有模型选择启用接入点 | `GET /api/model-endpoint/options` | `analysis:chat:use` |
 | 查看/维护全局模型配置 | `/api/model-config/shared` | `sys:model:read` / `sys:model:update` |
-| 管理我的模型 | `/api/model-config/mine` | `analysis:chat:use`，仅本人配置 |
+| 启停全局模型配置 | `PUT /api/model-config/shared/{id}/enable`、`/disable` | `sys:model:set-status` |
+| 测试全局模型连接 | `POST /api/model-config/shared/test` | `sys:model:update` |
+| 管理及测试我的模型 | `/api/model-config/mine`、`POST /api/model-config/mine/test` | `analysis:chat:use`，仅本人配置 |
+| 查看已注册模型/API格式提供商 | `GET /api/model-config/providers` | 已登录用户 |
 | 新建会话可用模型 | `GET /api/model-config/available` | `analysis:chat:use` |
 
 > 「管理员」指拥有 `sys:model:*` 固定功能权限的用户，不是角色名称；拥有该权限的用户仍然可以作为普通用户创建自己的私有模型。
