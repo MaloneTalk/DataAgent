@@ -48,6 +48,7 @@
       <el-tab-pane v-if="canChat" label="我的模型" name="mine">
         <ModelConfigPanel
           scope="mine"
+          :active="activeTab === 'mine'"
           :can-update="canChat"
           :can-set-status="canChat"
           :can-test="canChat"
@@ -56,13 +57,18 @@
       <el-tab-pane v-if="canReadShared" label="全局模型配置" name="shared">
         <ModelConfigPanel
           scope="shared"
+          :active="activeTab === 'shared'"
           :can-update="canUpdateShared"
           :can-set-status="canStatusShared"
           :can-test="canUpdateShared"
         />
       </el-tab-pane>
       <el-tab-pane v-if="canReadShared" label="模型接入点" name="endpoint">
-        <ModelEndpointPanel :can-update="canUpdateShared" :can-set-status="canStatusShared" />
+        <ModelEndpointPanel
+          :active="activeTab === 'endpoint'"
+          :can-update="canUpdateShared"
+          :can-set-status="canStatusShared"
+        />
       </el-tab-pane>
     </el-tabs>
   </div>

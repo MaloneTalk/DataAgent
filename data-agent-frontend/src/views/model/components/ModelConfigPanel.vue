@@ -16,7 +16,7 @@
  -->
 
 <script setup lang="ts">
-  import { computed, onMounted, reactive, ref } from 'vue';
+  import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus';
   import {
     createMyModel,
@@ -44,6 +44,7 @@
 
   const props = defineProps<{
     scope: 'shared' | 'mine';
+    active: boolean;
     canUpdate: boolean;
     canSetStatus: boolean;
     canTest: boolean;
@@ -53,6 +54,7 @@
   const endpoints = ref<ModelEndpointOption[]>([]);
   const providers = ref<ModelProviderDescriptor[]>([]);
   const loading = ref(false);
+  const optionsLoading = ref(false);
   const dialogVisible = ref(false);
   const submitLoading = ref(false);
   const testLoading = ref(false);
@@ -86,32 +88,53 @@
         : [],
   }));
 
-  onMounted(loadAll);
+  onMounted(() => {
+    if (props.active) void loadAll();
+  });
+
+  watch(
+    () => props.active,
+    active => {
+      if (active) void loadAll();
+    },
+  );
+
+  async function fetchEndpointOptions() {
+    if (isShared.value) {
+      const list = await fetchModelEndpoints();
+      return list
+        .filter(item => item.status === 'ACTIVE')
+        .map(item => ({
+          id: item.id,
+          name: item.name,
+          provider: item.provider,
+          baseUrl: item.baseUrl,
+        }));
+    }
+    return fetchModelEndpointOptions();
+  }
+
+  async function loadOptions() {
+    optionsLoading.value = true;
+    try {
+      const [endpointList, providerList] = await Promise.all([
+        fetchEndpointOptions(),
+        fetchProviders(),
+      ]);
+      endpoints.value = endpointList;
+      providers.value = providerList;
+    } finally {
+      optionsLoading.value = false;
+    }
+  }
 
   async function loadAll() {
     loading.value = true;
     try {
       const configRequest = isShared.value ? fetchSharedModels() : fetchMyModels();
-      const endpointRequest = isShared.value
-        ? fetchModelEndpoints().then(list =>
-            list
-              .filter(item => item.status === 'ACTIVE')
-              .map(item => ({
-                id: item.id,
-                name: item.name,
-                provider: item.provider,
-                baseUrl: item.baseUrl,
-              })),
-          )
-        : fetchModelEndpointOptions();
-      const [configList, endpointList, providerList] = await Promise.all([
-        configRequest,
-        endpointRequest,
-        fetchProviders(),
-      ]);
+      const optionsRequest = loadOptions();
+      const [configList] = await Promise.all([configRequest, optionsRequest]);
       configs.value = configList;
-      endpoints.value = endpointList;
-      providers.value = providerList;
     } finally {
       loading.value = false;
     }
@@ -121,19 +144,22 @@
     return `${endpoint.name}（${endpoint.provider}${endpoint.baseUrl ? ' / ' + endpoint.baseUrl : ''}）`;
   }
 
-  function openCreate() {
+  async function openCreate() {
     editingId.value = null;
     form.name = '';
-    form.endpointId = endpoints.value[0]?.id;
+    form.endpointId = undefined;
     form.modelName = '';
     form.apiKey = '';
     form.thinkingEnabled = false;
     form.description = '';
-    formRef.value?.clearValidate();
     dialogVisible.value = true;
+    await loadOptions();
+    form.endpointId = endpoints.value[0]?.id;
+    await nextTick();
+    formRef.value?.clearValidate();
   }
 
-  function openEdit(row: ModelConfig) {
+  async function openEdit(row: ModelConfig) {
     editingId.value = row.id;
     form.name = row.name;
     form.endpointId = row.endpointId;
@@ -141,8 +167,10 @@
     form.apiKey = '';
     form.thinkingEnabled = Boolean(row.thinkingEnabled);
     form.description = row.description ?? '';
-    formRef.value?.clearValidate();
     dialogVisible.value = true;
+    await loadOptions();
+    await nextTick();
+    formRef.value?.clearValidate();
   }
 
   function buildPayload() {
@@ -345,7 +373,13 @@
       width="560px"
       :close-on-click-modal="false"
     >
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        :validate-on-rule-change="false"
+        label-width="110px"
+      >
         <el-form-item label="配置名称" prop="name">
           <el-input v-model="form.name" placeholder="例如 我的 DeepSeek" />
         </el-form-item>
@@ -353,6 +387,7 @@
           <el-select
             v-model="form.endpointId"
             placeholder="选择管理员提供的接入点"
+            :loading="optionsLoading"
             style="width: 100%"
           >
             <el-option

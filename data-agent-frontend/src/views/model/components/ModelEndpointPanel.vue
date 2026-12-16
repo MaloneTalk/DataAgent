@@ -16,7 +16,7 @@
  -->
 
 <script setup lang="ts">
-  import { computed, onMounted, reactive, ref } from 'vue';
+  import { computed, onMounted, reactive, ref, watch } from 'vue';
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus';
   import {
     createModelEndpoint,
@@ -31,7 +31,8 @@
   } from '@/api/model';
   import { formatDateTime } from '@/utils/dateTime';
 
-  defineProps<{
+  const props = defineProps<{
+    active: boolean;
     canUpdate: boolean;
     canSetStatus: boolean;
   }>();
@@ -55,7 +56,16 @@
     provider: [{ required: true, message: '请选择模型/API格式提供商', trigger: 'change' }],
   }));
 
-  onMounted(loadAll);
+  onMounted(() => {
+    if (props.active) void loadAll();
+  });
+
+  watch(
+    () => props.active,
+    active => {
+      if (active) void loadAll();
+    },
+  );
 
   async function loadAll() {
     loading.value = true;
