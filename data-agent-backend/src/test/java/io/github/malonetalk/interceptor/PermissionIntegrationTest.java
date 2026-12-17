@@ -18,7 +18,6 @@
 package io.github.malonetalk.interceptor;
 
 import static org.hamcrest.Matchers.startsWith;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -85,15 +84,11 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 import java.util.Set;
-import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -313,37 +308,15 @@ class PermissionIntegrationTest {
     }
 
     @Test
-    void configuredMapperPatternLoadsPermissionNamespacesAndStatements() throws Exception {
-        var properties = new Properties();
-        try (var input = new ClassPathResource("application.properties").getInputStream()) {
-            properties.load(input);
-        }
+    void permissionMappersRegisterNativeStatements() {
         var configuration = new MybatisConfiguration();
         var mapperTypes =
                 Set.of(
+                        RoleCapabilityMapper.class,
                         SysRoleMapper.class,
                         RoleTablePermissionMapper.class,
                         RoleHiddenColumnMapper.class);
-        var names = Set.of("RoleTablePermissionMapper.xml", "RoleHiddenColumnMapper.xml");
-        int loaded = 0;
-        var resources =
-                new PathMatchingResourcePatternResolver()
-                        .getResources(properties.getProperty("mybatis-plus.mapper-locations"));
-        for (var resource : resources) {
-            if (!names.contains(resource.getFilename())) continue;
-            try (var input = resource.getInputStream()) {
-                new XMLMapperBuilder(
-                                input,
-                                configuration,
-                                resource.toString(),
-                                configuration.getSqlFragments())
-                        .parse();
-            }
-            loaded++;
-        }
-        assertEquals(names.size(), loaded);
-        // SysRolePo no longer has XML; mapper scanning registers its native MP statements.
-        configuration.addMapper(SysRoleMapper.class);
+        mapperTypes.forEach(configuration::addMapper);
         for (Class<?> mapper : mapperTypes) {
             assertTrue(configuration.hasMapper(mapper), mapper.getName());
             for (String operation :
