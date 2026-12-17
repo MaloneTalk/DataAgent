@@ -145,8 +145,10 @@
   }
 
   .change-label {
-    width: 34px;
+    flex-shrink: 0;
+    min-width: 56px;
     color: var(--app-text-secondary);
+    white-space: nowrap;
   }
 
   .empty {
