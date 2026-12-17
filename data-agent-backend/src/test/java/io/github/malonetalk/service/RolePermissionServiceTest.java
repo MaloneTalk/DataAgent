@@ -20,6 +20,7 @@ package io.github.malonetalk.service;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
@@ -50,8 +51,9 @@ import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.RoleCapabilityLogPo;
-import io.github.malonetalk.model.po.RoleHiddenColumn;
-import io.github.malonetalk.model.po.RoleTablePermission;
+import io.github.malonetalk.model.po.RoleCapabilityPo;
+import io.github.malonetalk.model.po.RoleHiddenColumnPo;
+import io.github.malonetalk.model.po.RoleTablePermissionPo;
 import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.permission.PermissionService;
@@ -146,8 +148,8 @@ class RolePermissionServiceTest {
         verify(capabilities).deleteByRoleId(2);
         verify(tables).deleteByRoleAndDatasource(2, 1);
         verify(columns).deleteByRoleAndDatasource(2, 1);
-        verify(tables, never()).insertTables(any(), any(), any());
-        verify(columns, never()).insertColumns(any());
+        verify(tables, never()).insert(anyCollection());
+        verify(columns, never()).insert(anyCollection());
     }
 
     @Test
@@ -176,7 +178,14 @@ class RolePermissionServiceTest {
         service.saveCapabilities(actor, 2, codes);
 
         verify(capabilities).deleteByRoleId(2);
-        codes.forEach(code -> verify(capabilities).insert(2, code));
+        verify(capabilities)
+                .insert(
+                        argThat(
+                                (List<RoleCapabilityPo> rows) ->
+                                        rows.stream()
+                                                .map(RoleCapabilityPo::getPermissionCode)
+                                                .collect(Collectors.toSet())
+                                                .equals(codes)));
         verify(capabilityLogs)
                 .insert(
                         argThat(
@@ -208,10 +217,12 @@ class RolePermissionServiceTest {
         TableInfo orderTable = new TableInfo();
         orderTable.setTableName("orders");
         when(tableMetadata.selectByDatasourceId(1)).thenReturn(List.of(orderTable));
-        RoleHiddenColumn retained = new RoleHiddenColumn();
+        RoleHiddenColumnPo retained = new RoleHiddenColumnPo();
+        retained.setRoleId(2);
+        retained.setDatasourceId(1);
         retained.setTableName("orders");
         retained.setColumnName("phone");
-        RoleHiddenColumn removed = new RoleHiddenColumn();
+        RoleHiddenColumnPo removed = new RoleHiddenColumnPo();
         removed.setTableName("removed");
         when(columns.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(retained, removed));
 
@@ -222,15 +233,30 @@ class RolePermissionServiceTest {
         order.verify(columns).selectByRoleAndDatasource(2, 1);
         order.verify(tables).deleteByRoleAndDatasource(2, 1);
         order.verify(columns).deleteByRoleAndDatasource(2, 1);
-        order.verify(tables).insertTables(2, 1, List.of("orders"));
-        order.verify(columns).insertColumns(List.of(retained));
+        order.verify(tables)
+                .insert(
+                        argThat(
+                                (List<RoleTablePermissionPo> rows) ->
+                                        rows.size() == 1
+                                                && rows.get(0).getRoleId().equals(2)
+                                                && rows.get(0).getDatasourceId().equals(1)
+                                                && rows.get(0).getTableName().equals("orders")));
+        order.verify(columns)
+                .insert(
+                        argThat(
+                                (List<RoleHiddenColumnPo> rows) ->
+                                        rows.size() == 1
+                                                && rows.get(0).getRoleId().equals(2)
+                                                && rows.get(0).getDatasourceId().equals(1)
+                                                && rows.get(0).getTableName().equals("orders")
+                                                && rows.get(0).getColumnName().equals("phone")));
     }
 
     @Test
     void legacyColumnSaveLeavesTableGrantsAndOtherTablesUntouched() {
         var actor = UserContextBo.builder().userId(1).superAdmin(true).build();
         when(roles.lockById(2)).thenReturn(2);
-        RoleTablePermission grant = new RoleTablePermission();
+        RoleTablePermissionPo grant = new RoleTablePermissionPo();
         grant.setTableName("orders");
         when(tables.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(grant));
         ColumnInfo phone = new ColumnInfo();
@@ -243,17 +269,17 @@ class RolePermissionServiceTest {
 
         verify(columns).deleteByRoleDatasourceAndTable(2, 1, "orders");
         verify(columns)
-                .insertColumns(
+                .insert(
                         argThat(
-                                list ->
+                                (List<RoleHiddenColumnPo> list) ->
                                         list.size() == 1
-                                                && list.get(0).getRoleId() == 2
-                                                && list.get(0).getDatasourceId() == 1
+                                                && list.get(0).getRoleId().equals(2)
+                                                && list.get(0).getDatasourceId().equals(1)
                                                 && list.get(0).getTableName().equals("orders")
                                                 && list.get(0).getColumnName().equals("phone")));
         verify(tables, never()).deleteByRoleAndDatasource(any(), any());
         verify(columns, never()).deleteByRoleAndDatasource(any(), any());
-        verify(tables, never()).insertTables(any(), any(), any());
+        verify(tables, never()).insert(anyCollection());
     }
 
     @Test
@@ -312,7 +338,7 @@ class RolePermissionServiceTest {
         service.saveCapabilities(actor, 2, Set.of("analysis:chat:use"));
 
         verify(capabilities, never()).deleteByRoleId(any());
-        verify(capabilities, never()).insert(any(), any());
+        verify(capabilities, never()).insert(anyCollection());
         verifyNoInteractions(capabilityLogs);
     }
 
@@ -345,7 +371,13 @@ class RolePermissionServiceTest {
                 () -> transactionalService.saveCapabilities(actor, 2, Set.of("sys:role:read")));
 
         verify(capabilities).deleteByRoleId(2);
-        verify(capabilities).insert(2, "sys:role:read");
+        verify(capabilities)
+                .insert(
+                        argThat(
+                                (List<RoleCapabilityPo> rows) ->
+                                        rows.size() == 1
+                                                && "sys:role:read"
+                                                        .equals(rows.get(0).getPermissionCode())));
         verify(connection).rollback();
         verify(connection, never()).commit();
     }

@@ -23,16 +23,15 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
+/** 角色功能权限关联，业务唯一组合为 role_id 与 permission_code。 */
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName(
-        value = "sys_role",
-        autoResultMap = true,
-        excludeProperty = {"creatorId", "updaterId", "isDeleted"})
-public class SysRole extends BasePo {
-    @TableId(type = IdType.AUTO)
-    private Integer id;
+@TableName("sys_role_permission")
+public class RoleCapabilityPo extends BasePo {
 
-    private String name;
-    private String description;
+    @TableId(type = IdType.AUTO)
+    private Long id;
+
+    private Integer roleId;
+    private String permissionCode;
 }

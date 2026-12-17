@@ -25,11 +25,8 @@ import lombok.EqualsAndHashCode;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
-@TableName(
-        value = "role_hidden_column",
-        autoResultMap = true,
-        excludeProperty = {"creatorId", "updaterId", "updateTime", "isDeleted"})
-public class RoleHiddenColumn extends BasePo {
+@TableName("role_hidden_column")
+public class RoleHiddenColumnPo extends BasePo {
     @TableId(type = IdType.AUTO)
     private Integer id;
 
