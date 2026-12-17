@@ -23,6 +23,7 @@ export interface UserPat {
   id: number;
   name: string;
   tokenPrefix: string;
+  scope: number;
   expiresAt: string;
   lastUsedAt: string | null;
   revokedAt: string | null;
@@ -36,6 +37,7 @@ export interface UserPatCreated {
 
 export interface CreateUserPatRequest {
   name: string;
+  scope?: number;
   expiresAt: string;
 }
 

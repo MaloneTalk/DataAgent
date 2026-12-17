@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.controller;
 
+import io.github.malonetalk.annotation.CliOperation;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.enums.Status;
@@ -61,6 +62,10 @@ public class DatasourceController {
     private final UserContextHolder holder;
     private final DatasourceConverter datasourceConverter;
 
+    @CliOperation(
+            name = "datasource.list",
+            description = "列出当前用户有权查看的数据源（包含未启用数据源），用于选择配置目标。",
+            readOnly = true)
     @GetMapping
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_READ)
     public ListVo<DatasourceVo> findAll() {
@@ -69,6 +74,7 @@ public class DatasourceController {
         return new ListVo<>(list);
     }
 
+    @CliOperation(name = "datasource.get", description = "读取指定数据源的连接配置摘要，不返回密码。", readOnly = true)
     @GetMapping("/{id}")
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_READ)
     public DatasourceVo findById(@PathVariable Integer id) {
@@ -96,6 +102,9 @@ public class DatasourceController {
         return new DatasourceColumnsVo(metadata.columns(id));
     }
 
+    @CliOperation(
+            name = "datasource.create",
+            description = "创建数据库数据源；创建前会测试连接，成功后的数据源初始为停用状态。写入前需用户确认，密码不得出现在日志或回复中。")
     @PostMapping
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_CREATE)
     public BooleanVo save(@Valid @RequestBody DatasourceDto request) {
@@ -103,6 +112,9 @@ public class DatasourceController {
         return BooleanVo.TRUE;
     }
 
+    @CliOperation(
+            name = "datasource.update",
+            description = "修改已有数据源连接配置；password 留空或省略时保留原密码。写入前需用户确认。")
     @PutMapping("/{id}")
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_UPDATE)
     public BooleanVo update(@PathVariable Integer id, @Valid @RequestBody DatasourceDto request) {
@@ -133,6 +145,7 @@ public class DatasourceController {
         return new ListVo<>(list);
     }
 
+    @CliOperation(name = "datasource.activate", description = "启用数据源，使其可被问数和语义维护使用；需用户确认。")
     @PutMapping("/{id}/activate")
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_SET_STATUS)
     public BooleanVo activate(@PathVariable Integer id) {
@@ -140,6 +153,7 @@ public class DatasourceController {
         return BooleanVo.TRUE;
     }
 
+    @CliOperation(name = "datasource.deactivate", description = "停用数据源；停用后不可用于问数，需用户确认。")
     @PutMapping("/{id}/deactivate")
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_SET_STATUS)
     public BooleanVo deactivate(@PathVariable Integer id) {
@@ -164,18 +178,30 @@ public class DatasourceController {
                         .toList());
     }
 
+    @CliOperation(
+            name = "datasource.test",
+            description = "测试尚未保存的数据源连接配置，不写入数据库；结果不包含密码。",
+            readOnly = true)
     @PostMapping("/test")
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_CREATE)
     public DatasourceTestVo testConfiguration(@Valid @RequestBody DatasourceDto request) {
         return datasourceConverter.toVo(datasourceInspectionService.testConfiguration(request));
     }
 
+    @CliOperation(
+            name = "datasource.testExisting",
+            description = "测试已保存数据源的当前连接状态，不修改配置。",
+            readOnly = true)
     @PostMapping("/{id}/test")
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_UPDATE)
     public DatasourceTestVo testConnection(@PathVariable Integer id) {
         return datasourceConverter.toVo(datasourceInspectionService.testConnection(id));
     }
 
+    @CliOperation(
+            name = "datasource.listPhysicalTables",
+            description = "读取数据源物理表候选信息；新数据源同步前可先用 semantic.sync.candidates 查看候选表。",
+            readOnly = true)
     @GetMapping("/{id}/physical-tables")
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_UPDATE)
     public ListVo<PhysicalTableInfoVo> listPhysicalTables(@PathVariable Integer id) {

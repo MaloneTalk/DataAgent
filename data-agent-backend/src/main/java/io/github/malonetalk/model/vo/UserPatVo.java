@@ -23,6 +23,7 @@ public record UserPatVo(
         Long id,
         String name,
         String tokenPrefix,
+        Integer scope,
         LocalDateTime expiresAt,
         LocalDateTime lastUsedAt,
         LocalDateTime revokedAt,

@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.controller;
 
+import io.github.malonetalk.annotation.CliOperation;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.converter.BatchQueryConverter;
@@ -57,6 +58,10 @@ public class TableRelationSemanticController {
     private final RelationSemanticService relationSemanticService;
     private final LogicalRelationConverter converter;
 
+    @CliOperation(
+            name = "semantic.relation.list",
+            description = "分页读取指定源表的逻辑外键关系和启用状态。",
+            readOnly = true)
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_READ)
     public BatchQueryVo<LogicalTableRelationVo> listByTable(
@@ -75,6 +80,7 @@ public class TableRelationSemanticController {
         return BatchQueryConverter.toVo(page, converter::toVo);
     }
 
+    @CliOperation(name = "semantic.relation.create", description = "为源表创建逻辑外键关系并执行关系校验；写入前需用户确认。")
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_CREATE)
     public LogicalTableRelationVo create(
@@ -85,6 +91,9 @@ public class TableRelationSemanticController {
                         tableName, request, users.checkAndGet()));
     }
 
+    @CliOperation(
+            name = "semantic.relation.update",
+            description = "更新指定逻辑外键关系的字段配对、类型、说明或启用状态；写入前需用户确认。")
     @PutMapping
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_UPDATE)
     public LogicalTableRelationVo update(
@@ -95,6 +104,9 @@ public class TableRelationSemanticController {
                         tableName, request, users.checkAndGet()));
     }
 
+    @CliOperation(
+            name = "semantic.relation.setEnabled",
+            description = "启用或停用指定逻辑外键关系；启用时会重新校验关系，写入前需用户确认。")
     @PutMapping("/enabled")
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_UPDATE)
     public ScalarVo<Boolean> updateEnabled(

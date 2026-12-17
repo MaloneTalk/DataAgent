@@ -41,11 +41,24 @@
   const formRef = ref<FormInstance>();
   const form = reactive({
     name: '',
+    scopes: [1] as number[],
     expiryDays: 90,
   });
 
   const rules = computed<FormRules>(() => ({
     name: [{ required: true, message: t('system.pat.nameRequired'), trigger: 'blur' }],
+    scopes: [
+      {
+        validator: (_rule, value, callback) => {
+          if (!Array.isArray(value) || value.length === 0) {
+            callback(new Error(t('system.pat.scopeRequired')));
+            return;
+          }
+          callback();
+        },
+        trigger: 'change',
+      },
+    ],
     expiryDays: [{ required: true, message: t('system.pat.expiryRequired'), trigger: 'change' }],
   }));
 
@@ -75,6 +88,13 @@
     return { label: t('system.pat.statusValid'), type: 'success' };
   }
 
+  function scopeLabels(pat: UserPat): string[] {
+    const labels: string[] = [];
+    if ((pat.scope & 1) !== 0) labels.push(t('system.pat.scopeQuery'));
+    if ((pat.scope & 2) !== 0) labels.push(t('system.pat.scopeSemanticMaintain'));
+    return labels;
+  }
+
   function isExpired(pat: UserPat): boolean {
     return new Date(pat.expiresAt).getTime() <= Date.now();
   }
@@ -85,6 +105,7 @@
 
   function handleCreate() {
     form.name = '';
+    form.scopes = [1];
     form.expiryDays = 90;
     formRef.value?.clearValidate();
     createDialogVisible.value = true;
@@ -99,6 +120,7 @@
     try {
       const result = await createUserPat({
         name: form.name.trim(),
+        scope: form.scopes.reduce((mask, bit) => mask | bit, 0),
         expiresAt: expiresAtFromDays(form.expiryDays),
       });
       createDialogVisible.value = false;
@@ -176,6 +198,13 @@
           <code class="token-prefix">{{ row.tokenPrefix }}…</code>
         </template>
       </el-table-column>
+      <el-table-column :label="t('system.pat.scope')" min-width="180">
+        <template #default="{ row }">
+          <el-tag v-for="label in scopeLabels(row)" :key="label" class="scope-tag" size="small">
+            {{ label }}
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column :label="t('common.createdAt')" min-width="170">
         <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
       </el-table-column>
@@ -212,6 +241,12 @@
             :placeholder="t('system.pat.namePlaceholder')"
             maxlength="64"
           />
+        </el-form-item>
+        <el-form-item :label="t('system.pat.scope')" prop="scopes">
+          <el-checkbox-group v-model="form.scopes">
+            <el-checkbox :value="1">{{ t('system.pat.scopeQuery') }}</el-checkbox>
+            <el-checkbox :value="2">{{ t('system.pat.scopeSemanticMaintain') }}</el-checkbox>
+          </el-checkbox-group>
         </el-form-item>
         <el-form-item :label="t('system.pat.expiry')" prop="expiryDays">
           <el-radio-group v-model="form.expiryDays">
@@ -253,6 +288,10 @@
           {{ createdPat.name }}
         </div>
         <div>
+          <span class="meta-label">{{ t('system.pat.scopeLabel') }}</span>
+          {{ scopeLabels(createdPat).join(' / ') }}
+        </div>
+        <div>
           <span class="meta-label">{{ t('system.pat.expiresAtLabel') }}</span>
           {{ formatDateTime(createdPat.expiresAt) }}
         </div>
@@ -271,6 +310,10 @@
 <style scoped>
   .pat-tip {
     margin-bottom: 16px;
+  }
+
+  .scope-tag {
+    margin-right: 6px;
   }
 
   .token-prefix {

@@ -24,6 +24,9 @@ public interface CliGuideService {
     /** 返回面向外部 Agent 的 CLI 问数指南，只描述当前外部接口已暴露的能力与契约。 */
     String skill();
 
+    /** 返回面向外部 Agent 的语义层维护指南，只描述维护入口已暴露的能力与约束。 */
+    String maintenanceSkill();
+
     /** 返回后端要求的外部 CLI 最低正式版本号。 */
     String minCliVersion();
 

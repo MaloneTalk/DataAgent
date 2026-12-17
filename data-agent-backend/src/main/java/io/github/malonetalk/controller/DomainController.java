@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.controller;
 
+import io.github.malonetalk.annotation.CliOperation;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.converter.BatchQueryConverter;
@@ -49,18 +50,24 @@ public class DomainController {
     private final DomainService domainService;
     private final DomainConverter converter;
 
+    @CliOperation(name = "semantic.domain.list", description = "分页读取数据领域定义。", readOnly = true)
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_DOMAIN_READ)
     public BatchQueryVo<DomainVo> findDomains(@Valid DomainPageQuery query) {
         return BatchQueryConverter.toVo(domainService.getDomainPage(query), converter::toVo);
     }
 
+    @CliOperation(name = "semantic.domain.names", description = "列出全部数据领域名称。", readOnly = true)
     @GetMapping("/names")
     @RequirePermission(PermissionEnum.SEMANTIC_DOMAIN_READ)
     public ListVo<String> listDomainNames() {
         return new ListVo<>(domainService.listDomainNames());
     }
 
+    @CliOperation(
+            name = "semantic.domain.get",
+            description = "按领域 ID 读取数据领域名称和说明。",
+            readOnly = true)
     @GetMapping("/{id}")
     @RequirePermission(PermissionEnum.SEMANTIC_DOMAIN_READ)
     public DomainVo findById(@PathVariable Integer id) {
@@ -68,12 +75,14 @@ public class DomainController {
         return converter.toVo(domainService.requireById(id));
     }
 
+    @CliOperation(name = "semantic.domain.create", description = "创建数据领域；写入前需用户确认。")
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_DOMAIN_CREATE)
     public DomainVo create(@Valid @RequestBody DomainCreateRequest request) {
         return converter.toVo(domainService.create(request));
     }
 
+    @CliOperation(name = "semantic.domain.update", description = "修改数据领域名称和说明；写入前需用户确认。")
     @PutMapping("/{id}")
     @RequirePermission(PermissionEnum.SEMANTIC_DOMAIN_UPDATE)
     public DomainVo update(

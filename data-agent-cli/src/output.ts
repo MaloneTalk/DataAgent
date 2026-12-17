@@ -16,7 +16,12 @@
  */
 
 import { toErrorPayload } from './errors.js';
-import type { AgentToolVo, ToolResultVo, UserPatVo } from './client/DataAgentClient.js';
+import type {
+  AgentToolVo,
+  CliOperationVo,
+  ToolResultVo,
+  UserPatVo,
+} from './client/DataAgentClient.js';
 
 export function isJsonMode(flag: boolean | undefined): boolean {
   return Boolean(flag) || !process.stdout.isTTY;
@@ -79,10 +84,52 @@ export function printToolResult(result: ToolResultVo): void {
   printText(result.text);
 }
 
+export function printCliOperations(operations: CliOperationVo[]): void {
+  if (operations.length === 0) {
+    printText('No maintenance operations available.');
+    return;
+  }
+  const nameWidth = Math.max('NAME'.length, ...operations.map(operation => operation.name.length));
+  const lines = [
+    `${'NAME'.padEnd(nameWidth)}  WRITE   DESCRIPTION`,
+    `${'-'.repeat(nameWidth)}  -----   -----------`,
+  ];
+  for (const operation of operations) {
+    const write = operation.readOnly ? '-' : 'yes';
+    lines.push(
+      `${operation.name.padEnd(nameWidth)}  ${write.padEnd(5)}   ${operation.description || '-'}`,
+    );
+  }
+  printText(lines.join('\n'));
+}
+
+export function printCliOperation(operation: CliOperationVo): void {
+  printText(
+    [
+      `Name: ${operation.name}`,
+      `Description: ${operation.description || '-'}`,
+      `Read only: ${operation.readOnly ? 'yes' : 'no'}`,
+      'Parameters:',
+      JSON.stringify(operation.parameters, null, 2),
+    ].join('\n'),
+  );
+}
+
+function formatScope(scope: number | undefined): string {
+  if (scope === undefined) {
+    return '-';
+  }
+  const labels: string[] = [];
+  if ((scope & 1) !== 0) labels.push('query');
+  if ((scope & 2) !== 0) labels.push('semantic-maintain');
+  return labels.length > 0 ? labels.join(',') : '-';
+}
+
 export function printAuthStatus(pat: UserPatVo): void {
   printText(
     [
       `Token: ${pat.name} (${pat.tokenPrefix}...)`,
+      `Scope: ${formatScope(pat.scope)}`,
       `Expires: ${pat.expiresAt}`,
       `Last used: ${pat.lastUsedAt ?? '-'}`,
       `Created: ${pat.createTime}`,

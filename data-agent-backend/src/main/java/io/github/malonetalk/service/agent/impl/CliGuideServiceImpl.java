@@ -120,11 +120,36 @@ data-agent-cli tools call preview_data \\
 ~~~
 """;
 
+    private static final String MAINTENANCE_SKILL_CONTENT =
+"""
+## 语义层维护流程
+
+语义层维护与问数工具分离，使用单独的维护命令和语义维护 PAT 范围。先执行 `data-agent-cli maintenance list` 和 `data-agent-cli maintenance describe <name>` 查看可用操作、参数结构和是否只读，不要猜测操作名或参数。
+
+维护操作带有副作用时必须先向用户说明变更内容并取得确认；密码等敏感参数通过 --input @file 或 stdin 传递，不要出现在命令历史、回复或日志中。
+
+典型流程：
+
+1. 测试并创建数据源（datasource.test -> datasource.create），按需启用。
+2. 查看同步候选（semantic.sync.candidates），同步选中表（semantic.sync.tables）。
+3. 读取表和列配置（semantic.table.list / semantic.column.list），补充说明、粒度、业务键和可见性。
+4. 读取领域并在需要时创建领域（semantic.domain.*），再更新表语义。
+5. 读取与创建/更新逻辑外键（semantic.relation.*）。
+6. 查询、创建或更新指标口径（metric.*）。
+
+每次写入后按需重新读取配置确认结果。具体可用操作、参数和权限以服务端返回的 operations 列表和调用时权限校验为准。
+""";
+
     private final CliCompatibilityProperties cliProperties;
 
     @Override
     public String skill() {
         return SKILL_CONTENT;
+    }
+
+    @Override
+    public String maintenanceSkill() {
+        return MAINTENANCE_SKILL_CONTENT;
     }
 
     @Override
@@ -134,6 +159,6 @@ data-agent-cli tools call preview_data \\
 
     @Override
     public List<String> features() {
-        return List.of("resultExport");
+        return List.of("resultExport", "semanticMaintenance");
     }
 }

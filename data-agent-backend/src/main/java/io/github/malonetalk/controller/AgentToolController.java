@@ -18,6 +18,8 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.agent.AgentToolService;
+import io.github.malonetalk.annotation.RequirePatScope;
+import io.github.malonetalk.enums.PatScope;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.interceptor.AgentAuthInterceptor;
@@ -67,6 +69,7 @@ public class AgentToolController {
     }
 
     @GetMapping("/tools")
+    @RequirePatScope(PatScope.QUERY)
     public ListVo<AgentToolVo> listTools() {
         return new ListVo<>(
                 tools.listTools().stream()
@@ -93,6 +96,7 @@ public class AgentToolController {
     }
 
     @PostMapping("/metric-choice")
+    @RequirePatScope(PatScope.QUERY)
     public BooleanVo confirmMetricChoice(
             @Valid @RequestBody MetricChoiceDto choice,
             @RequestHeader(name = "X-Session-Id", required = false) String externalSessionId) {

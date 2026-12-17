@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.controller;
 
+import io.github.malonetalk.annotation.CliOperation;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.ColumnSemanticResponse;
@@ -52,6 +53,10 @@ public class TableColumnSemanticController {
 
     private final ColumnSemanticService columnSemanticService;
 
+    @CliOperation(
+            name = "semantic.column.list",
+            description = "分页读取指定表的列语义配置和物理字段信息。",
+            readOnly = true)
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_COLUMN_READ)
     public BatchQueryVo<ColumnSemanticResponse> findAllColumns(
@@ -69,6 +74,7 @@ public class TableColumnSemanticController {
         return BatchQueryConverter.toVo(page);
     }
 
+    @CliOperation(name = "semantic.column.update", description = "更新列说明、语义类型和可见性；写入前需用户确认。")
     @PutMapping
     @RequirePermission(PermissionEnum.SEMANTIC_COLUMN_UPDATE)
     public ScalarVo<Boolean> updateColumnSemantic(
