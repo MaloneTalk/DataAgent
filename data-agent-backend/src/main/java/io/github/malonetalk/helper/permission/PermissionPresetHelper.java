@@ -29,18 +29,26 @@ public final class PermissionPresetHelper {
                     new PermissionPresetBo(
                             "analysis",
                             "数据分析用户",
-                            "智能问数、SQL/Python 分析、结果导出和数据证据查看",
+                            "智能问数、SQL/Python 分析、会话与导出、报告与证据查看",
                             codes(
                                     PermissionEnum.ANALYSIS_CHAT_USE,
                                     PermissionEnum.ANALYSIS_SQL_EXECUTE,
                                     PermissionEnum.ANALYSIS_PYTHON_EXECUTE,
                                     PermissionEnum.DATA_SCHEMA_READ,
+                                    PermissionEnum.DATA_DATASOURCE_READ,
                                     PermissionEnum.ANALYSIS_SESSION_READ,
                                     PermissionEnum.ANALYSIS_SESSION_DELETE,
+                                    PermissionEnum.ANALYSIS_SESSION_DEBUG,
+                                    PermissionEnum.ANALYSIS_SESSION_READ_ALL,
+                                    PermissionEnum.ANALYSIS_SESSION_DELETE_ALL,
+                                    PermissionEnum.SEMANTIC_DOMAIN_READ,
                                     PermissionEnum.SEMANTIC_TABLE_READ,
                                     PermissionEnum.SEMANTIC_COLUMN_READ,
                                     PermissionEnum.SEMANTIC_RELATION_READ,
                                     PermissionEnum.SEMANTIC_METRIC_READ,
+                                    PermissionEnum.SYS_MODEL_READ,
+                                    PermissionEnum.ASSET_REPORT_GENERATE,
+                                    PermissionEnum.ASSET_REPORT_READ,
                                     PermissionEnum.ASSET_EXPORT_CREATE,
                                     PermissionEnum.ASSET_EXPORT_READ,
                                     PermissionEnum.ASSET_EXPORT_DOWNLOAD,
@@ -100,16 +108,23 @@ public final class PermissionPresetHelper {
                                     PermissionEnum.SYS_ROLE_UPDATE,
                                     PermissionEnum.SYS_ROLE_DELETE)),
                     new PermissionPresetBo(
-                            "mcp-model-admin",
-                            "MCP 和模型管理员",
-                            "维护 MCP Server 配置、模型接入点和模型配置",
+                            "resource-admin",
+                            "资源管理员",
+                            "维护 MCP 配置、模型接入点、模型配置、报告和表格导出",
                             codes(
                                     PermissionEnum.SYS_MCP_READ,
                                     PermissionEnum.SYS_MCP_UPDATE,
                                     PermissionEnum.SYS_MCP_SET_STATUS,
                                     PermissionEnum.SYS_MODEL_READ,
                                     PermissionEnum.SYS_MODEL_UPDATE,
-                                    PermissionEnum.SYS_MODEL_SET_STATUS)));
+                                    PermissionEnum.SYS_MODEL_SET_STATUS,
+                                    PermissionEnum.ASSET_REPORT_GENERATE,
+                                    PermissionEnum.ASSET_REPORT_READ,
+                                    PermissionEnum.ASSET_REPORT_DELETE,
+                                    PermissionEnum.ASSET_EXPORT_CREATE,
+                                    PermissionEnum.ASSET_EXPORT_READ,
+                                    PermissionEnum.ASSET_EXPORT_DOWNLOAD,
+                                    PermissionEnum.ASSET_EXPORT_DELETE)));
 
     private PermissionPresetHelper() {}
 

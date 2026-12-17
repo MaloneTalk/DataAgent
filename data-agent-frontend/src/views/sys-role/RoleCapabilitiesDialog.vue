@@ -112,7 +112,7 @@
   }
 </script>
 <template>
-  <el-drawer v-model="visible" title="角色功能权限" size="760px" :close-on-click-modal="false">
+  <el-drawer v-model="visible" title="角色功能权限" size="960px" :close-on-click-modal="false">
     <div v-loading="loading">
       <p>未勾选的能力默认拒绝。仅授权管理限超级管理员，其余能力可按需分配。</p>
       <div v-if="presets.length > 0" class="preset-row">
