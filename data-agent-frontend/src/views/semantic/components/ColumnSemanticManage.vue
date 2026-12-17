@@ -16,7 +16,8 @@
  -->
 
 <script setup lang="ts">
-  import { reactive, ref, watch } from 'vue';
+  import { computed, reactive, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import type { FormInstance, FormRules } from 'element-plus';
   import { ElMessage, ElMessageBox } from 'element-plus';
   import { useFieldErrors } from '@/composables/useFieldErrors';
@@ -30,6 +31,8 @@
   import { usePagedList } from '@/composables/usePagedList';
   import { formatDateTime } from '@/utils/dateTime';
 
+  const { t } = useI18n();
+
   interface ColumnEditForm {
     tableName: string;
     columnName: string;
@@ -38,16 +41,16 @@
     isVisible: boolean;
   }
 
-  const semanticTypeOptions: Array<{ value: ColumnSemanticType; label: string }> = [
-    { value: 'IDENTIFIER', label: '标识' },
-    { value: 'DIMENSION', label: '维度' },
-    { value: 'MEASURE', label: '度量' },
-    { value: 'TIME', label: '时间' },
-    { value: 'LOCATION', label: '地点' },
-  ];
+  const semanticTypeOptions = computed<Array<{ value: ColumnSemanticType; label: string }>>(() => [
+    { value: 'IDENTIFIER', label: t('semantic.column.types.IDENTIFIER') },
+    { value: 'DIMENSION', label: t('semantic.column.types.DIMENSION') },
+    { value: 'MEASURE', label: t('semantic.column.types.MEASURE') },
+    { value: 'TIME', label: t('semantic.column.types.TIME') },
+    { value: 'LOCATION', label: t('semantic.column.types.LOCATION') },
+  ]);
 
   const semanticTypeLabel = (value: ColumnSemanticType | null) =>
-    semanticTypeOptions.find(option => option.value === value)?.label ?? '-';
+    semanticTypeOptions.value.find(option => option.value === value)?.label ?? '-';
 
   const props = defineProps<{
     datasourceId: number | null;
@@ -65,15 +68,19 @@
     isVisible: true,
   });
   const { fieldErrors, clearFieldErrors, applyFieldErrors } = useFieldErrors(form);
-  const rules: FormRules<ColumnEditForm> = {
-    tableName: [{ required: true, message: '表名不能为空', trigger: 'blur' }],
-    columnName: [{ required: true, message: '列名不能为空', trigger: 'blur' }],
-  };
+  const rules = computed<FormRules<ColumnEditForm>>(() => ({
+    tableName: [
+      { required: true, message: t('semantic.column.tableNameRequired'), trigger: 'blur' },
+    ],
+    columnName: [
+      { required: true, message: t('semantic.column.columnNameRequired'), trigger: 'blur' },
+    ],
+  }));
 
   const { loading, error, rows, page, loadPage, handlePageChange, handleSizeChange } =
     usePagedList<ColumnSemanticInfo>(async pagination => {
       if (!selectedTableName.value) return { items: [], total: 0 };
-      if (props.datasourceId === null) throw new Error('请先选择一个数据源');
+      if (props.datasourceId === null) throw new Error(t('semantic.column.selectDatasource'));
       return getColumnSemanticPage(selectedTableName.value, {
         datasourceId: props.datasourceId,
         ...pagination,
@@ -120,7 +127,7 @@
         semanticType: form.semanticType || undefined,
         isVisible: form.isVisible,
       });
-      ElMessage.success('更新成功');
+      ElMessage.success(t('common.updateSuccess'));
       dialogVisible.value = false;
       await loadPage();
     } catch (err) {
@@ -132,12 +139,18 @@
 
   const handleReset = async (row: ColumnSemanticInfo) => {
     try {
-      await ElMessageBox.confirm(`确认重置列 ${row.columnName} 的语义信息吗？`, '确认重置', {
-        type: 'warning',
-      });
+      await ElMessageBox.confirm(
+        t('semantic.column.resetConfirm', { columnName: row.columnName }),
+        t('semantic.column.resetConfirmTitle'),
+        {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning',
+        },
+      );
       if (props.datasourceId === null) return;
       await resetColumnSemantic(props.datasourceId, selectedTableName.value, row.columnName);
-      ElMessage.success('重置成功');
+      ElMessage.success(t('semantic.column.resetSuccess'));
       await loadPage();
     } catch (err) {
       if (err !== 'cancel') {
@@ -155,9 +168,11 @@
   <section class="table-panel">
     <div class="section-header">
       <div>
-        <h3>列语义列表</h3>
+        <h3>{{ t('semantic.column.title') }}</h3>
       </div>
-      <el-tag type="primary" effect="plain">共 {{ page.total }} 列</el-tag>
+      <el-tag type="primary" effect="plain">
+        {{ t('semantic.column.total', { total: page.total }) }}
+      </el-tag>
     </div>
 
     <div v-if="error" class="error-banner">
@@ -165,13 +180,13 @@
     </div>
 
     <el-table v-loading="loading" :data="rows">
-      <el-table-column prop="columnName" label="列名" min-width="150" />
-      <el-table-column label="物理类型" width="120">
+      <el-table-column prop="columnName" :label="t('semantic.column.columnName')" min-width="150" />
+      <el-table-column :label="t('semantic.column.physicalType')" width="120">
         <template #default="{ row }">
           {{ row.typeName || '-' }}
         </template>
       </el-table-column>
-      <el-table-column label="语义类型" width="110" align="center">
+      <el-table-column :label="t('semantic.column.semanticType')" width="110" align="center">
         <template #default="{ row }">
           <el-tag v-if="row.semanticType" type="primary" size="small">
             {{ semanticTypeLabel(row.semanticType) }}
@@ -179,53 +194,78 @@
           <span v-else>-</span>
         </template>
       </el-table-column>
-      <el-table-column prop="primaryKey" label="主键" width="80" align="center">
+      <el-table-column
+        prop="primaryKey"
+        :label="t('semantic.column.primaryKey')"
+        width="80"
+        align="center"
+      >
         <template #default="{ row }">
           <el-tag v-if="row.primaryKey" type="danger" size="small">PK</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="索引" min-width="180" show-overflow-tooltip>
+      <el-table-column :label="t('semantic.column.index')" min-width="180" show-overflow-tooltip>
         <template #default="{ row }">
           {{ row.indexInfo || '-' }}
         </template>
       </el-table-column>
-      <el-table-column label="语义描述" min-width="180" show-overflow-tooltip>
+      <el-table-column
+        :label="t('semantic.column.semanticDescription')"
+        min-width="180"
+        show-overflow-tooltip
+      >
         <template #default="{ row }">
           {{ row.columnDescription || '-' }}
         </template>
       </el-table-column>
-      <el-table-column prop="isVisible" label="可见性" width="100" align="center">
+      <el-table-column
+        prop="isVisible"
+        :label="t('semantic.column.visibility')"
+        width="100"
+        align="center"
+      >
         <template #default="{ row }">
           <el-tag :type="row.isVisible ? 'success' : 'info'" size="small">
-            {{ row.isVisible ? '可见' : '隐藏' }}
+            {{ row.isVisible ? t('semantic.column.visible') : t('semantic.column.hidden') }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="物理状态" width="120" align="center">
+      <el-table-column :label="t('semantic.column.physicalStatus')" width="120" align="center">
         <template #default="{ row }">
           <el-tag :type="row.hasPhysicalColumn ? 'success' : 'warning'" size="small">
-            {{ row.hasPhysicalColumn ? '存在' : '缺失' }}
+            {{
+              row.hasPhysicalColumn ? t('semantic.column.present') : t('semantic.column.missing')
+            }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="effective" label="有效性" width="100" align="center">
+      <el-table-column
+        prop="effective"
+        :label="t('semantic.column.effective')"
+        width="100"
+        align="center"
+      >
         <template #default="{ row }">
           <el-tag :type="row.effective ? 'success' : 'warning'" size="small">
-            {{ row.effective ? '有效' : '无效' }}
+            {{ row.effective ? t('semantic.column.valid') : t('semantic.column.invalid') }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="失效原因" min-width="160" show-overflow-tooltip>
+      <el-table-column
+        :label="t('semantic.column.invalidReason')"
+        min-width="160"
+        show-overflow-tooltip
+      >
         <template #default="{ row }">
           {{ row.invalidReason || '-' }}
         </template>
       </el-table-column>
-      <el-table-column label="更新时间" width="180">
+      <el-table-column :label="t('common.updatedAt')" width="180">
         <template #default="{ row }">
           {{ formatDateTime(row.updateTime) }}
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="150" fixed="right">
+      <el-table-column :label="t('common.actions')" width="150" fixed="right">
         <template #default="{ row }">
           <el-button
             v-permission="'semantic:column:update'"
@@ -234,7 +274,7 @@
             size="small"
             @click="handleOpenEdit(row)"
           >
-            编辑
+            {{ t('common.edit') }}
           </el-button>
           <el-button
             v-permission="'semantic:column:update'"
@@ -244,7 +284,7 @@
             size="small"
             @click="handleReset(row)"
           >
-            重置
+            {{ t('common.reset') }}
           </el-button>
         </template>
       </el-table-column>
@@ -265,19 +305,27 @@
 
     <el-dialog
       v-model="dialogVisible"
-      title="编辑列语义"
+      :title="t('semantic.column.editTitle')"
       width="600px"
       :close-on-click-modal="false"
     >
       <el-form ref="formRef" :model="form" :rules="rules" label-width="120px">
-        <el-form-item label="表名" prop="tableName" :error="fieldErrors.tableName">
+        <el-form-item
+          :label="t('semantic.column.tableName')"
+          prop="tableName"
+          :error="fieldErrors.tableName"
+        >
           <el-input v-model="form.tableName" disabled />
         </el-form-item>
-        <el-form-item label="列名" prop="columnName" :error="fieldErrors.columnName">
+        <el-form-item
+          :label="t('semantic.column.columnName')"
+          prop="columnName"
+          :error="fieldErrors.columnName"
+        >
           <el-input v-model="form.columnName" disabled />
         </el-form-item>
         <el-form-item
-          label="语义描述"
+          :label="t('semantic.column.semanticDescription')"
           prop="columnDescription"
           :error="fieldErrors.columnDescription"
         >
@@ -285,11 +333,19 @@
             v-model="form.columnDescription"
             type="textarea"
             :rows="4"
-            placeholder="请输入列的语义描述信息"
+            :placeholder="t('semantic.column.semanticDescriptionPlaceholder')"
           />
         </el-form-item>
-        <el-form-item label="语义类型" prop="semanticType" :error="fieldErrors.semanticType">
-          <el-select v-model="form.semanticType" placeholder="请选择语义类型" clearable>
+        <el-form-item
+          :label="t('semantic.column.semanticType')"
+          prop="semanticType"
+          :error="fieldErrors.semanticType"
+        >
+          <el-select
+            v-model="form.semanticType"
+            :placeholder="t('semantic.column.semanticTypePlaceholder')"
+            clearable
+          >
             <el-option
               v-for="option in semanticTypeOptions"
               :key="option.value"
@@ -298,13 +354,23 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="可见性" prop="isVisible" :error="fieldErrors.isVisible">
-          <el-switch v-model="form.isVisible" active-text="可见" inactive-text="隐藏" />
+        <el-form-item
+          :label="t('semantic.column.visibility')"
+          prop="isVisible"
+          :error="fieldErrors.isVisible"
+        >
+          <el-switch
+            v-model="form.isVisible"
+            :active-text="t('semantic.column.visible')"
+            :inactive-text="t('semantic.column.hidden')"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitLoading" @click="handleSubmit">确定</el-button>
+        <el-button @click="dialogVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="submitLoading" @click="handleSubmit">
+          {{ t('common.confirm') }}
+        </el-button>
       </template>
     </el-dialog>
   </section>

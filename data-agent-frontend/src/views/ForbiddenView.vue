@@ -16,6 +16,12 @@
  * limitations under the License.
  -->
 
+<script setup lang="ts">
+  import { useI18n } from 'vue-i18n';
+
+  const { t } = useI18n();
+</script>
+
 <template>
-  <el-empty description="当前账号暂无页面访问权限，请联系管理员分配角色权限。" />
+  <el-empty :description="t('layout.forbidden.description')" />
 </template>

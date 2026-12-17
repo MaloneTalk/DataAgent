@@ -16,6 +16,10 @@
  -->
 
 <script setup lang="ts">
+  import { useI18n } from 'vue-i18n';
+
+  const { t } = useI18n();
+
   withDefaults(
     defineProps<{
       placement?: string;
@@ -33,7 +37,7 @@
         <slot />
       </div>
     </template>
-    <span class="app-help-tip" aria-label="帮助说明" tabindex="0">?</span>
+    <span class="app-help-tip" :aria-label="t('common.helpTip')" tabindex="0">?</span>
   </el-tooltip>
 </template>
 

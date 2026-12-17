@@ -29,6 +29,7 @@ export interface PendingQuestion {
 
 export type { ChatMessage, TraceStep } from './chatReducer';
 import { prepareMessage, reduceChatEvent, type ChatMessage } from './chatReducer';
+import { translate } from '@/i18n';
 
 let seq = 0;
 function nextId(): string {
@@ -106,7 +107,7 @@ export function useAgentChat(initialSessionId?: string) {
     if (sessionId.value) return sessionId.value;
     if (!sessionCreation) {
       if (modelConfigId == null) {
-        throw new Error('请先选择模型');
+        throw new Error(translate('chat.selectModelFirst'));
       }
       const version = sessionVersion;
       const creation = createSession(modelConfigId)
@@ -182,7 +183,7 @@ export function useAgentChat(initialSessionId?: string) {
           const errorCode =
             e instanceof ApiError ? (e.errorCode ?? 'REQUEST_FAILED') : 'REQUEST_FAILED';
           const content = (e as Error).message;
-          msg.content += `\n\n请求失败: ${content}`;
+          msg.content += `\n\n${translate('chat.requestFailed')}: ${content}`;
           msg.traceSteps.push({
             type: 'error',
             content,
@@ -214,7 +215,7 @@ export function useAgentChat(initialSessionId?: string) {
     if (!controller || !executionId || !sid || !messageId || isStopping.value) return;
     isStopping.value = true;
     let errorCode = 'REQUEST_CANCELLED';
-    let content = '已取消，数据库任务已结束。';
+    let content = translate('chat.cancelled');
     try {
       await cancelChat(sid, executionId);
     } catch (e) {
@@ -222,7 +223,7 @@ export function useAgentChat(initialSessionId?: string) {
         e instanceof ApiError
           ? (e.errorCode ?? 'SQL_TERMINATION_UNCONFIRMED')
           : 'SQL_TERMINATION_UNCONFIRMED';
-      content = `取消未确认：${(e as Error).message}`;
+      content = translate('chat.cancelUnconfirmed', { message: (e as Error).message });
     } finally {
       controller.abort();
       updateAgentMessage(messageId, msg => {

@@ -1,0 +1,148 @@
+/*
+ * Copyright (C) 2026 github.com/MaloneTalk
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or any later version.
+ *
+ * This program is distributed in the hope that it will be useful
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+const messages = {
+  user: {
+    title: '用户管理',
+    create: '新建用户',
+    edit: '编辑用户',
+    editProfile: '编辑资料',
+    assignRole: '分配角色',
+    assignRoleTitle: '分配角色 - {username}',
+    resetPassword: '重置密码',
+    username: '用户名',
+    displayName: '显示名',
+    role: '角色',
+    superAdmin: '超级管理员',
+    unassigned: '未分配',
+    toggleConfirm: '确定要{action}用户「{name}」吗？',
+    actionConfirm: '操作确认',
+    toggleSuccess: '{action}成功',
+    assignSuccess: '角色分配成功',
+    profileSaved: '资料保存成功',
+    created: '创建成功',
+    rolePlaceholder: '请选择角色',
+    usernamePlaceholder: '请输入用户名',
+    displayNamePlaceholder: '请输入显示名',
+    password: '密码',
+    passwordPlaceholder: '6-64 位',
+    passwordLength: '长度 6-64',
+    passwordRequired: '请输入密码',
+    usernameRequired: '请输入用户名',
+    displayNameRequired: '请输入显示名',
+    saveProfile: '保存资料',
+    createUser: '创建用户',
+    newPassword: '新密码',
+    confirmPassword: '确认密码',
+    newPasswordRequired: '请输入新密码',
+    confirmPasswordRequired: '请确认新密码',
+    confirmPasswordPlaceholder: '再次输入新密码',
+    passwordMismatch: '两次输入的密码不一致',
+    resetTitle: '重置密码 - {username}',
+    passwordResetSuccess: '密码已重置',
+  },
+  role: {
+    title: '角色管理',
+    create: '新建角色',
+    edit: '编辑角色',
+    name: '角色名称',
+    namePlaceholder: '请输入角色名称',
+    nameRequired: '请输入角色名称',
+    copy: '复制',
+    copyName: '{name} 副本',
+    copySuccess: '复制成功',
+    copyFrom: '复制自',
+    noCopy: '不复制（创建空白角色）',
+    capabilities: '功能权限',
+    dataScope: '数据范围',
+    changeLog: '变更日志',
+    deleteConfirm: '确定删除角色「{name}」吗？',
+    created: '创建成功',
+    updated: '更新成功',
+    deleted: '删除成功',
+  },
+  capabilities: {
+    title: '角色功能权限',
+    description: '未勾选的能力默认拒绝。仅授权管理限超级管理员，其余能力可按需分配。',
+    presets: '常用组合：',
+    presetTitle: '{description}；再次点击取消应用',
+    clear: '清空已选',
+    selectAll: '全选可分配项',
+    selectAllConfirm: '将勾选所有可分配的功能权限，该角色权限将接近管理员，是否继续？',
+    selectAllTitle: '全选权限',
+    superAdminOnly: '（仅超管）',
+    saved: '功能权限已保存',
+  },
+  capabilityLog: {
+    title: '功能权限变更日志 - {roleName}',
+    time: '操作时间',
+    operator: '操作人',
+    fallbackOperator: '用户 {id}',
+    changes: '权限变化',
+    added: '新增',
+    removed: '移除',
+  },
+  dataScope: {
+    title: '表/视图权限 & 列权限 — {roleName}',
+    datasource: '数据源',
+    datasourcePlaceholder: '选择数据源',
+    emptyTables: '该数据源下暂无已同步的表或视图',
+    view: '普通视图',
+    table: '表',
+    hiddenColumns: '隐藏列（勾选即不可见，新增列默认可见）：',
+    noColumns: '该表无列信息',
+    save: '保存权限',
+    selectDatasource: '请先选择一个数据源',
+    saved: '权限已保存',
+  },
+  pat: {
+    title: 'API 访问令牌',
+    create: '新建令牌',
+    createTitle: '新建访问令牌',
+    createdTitle: '令牌创建成功',
+    name: '名称',
+    namePlaceholder: '例如 macbook-cli / cursor',
+    nameRequired: '请输入令牌名称',
+    expiry: '有效期',
+    expiryRequired: '请选择有效期',
+    expiryDays: '{days} 天',
+    expiresAt: '到期时间',
+    tokenPrefix: 'Token 前缀',
+    lastUsed: '最后使用',
+    revoke: '吊销',
+    revokeConfirm: '确定要吊销令牌「{name}」吗？',
+    revokeSuccess: '已吊销',
+    copied: '已复制到剪贴板',
+    copyFailed: '复制失败，请手动选择复制',
+    tipTitle: '令牌只在创建时显示一次',
+    tipDescription:
+      '请创建后立即复制保存。丢失后只能吊销并重新创建。每个用户最多保留 10 个有效令牌。',
+    statusValid: '有效',
+    statusExpired: '已过期',
+    statusRevoked: '已吊销',
+    createdTipTitle: '请立即复制并妥善保存',
+    createdTipDescription: '关闭此窗口后将无法再次查看该 Token。',
+    copyToken: '复制 Token',
+    saved: '我已保存',
+    nameLabel: '名称：',
+    expiresAtLabel: '过期时间：',
+    loadFailed: '数据加载失败，',
+    clickRetry: '点击重试',
+  },
+};
+
+export default messages;

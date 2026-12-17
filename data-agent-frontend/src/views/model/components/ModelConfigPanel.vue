@@ -17,6 +17,7 @@
 
 <script setup lang="ts">
   import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus';
   import {
     createMyModel,
@@ -41,6 +42,8 @@
     type ModelProviderDescriptor,
   } from '@/api/model';
   import { formatDateTime } from '@/utils/dateTime';
+
+  const { t } = useI18n();
 
   const props = defineProps<{
     scope: 'shared' | 'mine';
@@ -79,12 +82,16 @@
   });
 
   const rules = computed<FormRules>(() => ({
-    name: [{ required: true, message: '请输入配置名称', trigger: 'blur' }],
-    endpointId: [{ required: true, message: '请选择模型接入点', trigger: 'change' }],
-    modelName: [{ required: true, message: '请输入模型名称', trigger: 'blur' }],
+    name: [{ required: true, message: t('model.config.form.nameRequired'), trigger: 'blur' }],
+    endpointId: [
+      { required: true, message: t('model.config.form.endpointRequired'), trigger: 'change' },
+    ],
+    modelName: [
+      { required: true, message: t('model.config.form.modelNameRequired'), trigger: 'blur' },
+    ],
     apiKey:
       editingId.value == null && selectedProvider.value?.requiresApiKey !== false
-        ? [{ required: true, message: '请输入 API Key', trigger: 'blur' }]
+        ? [{ required: true, message: t('model.config.form.apiKeyRequired'), trigger: 'blur' }]
         : [],
   }));
 
@@ -141,7 +148,8 @@
   }
 
   function endpointLabel(endpoint: ModelEndpointOption) {
-    return `${endpoint.name}（${endpoint.provider}${endpoint.baseUrl ? ' / ' + endpoint.baseUrl : ''}）`;
+    const detail = `${endpoint.provider}${endpoint.baseUrl ? ' / ' + endpoint.baseUrl : ''}`;
+    return t('model.endpointLabel', { name: endpoint.name, detail });
   }
 
   async function openCreate() {
@@ -195,11 +203,11 @@
       if (editingId.value == null) {
         if (isShared.value) await createSharedModel(payload);
         else await createMyModel(payload);
-        ElMessage.success('模型配置已创建');
+        ElMessage.success(t('model.config.created'));
       } else {
         if (isShared.value) await updateSharedModel(editingId.value, payload);
         else await updateMyModel(editingId.value, payload);
-        ElMessage.success('模型配置已更新');
+        ElMessage.success(t('model.config.updated'));
       }
       dialogVisible.value = false;
       await loadAll();
@@ -213,7 +221,7 @@
   async function testConnection() {
     if (testLoading.value) return;
     if (!form.endpointId || !form.modelName.trim()) {
-      ElMessage.warning('请先选择接入点并填写模型名称');
+      ElMessage.warning(t('model.config.testNeedInput'));
       return;
     }
     testLoading.value = true;
@@ -258,7 +266,8 @@
     message: string;
     latencyMs?: number | null;
   }) {
-    const suffix = result.latencyMs != null ? `（${result.latencyMs}ms）` : '';
+    const suffix =
+      result.latencyMs != null ? t('model.config.latencySuffix', { ms: result.latencyMs }) : '';
     if (result.success) {
       ElMessage.success(`${result.message}${suffix}`);
     } else {
@@ -276,7 +285,9 @@
       } else {
         await enableMyModel(row.id);
       }
-      ElMessage.success(row.status === 'ACTIVE' ? '已停用' : '已启用');
+      ElMessage.success(
+        row.status === 'ACTIVE' ? t('model.status.disabled') : t('model.status.enabled'),
+      );
       await loadAll();
     } catch {
       // 错误由统一请求拦截器提示
@@ -286,13 +297,17 @@
   async function remove(row: ModelConfig) {
     try {
       await ElMessageBox.confirm(
-        `确定要删除模型配置「${row.name}」吗？使用该配置的已创建会话将不再可用。`,
-        '提示',
-        { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' },
+        t('model.config.deleteConfirm', { name: row.name }),
+        t('common.tip'),
+        {
+          confirmButtonText: t('common.delete'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning',
+        },
       );
       if (isShared.value) await deleteSharedModel(row.id);
       else await deleteMyModel(row.id);
-      ElMessage.success('模型配置已删除');
+      ElMessage.success(t('model.config.deleted'));
       await loadAll();
     } catch {
       // 用户取消或错误已由统一请求拦截器处理
@@ -304,45 +319,49 @@
   <div>
     <div class="panel-toolbar">
       <span class="panel-toolbar__hint">
-        {{
-          isShared
-            ? '全局配置对所有用户可见，并可被用户选择用于新建会话。'
-            : '私有配置仅自己可见；接入点由拥有全局模型配置权限的用户提供。'
-        }}
+        {{ isShared ? t('model.hint.shared') : t('model.hint.mine') }}
       </span>
-      <el-button v-if="canUpdate" type="primary" @click="openCreate">新增模型配置</el-button>
+      <el-button v-if="canUpdate" type="primary" @click="openCreate">
+        {{ t('model.config.createTitle') }}
+      </el-button>
     </div>
 
     <el-table v-loading="loading" :data="configs" style="width: 100%">
-      <el-table-column prop="name" label="名称" min-width="140" />
-      <el-table-column label="接入点" min-width="160">
+      <el-table-column prop="name" :label="t('common.name')" min-width="140" />
+      <el-table-column :label="t('model.endpoint.label')" min-width="160">
         <template #default="{ row }">
           {{ row.endpointName || '-' }}
-          <span v-if="row.provider" class="sub-text">（{{ row.provider }}）</span>
+          <span v-if="row.provider" class="sub-text">
+            {{ t('model.providerSuffix', { provider: row.provider }) }}
+          </span>
         </template>
       </el-table-column>
-      <el-table-column prop="modelName" label="模型名称" min-width="150" />
+      <el-table-column prop="modelName" :label="t('model.config.form.modelName')" min-width="150" />
       <el-table-column label="Base URL" min-width="220">
-        <template #default="{ row }">{{ row.baseUrl || '默认地址' }}</template>
+        <template #default="{ row }">{{ row.baseUrl || t('model.defaultAddress') }}</template>
       </el-table-column>
       <el-table-column label="API Key" width="100">
         <template #default="{ row }">
           <el-tag :type="row.hasApiKey ? 'success' : 'info'">
-            {{ row.hasApiKey ? '已配置' : '未配置' }}
+            {{
+              row.hasApiKey
+                ? t('model.config.apiKey.configured')
+                : t('model.config.apiKey.notConfigured')
+            }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="状态" width="100">
+      <el-table-column :label="t('common.status')" width="100">
         <template #default="{ row }">
           <el-tag :type="row.status === 'ACTIVE' ? 'success' : 'info'">
-            {{ row.status === 'ACTIVE' ? '已启用' : '已停用' }}
+            {{ row.status === 'ACTIVE' ? t('model.status.enabled') : t('model.status.disabled') }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="创建时间" min-width="170">
+      <el-table-column :label="t('common.createdAt')" min-width="170">
         <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="260">
+      <el-table-column :label="t('common.actions')" width="260">
         <template #default="{ row }">
           <el-button
             v-if="canTest"
@@ -351,25 +370,29 @@
             :loading="testingRowId === row.id"
             @click="testRow(row)"
           >
-            测试
+            {{ t('model.action.test') }}
           </el-button>
-          <el-button v-if="canUpdate" link type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button v-if="canUpdate" link type="primary" @click="openEdit(row)">
+            {{ t('common.edit') }}
+          </el-button>
           <el-button
             v-if="canSetStatus"
             link
             :type="row.status === 'ACTIVE' ? 'warning' : 'success'"
             @click="toggleStatus(row)"
           >
-            {{ row.status === 'ACTIVE' ? '停用' : '启用' }}
+            {{ row.status === 'ACTIVE' ? t('model.action.disable') : t('model.action.enable') }}
           </el-button>
-          <el-button v-if="canUpdate" link type="danger" @click="remove(row)">删除</el-button>
+          <el-button v-if="canUpdate" link type="danger" @click="remove(row)">
+            {{ t('common.delete') }}
+          </el-button>
         </template>
       </el-table-column>
     </el-table>
 
     <el-dialog
       v-model="dialogVisible"
-      :title="editingId == null ? '新增模型配置' : '编辑模型配置'"
+      :title="editingId == null ? t('model.config.createTitle') : t('model.config.editTitle')"
       width="560px"
       :close-on-click-modal="false"
     >
@@ -380,13 +403,13 @@
         :validate-on-rule-change="false"
         label-width="110px"
       >
-        <el-form-item label="配置名称" prop="name">
-          <el-input v-model="form.name" placeholder="例如 我的 DeepSeek" />
+        <el-form-item :label="t('model.config.form.name')" prop="name">
+          <el-input v-model="form.name" :placeholder="t('model.config.form.namePlaceholder')" />
         </el-form-item>
-        <el-form-item label="模型接入点" prop="endpointId">
+        <el-form-item :label="t('model.config.form.endpoint')" prop="endpointId">
           <el-select
             v-model="form.endpointId"
-            placeholder="选择管理员提供的接入点"
+            :placeholder="t('model.config.form.endpointPlaceholder')"
             :loading="optionsLoading"
             style="width: 100%"
           >
@@ -398,31 +421,43 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="模型名称" prop="modelName">
-          <el-input v-model="form.modelName" placeholder="例如 deepseek-chat / qwen-plus" />
+        <el-form-item :label="t('model.config.form.modelName')" prop="modelName">
+          <el-input
+            v-model="form.modelName"
+            :placeholder="t('model.config.form.modelNamePlaceholder')"
+          />
         </el-form-item>
         <el-form-item label="API Key" prop="apiKey">
           <el-input
             v-model="form.apiKey"
             type="password"
             show-password
-            :placeholder="editingId == null ? '请输入 API Key' : '留空保留已保存的 API Key'"
+            :placeholder="
+              editingId == null
+                ? t('model.config.form.apiKeyPlaceholder')
+                : t('model.config.form.apiKeyKeepPlaceholder')
+            "
           />
         </el-form-item>
-        <el-form-item v-if="selectedProvider?.supportsThinking" label="思考模式">
+        <el-form-item
+          v-if="selectedProvider?.supportsThinking"
+          :label="t('model.config.form.thinking')"
+        >
           <el-switch v-model="form.thinkingEnabled" />
         </el-form-item>
-        <el-form-item label="描述">
+        <el-form-item :label="t('common.description')">
           <el-input v-model="form.description" type="textarea" :rows="2" />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button v-if="canTest" :loading="testLoading" @click="testConnection">
-          测试连接
+          {{ t('model.config.testConnection') }}
         </el-button>
-        <el-button :disabled="submitLoading" @click="dialogVisible = false">取消</el-button>
+        <el-button :disabled="submitLoading" @click="dialogVisible = false">
+          {{ t('common.cancel') }}
+        </el-button>
         <el-button v-if="canUpdate" type="primary" :loading="submitLoading" @click="submit">
-          保存
+          {{ t('common.save') }}
         </el-button>
       </template>
     </el-dialog>

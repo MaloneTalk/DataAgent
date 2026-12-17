@@ -17,6 +17,7 @@
 
 <script setup lang="ts">
   import { computed, nextTick, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { usePagedList } from '@/composables/usePagedList';
   import { ElMessage } from 'element-plus';
   import {
@@ -25,6 +26,8 @@
     type PhysicalTableCandidateResponse,
   } from '@/api/semantic';
   import { buildSyncSummary } from '../utils';
+
+  const { t } = useI18n();
 
   const props = defineProps<{
     modelValue: boolean;
@@ -97,7 +100,7 @@
 
   const handleConfirm = async () => {
     if (selectedTableNameSet.value.size === 0) {
-      ElMessage.warning('请至少选择一个表或视图');
+      ElMessage.warning(t('semantic.sync.selectAtLeastOne'));
       return;
     }
     if (props.datasourceId === null) {
@@ -131,15 +134,20 @@
 </script>
 
 <template>
-  <el-dialog v-model="visible" title="同步表或视图" width="860px" :close-on-click-modal="false">
+  <el-dialog
+    v-model="visible"
+    :title="t('semantic.sync.title')"
+    width="860px"
+    :close-on-click-modal="false"
+  >
     <div class="sync-toolbar">
       <el-input
         v-model="keyword"
         clearable
-        placeholder="按表或视图名搜索"
+        :placeholder="t('semantic.sync.searchPlaceholder')"
         @keyup.enter="handlePageChange(1)"
       />
-      <el-button @click="handlePageChange(1)">查询</el-button>
+      <el-button @click="handlePageChange(1)">{{ t('semantic.sync.search') }}</el-button>
     </div>
 
     <el-table
@@ -149,18 +157,18 @@
       @selection-change="handleSelectionChange"
     >
       <el-table-column type="selection" width="48" />
-      <el-table-column prop="tableName" label="对象名称" min-width="220" />
-      <el-table-column label="类型" width="100" align="center">
+      <el-table-column prop="tableName" :label="t('semantic.sync.objectName')" min-width="220" />
+      <el-table-column :label="t('common.type')" width="100" align="center">
         <template #default="{ row }">
           <el-tag :type="row.objectType === 'VIEW' ? 'warning' : 'info'" size="small">
-            {{ row.objectType === 'VIEW' ? '普通视图' : '表' }}
+            {{ row.objectType === 'VIEW' ? t('semantic.sync.view') : t('semantic.sync.table') }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="语义层" width="100" align="center">
+      <el-table-column :label="t('semantic.sync.semanticLayer')" width="100" align="center">
         <template #default="{ row }">
           <el-tag :type="row.synced ? 'info' : 'success'" size="small">
-            {{ row.synced ? '已存在' : '待新增' }}
+            {{ row.synced ? t('semantic.sync.existing') : t('semantic.sync.pending') }}
           </el-tag>
         </template>
       </el-table-column>
@@ -180,8 +188,10 @@
     </div>
 
     <template #footer>
-      <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="submitting" @click="handleConfirm">开始同步</el-button>
+      <el-button @click="visible = false">{{ t('common.cancel') }}</el-button>
+      <el-button type="primary" :loading="submitting" @click="handleConfirm">
+        {{ t('semantic.sync.start') }}
+      </el-button>
     </template>
   </el-dialog>
 </template>

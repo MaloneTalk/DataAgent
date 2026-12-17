@@ -16,9 +16,10 @@
  -->
 
 <script setup lang="ts">
-  import { onBeforeUnmount, reactive, ref, toRefs, watch } from 'vue';
+  import { computed, onBeforeUnmount, reactive, ref, toRefs, watch } from 'vue';
   import { usePagedList } from '@/composables/usePagedList';
   import { useRouter } from 'vue-router';
+  import { useI18n } from 'vue-i18n';
   import { ElMessage, ElMessageBox } from 'element-plus';
   import { useUserStore } from '@/stores/user';
   import {
@@ -33,6 +34,7 @@
   const visible = defineModel<boolean>({ required: true });
   const user = useUserStore();
   const router = useRouter();
+  const { t } = useI18n();
   const uploadVisible = ref(false);
   const initial = ref<CsvImport>();
   // Each row owns its operation, including the pending delete confirmation.
@@ -56,24 +58,24 @@
     'DELETE_FAILED',
     'EXPIRED',
   ]);
-  const statusLabels: Record<CsvImportStatus, string> = {
-    PREVIEWED: '待确认',
-    QUEUED: '排队中',
-    IMPORTING: '导入中',
-    DATA_READY: '同步语义中',
-    SYNCING: '同步语义中',
-    CLEANING: '清理中',
-    CLEANUP_FAILED: '清理失败',
-    READY: '已就绪',
-    IMPORT_FAILED: '导入失败',
-    SYNC_FAILED: '语义同步失败',
-    DELETING: '删除中',
-    DELETE_FAILED: '删除失败',
-    EXPIRED: '文件已过期',
-  };
+  const statusLabels = computed<Record<CsvImportStatus, string>>(() => ({
+    PREVIEWED: t('datasource.csv.status.PREVIEWED'),
+    QUEUED: t('datasource.csv.status.QUEUED'),
+    IMPORTING: t('datasource.csv.status.IMPORTING'),
+    DATA_READY: t('datasource.csv.status.DATA_READY'),
+    SYNCING: t('datasource.csv.status.SYNCING'),
+    CLEANING: t('datasource.csv.status.CLEANING'),
+    CLEANUP_FAILED: t('datasource.csv.status.CLEANUP_FAILED'),
+    READY: t('datasource.csv.status.READY'),
+    IMPORT_FAILED: t('datasource.csv.status.IMPORT_FAILED'),
+    SYNC_FAILED: t('datasource.csv.status.SYNC_FAILED'),
+    DELETING: t('datasource.csv.status.DELETING'),
+    DELETE_FAILED: t('datasource.csv.status.DELETE_FAILED'),
+    EXPIRED: t('datasource.csv.status.EXPIRED'),
+  }));
 
   function statusLabel(status: CsvImportStatus): string {
-    return statusLabels[status] ?? status;
+    return statusLabels.value[status] ?? status;
   }
 
   function stopPolling() {
@@ -139,12 +141,16 @@
     operating.add(row.id);
     try {
       await ElMessageBox.confirm(
-        `将删除「${row.displayName}」及其导入数据，无法恢复。`,
-        '删除 CSV',
-        { type: 'warning' },
+        t('datasource.csv.deleteConfirm', { name: row.displayName }),
+        t('datasource.csv.deleteTitle'),
+        {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning',
+        },
       );
       await deleteCsv(row.id);
-      ElMessage.success('已删除');
+      ElMessage.success(t('datasource.csv.deleted'));
       if (rows.value.length === 1 && page.value > 1) page.value--;
       await load();
     } catch {
@@ -161,28 +167,31 @@
 </script>
 
 <template>
-  <el-drawer v-model="visible" title="CSV 分析空间" size="min(1200px, 95vw)">
-    <el-alert
-      title="每个 CSV 文件导入为一张表。完成后可补充语义，并在角色授权中配置表的访问权限。"
-      type="info"
-      :closable="false"
-    />
+  <el-drawer v-model="visible" :title="t('datasource.csvSpace')" size="min(1200px, 95vw)">
+    <el-alert :title="t('datasource.csv.alert')" type="info" :closable="false" />
     <div class="csv-actions">
       <el-button v-permission="'data:csv:import'" type="primary" @click="upload()">
-        导入 CSV
+        {{ t('datasource.csv.import') }}
       </el-button>
-      <el-button :loading="loading" @click="load">刷新</el-button>
-      <el-button v-permission="'semantic:table:read'" @click="semantic()">管理表语义</el-button>
+      <el-button :loading="loading" @click="load">{{ t('common.refresh') }}</el-button>
+      <el-button v-permission="'semantic:table:read'" @click="semantic()">
+        {{ t('datasource.csv.manageSemantics') }}
+      </el-button>
     </div>
     <el-table v-loading="loading" :data="rows">
-      <el-table-column prop="displayName" label="表名称" min-width="150" show-overflow-tooltip />
       <el-table-column
-        prop="originalFilename"
-        label="原文件"
+        prop="displayName"
+        :label="t('datasource.csv.columns.displayName')"
         min-width="150"
         show-overflow-tooltip
       />
-      <el-table-column label="状态" width="130">
+      <el-table-column
+        prop="originalFilename"
+        :label="t('datasource.csv.columns.originalFilename')"
+        min-width="150"
+        show-overflow-tooltip
+      />
+      <el-table-column :label="t('common.status')" width="130">
         <template #default="{ row }">
           <el-tag
             :type="
@@ -193,13 +202,18 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="记录数" width="110">
+      <el-table-column :label="t('datasource.csv.columns.records')" width="110">
         <template #default="{ row }">
           {{ row.status === 'READY' ? row.rowCount : row.processedRows }}
         </template>
       </el-table-column>
-      <el-table-column prop="errorMessage" label="错误说明" min-width="200" show-overflow-tooltip />
-      <el-table-column label="操作" width="190">
+      <el-table-column
+        prop="errorMessage"
+        :label="t('datasource.csv.columns.errorMessage')"
+        min-width="200"
+        show-overflow-tooltip
+      />
+      <el-table-column :label="t('common.actions')" width="190">
         <template #default="{ row }">
           <el-button
             v-if="row.status === 'READY'"
@@ -208,7 +222,7 @@
             type="primary"
             @click="semantic(row.datasourceId)"
           >
-            表语义
+            {{ t('datasource.tableSemantics') }}
           </el-button>
           <el-button
             v-if="['PREVIEWED', 'IMPORT_FAILED'].includes(row.status)"
@@ -218,7 +232,7 @@
             :disabled="operating.has(row.id)"
             @click="upload(row)"
           >
-            调整并导入
+            {{ t('datasource.csv.adjustAndImport') }}
           </el-button>
           <el-button
             v-if="
@@ -231,7 +245,7 @@
             :loading="operating.has(row.id)"
             @click="retry(row)"
           >
-            重试同步
+            {{ t('datasource.csv.retrySync') }}
           </el-button>
           <el-button
             v-if="deletableStatuses.has(row.status)"
@@ -241,7 +255,7 @@
             :disabled="operating.has(row.id)"
             @click="remove(row)"
           >
-            删除
+            {{ t('common.delete') }}
           </el-button>
         </template>
       </el-table-column>

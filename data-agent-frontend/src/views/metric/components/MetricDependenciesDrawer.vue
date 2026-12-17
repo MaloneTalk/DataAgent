@@ -17,6 +17,7 @@
 
 <script setup lang="ts">
   import { computed, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import {
     getMetricDependencies,
     type MetricDependencyGraph,
@@ -24,12 +25,17 @@
     type MetricInfo,
   } from '@/api/metric';
 
+  const { t } = useI18n();
   const visible = defineModel<boolean>({ required: true });
   const props = defineProps<{ metric: MetricInfo | null }>();
   const graph = ref<MetricDependencyGraph>();
   const loading = ref(false);
   const error = ref('');
-  const labels = { SQL: '基础指标', FORMULA: '派生指标', COLUMN: '物理字段' };
+  const labels = computed(() => ({
+    SQL: t('metric.dependencies.nodeTypes.SQL'),
+    FORMULA: t('metric.dependencies.nodeTypes.FORMULA'),
+    COLUMN: t('metric.dependencies.nodeTypes.COLUMN'),
+  }));
   const root = computed(() => graph.value?.nodes.find(node => node.id === graph.value?.rootId));
   interface TreeNode extends MetricDependencyNode {
     children: TreeNode[];
@@ -79,17 +85,17 @@
 </script>
 
 <template>
-  <el-drawer v-model="visible" title="指标拆解" size="min(680px, 100%)">
+  <el-drawer v-model="visible" :title="t('metric.dependencies.title')" size="min(680px, 100%)">
     <template #header="{ titleId, titleClass }">
       <div class="drawer-heading">
-        <h2 :id="titleId" :class="titleClass">指标拆解</h2>
-        <p>查看指标的计算来源与引用关系</p>
+        <h2 :id="titleId" :class="titleClass">{{ t('metric.dependencies.title') }}</h2>
+        <p>{{ t('metric.dependencies.subtitle') }}</p>
       </div>
     </template>
     <div v-loading="loading" class="dependency-content">
       <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon />
       <template v-if="graph">
-        <section class="metric-summary" aria-label="当前指标">
+        <section class="metric-summary" :aria-label="t('metric.dependencies.currentMetricAria')">
           <div class="node-heading">
             <h3>{{ root?.name ?? metric?.name }}</h3>
             <el-tag :type="root?.type === 'FORMULA' ? 'primary' : 'info'" size="small">
@@ -99,15 +105,23 @@
           <code class="node-key">{{ root?.key ?? metric?.metricKey }}</code>
           <p v-if="metric?.description" class="metric-description">{{ metric.description }}</p>
           <div v-if="root?.expression" class="expression">
-            <span>{{ root.type === 'FORMULA' ? '派生公式' : '度量表达式' }}</span>
+            <span>
+              {{
+                root.type === 'FORMULA'
+                  ? t('metric.dependencies.derivedFormula')
+                  : t('metric.dependencies.measureExpression')
+              }}
+            </span>
             <code>{{ root.expression }}</code>
           </div>
         </section>
 
         <section aria-labelledby="metric-dependency-heading">
           <div class="section-heading">
-            <h3 id="metric-dependency-heading">计算依赖</h3>
-            <span>{{ tree.length }} 个直接依赖</span>
+            <h3 id="metric-dependency-heading">
+              {{ t('metric.dependencies.calculationDependencies') }}
+            </h3>
+            <span>{{ t('metric.dependencies.directDependencies', { count: tree.length }) }}</span>
           </div>
           <el-tree
             v-if="tree.length"
@@ -123,7 +137,9 @@
                   <el-tag :type="data.type === 'FORMULA' ? 'primary' : 'info'" size="small">
                     {{ labels[data.type] }}
                   </el-tag>
-                  <span v-if="data.shared" class="shared-label">共享依赖</span>
+                  <span v-if="data.shared" class="shared-label">
+                    {{ t('metric.dependencies.sharedDependency') }}
+                  </span>
                 </div>
                 <code v-if="data.key !== data.name" class="node-key">{{ data.key }}</code>
                 <code v-if="data.expression && !data.shared" class="node-expression">
@@ -133,17 +149,17 @@
             </template>
           </el-tree>
           <div v-else class="empty-state">
-            <p>暂无计算依赖</p>
+            <p>{{ t('metric.dependencies.noDependencies') }}</p>
             <span v-if="root?.type === 'SQL' && !metric?.sourceTableId">
-              尚未绑定来源表，绑定后可查看字段依赖。
+              {{ t('metric.dependencies.noSourceTableHint') }}
             </span>
           </div>
         </section>
 
         <section aria-labelledby="metric-reference-heading">
           <div class="section-heading">
-            <h3 id="metric-reference-heading">被哪些指标引用</h3>
-            <span>{{ graph.usedBy.length }} 个指标</span>
+            <h3 id="metric-reference-heading">{{ t('metric.dependencies.referencedBy') }}</h3>
+            <span>{{ t('metric.dependencies.metricCount', { count: graph.usedBy.length }) }}</span>
           </div>
           <ul v-if="graph.usedBy.length" class="reference-list">
             <li v-for="node in graph.usedBy" :key="node.id" class="dependency-node">
@@ -151,7 +167,7 @@
               <code v-if="node.key !== node.name" class="node-key">{{ node.key }}</code>
             </li>
           </ul>
-          <p v-else class="empty-state">暂无直接引用</p>
+          <p v-else class="empty-state">{{ t('metric.dependencies.noReferences') }}</p>
         </section>
       </template>
     </div>

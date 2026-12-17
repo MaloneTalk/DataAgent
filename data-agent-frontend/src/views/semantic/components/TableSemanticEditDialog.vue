@@ -17,6 +17,7 @@
 
 <script setup lang="ts">
   import { computed, onMounted, reactive, ref } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import type { FormInstance, FormRules } from 'element-plus';
   import { ElMessage } from 'element-plus';
   import { useFieldErrors } from '@/composables/useFieldErrors';
@@ -37,6 +38,8 @@
     businessKeyColumns: string[];
     isVisible: boolean;
   }
+
+  const { t } = useI18n();
 
   const props = defineProps<{ datasourceId: number; table: TableSemanticInfo }>();
   const emit = defineEmits<{ close: []; saved: [] }>();
@@ -65,9 +68,11 @@
     isVisible: props.table.isVisible,
   });
   const { fieldErrors, clearFieldErrors, applyFieldErrors } = useFieldErrors(form);
-  const rules: FormRules<TableEditForm> = {
-    tableName: [{ required: true, message: '表名不能为空', trigger: 'blur' }],
-  };
+  const rules = computed<FormRules<TableEditForm>>(() => ({
+    tableName: [
+      { required: true, message: t('semantic.tableEdit.tableNameRequired'), trigger: 'blur' },
+    ],
+  }));
 
   const handleSubmit = async () => {
     if (!formRef.value) return;
@@ -85,7 +90,7 @@
         businessKeyColumns: canEditBusinessKey.value ? form.businessKeyColumns : undefined,
         isVisible: form.isVisible,
       });
-      ElMessage.success('更新成功');
+      ElMessage.success(t('common.updateSuccess'));
       dialogVisible.value = false;
       emit('saved');
     } catch (err) {
@@ -109,7 +114,7 @@
         if (!result.hasNext) break;
       }
     } catch {
-      columnsError.value = '字段加载失败，请关闭后重新打开编辑窗口';
+      columnsError.value = t('semantic.tableEdit.columnsLoadFailed');
     } finally {
       columnsLoading.value = false;
     }
@@ -130,7 +135,7 @@
 <template>
   <el-dialog
     v-model="dialogVisible"
-    title="编辑表语义"
+    :title="t('semantic.tableEdit.title')"
     width="600px"
     :close-on-click-modal="false"
     :close-on-press-escape="!submitLoading"
@@ -138,13 +143,25 @@
     @closed="emit('close')"
   >
     <el-form ref="formRef" :model="form" :rules="rules" label-width="120px">
-      <el-form-item label="表名" prop="tableName" :error="fieldErrors.tableName">
-        <el-input v-model="form.tableName" disabled placeholder="请输入表名" />
+      <el-form-item
+        :label="t('semantic.tableEdit.tableName')"
+        prop="tableName"
+        :error="fieldErrors.tableName"
+      >
+        <el-input
+          v-model="form.tableName"
+          disabled
+          :placeholder="t('semantic.tableEdit.tableNamePlaceholder')"
+        />
       </el-form-item>
-      <el-form-item label="领域" prop="domain" :error="fieldErrors.domain">
+      <el-form-item
+        :label="t('semantic.tableEdit.domain')"
+        prop="domain"
+        :error="fieldErrors.domain"
+      >
         <el-select
           v-model="form.domain"
-          placeholder="请选择领域"
+          :placeholder="t('semantic.tableEdit.domainPlaceholder')"
           filterable
           allow-create
           default-first-option
@@ -158,24 +175,32 @@
           />
         </el-select>
       </el-form-item>
-      <el-form-item label="语义描述" prop="tableDescription" :error="fieldErrors.tableDescription">
+      <el-form-item
+        :label="t('semantic.tableEdit.semanticDescription')"
+        prop="tableDescription"
+        :error="fieldErrors.tableDescription"
+      >
         <el-input
           v-model="form.tableDescription"
           type="textarea"
           :rows="4"
-          placeholder="请输入表的语义描述信息"
+          :placeholder="t('semantic.tableEdit.semanticDescriptionPlaceholder')"
         />
       </el-form-item>
-      <el-form-item label="数据粒度" prop="dataGranularity" :error="fieldErrors.dataGranularity">
+      <el-form-item
+        :label="t('semantic.tableEdit.dataGranularity')"
+        prop="dataGranularity"
+        :error="fieldErrors.dataGranularity"
+      >
         <el-input
           v-model="form.dataGranularity"
           type="textarea"
           :rows="2"
-          placeholder="说明一行代表什么，例如：每行代表一份订单"
+          :placeholder="t('semantic.tableEdit.dataGranularityPlaceholder')"
         />
       </el-form-item>
       <el-form-item
-        label="业务唯一键"
+        :label="t('semantic.tableEdit.businessKey')"
         prop="businessKeyColumns"
         :error="fieldErrors.businessKeyColumns"
       >
@@ -184,7 +209,7 @@
           multiple
           filterable
           clearable
-          placeholder="可选；选择一列或一组共同唯一的字段"
+          :placeholder="t('semantic.tableEdit.businessKeyPlaceholder')"
           :loading="columnsLoading"
           :disabled="!canEditBusinessKey"
         >
@@ -196,23 +221,35 @@
           />
         </el-select>
         <div class="key-help">
-          管理员声明这些字段共同唯一标识一行；不创建数据库约束，也不自动校验数据唯一性。
+          {{ t('semantic.tableEdit.businessKeyHelp') }}
         </div>
         <el-text v-if="table.businessKeyInvalidReason" type="warning">
           {{ table.businessKeyInvalidReason }}
         </el-text>
         <el-text v-if="columnsError" type="danger">{{ columnsError }}</el-text>
         <el-text v-else-if="!columnsLoading && !canEditBusinessKey" type="info">
-          需要列语义读取权限及全部键字段的数据权限才能编辑。
+          {{ t('semantic.tableEdit.businessKeyPermission') }}
         </el-text>
       </el-form-item>
-      <el-form-item label="可见性" prop="isVisible" :error="fieldErrors.isVisible">
-        <el-switch v-model="form.isVisible" active-text="可见" inactive-text="隐藏" />
+      <el-form-item
+        :label="t('semantic.tableEdit.visibility')"
+        prop="isVisible"
+        :error="fieldErrors.isVisible"
+      >
+        <el-switch
+          v-model="form.isVisible"
+          :active-text="t('semantic.tableEdit.visible')"
+          :inactive-text="t('semantic.tableEdit.hidden')"
+        />
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button :disabled="submitLoading" @click="dialogVisible = false">取消</el-button>
-      <el-button type="primary" :loading="submitLoading" @click="handleSubmit">确定</el-button>
+      <el-button :disabled="submitLoading" @click="dialogVisible = false">
+        {{ t('common.cancel') }}
+      </el-button>
+      <el-button type="primary" :loading="submitLoading" @click="handleSubmit">
+        {{ t('common.confirm') }}
+      </el-button>
     </template>
   </el-dialog>
 </template>

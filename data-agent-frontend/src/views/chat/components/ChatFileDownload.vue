@@ -17,8 +17,10 @@
 
 <script setup lang="ts">
   import { ref } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { downloadResultFile, downloadTableExport } from '@/api/tableExport';
 
+  const { t } = useI18n();
   const props = defineProps<{
     sessionId: string;
     id: string;
@@ -44,11 +46,15 @@
 <template>
   <button type="button" class="chat-file-download" :disabled="loading" @click="download">
     <span class="chat-file-download__icon">
-      {{ format?.toUpperCase() || (result ? '文件' : 'CSV') }}
+      {{ format?.toUpperCase() || (result ? t('chat.fileDownload.file') : 'CSV') }}
     </span>
     <span class="chat-file-download__body">
-      <span class="chat-file-download__name">{{ result ? '分析结果文件' : `${id}.csv` }}</span>
-      <span class="chat-file-download__hint">{{ loading ? '下载中' : '点击下载' }}</span>
+      <span class="chat-file-download__name">
+        {{ result ? t('chat.fileDownload.resultFileName') : `${id}.csv` }}
+      </span>
+      <span class="chat-file-download__hint">
+        {{ loading ? t('chat.fileDownload.downloading') : t('chat.fileDownload.clickDownload') }}
+      </span>
     </span>
   </button>
 </template>

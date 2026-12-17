@@ -17,13 +17,16 @@
 
 <script setup lang="ts">
   import { computed, ref } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import type { FormInstance, FormRules } from 'element-plus';
   import type {
     LogicalTableRelationResponse,
     RelationWorkspaceColumnResponse,
   } from '@/api/semantic';
-  import { logicalRelationTypeOptions } from '../utils';
+  import { getLogicalRelationTypeOptions } from '../utils';
   import type { RelationForm, TableNodeLayout } from '../types';
+
+  const { t, locale } = useI18n();
 
   const props = defineProps<{
     visible: boolean;
@@ -47,15 +50,31 @@
 
   const formRef = ref<FormInstance>();
 
-  const rules: FormRules<RelationForm> = {
-    sourceTableName: [{ required: true, message: '请选择源表', trigger: 'change' }],
-    sourceColumnNames: [{ required: true, message: '请选择源列', trigger: 'change' }],
-    targetTableName: [{ required: true, message: '请选择目标表', trigger: 'change' }],
-    targetColumnNames: [{ required: true, message: '请选择目标列', trigger: 'change' }],
-    relationType: [{ required: true, message: '请选择关系方式', trigger: 'change' }],
-  };
+  const rules = computed<FormRules<RelationForm>>(() => ({
+    sourceTableName: [
+      { required: true, message: t('semantic.relation.sourceTableRequired'), trigger: 'change' },
+    ],
+    sourceColumnNames: [
+      { required: true, message: t('semantic.relation.sourceColumnRequired'), trigger: 'change' },
+    ],
+    targetTableName: [
+      { required: true, message: t('semantic.relation.targetTableRequired'), trigger: 'change' },
+    ],
+    targetColumnNames: [
+      { required: true, message: t('semantic.relation.targetColumnRequired'), trigger: 'change' },
+    ],
+    relationType: [
+      { required: true, message: t('semantic.relation.relationTypeRequired'), trigger: 'change' },
+    ],
+  }));
 
-  const title = computed(() => (props.relation ? '编辑逻辑外键' : '新增逻辑外键'));
+  const title = computed(() =>
+    props.relation ? t('semantic.relation.editTitle') : t('semantic.relation.createTitle'),
+  );
+  const relationTypeOptions = computed(() => {
+    void locale.value;
+    return getLogicalRelationTypeOptions();
+  });
   const columnPairs = computed(() =>
     Array.from(
       {
@@ -92,11 +111,15 @@
 <template>
   <el-dialog :model-value="visible" :title="title" width="720px" @close="handleClose">
     <el-form ref="formRef" :model="form" :rules="rules" label-width="120px">
-      <el-form-item label="源表" prop="sourceTableName" :error="fieldErrors.sourceTableName">
+      <el-form-item
+        :label="t('semantic.relation.sourceTable')"
+        prop="sourceTableName"
+        :error="fieldErrors.sourceTableName"
+      >
         <el-select
           :model-value="form.sourceTableName"
           filterable
-          placeholder="选择源表"
+          :placeholder="t('semantic.relation.sourceTablePlaceholder')"
           @update:model-value="
             (value: string | number | boolean) => updateForm('sourceTableName', String(value))
           "
@@ -112,13 +135,17 @@
         </el-select>
       </el-form-item>
 
-      <el-form-item label="源列" prop="sourceColumnNames" :error="fieldErrors.sourceColumnNames">
+      <el-form-item
+        :label="t('semantic.relation.sourceColumn')"
+        prop="sourceColumnNames"
+        :error="fieldErrors.sourceColumnNames"
+      >
         <el-select
           :model-value="form.sourceColumnNames"
           multiple
           collapse-tags
           collapse-tags-tooltip
-          placeholder="选择源列"
+          :placeholder="t('semantic.relation.sourceColumnPlaceholder')"
           @update:model-value="(value: string[]) => updateForm('sourceColumnNames', value)"
         >
           <el-option
@@ -131,11 +158,15 @@
         </el-select>
       </el-form-item>
 
-      <el-form-item label="目标表" prop="targetTableName" :error="fieldErrors.targetTableName">
+      <el-form-item
+        :label="t('semantic.relation.targetTable')"
+        prop="targetTableName"
+        :error="fieldErrors.targetTableName"
+      >
         <el-select
           :model-value="form.targetTableName"
           filterable
-          placeholder="选择目标表"
+          :placeholder="t('semantic.relation.targetTablePlaceholder')"
           @update:model-value="
             (value: string | number | boolean) => updateForm('targetTableName', String(value))
           "
@@ -151,13 +182,17 @@
         </el-select>
       </el-form-item>
 
-      <el-form-item label="目标列" prop="targetColumnNames" :error="fieldErrors.targetColumnNames">
+      <el-form-item
+        :label="t('semantic.relation.targetColumn')"
+        prop="targetColumnNames"
+        :error="fieldErrors.targetColumnNames"
+      >
         <el-select
           :model-value="form.targetColumnNames"
           multiple
           collapse-tags
           collapse-tags-tooltip
-          placeholder="选择目标列"
+          :placeholder="t('semantic.relation.targetColumnPlaceholder')"
           @update:model-value="(value: string[]) => updateForm('targetColumnNames', value)"
         >
           <el-option
@@ -170,28 +205,37 @@
         </el-select>
       </el-form-item>
 
-      <el-form-item v-if="columnPairs.length" label="字段配对预览">
+      <el-form-item v-if="columnPairs.length" :label="t('semantic.relation.pairPreview')">
         <div class="column-pair-preview">
           <div v-for="(pair, index) in columnPairs" :key="index">
             <code>
-              {{ form.sourceTableName || '源表' }}.{{ pair.source || '待选字段' }} =
-              {{ form.targetTableName || '目标表' }}.{{ pair.target || '待选字段' }}
+              {{ form.sourceTableName || t('semantic.relation.pairPreviewSourceFallback') }}.{{
+                pair.source || t('semantic.relation.pairPreviewFieldFallback')
+              }}
+              =
+              {{ form.targetTableName || t('semantic.relation.pairPreviewTargetFallback') }}.{{
+                pair.target || t('semantic.relation.pairPreviewFieldFallback')
+              }}
             </code>
           </div>
-          <div class="column-pair-hint">字段按以上顺序配对，保存前请确认连接含义。</div>
+          <div class="column-pair-hint">{{ t('semantic.relation.pairPreviewHint') }}</div>
         </div>
       </el-form-item>
 
-      <el-form-item label="关系方式" prop="relationType" :error="fieldErrors.relationType">
+      <el-form-item
+        :label="t('semantic.relation.relationType')"
+        prop="relationType"
+        :error="fieldErrors.relationType"
+      >
         <el-select
           :model-value="form.relationType"
-          placeholder="选择关系方式"
+          :placeholder="t('semantic.relation.relationTypePlaceholder')"
           @update:model-value="
             (value: RelationForm['relationType']) => updateForm('relationType', value)
           "
         >
           <el-option
-            v-for="option in logicalRelationTypeOptions"
+            v-for="option in relationTypeOptions"
             :key="option.value"
             :label="option.label"
             :value="option.value"
@@ -199,17 +243,25 @@
         </el-select>
       </el-form-item>
 
-      <el-form-item label="关系备注" prop="description" :error="fieldErrors.description">
+      <el-form-item
+        :label="t('semantic.relation.relationRemark')"
+        prop="description"
+        :error="fieldErrors.description"
+      >
         <el-input
           :model-value="form.description"
           type="textarea"
           :rows="3"
-          placeholder="可选填写这条逻辑外键的业务说明"
+          :placeholder="t('semantic.relation.relationRemarkPlaceholder')"
           @update:model-value="(value: string) => updateForm('description', value)"
         />
       </el-form-item>
 
-      <el-form-item label="启用关系" prop="enabled" :error="fieldErrors.enabled">
+      <el-form-item
+        :label="t('semantic.relation.enabledLabel')"
+        prop="enabled"
+        :error="fieldErrors.enabled"
+      >
         <el-switch
           :model-value="form.enabled"
           @update:model-value="(value: boolean) => updateForm('enabled', value)"
@@ -218,8 +270,10 @@
     </el-form>
 
     <template #footer>
-      <el-button @click="handleClose">取消</el-button>
-      <el-button type="primary" :loading="loading" @click="handleSubmit">保存</el-button>
+      <el-button @click="handleClose">{{ t('common.cancel') }}</el-button>
+      <el-button type="primary" :loading="loading" @click="handleSubmit">
+        {{ t('common.save') }}
+      </el-button>
     </template>
   </el-dialog>
 </template>

@@ -26,6 +26,8 @@
     type DatasourceObject,
     type DatasourceResponse,
   } from '@/api/datasource';
+  import { useI18n } from 'vue-i18n';
+  const { t } = useI18n();
   // ── Permission dialog ──
   const permVisible = defineModel<boolean>({ required: true });
   const props = defineProps<{ roleId: number | null; roleName: string }>();
@@ -135,7 +137,7 @@
         hiddenColumns: hidden,
       });
 
-      ElMessage.success('权限已保存');
+      ElMessage.success(t('system.dataScope.saved'));
     } catch {
       /* toast handled */
     } finally {
@@ -147,16 +149,16 @@
   <!-- Permission dialog -->
   <el-dialog
     v-model="permVisible"
-    :title="`表/视图权限 & 列权限 — ${props.roleName}`"
+    :title="t('system.dataScope.title', { roleName: props.roleName })"
     width="640px"
     :close-on-click-modal="false"
   >
     <el-form label-width="80px">
-      <el-form-item label="数据源">
+      <el-form-item :label="t('system.dataScope.datasource')">
         <el-select
           v-model="selectedDs"
           :disabled="savingPerm"
-          placeholder="选择数据源"
+          :placeholder="t('system.dataScope.datasourcePlaceholder')"
           clearable
           style="width: 100%"
         >
@@ -173,7 +175,7 @@
         v-if="!permLoading && allTables.length === 0"
         style="color: var(--app-text-muted); padding: 16px 0"
       >
-        该数据源下暂无已同步的表或视图
+        {{ t('system.dataScope.emptyTables') }}
       </div>
       <div
         v-for="{ tableName, objectType } in allTables"
@@ -192,7 +194,7 @@
         >
           {{ tableName }}
           <el-tag size="small" :type="objectType === 'VIEW' ? 'warning' : 'info'">
-            {{ objectType === 'VIEW' ? '普通视图' : '表' }}
+            {{ objectType === 'VIEW' ? t('system.dataScope.view') : t('system.dataScope.table') }}
           </el-tag>
         </el-checkbox>
         <div
@@ -209,7 +211,7 @@
           "
         >
           <div style="font-size: 12px; color: var(--app-text-muted); margin-bottom: 4px">
-            隐藏列（勾选即不可见，新增列默认可见）：
+            {{ t('system.dataScope.hiddenColumns') }}
           </div>
           <el-checkbox-group v-model="blacklistedColumns[tableName]">
             <el-checkbox
@@ -226,15 +228,17 @@
           v-else-if="checkedTables.includes(tableName)"
           style="margin-top: 4px; margin-left: 24px; font-size: 12px; color: var(--app-text-muted)"
         >
-          该表无列信息
+          {{ t('system.dataScope.noColumns') }}
         </div>
       </div>
       <div style="margin-top: 16px">
         <el-button type="primary" :loading="savingPerm" :disabled="!canSave" @click="savePerm">
-          保存权限
+          {{ t('system.dataScope.save') }}
         </el-button>
       </div>
     </div>
-    <div v-else style="color: var(--app-text-muted); padding: 16px 0">请先选择一个数据源</div>
+    <div v-else style="color: var(--app-text-muted); padding: 16px 0">
+      {{ t('system.dataScope.selectDatasource') }}
+    </div>
   </el-dialog>
 </template>

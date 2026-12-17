@@ -15,44 +15,47 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { translate } from '@/i18n';
 import type {
   EditableLogicalTableRelationType,
   LogicalTableRelationType,
   SyncTableSemanticsResponse,
 } from '@/api/semantic';
 
-export const logicalRelationTypeOptions: Array<{
+export const getLogicalRelationTypeOptions = (): Array<{
   label: string;
   value: EditableLogicalTableRelationType;
-}> = [
-  { label: '一对一', value: 'one_to_one' },
-  { label: '一对多', value: 'one_to_many' },
-  { label: '多对一', value: 'many_to_one' },
-  { label: '多对多', value: 'many_to_many' },
+}> => [
+  { label: translate('semantic.relationTypes.one_to_one'), value: 'one_to_one' },
+  { label: translate('semantic.relationTypes.one_to_many'), value: 'one_to_many' },
+  { label: translate('semantic.relationTypes.many_to_one'), value: 'many_to_one' },
+  { label: translate('semantic.relationTypes.many_to_many'), value: 'many_to_many' },
 ];
 
-const logicalRelationTypeLabels: Record<LogicalTableRelationType, string> = {
-  foreign_key: '外键',
-  one_to_one: '一对一',
-  one_to_many: '一对多',
-  many_to_one: '多对一',
-  many_to_many: '多对多',
+const logicalRelationTypeKeys: Record<LogicalTableRelationType, string> = {
+  foreign_key: 'semantic.relationTypes.foreign_key',
+  one_to_one: 'semantic.relationTypes.one_to_one',
+  one_to_many: 'semantic.relationTypes.one_to_many',
+  many_to_one: 'semantic.relationTypes.many_to_one',
+  many_to_many: 'semantic.relationTypes.many_to_many',
 };
 
-export const formatLogicalRelationType = (value: LogicalTableRelationType | string) =>
-  logicalRelationTypeLabels[value as LogicalTableRelationType] ?? value;
+export const formatLogicalRelationType = (value: LogicalTableRelationType | string) => {
+  const key = logicalRelationTypeKeys[value as LogicalTableRelationType];
+  return key ? translate(key) : value;
+};
 
 export type SyncSummaryField = keyof Omit<SyncTableSemanticsResponse, 'results'>;
 
-const syncSummaryFieldLabels: Record<SyncSummaryField, { label: string; unit: string }> = {
-  addedTables: { label: '新增表', unit: '张' },
-  reactivatedTables: { label: '恢复表', unit: '张' },
-  updatedTables: { label: '更新表', unit: '张' },
-  missingTablesMarked: { label: '标记缺失表', unit: '张' },
-  addedColumns: { label: '新增列', unit: '个' },
-  reactivatedColumns: { label: '恢复列', unit: '个' },
-  updatedColumns: { label: '更新列', unit: '个' },
-  missingColumnsMarked: { label: '标记缺失列', unit: '个' },
+const syncSummaryFieldKeys: Record<SyncSummaryField, string> = {
+  addedTables: 'semantic.sync.fields.addedTables',
+  reactivatedTables: 'semantic.sync.fields.reactivatedTables',
+  updatedTables: 'semantic.sync.fields.updatedTables',
+  missingTablesMarked: 'semantic.sync.fields.missingTablesMarked',
+  addedColumns: 'semantic.sync.fields.addedColumns',
+  reactivatedColumns: 'semantic.sync.fields.reactivatedColumns',
+  updatedColumns: 'semantic.sync.fields.updatedColumns',
+  missingColumnsMarked: 'semantic.sync.fields.missingColumnsMarked',
 };
 
 export const allSyncSummaryFields: SyncSummaryField[] = [
@@ -77,7 +80,11 @@ export const buildSyncSummary = (
 ) =>
   fields
     .map(field => {
-      const { label, unit } = syncSummaryFieldLabels[field];
-      return `${label} ${result[field]} ${unit}`;
+      const baseKey = syncSummaryFieldKeys[field];
+      return translate('semantic.sync.summaryItem', {
+        label: translate(`${baseKey}.label`),
+        count: result[field],
+        unit: translate(`${baseKey}.unit`),
+      });
     })
-    .join('，');
+    .join(translate('semantic.sync.summarySeparator'));

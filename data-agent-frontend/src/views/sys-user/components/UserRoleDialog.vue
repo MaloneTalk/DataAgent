@@ -23,9 +23,11 @@
   import type { UserResponse } from '@/api/sysUser';
   import { useUserStore } from '@/stores/user';
   import type { RoleResponse } from '@/api/sysRole';
+  import { useI18n } from 'vue-i18n';
 
   defineProps<{ roleOptions: RoleResponse[] }>();
   const emit = defineEmits<{ saved: [] }>();
+  const { t } = useI18n();
   const userStore = useUserStore();
 
   // ── Assign role dialog ──
@@ -46,7 +48,7 @@
     roleSaving.value = true;
     try {
       await sysUserApi.assignRole(roleUser.value.id, assignedRoleId.value);
-      ElMessage.success('角色分配成功');
+      ElMessage.success(t('system.user.assignSuccess'));
       roleVisible.value = false;
       emit('saved');
     } catch {
@@ -62,23 +64,31 @@
 <template>
   <el-dialog
     v-model="roleVisible"
-    :title="`分配角色 - ${roleUser?.username ?? ''}`"
+    :title="t('system.user.assignRoleTitle', { username: roleUser?.username ?? '' })"
     width="420px"
     :close-on-click-modal="false"
     :close-on-press-escape="!roleSaving"
     :show-close="!roleSaving"
   >
     <el-form label-width="80px" :disabled="roleSaving" @submit.prevent="onAssignRole">
-      <el-form-item label="角色">
-        <el-select v-model="assignedRoleId" placeholder="请选择角色" style="width: 100%">
-          <el-option :value="0" label="未分配" />
+      <el-form-item :label="t('system.user.role')">
+        <el-select
+          v-model="assignedRoleId"
+          :placeholder="t('system.user.rolePlaceholder')"
+          style="width: 100%"
+        >
+          <el-option :value="0" :label="t('system.user.unassigned')" />
           <el-option v-for="r in roleOptions" :key="r.id" :value="r.id" :label="r.name" />
         </el-select>
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button :disabled="roleSaving" @click="roleVisible = false">取消</el-button>
-      <el-button type="primary" :loading="roleSaving" @click="onAssignRole">分配角色</el-button>
+      <el-button :disabled="roleSaving" @click="roleVisible = false">
+        {{ t('common.cancel') }}
+      </el-button>
+      <el-button type="primary" :loading="roleSaving" @click="onAssignRole">
+        {{ t('system.user.assignRole') }}
+      </el-button>
     </template>
   </el-dialog>
 </template>

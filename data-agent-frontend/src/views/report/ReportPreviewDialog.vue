@@ -17,8 +17,11 @@
 
 <script setup lang="ts">
   import { computed } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { buildReportHtml, downloadHtml } from '@/utils/reportTemplate';
   import { ElMessage } from 'element-plus';
+
+  const { t } = useI18n();
 
   const props = defineProps<{
     visible: boolean;
@@ -40,7 +43,7 @@
 
   function handleExport() {
     downloadHtml(`${props.title || 'report'}.html`, iframeSrcdoc.value);
-    ElMessage.success('导出成功');
+    ElMessage.success(t('asset.report.exportSuccess'));
   }
 </script>
 
@@ -54,7 +57,7 @@
     @update:model-value="onVisibleChange"
   >
     <div class="preview-toolbar">
-      <el-button type="primary" @click="handleExport">导出</el-button>
+      <el-button type="primary" @click="handleExport">{{ t('asset.report.export') }}</el-button>
     </div>
     <div class="preview-container">
       <iframe

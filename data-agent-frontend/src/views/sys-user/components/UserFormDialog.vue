@@ -23,9 +23,11 @@
   import type { UserResponse } from '@/api/sysUser';
   import { useUserStore } from '@/stores/user';
   import type { RoleResponse } from '@/api/sysRole';
+  import { useI18n } from 'vue-i18n';
 
   defineProps<{ roleOptions: RoleResponse[] }>();
   const emit = defineEmits<{ saved: [] }>();
+  const { t } = useI18n();
   const userStore = useUserStore();
 
   // ── Create / Edit dialog ──
@@ -33,22 +35,26 @@
   const formSaving = ref(false);
   const editingId = ref<number | null>(null);
   const isEdit = computed(() => editingId.value !== null);
-  const formTitle = computed(() => (isEdit.value ? '编辑用户' : '新建用户'));
+  const formTitle = computed(() => t(isEdit.value ? 'system.user.edit' : 'system.user.create'));
   const formRef = ref<FormInstance>();
   const form = reactive({ username: '', password: '', displayName: '', roleId: 0 });
 
-  const createRules: FormRules<typeof form> = {
-    username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+  const createRules = computed<FormRules<typeof form>>(() => ({
+    username: [{ required: true, message: t('system.user.usernameRequired'), trigger: 'blur' }],
     password: [
-      { required: true, message: '请输入密码', trigger: 'blur' },
-      { min: 6, max: 64, message: '长度 6-64', trigger: 'blur' },
+      { required: true, message: t('system.user.passwordRequired'), trigger: 'blur' },
+      { min: 6, max: 64, message: t('system.user.passwordLength'), trigger: 'blur' },
     ],
-    displayName: [{ required: true, message: '请输入显示名', trigger: 'blur' }],
-  };
+    displayName: [
+      { required: true, message: t('system.user.displayNameRequired'), trigger: 'blur' },
+    ],
+  }));
 
-  const editRules: FormRules<{ displayName: string }> = {
-    displayName: [{ required: true, message: '请输入显示名', trigger: 'blur' }],
-  };
+  const editRules = computed<FormRules<{ displayName: string }>>(() => ({
+    displayName: [
+      { required: true, message: t('system.user.displayNameRequired'), trigger: 'blur' },
+    ],
+  }));
 
   function openCreate() {
     editingId.value = null;
@@ -77,10 +83,10 @@
       if (!valid) return;
       if (editingId.value != null) {
         await sysUserApi.updateUser(editingId.value, { displayName: form.displayName });
-        ElMessage.success('资料保存成功');
+        ElMessage.success(t('system.user.profileSaved'));
       } else {
         await sysUserApi.createUser({ ...form });
-        ElMessage.success('创建成功');
+        ElMessage.success(t('system.user.created'));
       }
       formVisible.value = false;
       emit('saved');
@@ -111,31 +117,45 @@
       label-width="80px"
       @submit.prevent="onSubmitForm"
     >
-      <el-form-item label="用户名" prop="username">
-        <el-input v-model="form.username" :disabled="isEdit" placeholder="请输入用户名" />
+      <el-form-item :label="t('system.user.username')" prop="username">
+        <el-input
+          v-model="form.username"
+          :disabled="isEdit"
+          :placeholder="t('system.user.usernamePlaceholder')"
+        />
       </el-form-item>
-      <el-form-item v-if="!isEdit" label="密码" prop="password">
-        <el-input v-model="form.password" type="password" show-password placeholder="6-64 位" />
+      <el-form-item v-if="!isEdit" :label="t('system.user.password')" prop="password">
+        <el-input
+          v-model="form.password"
+          type="password"
+          show-password
+          :placeholder="t('system.user.passwordPlaceholder')"
+        />
       </el-form-item>
-      <el-form-item label="显示名" prop="displayName">
-        <el-input v-model="form.displayName" placeholder="请输入显示名" />
+      <el-form-item :label="t('system.user.displayName')" prop="displayName">
+        <el-input
+          v-model="form.displayName"
+          :placeholder="t('system.user.displayNamePlaceholder')"
+        />
       </el-form-item>
-      <el-form-item v-if="!isEdit" label="角色">
+      <el-form-item v-if="!isEdit" :label="t('system.user.role')">
         <el-select
           :disabled="!userStore.hasPermission('sys:user:assign-role')"
           v-model="form.roleId"
-          placeholder="请选择角色"
+          :placeholder="t('system.user.rolePlaceholder')"
           style="width: 100%"
         >
-          <el-option :value="0" label="未分配" />
+          <el-option :value="0" :label="t('system.user.unassigned')" />
           <el-option v-for="r in roleOptions" :key="r.id" :value="r.id" :label="r.name" />
         </el-select>
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button :disabled="formSaving" @click="formVisible = false">取消</el-button>
+      <el-button :disabled="formSaving" @click="formVisible = false">
+        {{ t('common.cancel') }}
+      </el-button>
       <el-button type="primary" :loading="formSaving" @click="onSubmitForm">
-        {{ isEdit ? '保存资料' : '创建用户' }}
+        {{ isEdit ? t('system.user.saveProfile') : t('system.user.createUser') }}
       </el-button>
     </template>
   </el-dialog>

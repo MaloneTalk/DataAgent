@@ -26,15 +26,17 @@
   import type { UserResponse } from '@/api/sysUser';
   import { useUserStore } from '@/stores/user';
   import { formatDateTime } from '@/utils/dateTime';
+  import { useI18n } from 'vue-i18n';
   import UserFormDialog from './components/UserFormDialog.vue';
   import UserRoleDialog from './components/UserRoleDialog.vue';
   import UserPasswordDialog from './components/UserPasswordDialog.vue';
 
+  const { t } = useI18n();
   const userStore = useUserStore();
 
   const roleOptions = ref<RoleResponse[]>([]);
   function roleName(roleId: number) {
-    if (roleId === 0) return '未分配';
+    if (roleId === 0) return t('system.user.unassigned');
     return roleOptions.value.find(r => r.id === roleId)?.name || String(roleId);
   }
 
@@ -55,13 +57,19 @@
   // ── Status toggle ──
   async function onToggleStatus(user: UserResponse) {
     const newStatus = user.status === 1 ? 0 : 1;
-    const action = newStatus === 1 ? '启用' : '禁用';
+    const action = newStatus === 1 ? t('common.enabled') : t('common.disabled');
     try {
-      await ElMessageBox.confirm(`确定要${action}用户「${user.displayName}」吗？`, '操作确认', {
-        type: 'warning',
-      });
+      await ElMessageBox.confirm(
+        t('system.user.toggleConfirm', { action, name: user.displayName }),
+        t('system.user.actionConfirm'),
+        {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning',
+        },
+      );
       await sysUserApi.updateStatus(user.id, newStatus);
-      ElMessage.success(`${action}成功`);
+      ElMessage.success(t('system.user.toggleSuccess', { action }));
       await reload();
     } catch {
       // cancel or error
@@ -82,7 +90,7 @@
 <template>
   <div>
     <div class="page-header">
-      <h2 class="page-title">用户管理</h2>
+      <h2 class="page-title">{{ t('system.user.title') }}</h2>
     </div>
 
     <div class="table-actions">
@@ -91,56 +99,58 @@
         type="primary"
         @click="formDialogRef?.openCreate()"
       >
-        新建用户
+        {{ t('system.user.create') }}
       </el-button>
     </div>
 
     <el-table v-loading="loading" :data="users" border stripe style="width: 100%">
       <el-table-column prop="id" label="ID" width="70" align="center" />
-      <el-table-column prop="username" label="用户名" min-width="120" />
-      <el-table-column prop="displayName" label="显示名" min-width="120" />
-      <el-table-column label="角色" width="130" align="center">
+      <el-table-column prop="username" :label="t('system.user.username')" min-width="120" />
+      <el-table-column prop="displayName" :label="t('system.user.displayName')" min-width="120" />
+      <el-table-column :label="t('system.user.role')" width="130" align="center">
         <template #default="{ row }">
-          <el-tag v-if="row.superAdmin" type="danger" size="small">超级管理员</el-tag>
+          <el-tag v-if="row.superAdmin" type="danger" size="small">
+            {{ t('system.user.superAdmin') }}
+          </el-tag>
           <el-tag v-else :type="row.roleId === 1 ? '' : 'info'" size="small">
             {{ roleName(row.roleId) }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="状态" width="100" align="center">
+      <el-table-column :label="t('common.status')" width="100" align="center">
         <template #default="{ row }">
           <el-tag :type="row.status === 1 ? 'success' : 'danger'" size="small">
-            {{ row.status === 1 ? '启用' : '禁用' }}
+            {{ row.status === 1 ? t('common.enabled') : t('common.disabled') }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="创建时间" width="180" align="center">
+      <el-table-column :label="t('common.createdAt')" width="180" align="center">
         <template #default="{ row }">
           {{ formatDateTime(row.createTime) }}
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="360" align="center" fixed="right">
+      <el-table-column :label="t('common.actions')" width="360" align="center" fixed="right">
         <template #default="{ row }">
           <el-button
             v-permission="'sys:user:update'"
             size="small"
             @click="formDialogRef?.openEdit(row)"
           >
-            编辑资料
+            {{ t('system.user.editProfile') }}
           </el-button>
           <el-button
             v-permission="'sys:user:assign-role'"
             size="small"
             @click="roleDialogRef?.openAssignRole(row)"
           >
-            分配角色
+            {{ t('system.user.assignRole') }}
           </el-button>
           <el-button
             v-permission="'sys:user:reset-password'"
             size="small"
             @click="passwordDialogRef?.openResetPwd(row)"
           >
-            重置密码
+            {{ t('system.user.resetPassword') }}
           </el-button>
           <el-button
             v-permission="'sys:user:set-status'"
@@ -148,7 +158,7 @@
             :type="row.status === 1 ? 'warning' : 'success'"
             @click="onToggleStatus(row)"
           >
-            {{ row.status === 1 ? '禁用' : '启用' }}
+            {{ row.status === 1 ? t('common.disabled') : t('common.enabled') }}
           </el-button>
         </template>
       </el-table-column>

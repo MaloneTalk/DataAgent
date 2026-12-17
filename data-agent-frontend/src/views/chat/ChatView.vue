@@ -19,6 +19,7 @@
   import { ref, nextTick, watch, onMounted, computed } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
   import { ElMessage } from 'element-plus';
+  import { useI18n } from 'vue-i18n';
   import { fetchAvailableModels, type AvailableModel } from '@/api/model';
   import { useAgentChat } from '@/composables/useAgentChat';
   import { useUserStore } from '@/stores/user';
@@ -30,6 +31,7 @@
   import ReportList from '@/views/report/ReportList.vue';
   import EvidenceList from '@/views/evidence/EvidenceList.vue';
 
+  const { t } = useI18n();
   const route = useRoute();
   const router = useRouter();
   const userStore = useUserStore();
@@ -163,7 +165,7 @@
   async function handleSend(text: string) {
     if (!canChat.value || modelsLoading.value || modelUnavailable.value) return;
     if (!sessionId.value && selectedModelConfigId.value == null) {
-      ElMessage.warning('请先选择模型');
+      ElMessage.warning(t('chat.selectModelFirst'));
       return;
     }
     try {
@@ -226,10 +228,10 @@
           type="error"
           :closable="false"
           show-icon
-          title="模型列表加载失败"
+          :title="t('chat.view.modelLoadFailed')"
         >
           <el-button type="primary" link :loading="modelsLoading" @click="loadModels">
-            点击重试
+            {{ t('chat.view.clickRetry') }}
           </el-button>
         </el-alert>
         <el-alert
@@ -238,31 +240,28 @@
           type="warning"
           :closable="false"
           show-icon
-          title="当前没有可用模型"
-          description="请联系拥有全局模型配置权限的用户配置并启用模型，或在模型配置中添加并启用私有模型。"
+          :title="t('chat.view.noModel')"
+          :description="t('chat.view.noModelDescription')"
         />
         <div v-if="messages.length === 0" class="chat-view__empty">
           <div class="chat-view__empty-text">
             {{
               canChat
                 ? modelUnavailable
-                  ? '配置可用模型后即可开始 AI 智能分析'
-                  : '开始对话，让 AI 帮你分析数据'
-                : '选择会话查看历史记录'
+                  ? t('chat.view.configureModelHint')
+                  : t('chat.view.startChatHint')
+                : t('chat.view.selectSessionHint')
             }}
           </div>
           <div v-if="canChat && !modelUnavailable" class="chat-view__empty-hints">
-            <div
-              class="hint-item"
-              @click="handleSend('帮我查一下上个月高价值用户都买了哪些品类的商品？')"
-            >
-              "帮我查一下上个月高价值用户都买了哪些品类的商品？"
+            <div class="hint-item" @click="handleSend(t('chat.view.hint1'))">
+              "{{ t('chat.view.hint1') }}"
             </div>
-            <div class="hint-item" @click="handleSend('分析今年第一季度的销售趋势')">
-              "分析今年第一季度的销售趋势"
+            <div class="hint-item" @click="handleSend(t('chat.view.hint2'))">
+              "{{ t('chat.view.hint2') }}"
             </div>
-            <div class="hint-item" @click="handleSend('统计各地区的用户活跃情况')">
-              "统计各地区的用户活跃情况"
+            <div class="hint-item" @click="handleSend(t('chat.view.hint3'))">
+              "{{ t('chat.view.hint3') }}"
             </div>
           </div>
         </div>
@@ -276,7 +275,7 @@
         />
 
         <div v-if="isStreaming && messages.length === 0" class="chat-view__thinking-hint">
-          思考中...
+          {{ t('chat.view.thinking') }}
         </div>
       </div>
 
@@ -293,13 +292,13 @@
 
       <ReportPreviewDialog
         v-model:visible="previewVisible"
-        title="报告预览"
+        :title="t('chat.view.reportPreviewTitle')"
         :content="previewContent"
       />
 
       <el-dialog
         v-model="reportDialogVisible"
-        title="会话报告"
+        :title="t('chat.view.sessionReportsTitle')"
         width="960px"
         top="30px"
         destroy-on-close
@@ -309,7 +308,7 @@
 
       <el-dialog
         v-model="evidenceDialogVisible"
-        title="数据证据"
+        :title="t('chat.view.evidenceTitle')"
         width="960px"
         top="30px"
         destroy-on-close

@@ -21,6 +21,7 @@ import type {
   ToolResultInfo,
   ChartPayload,
 } from '@/api/agent';
+import { translate } from '@/i18n';
 
 export interface MessageDisplay {
   text: string;
@@ -123,7 +124,7 @@ export function reduceChatEvent(message: ChatMessage, event: ChatStreamEvent): C
     summaryStarted = true;
   }
   if (event.type === 'error') {
-    content += `\n\n请求失败: ${event.content ?? '请稍后重试'}`;
+    content += `\n\n${translate('chat.requestFailed')}: ${event.content ?? translate('chat.retryHint')}`;
     traceSteps.push(step);
   }
   if (event.type === 'thinking') {

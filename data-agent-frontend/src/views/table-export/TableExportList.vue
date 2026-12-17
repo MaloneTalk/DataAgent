@@ -20,6 +20,7 @@
   import { toRefs } from 'vue';
   import { usePagedList } from '@/composables/usePagedList';
   import { ElMessage } from 'element-plus';
+  import { useI18n } from 'vue-i18n';
   import {
     deleteResultAttachment,
     downloadResultFile,
@@ -28,6 +29,8 @@
     type TableExportResponse,
   } from '@/api/tableExport';
   import { formatDateTime } from '@/utils/dateTime';
+
+  const { t } = useI18n();
 
   const sessionId = ref('');
   const legacy = ref(false);
@@ -72,7 +75,7 @@
     if (row.legacy || !row.resultId) return;
     try {
       await deleteResultAttachment(row.sessionId, row.resultId, row.format);
-      ElMessage.success('文件已删除，结果数据仍可继续使用');
+      ElMessage.success(t('asset.tableExport.deleteSuccess'));
       fetchExports();
     } catch {
       // request interceptor shows the error message.
@@ -87,13 +90,13 @@
 <template>
   <div>
     <div class="page-header">
-      <h2 class="page-title">结果文件</h2>
+      <h2 class="page-title">{{ t('asset.tableExport.title') }}</h2>
     </div>
 
     <div class="search-bar">
       <el-radio-group v-model="legacy" @change="handleSearch">
-        <el-radio-button :value="false">结果文件</el-radio-button>
-        <el-radio-button :value="true">历史导出</el-radio-button>
+        <el-radio-button :value="false">{{ t('asset.tableExport.tabResult') }}</el-radio-button>
+        <el-radio-button :value="true">{{ t('asset.tableExport.tabLegacy') }}</el-radio-button>
       </el-radio-group>
       <el-input
         v-model="sessionId"
@@ -102,13 +105,20 @@
         style="width: 240px"
         @keyup.enter="handleSearch"
       />
-      <el-button type="primary" :loading="loading" @click="handleSearch">查询</el-button>
-      <el-button @click="handleReset">重置</el-button>
+      <el-button type="primary" :loading="loading" @click="handleSearch">
+        {{ t('asset.tableExport.search') }}
+      </el-button>
+      <el-button @click="handleReset">{{ t('common.reset') }}</el-button>
     </div>
 
     <el-table v-loading="loading" :data="exports" style="width: 100%">
-      <el-table-column prop="title" label="标题" min-width="180" show-overflow-tooltip />
-      <el-table-column label="格式" width="90">
+      <el-table-column
+        :label="t('asset.tableExport.columns.title')"
+        prop="title"
+        min-width="180"
+        show-overflow-tooltip
+      />
+      <el-table-column :label="t('common.format')" width="90">
         <template #default="{ row }">{{ row.format.toUpperCase() }}</template>
       </el-table-column>
       <el-table-column
@@ -118,16 +128,16 @@
         width="260"
         show-overflow-tooltip
       />
-      <el-table-column label="行数" width="130">
+      <el-table-column :label="t('asset.tableExport.rowCount')" width="130">
         <template #default="{ row }">{{ row.rowCount }}</template>
       </el-table-column>
       <el-table-column prop="sessionId" label="Session ID" width="260" show-overflow-tooltip />
-      <el-table-column label="创建时间" width="180">
+      <el-table-column :label="t('asset.tableExport.columns.createdAt')" width="180">
         <template #default="{ row }">
           {{ formatDateTime(row.createTime) }}
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="160" fixed="right">
+      <el-table-column :label="t('common.actions')" width="160" fixed="right">
         <template #default="{ row }">
           <el-button
             v-permission="'asset:export:download'"
@@ -135,7 +145,7 @@
             type="success"
             @click="handleDownload(row)"
           >
-            下载
+            {{ t('common.download') }}
           </el-button>
           <el-button
             v-if="!row.legacy"
@@ -144,13 +154,15 @@
             type="danger"
             @click="handleDelete(row)"
           >
-            删除文件
+            {{ t('asset.tableExport.deleteFile') }}
           </el-button>
         </template>
       </el-table-column>
     </el-table>
 
-    <div v-if="!loading && exports.length === 0" class="empty-tip">暂无文件</div>
+    <div v-if="!loading && exports.length === 0" class="empty-tip">
+      {{ t('asset.tableExport.empty') }}
+    </div>
 
     <div v-if="total > 0" class="pagination-wrap">
       <el-pagination

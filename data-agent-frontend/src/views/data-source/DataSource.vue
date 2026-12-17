@@ -18,6 +18,7 @@
 <script setup lang="ts">
   import { ref, reactive, onMounted } from 'vue';
   import { useRouter } from 'vue-router';
+  import { useI18n } from 'vue-i18n';
   import { ElMessage, ElMessageBox } from 'element-plus';
   import { useDatasource } from '@/composables/useDatasource';
   import {
@@ -33,6 +34,7 @@
   import DatasourceTablesDrawer from './components/DatasourceTablesDrawer.vue';
 
   const router = useRouter();
+  const { t } = useI18n();
   const { list: dataSourceList, loading, error, fetchList } = useDatasource(getDatasourceList);
 
   const dialogVisible = ref(false);
@@ -57,14 +59,18 @@
 
   const handleDelete = async (row: DatasourceResponse) => {
     try {
-      await ElMessageBox.confirm(`确定要删除数据源: ${row.name} 吗？`, '提示', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning',
-      });
+      await ElMessageBox.confirm(
+        t('datasource.deleteConfirm', { name: row.name }),
+        t('common.tip'),
+        {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning',
+        },
+      );
       await deleteDatasource(row.id);
       await fetchList();
-      ElMessage.success('删除成功');
+      ElMessage.success(t('common.deleteSuccess'));
     } catch {
       // 用户取消或错误已由拦截器处理
     }
@@ -97,7 +103,7 @@
     try {
       await activateDatasource(row.id);
       await fetchList();
-      ElMessage.success('激活成功');
+      ElMessage.success(t('datasource.activateSuccess'));
     } catch {
       // 错误已由 request 拦截器统一处理
     }
@@ -107,7 +113,7 @@
     try {
       await deactivateDatasource(row.id);
       await fetchList();
-      ElMessage.success('禁用成功');
+      ElMessage.success(t('datasource.deactivateSuccess'));
     } catch {
       // 错误已由 request 拦截器统一处理
     }
@@ -117,11 +123,11 @@
 <template>
   <div>
     <div class="page-header">
-      <h2 class="page-title">数据源管理</h2>
+      <h2 class="page-title">{{ t('datasource.title') }}</h2>
       <div>
-        <el-button @click="csvVisible = true">CSV 分析空间</el-button>
+        <el-button @click="csvVisible = true">{{ t('datasource.csvSpace') }}</el-button>
         <el-button v-permission="'data:datasource:create'" type="primary" @click="handleAdd">
-          新增数据源
+          {{ t('datasource.addDatasource') }}
         </el-button>
       </div>
     </div>
@@ -130,50 +136,58 @@
         <template #default="{ row }">
           <div class="expand-content">
             <div class="expand-item">
-              <span class="expand-label">端口：</span>
+              <span class="expand-label">{{ t('datasource.expand.port') }}</span>
               <span>{{ row.port ?? '-' }}</span>
             </div>
             <div class="expand-item">
-              <span class="expand-label">数据库名：</span>
+              <span class="expand-label">{{ t('datasource.expand.databaseName') }}</span>
               <span>{{ row.databaseName ?? '-' }}</span>
             </div>
             <div class="expand-item">
-              <span class="expand-label">用户名：</span>
+              <span class="expand-label">{{ t('datasource.expand.username') }}</span>
               <span>{{ row.username ?? '-' }}</span>
             </div>
             <div class="expand-item">
-              <span class="expand-label">连接URL：</span>
+              <span class="expand-label">{{ t('datasource.expand.connectionUrl') }}</span>
               <span>{{ row.connectionUrl || '-' }}</span>
             </div>
             <div class="expand-item">
-              <span class="expand-label">描述：</span>
+              <span class="expand-label">{{ t('datasource.expand.description') }}</span>
               <span>{{ row.description || '-' }}</span>
             </div>
           </div>
         </template>
       </el-table-column>
-      <el-table-column prop="name" label="名称" />
-      <el-table-column label="类型">
+      <el-table-column prop="name" :label="t('common.name')" />
+      <el-table-column :label="t('common.type')">
         <template #default="{ row }">
-          {{ row.sourceType === 'CSV' ? 'CSV（MySQL）' : row.type }}
+          {{ row.sourceType === 'CSV' ? t('datasource.csvMysqlLabel') : row.type }}
         </template>
       </el-table-column>
-      <el-table-column prop="host" label="主机地址" />
-      <el-table-column prop="status" label="激活状态">
+      <el-table-column prop="host" :label="t('datasource.host')" />
+      <el-table-column prop="status" :label="t('datasource.statusColumn')">
         <template #default="{ row }">
           <el-tag :type="row.status === 'ACTIVE' ? 'success' : 'danger'">
-            {{ row.status === 'ACTIVE' ? '已激活' : '已禁用' }}
+            {{
+              row.status === 'ACTIVE'
+                ? t('datasource.status.active')
+                : t('datasource.status.disabled')
+            }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="最近测试结果" width="130">
+      <el-table-column :label="t('datasource.lastTestResult')" width="130">
         <template #default="{ row }">
-          <el-tag v-if="row.testStatus === 'SUCCESS'" type="success">成功</el-tag>
-          <el-tag v-else-if="row.testStatus === 'FAILED'" type="danger">失败</el-tag>
-          <span v-else>未测试</span>
+          <el-tag v-if="row.testStatus === 'SUCCESS'" type="success">
+            {{ t('common.success') }}
+          </el-tag>
+          <el-tag v-else-if="row.testStatus === 'FAILED'" type="danger">
+            {{ t('common.failed') }}
+          </el-tag>
+          <span v-else>{{ t('datasource.test.untested') }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="500">
+      <el-table-column :label="t('common.actions')" width="500">
         <template #default="{ row }">
           <el-button
             v-permission="'data:datasource:update'"
@@ -183,7 +197,7 @@
             :disabled="testingIds.has(row.id)"
             @click="handleTestConnection(row)"
           >
-            测试连接
+            {{ t('datasource.actions.testConnection') }}
           </el-button>
           <el-button
             v-permission="'data:datasource:update'"
@@ -191,7 +205,7 @@
             type="primary"
             @click="handleViewTables(row)"
           >
-            查看表
+            {{ t('datasource.actions.viewTables') }}
           </el-button>
           <el-button
             v-permission="'semantic:table:read'"
@@ -199,7 +213,7 @@
             type="primary"
             @click="router.push({ path: '/semantic/table', query: { datasourceId: row.id } })"
           >
-            表语义
+            {{ t('datasource.tableSemantics') }}
           </el-button>
           <el-button
             v-permission="'data:datasource:update'"
@@ -208,7 +222,7 @@
             type="primary"
             @click="handleEdit(row)"
           >
-            编辑
+            {{ t('common.edit') }}
           </el-button>
           <el-button
             v-permission="'data:datasource:set-status'"
@@ -217,7 +231,7 @@
             type="success"
             @click="handleActivate(row)"
           >
-            激活
+            {{ t('datasource.actions.activate') }}
           </el-button>
           <el-button
             v-permission="'data:datasource:set-status'"
@@ -226,7 +240,7 @@
             type="warning"
             @click="handleDeactivate(row)"
           >
-            禁用
+            {{ t('datasource.actions.deactivate') }}
           </el-button>
           <el-button
             v-permission="'data:datasource:delete'"
@@ -235,14 +249,14 @@
             type="danger"
             @click="handleDelete(row)"
           >
-            删除
+            {{ t('common.delete') }}
           </el-button>
         </template>
       </el-table-column>
     </el-table>
     <div v-if="error" class="error-tip">
-      数据加载失败，
-      <el-button type="primary" link @click="fetchList">点击重试</el-button>
+      {{ t('datasource.loadFailed') }}
+      <el-button type="primary" link @click="fetchList">{{ t('datasource.clickRetry') }}</el-button>
     </div>
   </div>
 
