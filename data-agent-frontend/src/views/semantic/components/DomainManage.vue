@@ -247,7 +247,7 @@
       :title="selectedDomain ? t('semantic.domain.editTitle') : t('semantic.domain.createTitle')"
       width="640px"
     >
-      <el-form ref="domainFormRef" :model="domainForm" :rules="domainRules" label-width="110px">
+      <el-form ref="domainFormRef" :model="domainForm" :rules="domainRules" label-width="auto">
         <el-form-item
           :label="t('semantic.domain.name')"
           prop="name"

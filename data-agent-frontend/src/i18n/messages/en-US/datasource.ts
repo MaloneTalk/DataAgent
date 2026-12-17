@@ -28,6 +28,8 @@ const messages = {
   },
   test: {
     untested: 'Not tested',
+    success: 'Connection succeeded',
+    failed: 'Connection failed. Check the host, port, database name, credentials, and network.',
   },
   csvMysqlLabel: 'CSV (MySQL)',
   expand: {

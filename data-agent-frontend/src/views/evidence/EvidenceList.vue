@@ -119,7 +119,7 @@
         min-width="220"
         show-overflow-tooltip
       />
-      <el-table-column :label="t('common.status')" width="100">
+      <el-table-column :label="t('common.status')" width="140">
         <template #default="{ row }">
           {{
             row.evidence.status === 'COMPLETE'
@@ -128,7 +128,7 @@
           }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('asset.evidence.queryCount')" width="100">
+      <el-table-column :label="t('asset.evidence.queryCount')" width="130">
         <template #default="{ row }">{{ queryCount(row) }}</template>
       </el-table-column>
       <el-table-column

@@ -269,9 +269,9 @@
     const suffix =
       result.latencyMs != null ? t('model.config.latencySuffix', { ms: result.latencyMs }) : '';
     if (result.success) {
-      ElMessage.success(`${result.message}${suffix}`);
+      ElMessage.success(`${t('model.config.testSuccess')}${suffix}`);
     } else {
-      ElMessage.error(`${result.message}${suffix}`);
+      ElMessage.error(`${t('model.config.testFailed')}${suffix}`);
     }
   }
 
@@ -361,7 +361,7 @@
       <el-table-column :label="t('common.createdAt')" min-width="170">
         <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="260">
+      <el-table-column :label="t('common.actions')" width="340">
         <template #default="{ row }">
           <el-button
             v-if="canTest"
@@ -393,7 +393,7 @@
     <el-dialog
       v-model="dialogVisible"
       :title="editingId == null ? t('model.config.createTitle') : t('model.config.editTitle')"
-      width="560px"
+      width="640px"
       :close-on-click-modal="false"
     >
       <el-form
@@ -401,7 +401,7 @@
         :model="form"
         :rules="rules"
         :validate-on-rule-change="false"
-        label-width="110px"
+        label-width="auto"
       >
         <el-form-item :label="t('model.config.form.name')" prop="name">
           <el-input v-model="form.name" :placeholder="t('model.config.form.namePlaceholder')" />

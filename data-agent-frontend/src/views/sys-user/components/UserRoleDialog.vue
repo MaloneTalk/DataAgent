@@ -65,12 +65,12 @@
   <el-dialog
     v-model="roleVisible"
     :title="t('system.user.assignRoleTitle', { username: roleUser?.username ?? '' })"
-    width="420px"
+    width="460px"
     :close-on-click-modal="false"
     :close-on-press-escape="!roleSaving"
     :show-close="!roleSaving"
   >
-    <el-form label-width="80px" :disabled="roleSaving" @submit.prevent="onAssignRole">
+    <el-form label-width="auto" :disabled="roleSaving" @submit.prevent="onAssignRole">
       <el-form-item :label="t('system.user.role')">
         <el-select
           v-model="assignedRoleId"

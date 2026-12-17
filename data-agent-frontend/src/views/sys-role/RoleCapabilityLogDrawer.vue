@@ -21,8 +21,10 @@
   import type { PermissionDefinition, RoleCapabilityLog } from '@/api/sysRole';
   import { formatDateTime } from '@/utils/dateTime';
   import { useI18n } from 'vue-i18n';
+  import { usePermissionLabels } from '@/composables/usePermissionLabels';
 
   const { t } = useI18n();
+  const { permissionName: localizedPermissionName } = usePermissionLabels();
   const props = defineProps<{ roleId: number | null; roleName: string }>();
   const visible = defineModel<boolean>({ required: true });
   const loading = ref(false);
@@ -34,7 +36,8 @@
   let requestId = 0;
 
   function permissionName(code: string) {
-    return definitions.value.find(item => item.code === code)?.name ?? code;
+    const fallback = definitions.value.find(item => item.code === code)?.name ?? code;
+    return localizedPermissionName(code, fallback);
   }
 
   function added(log: RoleCapabilityLog) {

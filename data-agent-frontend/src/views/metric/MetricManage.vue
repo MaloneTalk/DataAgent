@@ -212,7 +212,7 @@
             min-width="160"
           />
           <el-table-column prop="name" :label="t('metric.columns.name')" min-width="160" />
-          <el-table-column :label="t('metric.columns.definitionType')" width="100">
+          <el-table-column :label="t('metric.columns.definitionType')" width="110">
             <template #default="{ row }">
               {{
                 row.definitionType === 'FORMULA'
@@ -306,7 +306,7 @@
               {{ formatDateTime(row.updateTime) }}
             </template>
           </el-table-column>
-          <el-table-column :label="t('common.actions')" width="200" fixed="right">
+          <el-table-column :label="t('common.actions')" width="260" fixed="right">
             <template #default="{ row }">
               <el-button
                 v-permission="'semantic:metric:read'"

@@ -33,10 +33,10 @@ const metric = {
   columns: {
     metricKey: 'Metric Key',
     name: 'Metric Name',
-    definitionType: 'Definition Mode',
+    definitionType: 'Definition',
     calculationType: 'Calculation Type',
     valueType: 'Value Type',
-    unit: 'Standard Unit',
+    unit: 'Unit',
     resultMultiplier: 'Result Multiplier',
     currencyCode: 'Currency',
     aliases: 'Aliases',
@@ -69,7 +69,7 @@ const metric = {
     namePlaceholder: 'Official name, e.g. Sales Revenue',
     aliases: 'Aliases',
     aliasesPlaceholder: 'Comma-separated, e.g. GMV, revenue, turnover',
-    definitionType: 'Definition Mode',
+    definitionType: 'Definition',
     definitionMode: {
       SQL: 'Base Metric',
       FORMULA: 'Reference Formula',

@@ -136,7 +136,7 @@
   <el-dialog
     v-model="dialogVisible"
     :title="isEdit ? t('datasource.editTitle') : t('datasource.createTitle')"
-    width="600px"
+    width="640px"
     :close-on-click-modal="false"
     :close-on-press-escape="!submitLoading"
     :show-close="!submitLoading"
@@ -146,7 +146,7 @@
       :model="form"
       :rules="rules"
       :disabled="submitLoading"
-      label-width="100px"
+      label-width="auto"
     >
       <el-form-item :label="t('datasource.fields.name')" prop="name" :error="fieldErrors.name">
         <el-input v-model="form.name" :placeholder="t('datasource.placeholders.name')" />

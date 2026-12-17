@@ -87,9 +87,9 @@
       const result = await testDatasource(row.id);
 
       if (result.success) {
-        ElMessage.success(result.message);
+        ElMessage.success(t('datasource.test.success'));
       } else {
-        ElMessage.error(result.message);
+        ElMessage.error(t('datasource.test.failed'));
       }
     } catch {
       // 请求异常由现有 request 拦截器统一提示。
@@ -187,7 +187,7 @@
           <span v-else>{{ t('datasource.test.untested') }}</span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="500">
+      <el-table-column :label="t('common.actions')" width="560">
         <template #default="{ row }">
           <el-button
             v-permission="'data:datasource:update'"

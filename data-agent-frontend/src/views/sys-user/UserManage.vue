@@ -129,7 +129,7 @@
           {{ formatDateTime(row.createTime) }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="360" align="center" fixed="right">
+      <el-table-column :label="t('common.actions')" width="440" align="center" fixed="right">
         <template #default="{ row }">
           <el-button
             v-permission="'sys:user:update'"

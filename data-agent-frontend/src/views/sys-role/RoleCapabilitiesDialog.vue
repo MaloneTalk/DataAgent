@@ -21,7 +21,10 @@
   import { ElMessage, ElMessageBox } from 'element-plus';
   import * as api from '@/api/sysRole';
   import { useI18n } from 'vue-i18n';
+  import { usePermissionLabels } from '@/composables/usePermissionLabels';
   const { t } = useI18n();
+  const { permissionName, permissionModuleName, presetName, presetDescription } =
+    usePermissionLabels();
   const props = defineProps<{ roleId: number | null }>();
   const visible = defineModel<boolean>({ required: true });
   const catalog = ref<api.PermissionDefinition[]>([]);
@@ -29,7 +32,14 @@
   const selected = ref<string[]>([]);
   const loading = ref(false);
   const saving = ref(false);
-  const groups = computed(() => [...new Set(catalog.value.map(p => p.module))]);
+  const displayCatalog = computed(() =>
+    catalog.value.map(item => ({
+      ...item,
+      displayName: permissionName(item.code, item.name),
+      displayModule: permissionModuleName(item.code, item.module),
+    })),
+  );
+  const groups = computed(() => [...new Set(displayCatalog.value.map(p => p.displayModule))]);
   watch([visible, () => props.roleId], async ([value, roleId], _previous, onCleanup) => {
     let current = true;
     onCleanup(() => {
@@ -57,8 +67,8 @@
     }
   });
   function moduleCodes(module: string) {
-    return catalog.value
-      .filter(item => item.module === module && !item.superAdminOnly)
+    return displayCatalog.value
+      .filter(item => item.displayModule === module && !item.superAdminOnly)
       .map(item => item.code);
   }
 
@@ -152,10 +162,14 @@
             size="small"
             :disabled="loading"
             :class="{ active: isPresetApplied(preset) }"
-            :title="t('system.capabilities.presetTitle', { description: preset.description })"
+            :title="
+              t('system.capabilities.presetTitle', {
+                description: presetDescription(preset.code, preset.description),
+              })
+            "
             @click="togglePreset(preset)"
           >
-            {{ preset.name }}
+            {{ presetName(preset.code, preset.name) }}
           </el-button>
         </template>
         <div class="selection-actions">
@@ -185,14 +199,15 @@
         </el-checkbox>
         <br />
         <el-checkbox
-          v-for="item in catalog.filter(p => p.module === group)"
+          v-for="item in displayCatalog.filter(p => p.displayModule === group)"
           :key="item.code"
           :model-value="selected.includes(item.code)"
           :disabled="item.superAdminOnly"
           :title="item.code"
           @change="(val: boolean) => toggleCode(item.code, val)"
         >
-          {{ item.name }}{{ item.superAdminOnly ? t('system.capabilities.superAdminOnly') : '' }}
+          {{ item.displayName
+          }}{{ item.superAdminOnly ? t('system.capabilities.superAdminOnly') : '' }}
         </el-checkbox>
       </section>
     </div>

@@ -104,7 +104,7 @@
   <el-dialog
     v-model="formVisible"
     :title="formTitle"
-    width="420px"
+    width="460px"
     :close-on-click-modal="false"
     :close-on-press-escape="!formSaving"
     :show-close="!formSaving"
@@ -114,7 +114,7 @@
       :model="form"
       :rules="isEdit ? editRules : createRules"
       :disabled="formSaving"
-      label-width="80px"
+      label-width="auto"
       @submit.prevent="onSubmitForm"
     >
       <el-form-item :label="t('system.user.username')" prop="username">

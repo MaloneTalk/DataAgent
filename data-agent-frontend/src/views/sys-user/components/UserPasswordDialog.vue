@@ -76,7 +76,7 @@
   <el-dialog
     v-model="pwdVisible"
     :title="t('system.user.resetTitle', { username: pwdUsername })"
-    width="380px"
+    width="420px"
     :close-on-click-modal="false"
     :close-on-press-escape="!pwdSaving"
     :show-close="!pwdSaving"
@@ -85,7 +85,7 @@
       :disabled="pwdSaving"
       ref="pwdFormRef"
       :model="pwdForm"
-      label-width="80px"
+      label-width="auto"
       @submit.prevent="onSubmitReset"
     >
       <el-form-item

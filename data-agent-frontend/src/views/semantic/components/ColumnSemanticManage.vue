@@ -306,10 +306,10 @@
     <el-dialog
       v-model="dialogVisible"
       :title="t('semantic.column.editTitle')"
-      width="600px"
+      width="640px"
       :close-on-click-modal="false"
     >
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="120px">
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="auto">
         <el-form-item
           :label="t('semantic.column.tableName')"
           prop="tableName"

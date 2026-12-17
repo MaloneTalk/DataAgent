@@ -181,7 +181,7 @@
           {{ formatDateTime(row.createTime) }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="480" align="center" fixed="right">
+      <el-table-column :label="t('common.actions')" width="580" align="center" fixed="right">
         <template #default="{ row }">
           <div class="role-actions">
             <el-button v-permission="'sys:role:update'" size="small" @click="openEdit(row)">
@@ -226,14 +226,14 @@
     <el-dialog
       v-model="formVisible"
       :title="t(isEdit ? 'system.role.edit' : 'system.role.create')"
-      width="400px"
+      width="460px"
       :close-on-click-modal="false"
     >
       <el-form
         ref="formRef"
         :model="form"
         :rules="rules"
-        label-width="80px"
+        label-width="auto"
         @submit.prevent="onSubmitForm"
       >
         <el-form-item :label="t('common.name')" prop="name">
@@ -267,7 +267,7 @@
 <style scoped>
   .role-actions {
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     justify-content: center;
     gap: 8px;
   }

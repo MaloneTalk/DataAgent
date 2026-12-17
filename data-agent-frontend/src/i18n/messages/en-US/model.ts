@@ -76,6 +76,8 @@ const messages = {
       apiKeyRequired: 'Please enter API Key',
     },
     testConnection: 'Test Connection',
+    testSuccess: 'Connection succeeded',
+    testFailed: 'Model request failed. Check the model name, endpoint URL, and network.',
   },
   endpoint: {
     label: 'Endpoint',

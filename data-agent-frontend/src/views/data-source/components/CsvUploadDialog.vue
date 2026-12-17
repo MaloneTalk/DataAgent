@@ -143,7 +143,7 @@
     destroy-on-close
   >
     <el-alert :title="t('datasource.csvUpload.alert')" type="info" :closable="false" />
-    <el-form label-width="95px" class="csv-form" :disabled="busy">
+    <el-form label-width="auto" class="csv-form" :disabled="busy">
       <el-form-item :label="t('datasource.csvUpload.csvFile')">
         <input
           type="file"

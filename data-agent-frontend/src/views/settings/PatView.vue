@@ -204,8 +204,8 @@
       <el-button type="primary" link @click="fetchList">{{ t('system.pat.clickRetry') }}</el-button>
     </div>
 
-    <el-dialog v-model="createDialogVisible" :title="t('system.pat.createTitle')" width="460px">
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
+    <el-dialog v-model="createDialogVisible" :title="t('system.pat.createTitle')" width="480px">
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="auto">
         <el-form-item :label="t('system.pat.name')" prop="name">
           <el-input
             v-model="form.name"

@@ -153,7 +153,7 @@
     width="640px"
     :close-on-click-modal="false"
   >
-    <el-form label-width="80px">
+    <el-form label-width="auto">
       <el-form-item :label="t('system.dataScope.datasource')">
         <el-select
           v-model="selectedDs"

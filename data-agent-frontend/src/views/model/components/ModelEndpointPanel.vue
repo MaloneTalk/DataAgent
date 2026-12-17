@@ -206,7 +206,7 @@
       <el-table-column :label="t('common.createdAt')" min-width="170">
         <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="220">
+      <el-table-column :label="t('common.actions')" width="280">
         <template #default="{ row }">
           <el-button v-if="canUpdate" link type="primary" @click="openEdit(row)">
             {{ t('common.edit') }}
@@ -232,7 +232,7 @@
       width="600px"
       :close-on-click-modal="false"
     >
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="150px">
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="auto">
         <el-form-item :label="t('common.name')" prop="name">
           <el-input v-model="form.name" :placeholder="t('model.endpoint.form.namePlaceholder')" />
         </el-form-item>

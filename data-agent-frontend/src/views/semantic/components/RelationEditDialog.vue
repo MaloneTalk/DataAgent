@@ -110,7 +110,7 @@
 
 <template>
   <el-dialog :model-value="visible" :title="title" width="720px" @close="handleClose">
-    <el-form ref="formRef" :model="form" :rules="rules" label-width="120px">
+    <el-form ref="formRef" :model="form" :rules="rules" label-width="auto">
       <el-form-item
         :label="t('semantic.relation.sourceTable')"
         prop="sourceTableName"

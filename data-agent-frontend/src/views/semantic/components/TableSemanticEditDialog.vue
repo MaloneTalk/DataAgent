@@ -136,13 +136,13 @@
   <el-dialog
     v-model="dialogVisible"
     :title="t('semantic.tableEdit.title')"
-    width="600px"
+    width="640px"
     :close-on-click-modal="false"
     :close-on-press-escape="!submitLoading"
     :show-close="!submitLoading"
     @closed="emit('close')"
   >
-    <el-form ref="formRef" :model="form" :rules="rules" label-width="120px">
+    <el-form ref="formRef" :model="form" :rules="rules" label-width="auto">
       <el-form-item
         :label="t('semantic.tableEdit.tableName')"
         prop="tableName"

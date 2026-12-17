@@ -156,7 +156,7 @@
       <el-table-column :label="t('asset.report.columns.updatedAt')" width="180">
         <template #default="{ row }">{{ formatDateTime(row.updateTime) }}</template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="240" fixed="right">
+      <el-table-column :label="t('common.actions')" width="280" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="handlePreview(row)">
             {{ t('common.preview') }}

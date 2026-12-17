@@ -28,6 +28,8 @@ const messages = {
   },
   test: {
     untested: '未测试',
+    success: '连接成功',
+    failed: '连接失败，请检查地址、端口、数据库名、账号密码及网络',
   },
   csvMysqlLabel: 'CSV（MySQL）',
   expand: {

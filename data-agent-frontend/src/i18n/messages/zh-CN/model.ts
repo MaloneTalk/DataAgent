@@ -74,6 +74,8 @@ const messages = {
       apiKeyRequired: '请输入 API Key',
     },
     testConnection: '测试连接',
+    testSuccess: '连接成功',
+    testFailed: '模型调用失败，请检查模型名称、接入地址和网络。',
   },
   endpoint: {
     label: '接入点',

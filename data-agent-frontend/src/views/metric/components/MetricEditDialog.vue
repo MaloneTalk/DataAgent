@@ -216,7 +216,7 @@
       :model="form"
       :rules="rules"
       :validate-on-rule-change="false"
-      label-width="110px"
+      label-width="auto"
     >
       <el-form-item :label="t('metric.form.metricKey')" prop="metricKey">
         <el-input
