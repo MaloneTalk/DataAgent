@@ -78,6 +78,7 @@
 
   --el-fill-color: #f4f4f5;
   --el-fill-color-light: #fafafa;
+  --el-fill-color-lighter: #fafafa;
   --el-fill-color-blank: #ffffff;
 
   --el-mask-color: rgba(0, 0, 0, 0.4);
@@ -141,6 +142,7 @@
 
   --el-fill-color: #27272a;
   --el-fill-color-light: #1f1f23;
+  --el-fill-color-lighter: #121214;
   --el-fill-color-blank: #18181b;
 
   --el-mask-color: rgba(0, 0, 0, 0.6);
