@@ -166,37 +166,39 @@
           {{ formatDateTime(row.createTime) }}
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="420" align="center" fixed="right">
+      <el-table-column label="操作" width="480" align="center" fixed="right">
         <template #default="{ row }">
-          <el-button v-permission="'sys:role:update'" size="small" @click="openEdit(row)">
-            编辑
-          </el-button>
-          <el-button v-permission="'sys:role:grant'" size="small" @click="openCopy(row)">
-            复制
-          </el-button>
-          <el-button
-            v-permission="'sys:role:grant'"
-            size="small"
-            type="primary"
-            @click="
-              capabilitiesRoleId = row.id;
-              capabilitiesVisible = true;
-            "
-          >
-            功能权限
-          </el-button>
-          <el-button v-permission="'sys:role:grant'" size="small" @click="openPermission(row)">
-            数据范围
-          </el-button>
-          <el-button size="small" @click="openCapabilityLogs(row)">变更日志</el-button>
-          <el-button
-            v-permission="'sys:role:delete'"
-            size="small"
-            type="danger"
-            @click="handleDelete(row)"
-          >
-            删除
-          </el-button>
+          <div class="role-actions">
+            <el-button v-permission="'sys:role:update'" size="small" @click="openEdit(row)">
+              编辑
+            </el-button>
+            <el-button v-permission="'sys:role:grant'" size="small" @click="openCopy(row)">
+              复制
+            </el-button>
+            <el-button
+              v-permission="'sys:role:grant'"
+              size="small"
+              type="primary"
+              @click="
+                capabilitiesRoleId = row.id;
+                capabilitiesVisible = true;
+              "
+            >
+              功能权限
+            </el-button>
+            <el-button v-permission="'sys:role:grant'" size="small" @click="openPermission(row)">
+              数据范围
+            </el-button>
+            <el-button size="small" @click="openCapabilityLogs(row)">变更日志</el-button>
+            <el-button
+              v-permission="'sys:role:delete'"
+              size="small"
+              type="danger"
+              @click="handleDelete(row)"
+            >
+              删除
+            </el-button>
+          </div>
         </template>
       </el-table-column>
     </el-table>
@@ -239,3 +241,16 @@
     <RoleDataScopeDialog v-model="permVisible" :role-id="permRoleId" :role-name="permRoleName" />
   </div>
 </template>
+
+<style scoped>
+  .role-actions {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .role-actions :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+</style>
