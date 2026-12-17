@@ -18,4 +18,3 @@
 /* global __APP_VERSION__ */
 
 export const APP_VERSION: string = __APP_VERSION__;
-export const APP_REVISION: string = __APP_REVISION__;

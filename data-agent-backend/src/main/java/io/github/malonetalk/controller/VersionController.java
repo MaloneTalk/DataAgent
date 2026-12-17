@@ -45,8 +45,6 @@ public class VersionController {
         if (!StringUtils.hasText(version)) {
             version = "unknown";
         }
-        String revision =
-                StringUtils.hasText(properties.getRevision()) ? properties.getRevision() : null;
-        return new VersionVo(version, revision);
+        return new VersionVo(version);
     }
 }
