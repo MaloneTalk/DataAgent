@@ -19,16 +19,16 @@ package io.github.malonetalk.agent.tools.impls;
 
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
-import io.github.malonetalk.agent.tools.DataAgentTool;
-import io.github.malonetalk.agent.tools.RestTool;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
+import io.github.malonetalk.annotation.CliTool;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.service.metric.MetricClarificationService;
 import io.github.malonetalk.service.permission.PermissionService;
+import io.github.malonetalk.spi.DataAgentTool;
 import java.util.Optional;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -42,7 +42,7 @@ public class GetMetricCaliberTool implements DataAgentTool {
     private final MetricClarificationService clarification;
     private final ToolDatasourceResolver datasourceResolver;
 
-    @RestTool(
+    @CliTool(
             description =
                     """
                     读取指标的准确业务口径：度量表达式、过滤条件、时间字段、计算方式、结果类型、单位、结果倍率、币种和说明。

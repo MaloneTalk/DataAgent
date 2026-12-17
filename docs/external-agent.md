@@ -10,7 +10,7 @@ Data Agent 支持外部 Agent 通过 PAT 调用只读问数工具和语义层维
 | `access:pat:manage` 权限 | 控制个人设置中的 PAT 管理页面和接口 |
 | `/agent/**` REST 接口 | 校验 `X-CLI-Version` 并使用 PAT 鉴权，与 `/api/**` 的 JWT 会话完全隔离 |
 | `/public/agent/**` 只读接口 | 无需 PAT，提供问数/维护指南、最低 CLI 版本与能力列表 |
-| 工具 REST 暴露 | 通过 `@RestTool` 把指定 `@Tool` 方法暴露为只读问数 REST 工具 |
+| 工具 REST 暴露 | 通过 `@CliTool` 把指定 `@Tool` 方法暴露为只读问数 REST 工具 |
 | 语义维护动态暴露 | 通过 `@CliOperation` 把 Controller 维护接口暴露到独立的 `/agent/maintenance/**` 通道 |
 | `data-agent-cli` | npm CLI，负责登录、工具发现、工具调用、session 和 trace |
 | `data-agent-cli skill-template` | 输出可保存到外部 Agent Skill 目录的 `SKILL.md` 内容 |
@@ -52,7 +52,7 @@ preview_data
 | `AgentMaintenanceController` | 提供 `/agent/maintenance/operations` 动态发现和调用维护操作 |
 | `AgentResultExportController` | 提供 `/agent/results/{resultId}/export`，按现有快照返回 CSV 流 |
 | `AgentPublicController` | 提供无需 PAT 的 `/public/agent/skill`、`/public/agent/maintenance/skill` 和 `/public/agent/meta` |
-| `DataAgentTool.restToolMethods()` + `@RestTool` | 声明哪些 `@Tool` 方法同时暴露为 REST 工具；`@RestTool(description = ...)` 可提供只描述 REST/CLI 可见能力的对外描述 |
+| `DataAgentTool.cliToolMethods()` + `@CliTool` | 声明哪些 `@Tool` 方法同时暴露为 REST 工具；`@CliTool(description = ...)` 可提供只描述 REST/CLI 可见能力的对外描述 |
 | `AgentToolInvoker` | 通过 Spring 代理调用工具，保留方法级权限切面，返回 `ToolResultBo` |
 | `CliOperationRegistry` | 扫描 `@CliOperation` 方法，绑定 JSON 输入并通过 Spring 代理调用 Controller，保留 `@RequirePermission` 等切面 |
 

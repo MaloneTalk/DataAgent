@@ -19,10 +19,9 @@ package io.github.malonetalk.agent.tools.impls;
 
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
-import io.github.malonetalk.agent.tools.DataAgentTool;
-import io.github.malonetalk.agent.tools.RestTool;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
+import io.github.malonetalk.annotation.CliTool;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.enums.PermissionEnum;
@@ -35,6 +34,7 @@ import io.github.malonetalk.service.permission.DataPermissionService;
 import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.semantic.ColumnSemanticService;
 import io.github.malonetalk.service.semantic.JoinPathService;
+import io.github.malonetalk.spi.DataAgentTool;
 import java.util.List;
 import java.util.Map;
 import lombok.AllArgsConstructor;
@@ -51,7 +51,7 @@ public class GetTableSchemaTool implements DataAgentTool {
     private final ColumnSemanticService columnSemanticService;
     private final JoinPathService joinPaths;
 
-    @RestTool
+    @CliTool
     @RequirePermission(value = PermissionEnum.DATA_SCHEMA_READ, userId = "#ctx.userId()")
     @Tool(
             name = "get_table_schema",

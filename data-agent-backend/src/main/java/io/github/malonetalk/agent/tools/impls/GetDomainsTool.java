@@ -19,10 +19,9 @@ package io.github.malonetalk.agent.tools.impls;
 
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
-import io.github.malonetalk.agent.tools.DataAgentTool;
-import io.github.malonetalk.agent.tools.RestTool;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
+import io.github.malonetalk.annotation.CliTool;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
@@ -32,6 +31,7 @@ import io.github.malonetalk.service.permission.DataPermissionService;
 import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.semantic.DomainService;
 import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
+import io.github.malonetalk.spi.DataAgentTool;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -49,7 +49,7 @@ public class GetDomainsTool implements DataAgentTool {
     private final ToolDatasourceResolver datasourceResolver;
     private final DataPermissionService dataPermissions;
 
-    @RestTool
+    @CliTool
     @RequirePermission(value = PermissionEnum.DATA_SCHEMA_READ, userId = "#ctx.userId()")
     @Tool(
             name = "get_domains",

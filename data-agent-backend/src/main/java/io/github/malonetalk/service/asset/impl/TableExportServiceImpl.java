@@ -38,6 +38,7 @@ import io.github.malonetalk.service.asset.QueryResultService;
 import io.github.malonetalk.service.asset.ResultSnapshotService;
 import io.github.malonetalk.service.asset.TableExportService;
 import io.github.malonetalk.service.permission.SessionOwnershipService;
+import io.github.malonetalk.spi.cli.TableExportPort;
 import io.github.malonetalk.utils.PageQueryUtils;
 import io.github.malonetalk.utils.RequestAssertUtils;
 import io.github.malonetalk.utils.SemanticUtils;
@@ -53,7 +54,7 @@ import org.springframework.stereotype.Service;
 /** 按会话与 resultId 管理快照附件；历史数据库导出仅保留列表与下载，不再写入或删除。 */
 @Service
 @RequiredArgsConstructor
-public class TableExportServiceImpl implements TableExportService {
+public class TableExportServiceImpl implements TableExportService, TableExportPort {
     private static final int MAX_TITLE_LENGTH = 255;
     private final TableExportMapper legacyExports;
     private final SessionOwnershipService ownership;

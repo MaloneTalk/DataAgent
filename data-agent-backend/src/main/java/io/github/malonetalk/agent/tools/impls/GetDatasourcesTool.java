@@ -18,15 +18,15 @@
 package io.github.malonetalk.agent.tools.impls;
 
 import io.agentscope.core.tool.Tool;
-import io.github.malonetalk.agent.tools.DataAgentTool;
-import io.github.malonetalk.agent.tools.RestTool;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
+import io.github.malonetalk.annotation.CliTool;
 import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.model.bo.DatasourceInfoBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.spi.DataAgentTool;
 import java.util.List;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -37,7 +37,7 @@ public class GetDatasourcesTool implements DataAgentTool {
 
     private final ToolDatasourceResolver datasourceResolver;
 
-    @RestTool
+    @CliTool
     @Tool(
             name = ToolCallConstants.GET_DATASOURCES,
             converter = ToolResultBoConverter.class,

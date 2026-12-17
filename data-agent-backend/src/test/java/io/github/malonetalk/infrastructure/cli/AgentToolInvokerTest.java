@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.agent.tools;
+package io.github.malonetalk.infrastructure.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -24,12 +24,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
+import io.github.malonetalk.annotation.CliTool;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.helper.tool.ToolInvocationHelper;
 import io.github.malonetalk.model.bo.AgentToolDefinitionBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.service.tool.impl.ToolRiskServiceImpl;
+import io.github.malonetalk.spi.DataAgentTool;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -39,7 +42,7 @@ class AgentToolInvokerTest {
     private final AgentToolInvoker invoker =
             new AgentToolInvoker(
                     List.of(new ExposedTool(), new AgentOnlyTool()),
-                    new ObjectMapper(),
+                    new ToolInvocationHelper(new ObjectMapper()),
                     new ToolRiskServiceImpl());
 
     AgentToolInvokerTest() {
@@ -47,7 +50,7 @@ class AgentToolInvokerTest {
     }
 
     @Test
-    void listsAllRestToolsFromOneBean() {
+    void listsAllCliToolsFromOneBean() {
         List<AgentToolDefinitionBo> tools = invoker.list();
 
         assertEquals(2, tools.size());
@@ -100,7 +103,7 @@ class AgentToolInvokerTest {
 
     private static class ExposedTool implements DataAgentTool {
 
-        @RestTool
+        @CliTool
         @Tool(name = "echo", description = "Echo a message.")
         public ToolResultBo echo(
                 @ToolParam(name = "message", description = "Message") String message,
@@ -108,7 +111,7 @@ class AgentToolInvokerTest {
             return new ToolResultBo(message + ":" + context.userId(), Map.of());
         }
 
-        @RestTool
+        @CliTool
         @Tool(name = "ping", description = "Ping.")
         public ToolResultBo ping(ToolCallContext context) {
             return new ToolResultBo("pong:" + context.userId(), Map.of());

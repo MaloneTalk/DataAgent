@@ -31,6 +31,7 @@ import io.github.malonetalk.model.po.RoleTablePermissionPo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.TableAvailabilityService;
 import io.github.malonetalk.service.permission.DataPermissionService;
+import io.github.malonetalk.spi.cli.DatasourceAccessPort;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
@@ -43,7 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
-public class DataPermissionServiceImpl implements DataPermissionService {
+public class DataPermissionServiceImpl implements DataPermissionService, DatasourceAccessPort {
     private final RoleTablePermissionMapper tables;
     private final RoleHiddenColumnMapper columns;
     private final DatasourceQueryService datasources;

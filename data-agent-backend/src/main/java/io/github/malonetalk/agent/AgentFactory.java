@@ -25,8 +25,8 @@ import io.agentscope.core.skill.SkillBox;
 import io.agentscope.core.tool.ToolExecutionContext;
 import io.agentscope.core.tool.Toolkit;
 import io.github.malonetalk.agent.skill.SkillLoaderService;
-import io.github.malonetalk.agent.tools.AgentToolInvoker;
-import io.github.malonetalk.agent.tools.ToolExceptionMapper;
+import io.github.malonetalk.agent.tools.AgentSdkToolkitRegistrar;
+import io.github.malonetalk.helper.tool.ToolExceptionMapper;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.service.metric.MetricClarificationService;
 import io.github.malonetalk.service.tool.ToolRiskService;
@@ -43,7 +43,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class AgentFactory {
     private final ModelFactory modelFactory;
-    private final AgentToolInvoker toolInvoker;
+    private final AgentSdkToolkitRegistrar toolRegistrar;
     private final SkillLoaderService skillLoaderService;
     private final MetricClarificationService metricClarification;
     private final ToolRiskService toolRiskService;
@@ -54,7 +54,7 @@ public class AgentFactory {
     @PostConstruct
     public void init() {
         this.toolkit = new Toolkit();
-        toolInvoker.registerSdkTools(toolkit, toolExceptions);
+        toolRegistrar.registerSdkTools(toolkit, toolExceptions);
         this.skillBox = skillLoaderService.createSkillBox(toolkit);
     }
 

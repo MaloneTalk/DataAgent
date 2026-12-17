@@ -26,7 +26,7 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class CliGuideServiceImpl implements CliGuideService {
-    // TODO: 评估根据 @RestTool 注册信息动态生成指南，避免与实际暴露的工具契约不一致。
+    // TODO: 评估根据 @CliTool 注册信息动态生成指南，避免与实际暴露的工具契约不一致。
     private static final String SKILL_CONTENT =
 """
 ## 推荐问数流程

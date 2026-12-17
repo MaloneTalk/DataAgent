@@ -17,8 +17,8 @@
  */
 package io.github.malonetalk.aop;
 
-import io.github.malonetalk.agent.tools.RestTool;
 import io.github.malonetalk.annotation.CliOperation;
+import io.github.malonetalk.annotation.CliTool;
 import io.github.malonetalk.annotation.RequirePatScope;
 import io.github.malonetalk.enums.PatScope;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
@@ -47,7 +47,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public class AgentPatScopeAspect {
 
     @Around(
-            "@annotation(io.github.malonetalk.agent.tools.RestTool)"
+            "@annotation(io.github.malonetalk.annotation.CliTool)"
                     + " || @annotation(io.github.malonetalk.annotation.CliOperation)"
                     + " || @annotation(io.github.malonetalk.annotation.RequirePatScope)"
                     + " || @within(io.github.malonetalk.annotation.RequirePatScope)")
@@ -96,7 +96,7 @@ public class AgentPatScopeAspect {
         if (method.isAnnotationPresent(CliOperation.class)) {
             return PatScope.SEMANTIC_MAINTAIN;
         }
-        if (method.isAnnotationPresent(RestTool.class)) {
+        if (method.isAnnotationPresent(CliTool.class)) {
             return PatScope.QUERY;
         }
         return null;

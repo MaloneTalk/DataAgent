@@ -20,12 +20,13 @@ package io.github.malonetalk.service.tool.impl;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.service.tool.ToolRiskService;
+import io.github.malonetalk.spi.cli.ToolRiskPort;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 
 /** Shared risk-check entry point for AgentScope and REST/CLI tool calls. */
 @Service
-public class ToolRiskServiceImpl implements ToolRiskService {
+public class ToolRiskServiceImpl implements ToolRiskService, ToolRiskPort {
 
     /**
      * Currently allows every call. Add rules here, throwing {@link BusinessException} with the

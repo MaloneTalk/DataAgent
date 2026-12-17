@@ -17,7 +17,6 @@
  */
 package io.github.malonetalk.controller;
 
-import io.github.malonetalk.agent.cli.CliOperationRegistry;
 import io.github.malonetalk.annotation.CliOperation;
 import io.github.malonetalk.annotation.RequirePatScope;
 import io.github.malonetalk.enums.PatScope;
@@ -27,6 +26,7 @@ import io.github.malonetalk.model.vo.BaseVo;
 import io.github.malonetalk.model.vo.CliOperationVo;
 import io.github.malonetalk.model.vo.ListVo;
 import io.github.malonetalk.model.vo.ResultVo;
+import io.github.malonetalk.spi.cli.CliOperationPort;
 import io.github.malonetalk.utils.LogValueUtils;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -45,7 +45,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/agent/maintenance/operations")
 @RequirePatScope(PatScope.SEMANTIC_MAINTAIN)
 public class AgentMaintenanceController {
-    private final CliOperationRegistry operations;
+    private final CliOperationPort operations;
     private final CliOperationConverter converter;
     private final UserContextHolder users;
 

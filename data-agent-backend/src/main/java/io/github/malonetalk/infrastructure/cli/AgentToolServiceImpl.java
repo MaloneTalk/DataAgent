@@ -15,18 +15,16 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.agent.impl;
+package io.github.malonetalk.infrastructure.cli;
 
-import io.github.malonetalk.agent.AgentToolService;
-import io.github.malonetalk.agent.tools.AgentToolContextBuilder;
-import io.github.malonetalk.agent.tools.AgentToolInvoker;
-import io.github.malonetalk.agent.tools.ToolExceptionMapper;
+import io.github.malonetalk.helper.tool.ToolExceptionMapper;
 import io.github.malonetalk.model.bo.AgentToolCallResultBo;
 import io.github.malonetalk.model.bo.AgentToolDefinitionBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.bo.UserContextBo;
-import io.github.malonetalk.service.metric.MetricClarificationService;
+import io.github.malonetalk.spi.cli.AgentToolService;
+import io.github.malonetalk.spi.cli.MetricClarificationPort;
 import io.micrometer.tracing.Tracer;
 import java.util.List;
 import java.util.Map;
@@ -40,7 +38,7 @@ import org.springframework.stereotype.Service;
 public class AgentToolServiceImpl implements AgentToolService {
     private final AgentToolInvoker invoker;
     private final ToolExceptionMapper toolExceptions;
-    private final MetricClarificationService metricClarification;
+    private final MetricClarificationPort metricClarification;
     private final AgentToolContextBuilder contexts;
     private final Tracer tracer;
 

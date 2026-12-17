@@ -15,17 +15,21 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.agent.tools;
+package io.github.malonetalk.spi.cli;
 
-import java.lang.annotation.ElementType;
-import java.lang.annotation.Retention;
-import java.lang.annotation.RetentionPolicy;
-import java.lang.annotation.Target;
+import io.github.malonetalk.model.bo.UserContextBo;
+import java.io.OutputStream;
+import java.util.Optional;
 
-/** 标记某个 {@code @Tool} 方法同时暴露为 REST 工具。 */
-@Target(ElementType.METHOD)
-@Retention(RetentionPolicy.RUNTIME)
-public @interface RestTool {
-    /** 可选 REST 专用描述；非空时覆盖 @Tool 描述，避免暴露内部 Agent 才有能力。 */
-    String description() default "";
+/** 外部 PAT/CLI 按 result_id 导出已有完整快照为 CSV。 */
+public interface AgentResultExportService {
+    /**
+     * 建立外部会话上下文，校验指标澄清、导出权限、结果归属、来源数据权限和未截断状态，
+     * 并按与内部导出相同的 CSV 规则写入 output
+     */
+    void exportCsv(
+            UserContextBo user,
+            Optional<String> externalSessionId,
+            String resultId,
+            OutputStream output);
 }

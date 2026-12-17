@@ -17,7 +17,6 @@
  */
 package io.github.malonetalk.controller;
 
-import io.github.malonetalk.agent.AgentToolService;
 import io.github.malonetalk.annotation.RequirePatScope;
 import io.github.malonetalk.enums.PatScope;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
@@ -32,6 +31,7 @@ import io.github.malonetalk.model.vo.BooleanVo;
 import io.github.malonetalk.model.vo.ListVo;
 import io.github.malonetalk.model.vo.ToolResultVo;
 import io.github.malonetalk.model.vo.UserPatVo;
+import io.github.malonetalk.spi.cli.AgentToolService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.Map;

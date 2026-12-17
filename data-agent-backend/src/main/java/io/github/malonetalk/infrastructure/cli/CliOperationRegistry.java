@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.agent.cli;
+package io.github.malonetalk.infrastructure.cli;
 
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -24,6 +24,7 @@ import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.CliOperationDefinitionBo;
 import io.github.malonetalk.model.vo.BaseVo;
+import io.github.malonetalk.spi.cli.CliOperationPort;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
@@ -64,7 +65,7 @@ import org.springframework.web.bind.annotation.ValueConstants;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class CliOperationRegistry implements SmartInitializingSingleton {
+public class CliOperationRegistry implements CliOperationPort, SmartInitializingSingleton {
     private static final String UNSUPPORTED_TYPES_PACKAGE = "jakarta.servlet";
     private final ApplicationContext applicationContext;
     private final ObjectMapper objectMapper;
@@ -97,14 +98,17 @@ public class CliOperationRegistry implements SmartInitializingSingleton {
         }
     }
 
+    @Override
     public List<CliOperationDefinitionBo> list() {
         return operations.values().stream().map(ExposedOperation::definition).toList();
     }
 
+    @Override
     public CliOperationDefinitionBo describe(String name) {
         return requireOperation(name).definition();
     }
 
+    @Override
     public BaseVo invoke(String name, Map<String, Object> input) {
         ExposedOperation operation = requireOperation(name);
         Map<String, Object> remaining = new LinkedHashMap<>();
