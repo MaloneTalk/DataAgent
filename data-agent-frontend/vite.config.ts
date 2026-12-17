@@ -24,7 +24,6 @@ const packageJson = JSON.parse(
   readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf8'),
 ) as { version: string };
 const appVersion = process.env.VITE_APP_VERSION || packageJson.version;
-const appRevision = process.env.VITE_APP_REVISION || '';
 
 /**
  * Vite configuration file
@@ -36,7 +35,6 @@ export default defineConfig({
   plugins: [vue()],
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
-    __APP_REVISION__: JSON.stringify(appRevision),
   },
   // Path alias configuration: '@' -> 'src' directory
   // Allows importing like: import xxx from '@/components/xxx'

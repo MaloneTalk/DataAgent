@@ -17,5 +17,5 @@
  */
 package io.github.malonetalk.model.vo;
 
-/** 后端运行版本；revision 仅在镜像构建时注入。 */
-public record VersionVo(String version, String revision) implements BaseVo {}
+/** 后端运行版本。 */
+public record VersionVo(String version) implements BaseVo {}

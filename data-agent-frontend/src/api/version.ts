@@ -20,7 +20,6 @@ import type { ApiResponse } from './request';
 
 export interface VersionResponse {
   version: string;
-  revision?: string | null;
 }
 
 export function fetchVersion() {

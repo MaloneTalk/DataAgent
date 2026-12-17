@@ -56,6 +56,7 @@
   --el-color-primary-light-3: #52525b;
   --el-color-primary-light-5: #a1a1aa;
   --el-color-primary-light-7: #d4d4d8;
+  --el-color-primary-light-8: #e4e4e7;
   --el-color-primary-light-9: #f4f4f5;
   --el-color-primary-dark-2: #09090b;
 
@@ -87,7 +88,7 @@
 }
 
 /* ===== 深色主题 ===== */
-[data-theme='dark'] {
+html[data-theme='dark'] {
   --app-bg-page: #09090b;
   --app-bg-card: #18181b;
   --app-bg-sidebar: #121214;
@@ -120,6 +121,7 @@
   --el-color-primary-light-3: #52525b;
   --el-color-primary-light-5: #71717a;
   --el-color-primary-light-7: #a1a1aa;
+  --el-color-primary-light-8: #bbbbc1;
   --el-color-primary-light-9: #d4d4d8;
   --el-color-primary-dark-2: #27272a;
 

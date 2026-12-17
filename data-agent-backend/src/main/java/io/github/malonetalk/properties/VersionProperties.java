@@ -27,5 +27,4 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "app")
 public class VersionProperties {
     private String version = "";
-    private String revision = "";
 }

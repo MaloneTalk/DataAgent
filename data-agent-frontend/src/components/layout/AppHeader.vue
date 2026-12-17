@@ -30,7 +30,7 @@
   import { fetchVersion } from '@/api/version';
   import { useThemeStore } from '@/stores/theme';
   import { useUserStore } from '@/stores/user';
-  import { APP_REVISION, APP_VERSION } from '@/utils/appVersion';
+  import { APP_VERSION } from '@/utils/appVersion';
 
   withDefaults(defineProps<{ showAccount?: boolean }>(), { showAccount: true });
 
@@ -38,19 +38,12 @@
   const userStore = useUserStore();
   const router = useRouter();
   const frontendVersion = APP_VERSION;
-  const frontendRevision = APP_REVISION;
   const backendVersion = ref('获取中');
-  const backendRevision = ref<string | null>(null);
-
-  function shortRevision(revision: string): string {
-    return revision.length > 7 ? revision.slice(0, 7) : revision;
-  }
 
   onMounted(async () => {
     try {
       const result = await fetchVersion();
       backendVersion.value = result.version;
-      backendRevision.value = result.revision ?? null;
     } catch {
       backendVersion.value = '未知';
     }
@@ -126,18 +119,6 @@
           <div class="version-row">
             <span class="version-label">后端版本</span>
             <span class="version-value">{{ backendVersion }}</span>
-          </div>
-          <div v-if="frontendRevision" class="version-row">
-            <span class="version-label">前端提交</span>
-            <span class="version-value" :title="frontendRevision">
-              {{ shortRevision(frontendRevision) }}
-            </span>
-          </div>
-          <div v-if="backendRevision" class="version-row">
-            <span class="version-label">后端提交</span>
-            <span class="version-value" :title="backendRevision">
-              {{ shortRevision(backendRevision) }}
-            </span>
           </div>
         </div>
       </el-popover>

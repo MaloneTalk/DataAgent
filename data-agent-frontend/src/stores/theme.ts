@@ -24,7 +24,10 @@ const STORAGE_KEY = 'dataagent-theme';
 const THEME_ATTR = 'data-theme';
 
 function applyTheme(mode: ThemeMode) {
-  globalThis.document.documentElement.setAttribute(THEME_ATTR, mode);
+  const root = globalThis.document.documentElement;
+  root.setAttribute(THEME_ATTR, mode);
+  // Element Plus 的暗色变量依赖 html.dark，需与 data-theme 同步切换。
+  root.classList.toggle('dark', mode === 'dark');
 }
 
 function getSystemPreference(): ThemeMode {
