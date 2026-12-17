@@ -113,9 +113,7 @@
     } catch {
       return;
     }
-    selected.value = catalog.value
-      .filter(item => !item.superAdminOnly)
-      .map(item => item.code);
+    selected.value = catalog.value.filter(item => !item.superAdminOnly).map(item => item.code);
   }
 
   async function save() {
