@@ -29,21 +29,7 @@ public final class PermissionPresetHelper {
                     new PermissionPresetBo(
                             "analysis",
                             "数据分析用户",
-                            "智能问数、SQL 执行和基础语义读取",
-                            codes(
-                                    PermissionEnum.ANALYSIS_CHAT_USE,
-                                    PermissionEnum.ANALYSIS_SQL_EXECUTE,
-                                    PermissionEnum.DATA_SCHEMA_READ,
-                                    PermissionEnum.ANALYSIS_SESSION_READ,
-                                    PermissionEnum.ANALYSIS_SESSION_DELETE,
-                                    PermissionEnum.SEMANTIC_TABLE_READ,
-                                    PermissionEnum.SEMANTIC_COLUMN_READ,
-                                    PermissionEnum.SEMANTIC_RELATION_READ,
-                                    PermissionEnum.SEMANTIC_METRIC_READ)),
-                    new PermissionPresetBo(
-                            "analysis-python-export",
-                            "数据分析（含 Python 与导出）",
-                            "在数据分析基础上允许 Python 计算和结果导出",
+                            "智能问数、SQL/Python 分析、结果导出和数据证据查看",
                             codes(
                                     PermissionEnum.ANALYSIS_CHAT_USE,
                                     PermissionEnum.ANALYSIS_SQL_EXECUTE,
@@ -58,7 +44,8 @@ public final class PermissionPresetHelper {
                                     PermissionEnum.ASSET_EXPORT_CREATE,
                                     PermissionEnum.ASSET_EXPORT_READ,
                                     PermissionEnum.ASSET_EXPORT_DOWNLOAD,
-                                    PermissionEnum.ASSET_EXPORT_DELETE)),
+                                    PermissionEnum.ASSET_EXPORT_DELETE,
+                                    PermissionEnum.ASSET_EVIDENCE_READ)),
                     new PermissionPresetBo(
                             "semantic-admin",
                             "语义管理员",
@@ -95,7 +82,33 @@ public final class PermissionPresetHelper {
                                     PermissionEnum.DATA_SCHEMA_READ,
                                     PermissionEnum.DATA_CSV_IMPORT,
                                     PermissionEnum.DATA_CSV_DELETE,
-                                    PermissionEnum.SEMANTIC_TABLE_SYNC)));
+                                    PermissionEnum.SEMANTIC_TABLE_SYNC)),
+                    new PermissionPresetBo(
+                            "user-role-admin",
+                            "用户角色管理员",
+                            "维护用户、角色及其分配关系，不包含授权与超级管理员管理",
+                            codes(
+                                    PermissionEnum.SYS_USER_READ,
+                                    PermissionEnum.SYS_USER_CREATE,
+                                    PermissionEnum.SYS_USER_UPDATE,
+                                    PermissionEnum.SYS_USER_SET_STATUS,
+                                    PermissionEnum.SYS_USER_RESET_PASSWORD,
+                                    PermissionEnum.SYS_USER_ASSIGN_ROLE,
+                                    PermissionEnum.SYS_ROLE_READ,
+                                    PermissionEnum.SYS_ROLE_CREATE,
+                                    PermissionEnum.SYS_ROLE_UPDATE,
+                                    PermissionEnum.SYS_ROLE_DELETE)),
+                    new PermissionPresetBo(
+                            "mcp-model-admin",
+                            "MCP 和模型管理员",
+                            "维护 MCP Server 配置、模型接入点和模型配置",
+                            codes(
+                                    PermissionEnum.SYS_MCP_READ,
+                                    PermissionEnum.SYS_MCP_UPDATE,
+                                    PermissionEnum.SYS_MCP_SET_STATUS,
+                                    PermissionEnum.SYS_MODEL_READ,
+                                    PermissionEnum.SYS_MODEL_UPDATE,
+                                    PermissionEnum.SYS_MODEL_SET_STATUS)));
 
     private PermissionPresetHelper() {}
 
