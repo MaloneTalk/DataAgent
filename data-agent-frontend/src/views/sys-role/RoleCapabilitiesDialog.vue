@@ -81,13 +81,20 @@
     selected.value = [...current];
   }
 
-  function applyPreset(preset: api.PermissionPreset) {
+  function isPresetApplied(preset: api.PermissionPreset) {
+    return preset.codes.length > 0 && preset.codes.every(code => selected.value.includes(code));
+  }
+
+  function togglePreset(preset: api.PermissionPreset) {
     const allowed = new Set(
       catalog.value.filter(item => !item.superAdminOnly).map(item => item.code),
     );
     const current = new Set(selected.value);
+    const removing = isPresetApplied(preset);
     preset.codes.forEach(code => {
-      if (allowed.has(code)) current.add(code);
+      if (!allowed.has(code)) return;
+      if (removing) current.delete(code);
+      else current.add(code);
     });
     selected.value = [...current];
   }
@@ -105,24 +112,24 @@
   }
 </script>
 <template>
-  <el-dialog v-model="visible" title="角色功能权限" width="760px" :close-on-click-modal="false">
+  <el-drawer v-model="visible" title="角色功能权限" size="760px" :close-on-click-modal="false">
     <div v-loading="loading">
       <p>未勾选的能力默认拒绝。仅授权管理限超级管理员，其余能力可按需分配。</p>
-      <div v-if="presets.length > 0" style="margin-bottom: 12px">
-        <span style="font-size: 13px; color: var(--app-text-muted)">常用组合：</span>
+      <div v-if="presets.length > 0" class="preset-row">
+        <span class="preset-label">常用组合：</span>
         <el-button
           v-for="preset in presets"
           :key="preset.code"
           size="small"
           :disabled="loading"
-          :title="preset.description"
-          style="margin-left: 6px"
-          @click="applyPreset(preset)"
+          :class="{ active: isPresetApplied(preset) }"
+          :title="`${preset.description}；再次点击取消应用`"
+          @click="togglePreset(preset)"
         >
           {{ preset.name }}
         </el-button>
       </div>
-      <section v-for="group in groups" :key="group" style="margin-bottom: 12px">
+      <section v-for="group in groups" :key="group" class="permission-group">
         <el-checkbox
           :model-value="isModuleAllSelected(group)"
           :disabled="loading"
@@ -154,5 +161,34 @@
         保存
       </el-button>
     </template>
-  </el-dialog>
+  </el-drawer>
 </template>
+
+<style scoped>
+  .preset-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .preset-label {
+    font-size: 13px;
+    color: var(--app-text-muted);
+  }
+
+  .preset-row .el-button {
+    margin-left: 0;
+  }
+
+  .preset-row .el-button.active {
+    border-color: var(--el-color-primary);
+    color: var(--el-color-primary);
+    background-color: var(--el-color-primary-light-9);
+  }
+
+  .permission-group {
+    margin-bottom: 12px;
+  }
+</style>

@@ -45,7 +45,8 @@ public final class PermissionPresetHelper {
                                     PermissionEnum.ASSET_EXPORT_READ,
                                     PermissionEnum.ASSET_EXPORT_DOWNLOAD,
                                     PermissionEnum.ASSET_EXPORT_DELETE,
-                                    PermissionEnum.ASSET_EVIDENCE_READ)),
+                                    PermissionEnum.ASSET_EVIDENCE_READ,
+                                    PermissionEnum.ACCESS_PAT_MANAGE)),
                     new PermissionPresetBo(
                             "semantic-admin",
                             "语义管理员",
