@@ -15,13 +15,21 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.spi.cli;
+package io.github.malonetalk.service.cli;
 
-import io.github.malonetalk.model.bo.ToolCallContext;
+import io.github.malonetalk.model.bo.CliOperationDefinitionBo;
+import java.util.List;
 import java.util.Map;
 
-/** CLI 工具调用使用的风险检查端口，隔离基础设施适配与 Service 实现。 */
-public interface ToolRiskPort {
-    /** 工具调用的风险规则扩展入口，接收身份上下文、工具名和参数。 */
-    void requireAllowed(ToolCallContext context, String toolName, Map<String, Object> input);
+/** 外部 CLI 维护操作发现与调用业务契约。 */
+public interface CliOperationService {
+
+    /** 返回全部已注册维护操作的名称、说明、只读标记和参数结构。 */
+    List<CliOperationDefinitionBo> list();
+
+    /** 按稳定操作名返回单个操作定义；不存在时抛出资源不存在异常。 */
+    CliOperationDefinitionBo describe(String name);
+
+    /** 绑定输入并通过 Spring 代理调用对应操作，返回 Controller 的响应对象。 */
+    Object invoke(String name, Map<String, Object> input);
 }

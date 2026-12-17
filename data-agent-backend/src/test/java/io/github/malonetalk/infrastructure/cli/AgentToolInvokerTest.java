@@ -31,7 +31,6 @@ import io.github.malonetalk.helper.tool.ToolInvocationHelper;
 import io.github.malonetalk.model.bo.AgentToolDefinitionBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
-import io.github.malonetalk.service.tool.impl.ToolRiskServiceImpl;
 import io.github.malonetalk.spi.DataAgentTool;
 import java.util.List;
 import java.util.Map;
@@ -42,8 +41,7 @@ class AgentToolInvokerTest {
     private final AgentToolInvoker invoker =
             new AgentToolInvoker(
                     List.of(new ExposedTool(), new AgentOnlyTool()),
-                    new ToolInvocationHelper(new ObjectMapper()),
-                    new ToolRiskServiceImpl());
+                    new ToolInvocationHelper(new ObjectMapper()));
 
     AgentToolInvokerTest() {
         invoker.init();

@@ -24,7 +24,6 @@ import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.CliOperationDefinitionBo;
 import io.github.malonetalk.model.vo.BaseVo;
-import io.github.malonetalk.spi.cli.CliOperationPort;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
@@ -65,7 +64,7 @@ import org.springframework.web.bind.annotation.ValueConstants;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class CliOperationRegistry implements CliOperationPort, SmartInitializingSingleton {
+public class CliOperationRegistry implements SmartInitializingSingleton {
     private static final String UNSUPPORTED_TYPES_PACKAGE = "jakarta.servlet";
     private final ApplicationContext applicationContext;
     private final ObjectMapper objectMapper;
@@ -98,17 +97,14 @@ public class CliOperationRegistry implements CliOperationPort, SmartInitializing
         }
     }
 
-    @Override
     public List<CliOperationDefinitionBo> list() {
         return operations.values().stream().map(ExposedOperation::definition).toList();
     }
 
-    @Override
     public CliOperationDefinitionBo describe(String name) {
         return requireOperation(name).definition();
     }
 
-    @Override
     public BaseVo invoke(String name, Map<String, Object> input) {
         ExposedOperation operation = requireOperation(name);
         Map<String, Object> remaining = new LinkedHashMap<>();

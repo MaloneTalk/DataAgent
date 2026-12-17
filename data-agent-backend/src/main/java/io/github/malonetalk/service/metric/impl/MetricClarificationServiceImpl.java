@@ -42,7 +42,6 @@ import io.github.malonetalk.service.metric.MetricDefinitionService;
 import io.github.malonetalk.service.metric.MetricQueryService;
 import io.github.malonetalk.service.permission.DataPermissionService;
 import io.github.malonetalk.service.permission.PermissionService;
-import io.github.malonetalk.spi.cli.MetricClarificationPort;
 import io.github.malonetalk.utils.MetricAliasUtils;
 import java.util.List;
 import java.util.Optional;
@@ -56,8 +55,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** A model-generated key cannot acknowledge a choice; only a client/user reply can. */
 @Service
 @RequiredArgsConstructor
-public class MetricClarificationServiceImpl
-        implements MetricClarificationService, MetricClarificationPort {
+public class MetricClarificationServiceImpl implements MetricClarificationService {
     private final MetricClarificationMapper mapper;
     private final MetricQueryService metrics;
     private final MetricDefinitionService definitions;

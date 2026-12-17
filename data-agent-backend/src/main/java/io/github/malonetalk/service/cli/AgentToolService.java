@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.spi.cli;
+package io.github.malonetalk.service.cli;
 
 import io.github.malonetalk.model.bo.AgentToolCallResultBo;
 import io.github.malonetalk.model.bo.AgentToolDefinitionBo;

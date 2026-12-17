@@ -28,7 +28,6 @@ import io.github.malonetalk.model.bo.AgentToolDefinitionBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.spi.DataAgentTool;
-import io.github.malonetalk.spi.cli.ToolRiskPort;
 import jakarta.annotation.PostConstruct;
 import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
@@ -47,7 +46,6 @@ public class AgentToolInvoker {
 
     private final List<DataAgentTool> tools;
     private final ToolInvocationHelper invocationHelper;
-    private final ToolRiskPort toolRiskService;
     private final Map<String, ExposedTool> exposed = new LinkedHashMap<>();
     private volatile List<AgentToolDefinitionBo> definitions = List.of();
 
@@ -78,7 +76,6 @@ public class AgentToolInvoker {
                         tool.parameters(),
                         input,
                         ToolExecutionContext.builder().register(context).build());
-        toolRiskService.requireAllowed(context, name, input == null ? Map.of() : input);
         return invocationHelper.invoke(tool.bean(), tool.method(), arguments);
     }
 

@@ -26,7 +26,7 @@ import io.github.malonetalk.model.vo.BaseVo;
 import io.github.malonetalk.model.vo.CliOperationVo;
 import io.github.malonetalk.model.vo.ListVo;
 import io.github.malonetalk.model.vo.ResultVo;
-import io.github.malonetalk.spi.cli.CliOperationPort;
+import io.github.malonetalk.service.cli.CliOperationService;
 import io.github.malonetalk.utils.LogValueUtils;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -45,7 +45,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/agent/maintenance/operations")
 @RequirePatScope(PatScope.SEMANTIC_MAINTAIN)
 public class AgentMaintenanceController {
-    private final CliOperationPort operations;
+    private final CliOperationService operations;
     private final CliOperationConverter converter;
     private final UserContextHolder users;
 
@@ -63,13 +63,16 @@ public class AgentMaintenanceController {
     public ResultVo<BaseVo> call(
             @PathVariable String name, @RequestBody(required = false) Map<String, Object> input) {
         long startedAt = System.nanoTime();
-        BaseVo result = operations.invoke(name, input == null ? Map.of() : input);
+        Object result = operations.invoke(name, input == null ? Map.of() : input);
+        if (result != null && !(result instanceof BaseVo)) {
+            throw new IllegalStateException("CLI operation must return BaseVo: " + name);
+        }
         log.info(
                 "operation=cli.maintenance.call operationName={} userId={} outcome=completed"
                         + " durationMs={}",
                 LogValueUtils.identifier(name),
                 LogValueUtils.identifier(users.checkAndGet().userId()),
                 (System.nanoTime() - startedAt) / 1_000_000);
-        return result == null ? ResultVo.success() : ResultVo.success(result);
+        return result == null ? ResultVo.success() : ResultVo.success((BaseVo) result);
     }
 }

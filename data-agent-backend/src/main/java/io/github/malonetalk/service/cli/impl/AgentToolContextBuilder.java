@@ -15,12 +15,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.infrastructure.cli;
+package io.github.malonetalk.service.cli.impl;
 
 import io.github.malonetalk.helper.session.SessionIdHelper;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.UserContextBo;
-import io.github.malonetalk.spi.cli.DatasourceAccessPort;
+import io.github.malonetalk.service.permission.DataPermissionService;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -32,7 +32,7 @@ public class AgentToolContextBuilder {
     private static final String CLIENT_AGENT_CODE = "CLIENT";
     private static final String DEFAULT_SESSION = "__default__";
 
-    private final DatasourceAccessPort dataPermissions;
+    private final DataPermissionService dataPermissions;
 
     /** 将外部 session 归入 CLIENT 命名空间，并重新读取当前允许使用的数据源。 */
     public ToolCallContext build(UserContextBo user, Optional<String> externalSessionId) {

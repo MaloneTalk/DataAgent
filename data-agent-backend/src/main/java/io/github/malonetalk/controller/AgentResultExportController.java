@@ -20,7 +20,7 @@ package io.github.malonetalk.controller;
 import io.github.malonetalk.annotation.RequirePatScope;
 import io.github.malonetalk.enums.PatScope;
 import io.github.malonetalk.model.holder.UserContextHolder;
-import io.github.malonetalk.spi.cli.AgentResultExportService;
+import io.github.malonetalk.service.cli.AgentResultExportService;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Optional;

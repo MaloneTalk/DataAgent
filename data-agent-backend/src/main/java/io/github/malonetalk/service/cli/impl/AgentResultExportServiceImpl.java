@@ -15,14 +15,14 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.infrastructure.cli;
+package io.github.malonetalk.service.cli.impl;
 
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.UserContextBo;
-import io.github.malonetalk.spi.cli.AgentResultExportService;
-import io.github.malonetalk.spi.cli.MetricClarificationPort;
-import io.github.malonetalk.spi.cli.TableExportPort;
+import io.github.malonetalk.service.asset.TableExportService;
+import io.github.malonetalk.service.cli.AgentResultExportService;
+import io.github.malonetalk.service.metric.MetricClarificationService;
 import io.github.malonetalk.utils.LogValueUtils;
 import java.io.OutputStream;
 import java.util.Optional;
@@ -36,8 +36,8 @@ import org.springframework.stereotype.Service;
 @Slf4j
 public class AgentResultExportServiceImpl implements AgentResultExportService {
     private final AgentToolContextBuilder contexts;
-    private final MetricClarificationPort clarification;
-    private final TableExportPort exports;
+    private final MetricClarificationService clarification;
+    private final TableExportService exports;
 
     @Override
     @RequirePermission(value = PermissionEnum.ASSET_EXPORT_CREATE, userId = "#user.userId()")

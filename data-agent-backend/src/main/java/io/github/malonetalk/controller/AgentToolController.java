@@ -31,7 +31,7 @@ import io.github.malonetalk.model.vo.BooleanVo;
 import io.github.malonetalk.model.vo.ListVo;
 import io.github.malonetalk.model.vo.ToolResultVo;
 import io.github.malonetalk.model.vo.UserPatVo;
-import io.github.malonetalk.spi.cli.AgentToolService;
+import io.github.malonetalk.service.cli.AgentToolService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.Map;
