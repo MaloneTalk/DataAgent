@@ -1219,7 +1219,7 @@ SET @migration_sql = IF(
           AND COLUMN_NAME = 'creator_id'
     ),
     'SELECT 1',
-    'ALTER TABLE `sys_role` ADD COLUMN `creator_id` BIGINT DEFAULT NULL COMMENT '创建人ID''
+    'ALTER TABLE `sys_role` ADD COLUMN `creator_id` BIGINT DEFAULT NULL COMMENT ''创建人ID'''
 );
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
@@ -1231,7 +1231,7 @@ SET @migration_sql = IF(
           AND COLUMN_NAME = 'updater_id'
     ),
     'SELECT 1',
-    'ALTER TABLE `sys_role` ADD COLUMN `updater_id` BIGINT DEFAULT NULL COMMENT '修改人ID''
+    'ALTER TABLE `sys_role` ADD COLUMN `updater_id` BIGINT DEFAULT NULL COMMENT ''修改人ID'''
 );
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
@@ -1243,7 +1243,7 @@ SET @migration_sql = IF(
           AND COLUMN_NAME = 'is_deleted'
     ),
     'SELECT 1',
-    'ALTER TABLE `sys_role` ADD COLUMN `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除标记:0-未删除,1-已删除''
+    'ALTER TABLE `sys_role` ADD COLUMN `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT ''逻辑删除标记:0-未删除,1-已删除'''
 );
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
@@ -1257,7 +1257,7 @@ SET @migration_sql = IF(
           AND COLUMN_NAME = 'creator_id'
     ),
     'SELECT 1',
-    'ALTER TABLE `role_table_permission` ADD COLUMN `creator_id` BIGINT DEFAULT NULL COMMENT '创建人ID''
+    'ALTER TABLE `role_table_permission` ADD COLUMN `creator_id` BIGINT DEFAULT NULL COMMENT ''创建人ID'''
 );
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
@@ -1269,7 +1269,7 @@ SET @migration_sql = IF(
           AND COLUMN_NAME = 'updater_id'
     ),
     'SELECT 1',
-    'ALTER TABLE `role_table_permission` ADD COLUMN `updater_id` BIGINT DEFAULT NULL COMMENT '修改人ID''
+    'ALTER TABLE `role_table_permission` ADD COLUMN `updater_id` BIGINT DEFAULT NULL COMMENT ''修改人ID'''
 );
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
@@ -1281,7 +1281,7 @@ SET @migration_sql = IF(
           AND COLUMN_NAME = 'update_time'
     ),
     'SELECT 1',
-    'ALTER TABLE `role_table_permission` ADD COLUMN `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间''
+    'ALTER TABLE `role_table_permission` ADD COLUMN `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT ''更新时间'''
 );
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
@@ -1293,7 +1293,7 @@ SET @migration_sql = IF(
           AND COLUMN_NAME = 'is_deleted'
     ),
     'SELECT 1',
-    'ALTER TABLE `role_table_permission` ADD COLUMN `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除标记:0-未删除,1-已删除''
+    'ALTER TABLE `role_table_permission` ADD COLUMN `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT ''逻辑删除标记:0-未删除,1-已删除'''
 );
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
@@ -1327,7 +1327,7 @@ SET @migration_sql = IF(
           AND COLUMN_NAME = 'creator_id'
     ),
     'SELECT 1',
-    'ALTER TABLE `role_hidden_column` ADD COLUMN `creator_id` BIGINT DEFAULT NULL COMMENT '创建人ID''
+    'ALTER TABLE `role_hidden_column` ADD COLUMN `creator_id` BIGINT DEFAULT NULL COMMENT ''创建人ID'''
 );
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
@@ -1339,7 +1339,7 @@ SET @migration_sql = IF(
           AND COLUMN_NAME = 'updater_id'
     ),
     'SELECT 1',
-    'ALTER TABLE `role_hidden_column` ADD COLUMN `updater_id` BIGINT DEFAULT NULL COMMENT '修改人ID''
+    'ALTER TABLE `role_hidden_column` ADD COLUMN `updater_id` BIGINT DEFAULT NULL COMMENT ''修改人ID'''
 );
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
@@ -1351,7 +1351,7 @@ SET @migration_sql = IF(
           AND COLUMN_NAME = 'update_time'
     ),
     'SELECT 1',
-    'ALTER TABLE `role_hidden_column` ADD COLUMN `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间''
+    'ALTER TABLE `role_hidden_column` ADD COLUMN `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT ''更新时间'''
 );
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
@@ -1363,7 +1363,7 @@ SET @migration_sql = IF(
           AND COLUMN_NAME = 'is_deleted'
     ),
     'SELECT 1',
-    'ALTER TABLE `role_hidden_column` ADD COLUMN `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除标记:0-未删除,1-已删除''
+    'ALTER TABLE `role_hidden_column` ADD COLUMN `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT ''逻辑删除标记:0-未删除,1-已删除'''
 );
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
