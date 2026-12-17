@@ -23,6 +23,7 @@
   const props = defineProps<{ roleId: number | null }>();
   const visible = defineModel<boolean>({ required: true });
   const catalog = ref<api.PermissionDefinition[]>([]);
+  const presets = ref<api.PermissionPreset[]>([]);
   const selected = ref<string[]>([]);
   const loading = ref(false);
   const saving = ref(false);
@@ -36,13 +37,16 @@
     loading.value = true;
     selected.value = [];
     catalog.value = [];
+    presets.value = [];
     try {
-      const [definitions, codes] = await Promise.all([
+      const [definitions, presetDefinitions, codes] = await Promise.all([
         api.getPermissionCatalog(),
+        api.getPermissionPresets(),
         api.getCapabilities(roleId),
       ]);
       if (!current) return;
       catalog.value = definitions;
+      presets.value = presetDefinitions;
       selected.value = codes.filter(code =>
         definitions.some(p => p.code === code && !p.superAdminOnly),
       );
@@ -50,6 +54,44 @@
       if (current) loading.value = false;
     }
   });
+  function moduleCodes(module: string) {
+    return catalog.value
+      .filter(item => item.module === module && !item.superAdminOnly)
+      .map(item => item.code);
+  }
+
+  function isModuleAllSelected(module: string) {
+    const codes = moduleCodes(module);
+    return codes.length > 0 && codes.every(code => selected.value.includes(code));
+  }
+
+  function toggleModule(module: string, checked: boolean) {
+    const current = new Set(selected.value);
+    moduleCodes(module).forEach(code => {
+      if (checked) current.add(code);
+      else current.delete(code);
+    });
+    selected.value = [...current];
+  }
+
+  function toggleCode(code: string, checked: boolean) {
+    const current = new Set(selected.value);
+    if (checked) current.add(code);
+    else current.delete(code);
+    selected.value = [...current];
+  }
+
+  function applyPreset(preset: api.PermissionPreset) {
+    const allowed = new Set(
+      catalog.value.filter(item => !item.superAdminOnly).map(item => item.code),
+    );
+    const current = new Set(selected.value);
+    preset.codes.forEach(code => {
+      if (allowed.has(code)) current.add(code);
+    });
+    selected.value = [...current];
+  }
+
   async function save() {
     if (props.roleId == null) return;
     saving.value = true;
@@ -66,21 +108,40 @@
   <el-dialog v-model="visible" title="角色功能权限" width="760px" :close-on-click-modal="false">
     <div v-loading="loading">
       <p>未勾选的能力默认拒绝。仅授权管理限超级管理员，其余能力可按需分配。</p>
-      <el-checkbox-group v-model="selected">
-        <section v-for="group in groups" :key="group" style="margin-bottom: 12px">
+      <div v-if="presets.length > 0" style="margin-bottom: 12px">
+        <span style="font-size: 13px; color: var(--app-text-muted)">常用组合：</span>
+        <el-button
+          v-for="preset in presets"
+          :key="preset.code"
+          size="small"
+          :disabled="loading"
+          :title="preset.description"
+          style="margin-left: 6px"
+          @click="applyPreset(preset)"
+        >
+          {{ preset.name }}
+        </el-button>
+      </div>
+      <section v-for="group in groups" :key="group" style="margin-bottom: 12px">
+        <el-checkbox
+          :model-value="isModuleAllSelected(group)"
+          :disabled="loading"
+          @change="(val: boolean) => toggleModule(group, val)"
+        >
           <strong>{{ group }}</strong>
-          <br />
-          <el-checkbox
-            v-for="item in catalog.filter(p => p.module === group)"
-            :key="item.code"
-            :value="item.code"
-            :disabled="item.superAdminOnly"
-            :title="item.code"
-          >
-            {{ item.name }}{{ item.superAdminOnly ? '（仅超管）' : '' }}
-          </el-checkbox>
-        </section>
-      </el-checkbox-group>
+        </el-checkbox>
+        <br />
+        <el-checkbox
+          v-for="item in catalog.filter(p => p.module === group)"
+          :key="item.code"
+          :model-value="selected.includes(item.code)"
+          :disabled="item.superAdminOnly"
+          :title="item.code"
+          @change="(val: boolean) => toggleCode(item.code, val)"
+        >
+          {{ item.name }}{{ item.superAdminOnly ? '（仅超管）' : '' }}
+        </el-checkbox>
+      </section>
     </div>
     <template #footer>
       <el-button @click="visible = false">取消</el-button>

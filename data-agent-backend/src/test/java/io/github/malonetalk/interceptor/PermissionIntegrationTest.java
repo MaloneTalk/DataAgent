@@ -342,7 +342,7 @@ class PermissionIntegrationTest {
             loaded++;
         }
         assertEquals(names.size(), loaded);
-        // SysRole no longer has XML; mapper scanning registers its native MP statements.
+        // SysRolePo no longer has XML; mapper scanning registers its native MP statements.
         configuration.addMapper(SysRoleMapper.class);
         for (Class<?> mapper : mapperTypes) {
             assertTrue(configuration.hasMapper(mapper), mapper.getName());

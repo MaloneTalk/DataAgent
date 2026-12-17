@@ -76,6 +76,13 @@ public class SysRoleController {
         return converter.toVo(sysRoleService.create(request));
     }
 
+    @PostMapping("/{sourceRoleId}/copy")
+    @RequirePermission({PermissionEnum.SYS_ROLE_CREATE, PermissionEnum.SYS_ROLE_GRANT})
+    public RoleResponse copy(
+            @PathVariable Integer sourceRoleId, @Valid @RequestBody RoleRequest request) {
+        return converter.toVo(sysRoleService.copy(holder.checkAndGet(), sourceRoleId, request));
+    }
+
     @PutMapping("/{id}")
     @RequirePermission(PermissionEnum.SYS_ROLE_UPDATE)
     public RoleResponse update(@PathVariable Integer id, @Valid @RequestBody RoleRequest request) {

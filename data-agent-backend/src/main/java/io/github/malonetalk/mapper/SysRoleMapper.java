@@ -18,26 +18,26 @@
 package io.github.malonetalk.mapper;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import io.github.malonetalk.model.po.SysRole;
+import io.github.malonetalk.model.po.SysRolePo;
 import java.util.List;
 import java.util.Optional;
 import org.apache.ibatis.annotations.Mapper;
 
 @Mapper
-public interface SysRoleMapper extends AuditableMapper<SysRole> {
+public interface SysRoleMapper extends AuditableMapper<SysRolePo> {
 
-    default List<SysRole> selectAll() {
-        return selectList(Wrappers.<SysRole>lambdaQuery().orderByDesc(SysRole::getId));
+    default List<SysRolePo> selectAll() {
+        return selectList(Wrappers.<SysRolePo>lambdaQuery().orderByDesc(SysRolePo::getId));
     }
 
     default Integer lockById(Integer id) {
         return Optional.ofNullable(
                         selectOne(
-                                Wrappers.<SysRole>lambdaQuery()
-                                        .select(SysRole::getId)
-                                        .eq(SysRole::getId, id)
+                                Wrappers.<SysRolePo>lambdaQuery()
+                                        .select(SysRolePo::getId)
+                                        .eq(SysRolePo::getId, id)
                                         .last("FOR UPDATE")))
-                .map(SysRole::getId)
+                .map(SysRolePo::getId)
                 .orElse(null);
     }
 }

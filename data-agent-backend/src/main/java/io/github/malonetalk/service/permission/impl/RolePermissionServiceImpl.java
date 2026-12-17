@@ -42,7 +42,7 @@ import io.github.malonetalk.model.dto.RoleDataScopeDto;
 import io.github.malonetalk.model.dto.SaveColumnPermissionRequest;
 import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
 import io.github.malonetalk.model.po.RoleCapabilityLogPo;
-import io.github.malonetalk.model.po.RoleHiddenColumn;
+import io.github.malonetalk.model.po.RoleHiddenColumnPo;
 import io.github.malonetalk.service.permission.RolePermissionService;
 import io.github.malonetalk.utils.PageQueryUtils;
 import java.util.HashSet;
@@ -122,7 +122,9 @@ public class RolePermissionServiceImpl implements RolePermissionService {
         log.setBeforeCodes(previous.stream().sorted().toList());
         log.setAfterCodes(codes.stream().sorted().toList());
         mapper.deleteByRoleId(roleId);
-        log.getAfterCodes().forEach(code -> mapper.insert(roleId, code));
+        if (!log.getAfterCodes().isEmpty()) {
+            mapper.insert(converter.toCapabilityRows(roleId, log.getAfterCodes()));
+        }
         capabilityLogs.insert(log);
     }
 
@@ -169,7 +171,11 @@ public class RolePermissionServiceImpl implements RolePermissionService {
                         .stream()
                         .filter(column -> granted.contains(column.getTableName()))
                         .toList();
-        replaceDataScope(roleId, request.datasourceId(), request.tableNames(), retainedColumns);
+        replaceDataScope(
+                roleId,
+                request.datasourceId(),
+                request.tableNames(),
+                converter.copyHiddenColumns(roleId, retainedColumns));
     }
 
     /** 确认表已获授权且列有效后，替换该角色在当前表上的隐藏列。 */
@@ -195,19 +201,21 @@ public class RolePermissionServiceImpl implements RolePermissionService {
         var columns = converter.toHiddenColumns(roleId, request.datasourceId(), requestedColumns);
         roleHiddenColumnMapper.deleteByRoleDatasourceAndTable(
                 roleId, request.datasourceId(), request.tableName());
-        if (!columns.isEmpty()) roleHiddenColumnMapper.insertColumns(columns);
+        if (!columns.isEmpty()) roleHiddenColumnMapper.insert(columns);
     }
 
     private void replaceDataScope(
             Integer roleId,
             Integer datasourceId,
             List<String> tableNames,
-            List<RoleHiddenColumn> hiddenColumns) {
+            List<RoleHiddenColumnPo> hiddenColumns) {
         roleTablePermissionMapper.deleteByRoleAndDatasource(roleId, datasourceId);
         roleHiddenColumnMapper.deleteByRoleAndDatasource(roleId, datasourceId);
-        if (!tableNames.isEmpty())
-            roleTablePermissionMapper.insertTables(roleId, datasourceId, tableNames);
-        if (!hiddenColumns.isEmpty()) roleHiddenColumnMapper.insertColumns(hiddenColumns);
+        if (!tableNames.isEmpty()) {
+            roleTablePermissionMapper.insert(
+                    converter.toTablePermissionRows(roleId, datasourceId, tableNames));
+        }
+        if (!hiddenColumns.isEmpty()) roleHiddenColumnMapper.insert(hiddenColumns);
     }
 
     private void validateTables(Integer datasourceId, List<String> tableNames) {
@@ -248,6 +256,43 @@ public class RolePermissionServiceImpl implements RolePermissionService {
     public List<ColumnPermissionBo> getColumnPermissions(Integer roleId, Integer datasourceId) {
         return converter.toColumnPermissions(
                 roleHiddenColumnMapper.selectByRoleAndDatasource(roleId, datasourceId));
+    }
+
+    /** 复制源角色当前授权；过滤未知和仅限超级管理员的编码，并在目标角色记录新授权来源。 */
+    @Transactional
+    @Override
+    @RequirePermission(value = PermissionEnum.SYS_ROLE_GRANT, userId = "#actor.userId()")
+    public void copyGrants(UserContextBo actor, Integer sourceRoleId, Integer targetRoleId) {
+        List<String> codes =
+                mapper.selectCodes(sourceRoleId).stream()
+                        .filter(
+                                code ->
+                                        PermissionEnum.fromCode(code)
+                                                .filter(
+                                                        permission ->
+                                                                !permission.isSuperAdminOnly())
+                                                .isPresent())
+                        .distinct()
+                        .sorted()
+                        .toList();
+        if (!codes.isEmpty()) {
+            mapper.insert(converter.toCapabilityRows(targetRoleId, codes));
+            RoleCapabilityLogPo log = new RoleCapabilityLogPo();
+            log.setRoleId(targetRoleId);
+            log.setOperatorName(actor.displayName());
+            log.setBeforeCodes(List.of());
+            log.setAfterCodes(codes);
+            capabilityLogs.insert(log);
+        }
+        var sourceTables = roleTablePermissionMapper.selectByRoleId(sourceRoleId);
+        if (!sourceTables.isEmpty()) {
+            roleTablePermissionMapper.insert(
+                    converter.copyTablePermissionRows(targetRoleId, sourceTables));
+        }
+        var sourceColumns = roleHiddenColumnMapper.selectByRoleId(sourceRoleId);
+        if (!sourceColumns.isEmpty()) {
+            roleHiddenColumnMapper.insert(converter.copyHiddenColumns(targetRoleId, sourceColumns));
+        }
     }
 
     @Transactional

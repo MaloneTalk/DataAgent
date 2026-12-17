@@ -24,7 +24,11 @@
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus';
   import * as sysRoleApi from '@/api/sysRole';
   import type { RoleResponse } from '@/api/sysRole';
+  import { useUserStore } from '@/stores/user';
   import { formatDateTime } from '@/utils/dateTime';
+
+  const userStore = useUserStore();
+  const canGrant = computed(() => userStore.hasPermission('sys:role:grant'));
 
   const capabilitiesVisible = ref(false);
   const capabilitiesRoleId = ref<number | null>(null);
@@ -49,7 +53,7 @@
   const editingId = ref<number | null>(null);
   const isEdit = computed(() => editingId.value !== null);
   const formRef = ref<FormInstance>();
-  const form = reactive({ name: '', description: '' });
+  const form = reactive({ name: '', description: '', copyFromRoleId: 0 });
   const rules: FormRules<typeof form> = {
     name: [{ required: true, message: '请输入角色名称', trigger: 'blur' }],
   };
@@ -58,6 +62,14 @@
     editingId.value = null;
     form.name = '';
     form.description = '';
+    form.copyFromRoleId = 0;
+    formVisible.value = true;
+  }
+  function openCopy(role: RoleResponse) {
+    editingId.value = null;
+    form.name = `${role.name} 副本`;
+    form.description = role.description ?? '';
+    form.copyFromRoleId = role.id;
     formVisible.value = true;
   }
   function openEdit(role: RoleResponse) {
@@ -71,11 +83,30 @@
     if (!(await formRef.value.validate().catch(() => false))) return;
     try {
       if (editingId.value != null) {
-        await sysRoleApi.updateRole(editingId.value, { ...form });
+        await sysRoleApi.updateRole(editingId.value, {
+          name: form.name,
+          description: form.description,
+        });
         ElMessage.success('更新成功');
+      } else if (form.copyFromRoleId > 0) {
+        await sysRoleApi.copyRole(form.copyFromRoleId, {
+          name: form.name,
+          description: form.description,
+        });
+        ElMessage.success('复制成功');
       } else {
-        await sysRoleApi.createRole({ ...form });
+        const created = await sysRoleApi.createRole({
+          name: form.name,
+          description: form.description,
+        });
         ElMessage.success('创建成功');
+        formVisible.value = false;
+        await reload();
+        if (canGrant.value) {
+          capabilitiesRoleId.value = created.id;
+          capabilitiesVisible.value = true;
+        }
+        return;
       }
       formVisible.value = false;
       await reload();
@@ -140,6 +171,9 @@
           <el-button v-permission="'sys:role:update'" size="small" @click="openEdit(row)">
             编辑
           </el-button>
+          <el-button v-permission="'sys:role:grant'" size="small" @click="openCopy(row)">
+            复制
+          </el-button>
           <el-button
             v-permission="'sys:role:grant'"
             size="small"
@@ -188,6 +222,12 @@
         </el-form-item>
         <el-form-item label="描述">
           <el-input v-model="form.description" type="textarea" :rows="3" placeholder="可选" />
+        </el-form-item>
+        <el-form-item v-if="!isEdit && canGrant" label="复制自">
+          <el-select v-model="form.copyFromRoleId" style="width: 100%">
+            <el-option :value="0" label="不复制（创建空白角色）" />
+            <el-option v-for="role in roles" :key="role.id" :value="role.id" :label="role.name" />
+          </el-select>
         </el-form-item>
       </el-form>
       <template #footer>

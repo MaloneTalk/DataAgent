@@ -15,25 +15,22 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.model.po;
+package io.github.malonetalk.mapper;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@Data
-@EqualsAndHashCode(callSuper = true)
-@TableName(
-        value = "role_table_permission",
-        autoResultMap = true,
-        excludeProperty = {"creatorId", "updaterId", "updateTime", "isDeleted"})
-public class RoleTablePermission extends BasePo {
-    @TableId(type = IdType.AUTO)
-    private Integer id;
+import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import java.lang.reflect.Modifier;
+import org.junit.jupiter.api.Test;
 
-    private Integer roleId;
-    private Integer datasourceId;
-    private String tableName;
+/** 保护 AGENTS.md 约定的 wrapper 删除审计例外，防止被按原子性规则误删。 */
+class AuditableMapperContractTest {
+
+    @Test
+    void keepsAuditedWrapperDeleteOverride() throws NoSuchMethodException {
+        var method = AuditableMapper.class.getDeclaredMethod("delete", Wrapper.class);
+        assertTrue(
+                Modifier.isPublic(method.getModifiers()) && method.isDefault(),
+                "AuditableMapper#delete(Wrapper) must remain a default override for audit fill");
+    }
 }

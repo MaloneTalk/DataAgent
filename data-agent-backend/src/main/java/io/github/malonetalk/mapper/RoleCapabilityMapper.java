@@ -17,21 +17,26 @@
  */
 package io.github.malonetalk.mapper;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import io.github.malonetalk.model.po.RoleCapabilityPo;
 import java.util.List;
-import org.apache.ibatis.annotations.Delete;
-import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.annotations.Select;
 
 @Mapper
-public interface RoleCapabilityMapper {
-    @Select("SELECT permission_code FROM sys_role_permission WHERE role_id = #{roleId}")
-    List<String> selectCodes(Integer roleId);
+public interface RoleCapabilityMapper extends AuditableMapper<RoleCapabilityPo> {
 
-    @Delete("DELETE FROM sys_role_permission WHERE role_id = #{roleId}")
-    int deleteByRoleId(Integer roleId);
+    default List<String> selectCodes(Integer roleId) {
+        return selectList(
+                        Wrappers.<RoleCapabilityPo>lambdaQuery()
+                                .select(RoleCapabilityPo::getPermissionCode)
+                                .eq(RoleCapabilityPo::getRoleId, roleId)
+                                .orderByAsc(RoleCapabilityPo::getPermissionCode))
+                .stream()
+                .map(RoleCapabilityPo::getPermissionCode)
+                .toList();
+    }
 
-    @Insert("INSERT INTO sys_role_permission(role_id, permission_code) VALUES(#{roleId}, #{code})")
-    int insert(@Param("roleId") Integer roleId, @Param("code") String code);
+    default void deleteByRoleId(Integer roleId) {
+        delete(Wrappers.<RoleCapabilityPo>lambdaQuery().eq(RoleCapabilityPo::getRoleId, roleId));
+    }
 }

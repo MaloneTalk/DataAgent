@@ -18,50 +18,60 @@
 package io.github.malonetalk.mapper;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import io.github.malonetalk.model.po.RoleHiddenColumn;
+import io.github.malonetalk.model.po.RoleHiddenColumnPo;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
 
 @Mapper
-public interface RoleHiddenColumnMapper extends AuditableMapper<RoleHiddenColumn> {
+public interface RoleHiddenColumnMapper extends AuditableMapper<RoleHiddenColumnPo> {
 
-    int insertColumns(@Param("columns") List<RoleHiddenColumn> columns);
+    default List<RoleHiddenColumnPo> selectByRoleId(Integer roleId) {
+        return selectList(
+                Wrappers.<RoleHiddenColumnPo>lambdaQuery()
+                        .eq(RoleHiddenColumnPo::getRoleId, roleId)
+                        .orderByAsc(
+                                RoleHiddenColumnPo::getDatasourceId,
+                                RoleHiddenColumnPo::getTableName,
+                                RoleHiddenColumnPo::getColumnName));
+    }
 
     default int deleteByRoleAndDatasource(Integer roleId, Integer datasourceId) {
         return delete(
-                Wrappers.<RoleHiddenColumn>lambdaQuery()
-                        .eq(RoleHiddenColumn::getRoleId, roleId)
-                        .eq(RoleHiddenColumn::getDatasourceId, datasourceId));
+                Wrappers.<RoleHiddenColumnPo>lambdaQuery()
+                        .eq(RoleHiddenColumnPo::getRoleId, roleId)
+                        .eq(RoleHiddenColumnPo::getDatasourceId, datasourceId));
     }
 
     default int deleteByRoleDatasourceAndTable(
             Integer roleId, Integer datasourceId, String tableName) {
         return delete(
-                Wrappers.<RoleHiddenColumn>lambdaQuery()
-                        .eq(RoleHiddenColumn::getRoleId, roleId)
-                        .eq(RoleHiddenColumn::getDatasourceId, datasourceId)
-                        .eq(RoleHiddenColumn::getTableName, tableName));
+                Wrappers.<RoleHiddenColumnPo>lambdaQuery()
+                        .eq(RoleHiddenColumnPo::getRoleId, roleId)
+                        .eq(RoleHiddenColumnPo::getDatasourceId, datasourceId)
+                        .eq(RoleHiddenColumnPo::getTableName, tableName));
     }
 
-    default List<RoleHiddenColumn> selectByRoleAndDatasource(Integer roleId, Integer datasourceId) {
+    default List<RoleHiddenColumnPo> selectByRoleAndDatasource(
+            Integer roleId, Integer datasourceId) {
         return selectList(
-                Wrappers.<RoleHiddenColumn>lambdaQuery()
-                        .eq(RoleHiddenColumn::getRoleId, roleId)
-                        .eq(RoleHiddenColumn::getDatasourceId, datasourceId)
+                Wrappers.<RoleHiddenColumnPo>lambdaQuery()
+                        .eq(RoleHiddenColumnPo::getRoleId, roleId)
+                        .eq(RoleHiddenColumnPo::getDatasourceId, datasourceId)
                         .orderByAsc(
-                                RoleHiddenColumn::getTableName, RoleHiddenColumn::getColumnName));
+                                RoleHiddenColumnPo::getTableName,
+                                RoleHiddenColumnPo::getColumnName));
     }
 
     default int deleteByRoleId(Integer roleId) {
         return delete(
-                Wrappers.<RoleHiddenColumn>lambdaQuery().eq(RoleHiddenColumn::getRoleId, roleId));
+                Wrappers.<RoleHiddenColumnPo>lambdaQuery()
+                        .eq(RoleHiddenColumnPo::getRoleId, roleId));
     }
 
     default int deleteImportedTable(Integer datasourceId, String tableName) {
         return delete(
-                Wrappers.<RoleHiddenColumn>lambdaQuery()
-                        .eq(RoleHiddenColumn::getDatasourceId, datasourceId)
-                        .eq(RoleHiddenColumn::getTableName, tableName));
+                Wrappers.<RoleHiddenColumnPo>lambdaQuery()
+                        .eq(RoleHiddenColumnPo::getDatasourceId, datasourceId)
+                        .eq(RoleHiddenColumnPo::getTableName, tableName));
     }
 }

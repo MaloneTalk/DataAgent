@@ -18,14 +18,18 @@
 package io.github.malonetalk.service.permission.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import io.github.malonetalk.annotation.OperationLog;
+import io.github.malonetalk.annotation.RequirePermission;
+import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.SysRoleMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.model.bo.RoleBo;
+import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.RoleConverter;
 import io.github.malonetalk.model.dto.RoleRequest;
-import io.github.malonetalk.model.po.SysRole;
+import io.github.malonetalk.model.po.SysRolePo;
 import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.service.permission.RolePermissionService;
 import io.github.malonetalk.service.permission.SysRoleService;
@@ -52,19 +56,33 @@ public class SysRoleServiceImpl implements SysRoleService {
     @Override
     public RoleBo create(RoleRequest request) {
         checkNameConflict(request.name(), null);
-        LocalDateTime now = LocalDateTime.now();
-        SysRole role = new SysRole();
-        role.setName(request.name());
-        role.setDescription(request.description());
-        role.setCreateTime(now);
-        role.setUpdateTime(now);
+        SysRolePo role = roleConverter.toPo(request, LocalDateTime.now());
         sysRoleMapper.insert(role);
+        return roleConverter.toResponse(role);
+    }
+
+    @Transactional
+    @Override
+    @RequirePermission(
+            value = {PermissionEnum.SYS_ROLE_CREATE, PermissionEnum.SYS_ROLE_GRANT},
+            userId = "#actor.userId()")
+    @OperationLog(value = "role.copy", userId = "#actor.userId()", resourceId = "#result.id()")
+    public RoleBo copy(UserContextBo actor, Integer sourceRoleId, RoleRequest request) {
+        checkNameConflict(request.name(), null);
+        if (sysRoleMapper.lockById(sourceRoleId) == null) {
+            throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
+                    .message("角色不存在")
+                    .toException();
+        }
+        SysRolePo role = roleConverter.toPo(request, LocalDateTime.now());
+        sysRoleMapper.insert(role);
+        permissions.copyGrants(actor, sourceRoleId, role.getId());
         return roleConverter.toResponse(role);
     }
 
     @Override
     public RoleBo update(Integer id, RoleRequest request) {
-        SysRole role = requireRole(id);
+        SysRolePo role = requireRole(id);
         checkNameConflict(request.name(), id);
         role.setName(request.name());
         role.setDescription(request.description());
@@ -91,8 +109,8 @@ public class SysRoleServiceImpl implements SysRoleService {
     }
 
     private void checkNameConflict(String name, Integer excludeId) {
-        List<SysRole> all = sysRoleMapper.selectAll();
-        for (SysRole role : all) {
+        List<SysRolePo> all = sysRoleMapper.selectAll();
+        for (SysRolePo role : all) {
             if (role.getName().equals(name) && !role.getId().equals(excludeId)) {
                 throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
                         .message("角色名 '" + name + "' 已存在")
@@ -101,8 +119,8 @@ public class SysRoleServiceImpl implements SysRoleService {
         }
     }
 
-    private SysRole requireRole(Integer id) {
-        SysRole role = sysRoleMapper.selectById(id);
+    private SysRolePo requireRole(Integer id) {
+        SysRolePo role = sysRoleMapper.selectById(id);
         if (role == null) {
             throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
                     .message("角色不存在")
