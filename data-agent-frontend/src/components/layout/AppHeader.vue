@@ -21,45 +21,65 @@
     BulbFilled,
     BulbOutlined,
     GithubOutlined,
+    GlobalOutlined,
     InfoCircleOutlined,
     KeyOutlined,
     LogoutOutlined,
   } from '@ant-design/icons-vue';
   import { ElMessageBox } from 'element-plus';
   import { useRouter } from 'vue-router';
+  import { useI18n } from 'vue-i18n';
   import { fetchVersion } from '@/api/version';
+  import { LOCALE_OPTIONS, type AppLocale } from '@/i18n/locales';
+  import { useLocaleStore } from '@/stores/locale';
   import { useThemeStore } from '@/stores/theme';
   import { useUserStore } from '@/stores/user';
   import { APP_VERSION } from '@/utils/appVersion';
 
   withDefaults(defineProps<{ showAccount?: boolean }>(), { showAccount: true });
 
+  const { t } = useI18n();
   const themeStore = useThemeStore();
+  const localeStore = useLocaleStore();
   const userStore = useUserStore();
   const router = useRouter();
   const frontendVersion = APP_VERSION;
-  const backendVersion = ref('获取中');
+  const backendVersion = ref('');
+  const backendVersionFailed = ref(false);
 
   onMounted(async () => {
     try {
       const result = await fetchVersion();
       backendVersion.value = result.version;
     } catch {
-      backendVersion.value = '未知';
+      backendVersionFailed.value = true;
     }
   });
-  const themeToggleLabel = computed(() =>
-    themeStore.mode === 'light' ? '切换到深色模式' : '切换到浅色模式',
+  const backendVersionText = computed(
+    () =>
+      backendVersion.value ||
+      (backendVersionFailed.value ? t('common.unknown') : t('layout.header.fetching')),
   );
-  const themeToggleText = computed(() => (themeStore.mode === 'light' ? '深色模式' : '浅色模式'));
+  const themeToggleLabel = computed(() =>
+    themeStore.mode === 'light'
+      ? t('layout.header.switchThemeToDark')
+      : t('layout.header.switchThemeToLight'),
+  );
+  const themeToggleText = computed(() =>
+    themeStore.mode === 'light' ? t('layout.header.darkMode') : t('layout.header.lightMode'),
+  );
 
   async function onLogout() {
     try {
-      await ElMessageBox.confirm('确定要退出登录吗？', '提示', {
-        confirmButtonText: '登出',
-        cancelButtonText: '取消',
-        type: 'warning',
-      });
+      await ElMessageBox.confirm(
+        t('layout.header.logoutConfirmMessage'),
+        t('layout.header.logoutConfirmTitle'),
+        {
+          confirmButtonText: t('layout.header.logoutConfirmButton'),
+          cancelButtonText: t('layout.header.cancelButton'),
+          type: 'warning',
+        },
+      );
     } catch {
       return;
     }
@@ -70,19 +90,46 @@
   function onOpenTokens() {
     router.push('/settings/tokens');
   }
+
+  function onLocaleChange(locale: AppLocale) {
+    localeStore.setLocale(locale);
+  }
 </script>
 
 <template>
   <header class="app-header">
     <div class="header-left">
       <div class="logo">
-        <span class="logo-text">Data Agent</span>
+        <span class="logo-text">{{ t('layout.brand') }}</span>
       </div>
     </div>
     <div class="header-right">
       <span v-if="showAccount && userStore.userInfo" class="user-name">
         {{ userStore.userInfo.displayName }}
       </span>
+      <el-dropdown trigger="click" @command="onLocaleChange">
+        <button
+          class="theme-toggle"
+          type="button"
+          :title="t('layout.header.languageTitle')"
+          :aria-label="t('layout.header.languageTitle')"
+        >
+          <GlobalOutlined class="btn-icon" />
+          <span class="btn-label">{{ t('layout.header.language') }}</span>
+        </button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item
+              v-for="option in LOCALE_OPTIONS"
+              :key="option.value"
+              :command="option.value"
+              :disabled="option.value === localeStore.locale"
+            >
+              {{ option.label }}
+            </el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
       <button
         class="theme-toggle"
         type="button"
@@ -98,27 +145,27 @@
         v-if="showAccount"
         v-permission="'access:pat:manage'"
         class="logout-btn"
-        title="API 访问令牌"
+        :title="t('layout.header.tokensTitle')"
         @click="onOpenTokens"
       >
         <KeyOutlined class="btn-icon" />
-        <span class="btn-label">访问令牌</span>
+        <span class="btn-label">{{ t('layout.header.tokens') }}</span>
       </button>
       <el-popover placement="bottom-end" trigger="click" :width="280">
         <template #reference>
-          <button class="logout-btn" title="查看版本信息">
+          <button class="logout-btn" :title="t('layout.header.versionTitle')">
             <InfoCircleOutlined class="btn-icon" />
-            <span class="btn-label">版本</span>
+            <span class="btn-label">{{ t('layout.header.version') }}</span>
           </button>
         </template>
         <div class="version-popover">
           <div class="version-row">
-            <span class="version-label">前端版本</span>
+            <span class="version-label">{{ t('layout.header.frontendVersion') }}</span>
             <span class="version-value">{{ frontendVersion }}</span>
           </div>
           <div class="version-row">
-            <span class="version-label">后端版本</span>
-            <span class="version-value">{{ backendVersion }}</span>
+            <span class="version-label">{{ t('layout.header.backendVersion') }}</span>
+            <span class="version-value">{{ backendVersionText }}</span>
           </div>
         </div>
       </el-popover>
@@ -127,14 +174,19 @@
         href="https://github.com/MaloneTalk/DataAgent"
         target="_blank"
         rel="noopener noreferrer"
-        title="GitHub 仓库"
+        :title="t('layout.header.githubTitle')"
       >
         <GithubOutlined class="btn-icon" />
-        <span class="btn-label">GitHub</span>
+        <span class="btn-label">{{ t('layout.header.github') }}</span>
       </a>
-      <button v-if="showAccount" class="logout-btn" title="登出" @click="onLogout">
+      <button
+        v-if="showAccount"
+        class="logout-btn"
+        :title="t('layout.header.logoutTitle')"
+        @click="onLogout"
+      >
         <LogoutOutlined class="btn-icon" />
-        <span class="btn-label">登出</span>
+        <span class="btn-label">{{ t('layout.header.logout') }}</span>
       </button>
     </div>
   </header>

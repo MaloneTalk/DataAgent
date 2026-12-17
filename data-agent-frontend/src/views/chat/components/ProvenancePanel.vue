@@ -16,67 +16,97 @@
  -->
 <script setup lang="ts">
   import { CopyDocument } from '@element-plus/icons-vue';
+  import { useI18n } from 'vue-i18n';
   import type { AnswerProvenance } from '@/api/agent';
 
   defineProps<{ provenance: AnswerProvenance }>();
+  const { t } = useI18n();
 
   function copy(text: string) {
     navigator.clipboard.writeText(text).catch(() => undefined);
+  }
+
+  function columnsText(columns: AnswerProvenance['tables'][number]['columns']): string {
+    const text = columns
+      .map(column =>
+        column.description
+          ? t('chat.provenance.columnWithDescription', {
+              name: column.name,
+              description: column.description,
+            })
+          : column.name,
+      )
+      .join(t('chat.provenance.columnSeparator'));
+    return text || t('chat.provenance.columnsUnknown');
   }
 </script>
 
 <template>
   <div class="provenance-panel">
     <div class="provenance-panel__summary">
-      数据证据 · {{ provenance.sqlExecutions.filter(s => s.status === 'SUCCESS').length }} 次查询 ·
-      {{ provenance.status === 'COMPLETE' ? '完整记录' : '部分记录' }}
+      {{
+        t('chat.provenance.summary', {
+          count: provenance.sqlExecutions.filter(s => s.status === 'SUCCESS').length,
+          status:
+            provenance.status === 'COMPLETE'
+              ? t('chat.provenance.complete')
+              : t('chat.provenance.partial'),
+        })
+      }}
     </div>
     <div class="provenance-panel__body">
       <section>
-        <h4>1. 数据源</h4>
-        <p v-if="!provenance.datasources.length">本次回答未执行数据查询</p>
+        <h4>{{ t('chat.provenance.sectionDatasource') }}</h4>
+        <p v-if="!provenance.datasources.length">{{ t('chat.provenance.noQueries') }}</p>
         <p v-for="source in provenance.datasources" :key="source.id">
-          {{ source.name || source.id }} · {{ source.databaseName || '未命名数据库' }}
+          {{ source.name || source.id }} ·
+          {{ source.databaseName || t('chat.provenance.unnamedDatabase') }}
         </p>
       </section>
 
       <section>
-        <h4>2. 领域、表或视图、字段</h4>
-        <p v-if="!provenance.tables.length">无已确认的来源对象</p>
+        <h4>{{ t('chat.provenance.sectionObjects') }}</h4>
+        <p v-if="!provenance.tables.length">{{ t('chat.provenance.noObjects') }}</p>
         <div v-for="table in provenance.tables" :key="table.name" class="provenance-panel__item">
-          <strong>{{ table.domain || '未分配领域' }} / {{ table.name }}</strong>
+          <strong>
+            {{ table.domain || t('chat.provenance.unassignedDomain') }} / {{ table.name }}
+          </strong>
           <el-tag v-if="table.objectType" size="small">
-            {{ table.objectType === 'VIEW' ? '普通视图' : '表' }}
+            {{
+              table.objectType === 'VIEW' ? t('chat.provenance.view') : t('chat.provenance.table')
+            }}
           </el-tag>
           <span v-if="table.description">· {{ table.description }}</span>
           <div class="provenance-panel__muted">
-            字段：{{
-              table.columns
-                .map(c => (c.description ? `${c.name}（${c.description}）` : c.name))
-                .join('、') || '未能精确识别'
-            }}
+            {{ t('chat.provenance.columns', { columns: columnsText(table.columns) }) }}
           </div>
         </div>
       </section>
 
       <section>
-        <h4>3. 执行的 SQL</h4>
-        <p v-if="!provenance.sqlExecutions.length">无</p>
+        <h4>{{ t('chat.provenance.sectionSql') }}</h4>
+        <p v-if="!provenance.sqlExecutions.length">{{ t('common.none') }}</p>
         <div
           v-for="sql in provenance.sqlExecutions"
           :key="sql.callId"
           class="provenance-panel__item"
         >
           <div>
-            {{ sql.status === 'SUCCESS' ? '成功' : '未确认成功' }}
+            {{
+              sql.status === 'SUCCESS'
+                ? t('chat.provenance.sqlSuccess')
+                : t('chat.provenance.sqlUnconfirmed')
+            }}
             <span class="provenance-panel__muted">· {{ sql.callId }}</span>
-            <span v-if="sql.returnedRows !== null">· 返回 {{ sql.returnedRows }} 行</span>
-            <span v-if="sql.truncated">· 结果已截断</span>
+            <span v-if="sql.returnedRows !== null">
+              {{ t('chat.provenance.returnedRows', { count: sql.returnedRows }) }}
+            </span>
+            <span v-if="sql.truncated">{{ t('chat.provenance.truncated') }}</span>
             <button
               type="button"
               class="provenance-panel__copy"
-              title="复制 SQL"
-              aria-label="复制 SQL"
+              :title="t('chat.provenance.copySql')"
+              :aria-label="t('chat.provenance.copySql')"
               @click="copy(sql.sql)"
             >
               <el-icon><CopyDocument /></el-icon>
@@ -87,13 +117,13 @@
             v-if="sql.executedSql && sql.executedSql !== sql.sql"
             class="provenance-panel__executed"
           >
-            <summary>实际执行 SQL</summary>
+            <summary>{{ t('chat.provenance.executedSql') }}</summary>
             <div class="provenance-panel__executed-body">
               <button
                 type="button"
                 class="provenance-panel__copy"
-                title="复制 SQL"
-                aria-label="复制 SQL"
+                :title="t('chat.provenance.copySql')"
+                :aria-label="t('chat.provenance.copySql')"
                 @click="copy(sql.executedSql || '')"
               >
                 <el-icon><CopyDocument /></el-icon>
@@ -105,30 +135,36 @@
       </section>
 
       <section>
-        <h4>4. 查询到的指标口径</h4>
-        <p v-if="!provenance.metricReferences.length">无</p>
+        <h4>{{ t('chat.provenance.sectionMetrics') }}</h4>
+        <p v-if="!provenance.metricReferences.length">{{ t('common.none') }}</p>
         <p v-for="metric in provenance.metricReferences" :key="metric.key">
           {{ metric.name }}（{{ metric.key }}）
           <span v-if="metric.measureExpr">· {{ metric.measureExpr }}</span>
-          <span v-if="metric.filters">· 过滤：{{ metric.filters }}</span>
+          <span v-if="metric.filters">
+            {{ t('chat.provenance.filters', { filters: metric.filters }) }}
+          </span>
         </p>
       </section>
 
       <section>
-        <h4>5. Python 计算</h4>
-        <p v-if="!provenance.pythonExecutions.length">无</p>
+        <h4>{{ t('chat.provenance.sectionPython') }}</h4>
+        <p v-if="!provenance.pythonExecutions.length">{{ t('common.none') }}</p>
         <div
           v-for="python in provenance.pythonExecutions"
           :key="python.callId"
           class="provenance-panel__item"
         >
           <div>
-            {{ python.status === 'SUCCESS' ? '成功' : '未成功' }}
+            {{
+              python.status === 'SUCCESS'
+                ? t('chat.provenance.pythonSuccess')
+                : t('chat.provenance.pythonUnconfirmed')
+            }}
             <button
               type="button"
               class="provenance-panel__copy"
-              title="复制 Python"
-              aria-label="复制 Python"
+              :title="t('chat.provenance.copyPython')"
+              :aria-label="t('chat.provenance.copyPython')"
               @click="copy(python.code)"
             >
               <el-icon><CopyDocument /></el-icon>

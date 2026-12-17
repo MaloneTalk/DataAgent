@@ -21,20 +21,20 @@
  * 新增交互表单只需在此注册表加一条配置，无需修改 TracePanel / useAgentChat。
  */
 export interface InteractiveToolDef {
-  /** tool_call 步骤的标签，如 "向用户提问" */
-  label: string;
+  /** tool_call 步骤的 i18n key */
+  labelKey: string;
   /** 从 toolCall.input 中取展示文本的字段名 */
   questionField: string;
-  /** tool_result 步骤的标签，如 "用户回答" */
-  resultLabel: string;
+  /** tool_result 步骤的 i18n key */
+  resultLabelKey: string;
 }
 
 /** 所有交互工具的注册表，key 为工具名（与后端 @Tool.name 一致） */
 export const INTERACTIVE_TOOLS: Record<string, InteractiveToolDef> = {
   ask_user: {
-    label: '向用户提问',
+    labelKey: 'chat.interactiveAsk',
     questionField: 'question',
-    resultLabel: '用户回答',
+    resultLabelKey: 'chat.interactiveAnswer',
   },
 };
 

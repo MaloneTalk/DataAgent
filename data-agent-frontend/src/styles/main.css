@@ -79,12 +79,15 @@ textarea {
 
 .search-bar {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 12px;
   margin-bottom: 20px;
 }
 
 .table-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 12px;
@@ -93,6 +96,7 @@ textarea {
 
 .section-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   align-items: flex-start;
   gap: 16px;
@@ -101,8 +105,34 @@ textarea {
 
 .section-header-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+}
+
+.el-table .cell:has(> .el-button) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.el-table .cell:has(> .el-button) .el-button + .el-button {
+  margin-left: 0;
+}
+
+.el-table td.is-center > .cell:has(> .el-button) {
+  justify-content: center;
+}
+
+.el-table td.is-right > .cell:has(> .el-button) {
+  justify-content: flex-end;
+}
+
+.el-button,
+.el-tag,
+.el-form-item__label {
+  white-space: nowrap;
 }
 
 .semantic-table {

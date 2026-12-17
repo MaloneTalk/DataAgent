@@ -22,7 +22,9 @@
   import * as sysUserApi from '@/api/sysUser';
   import type { UserResponse } from '@/api/sysUser';
   import { useUserStore } from '@/stores/user';
+  import { useI18n } from 'vue-i18n';
 
+  const { t } = useI18n();
   const userStore = useUserStore();
 
   // ── Reset password dialog ──
@@ -44,7 +46,7 @@
 
   const validateConfirm = (_rule: unknown, value: string, cb: (err?: Error) => void) => {
     if (value !== pwdForm.newPassword) {
-      cb(new Error('两次输入的密码不一致'));
+      cb(new Error(t('system.user.passwordMismatch')));
     } else {
       cb();
     }
@@ -58,7 +60,7 @@
       const valid = await pwdFormRef.value.validate().catch(() => false);
       if (!valid) return;
       await sysUserApi.resetPassword(pwdUserId.value, pwdForm.newPassword);
-      ElMessage.success('密码已重置');
+      ElMessage.success(t('system.user.passwordResetSuccess'));
       pwdVisible.value = false;
     } catch {
       // toast handled by api layer
@@ -73,8 +75,8 @@
 <template>
   <el-dialog
     v-model="pwdVisible"
-    :title="`重置密码 - ${pwdUsername}`"
-    width="380px"
+    :title="t('system.user.resetTitle', { username: pwdUsername })"
+    width="420px"
     :close-on-click-modal="false"
     :close-on-press-escape="!pwdSaving"
     :show-close="!pwdSaving"
@@ -83,29 +85,29 @@
       :disabled="pwdSaving"
       ref="pwdFormRef"
       :model="pwdForm"
-      label-width="80px"
+      label-width="auto"
       @submit.prevent="onSubmitReset"
     >
       <el-form-item
-        label="新密码"
+        :label="t('system.user.newPassword')"
         prop="newPassword"
         :rules="[
-          { required: true, message: '请输入新密码', trigger: 'blur' },
-          { min: 6, max: 64, message: '长度 6-64', trigger: 'blur' },
+          { required: true, message: t('system.user.newPasswordRequired'), trigger: 'blur' },
+          { min: 6, max: 64, message: t('system.user.passwordLength'), trigger: 'blur' },
         ]"
       >
         <el-input
           v-model="pwdForm.newPassword"
           type="password"
           show-password
-          placeholder="6-64 位"
+          :placeholder="t('system.user.passwordPlaceholder')"
         />
       </el-form-item>
       <el-form-item
-        label="确认密码"
+        :label="t('system.user.confirmPassword')"
         prop="confirmPassword"
         :rules="[
-          { required: true, message: '请确认新密码', trigger: 'blur' },
+          { required: true, message: t('system.user.confirmPasswordRequired'), trigger: 'blur' },
           { validator: validateConfirm, trigger: 'blur' },
         ]"
       >
@@ -113,13 +115,17 @@
           v-model="pwdForm.confirmPassword"
           type="password"
           show-password
-          placeholder="再次输入新密码"
+          :placeholder="t('system.user.confirmPasswordPlaceholder')"
         />
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button :disabled="pwdSaving" @click="pwdVisible = false">取消</el-button>
-      <el-button type="primary" :loading="pwdSaving" @click="onSubmitReset">确定</el-button>
+      <el-button :disabled="pwdSaving" @click="pwdVisible = false">
+        {{ t('common.cancel') }}
+      </el-button>
+      <el-button type="primary" :loading="pwdSaving" @click="onSubmitReset">
+        {{ t('common.confirm') }}
+      </el-button>
     </template>
   </el-dialog>
 </template>

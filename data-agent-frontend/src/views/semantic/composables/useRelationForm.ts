@@ -18,6 +18,7 @@
 import { computed, reactive, ref, type Ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { useFieldErrors } from '@/composables/useFieldErrors';
+import { translate } from '@/i18n';
 import {
   createLogicalRelation,
   deleteLogicalRelation,
@@ -106,7 +107,7 @@ export function useRelationForm(options: RelationFormOptions) {
   function handleDragCreateRelation(payload: RelationDragCreatePayload) {
     clearRelationFieldErrors();
     if (payload.sourceTableName === payload.targetTableName) {
-      ElMessage.warning('不能把关系拖回同一张表');
+      ElMessage.warning(translate('semantic.relation.sameTableDrag'));
       return;
     }
     Object.assign(relationForm, {
@@ -125,11 +126,11 @@ export function useRelationForm(options: RelationFormOptions) {
   function handleEditRelation(relation: LogicalTableRelationResponse) {
     clearRelationFieldErrors();
     if (relation.source === 'physical') {
-      ElMessage.warning('物理外键仅展示，不支持直接编辑');
+      ElMessage.warning(translate('semantic.relation.physicalEditNotSupported'));
       return;
     }
     if (typeof relation.id !== 'number') {
-      ElMessage.error('当前逻辑外键缺少有效标识，无法编辑');
+      ElMessage.error(translate('semantic.relation.missingIdEdit'));
       return;
     }
     selectedRelation.value = relation;
@@ -149,15 +150,15 @@ export function useRelationForm(options: RelationFormOptions) {
     clearRelationFieldErrors();
     if (typeof selectedDatasourceId.value !== 'number') return;
     if (relationForm.sourceTableName === relationForm.targetTableName) {
-      ElMessage.warning('源表和目标表不能相同');
+      ElMessage.warning(translate('semantic.relation.sameTable'));
       return;
     }
     if (relationForm.sourceColumnNames.length !== relationForm.targetColumnNames.length) {
-      ElMessage.warning('源列与目标列数量必须一致');
+      ElMessage.warning(translate('semantic.relation.columnCountMismatch'));
       return;
     }
     if (!relationForm.relationType) {
-      ElMessage.warning('请选择关系方式');
+      ElMessage.warning(translate('semantic.relation.relationTypeRequired'));
       return;
     }
 
@@ -175,14 +176,14 @@ export function useRelationForm(options: RelationFormOptions) {
       if (selectedRelation.value) {
         const relationId = selectedRelation.value.id;
         if (typeof relationId !== 'number') {
-          ElMessage.error('当前逻辑外键缺少有效标识，无法更新');
+          ElMessage.error(translate('semantic.relation.missingIdUpdate'));
           return;
         }
         await updateLogicalRelation(relationForm.sourceTableName, { ...payload, relationId });
-        ElMessage.success('逻辑外键已更新');
+        ElMessage.success(translate('semantic.relation.updated'));
       } else {
         await createLogicalRelation(relationForm.sourceTableName, payload);
-        ElMessage.success('逻辑外键已创建');
+        ElMessage.success(translate('semantic.relation.created'));
       }
       relationDialogVisible.value = false;
       resetRelationForm();
@@ -197,21 +198,28 @@ export function useRelationForm(options: RelationFormOptions) {
   async function handleDeleteRelation(relation: LogicalTableRelationResponse) {
     const datasourceId = selectedDatasourceId.value;
     if (relation.source === 'physical') {
-      ElMessage.warning('物理外键仅展示，不支持删除');
+      ElMessage.warning(translate('semantic.relation.physicalDeleteNotSupported'));
       return;
     }
     if (typeof relation.id !== 'number' || typeof datasourceId !== 'number') {
-      ElMessage.error('当前逻辑外键缺少有效标识，无法删除');
+      ElMessage.error(translate('semantic.relation.missingIdDelete'));
       return;
     }
     try {
       await ElMessageBox.confirm(
-        `确定要删除逻辑外键 ${relation.sourceTableName} -> ${relation.targetTableName} 吗？`,
-        '提示',
-        { type: 'warning', confirmButtonText: '确定', cancelButtonText: '取消' },
+        translate('semantic.relation.deleteConfirm', {
+          source: relation.sourceTableName,
+          target: relation.targetTableName,
+        }),
+        translate('common.tip'),
+        {
+          type: 'warning',
+          confirmButtonText: translate('common.confirm'),
+          cancelButtonText: translate('common.cancel'),
+        },
       );
       await deleteLogicalRelation(datasourceId, relation.sourceTableName, relation.id);
-      ElMessage.success('逻辑外键已删除');
+      ElMessage.success(translate('semantic.relation.deleted'));
       if (datasourceId !== selectedDatasourceId.value) return;
       await loadRelationData();
     } catch {
@@ -225,11 +233,11 @@ export function useRelationForm(options: RelationFormOptions) {
   ) {
     const datasourceId = selectedDatasourceId.value;
     if (relation.source === 'physical') {
-      ElMessage.warning('物理外键始终由数据库结构决定，不能在这里启停');
+      ElMessage.warning(translate('semantic.relation.physicalToggleNotSupported'));
       return;
     }
     if (typeof relation.id !== 'number' || typeof datasourceId !== 'number') {
-      ElMessage.error('当前逻辑外键缺少有效标识，无法更新状态');
+      ElMessage.error(translate('semantic.relation.missingIdToggle'));
       return;
     }
     await updateLogicalRelationEnabled(relation.sourceTableName, {
@@ -237,7 +245,11 @@ export function useRelationForm(options: RelationFormOptions) {
       relationId: relation.id,
       enabled: value,
     });
-    ElMessage.success(value ? '逻辑外键已启用' : '逻辑外键已禁用');
+    ElMessage.success(
+      value
+        ? translate('semantic.relation.enabledSuccess')
+        : translate('semantic.relation.disabledSuccess'),
+    );
     if (datasourceId !== selectedDatasourceId.value) return;
     await loadRelationData();
   }

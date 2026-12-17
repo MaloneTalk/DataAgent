@@ -16,6 +16,7 @@
  */
 
 import { onScopeDispose, reactive, ref, shallowRef } from 'vue';
+import { translate } from '@/i18n';
 
 interface Pagination {
   page: number;
@@ -53,7 +54,7 @@ export function usePagedList<T, Result extends PageResult<T> = PageResult<T>>(
     } catch (err) {
       if (currentRequestId !== requestId) return;
       if (!options.preserveRows) page.total = 0;
-      error.value = err instanceof Error ? err.message : '加载失败';
+      error.value = err instanceof Error ? err.message : translate('errors.loadFailed');
     } finally {
       if (currentRequestId === requestId) loading.value = false;
     }

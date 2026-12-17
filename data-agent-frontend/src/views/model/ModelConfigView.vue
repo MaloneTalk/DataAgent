@@ -17,10 +17,12 @@
 
 <script setup lang="ts">
   import { computed, ref } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { useUserStore } from '@/stores/user';
   import ModelConfigPanel from './components/ModelConfigPanel.vue';
   import ModelEndpointPanel from './components/ModelEndpointPanel.vue';
 
+  const { t } = useI18n();
   const userStore = useUserStore();
   const canChat = computed(() => userStore.hasPermission('analysis:chat:use'));
   const canReadShared = computed(() => userStore.hasPermission('sys:model:read'));
@@ -33,19 +35,19 @@
 <template>
   <div>
     <div class="page-header">
-      <h2 class="page-title">模型配置</h2>
+      <h2 class="page-title">{{ t('model.title') }}</h2>
     </div>
     <el-alert
       type="info"
       :closable="false"
       show-icon
-      title="API Key 仅保存在服务端，不会在列表或详情中返回"
-      description="模型接入地址由拥有全局模型配置权限的用户统一维护；普通用户添加私有模型时只能选择已启用的接入点，填写模型名称和 API Key。创建会话后模型不可切换。"
+      :title="t('model.tip.title')"
+      :description="t('model.tip.description')"
       class="model-tip"
     />
 
     <el-tabs v-model="activeTab">
-      <el-tab-pane v-if="canChat" label="我的模型" name="mine">
+      <el-tab-pane v-if="canChat" :label="t('model.tabs.mine')" name="mine">
         <ModelConfigPanel
           scope="mine"
           :active="activeTab === 'mine'"
@@ -54,7 +56,7 @@
           :can-test="canChat"
         />
       </el-tab-pane>
-      <el-tab-pane v-if="canReadShared" label="全局模型配置" name="shared">
+      <el-tab-pane v-if="canReadShared" :label="t('model.tabs.shared')" name="shared">
         <ModelConfigPanel
           scope="shared"
           :active="activeTab === 'shared'"
@@ -63,7 +65,7 @@
           :can-test="canUpdateShared"
         />
       </el-tab-pane>
-      <el-tab-pane v-if="canReadShared" label="模型接入点" name="endpoint">
+      <el-tab-pane v-if="canReadShared" :label="t('model.tabs.endpoint')" name="endpoint">
         <ModelEndpointPanel
           :active="activeTab === 'endpoint'"
           :can-update="canUpdateShared"

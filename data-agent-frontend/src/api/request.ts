@@ -17,6 +17,8 @@
 
 import axios from 'axios';
 import type { AxiosInstance, AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+import { translate } from '@/i18n';
+import { translateErrorCode } from '@/i18n/errorMessages';
 
 interface ApiResponse<T = unknown> {
   code: number;
@@ -100,7 +102,7 @@ service.interceptors.response.use(
     }
     const res = response.data;
     if (res.code !== 200) {
-      return Promise.reject(handleApiError(res, '请求失败'));
+      return Promise.reject(handleApiError(res, translate('errors.requestFailed')));
     }
     return response;
   },
@@ -114,7 +116,11 @@ service.interceptors.response.use(
       }
     }
     return Promise.reject(
-      handleApiError(body, error.message || '网络错误', error.response?.status),
+      handleApiError(
+        body,
+        error.message || translate('errors.networkError'),
+        error.response?.status,
+      ),
     );
   },
 );
@@ -126,8 +132,12 @@ export function handleApiError(
   status?: number,
 ): ApiError {
   const responseStatus = status ?? response?.code;
-  const message = responseStatus === 401 ? '登录已过期，请重新登录' : fallbackMessage;
-  const error = new ApiError(resolveMessage(response, message), {
+  const message = responseStatus === 401 ? translate('errors.sessionExpired') : fallbackMessage;
+  const resolvedMessage = resolveMessage(response, message);
+  const translatedMessage = isFieldValidationErrors(response?.data)
+    ? null
+    : translateErrorCode(response?.errorCode);
+  const error = new ApiError(translatedMessage ?? resolvedMessage, {
     code: response?.code ?? status,
     errorCode: response?.errorCode,
     hint: response?.hint,

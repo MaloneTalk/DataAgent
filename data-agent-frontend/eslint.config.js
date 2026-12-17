@@ -287,4 +287,26 @@ export default tseslint.config(
       'no-debugger': process.env.NODE_ENV === 'production' ? 'error' : 'off',
     },
   },
+
+  {
+    files: ['src/**/*.{ts,vue}'],
+    ignores: ['src/i18n/**', 'src/utils/chart/shared.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'Literal[value=/[\\u4e00-\\u9fff]/]',
+          message: '用户可见文案必须通过 i18n 管理，不要在源码中硬编码中文。',
+        },
+        {
+          selector: 'TemplateElement[value.raw=/[\\u4e00-\\u9fff]/]',
+          message: '用户可见文案必须通过 i18n 管理，不要在源码中硬编码中文。',
+        },
+        {
+          selector: 'VText[value=/[\\u4e00-\\u9fff]/]',
+          message: '用户可见文案必须通过 i18n 管理，不要在源码中硬编码中文。',
+        },
+      ],
+    },
+  },
 );

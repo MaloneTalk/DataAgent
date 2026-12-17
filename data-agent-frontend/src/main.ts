@@ -18,14 +18,16 @@
 import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 import ElementPlus, { ElMessage, ElMessageBox } from 'element-plus';
+import i18n, { translate } from './i18n';
+import { translateErrorCode } from './i18n/errorMessages';
 import { configureAuthHooks } from './api/request';
 import 'element-plus/dist/index.css';
 import 'element-plus/theme-chalk/dark/css-vars.css';
-import zhCn from 'element-plus/es/locale/lang/zh-cn';
 import router from './router';
 import { permission } from './directives/permission';
 import App from './App.vue';
 import { useUserStore } from './stores/user';
+import { useLocaleStore } from './stores/locale';
 import './styles/theme.css';
 import './styles/main.css';
 
@@ -37,6 +39,7 @@ app.directive('permission', permission);
 // 启动时从 localStorage 恢复登录态（路由守卫据此决定是否放行）。
 const userStore = useUserStore(pinia);
 userStore.restore();
+useLocaleStore(pinia);
 let schemaUpgradeAlertShown = false;
 configureAuthHooks({
   getToken: () => userStore.token || null,
@@ -51,19 +54,23 @@ configureAuthHooks({
     if (error.errorCode === 'SCHEMA_UPGRADE_REQUIRED') {
       if (schemaUpgradeAlertShown) return;
       schemaUpgradeAlertShown = true;
-      const content = error.hint || error.message;
-      void ElMessageBox.alert(content, '数据库需要升级', {
-        confirmButtonText: '知道了',
+      const content =
+        error.hint ||
+        translateErrorCode(error.errorCode) ||
+        translate('errors.schemaUpgradeContent');
+      void ElMessageBox.alert(content, translate('errors.schemaUpgradeTitle'), {
+        confirmButtonText: translate('errors.schemaUpgradeConfirm'),
         type: 'error',
       }).catch(() => {});
       return;
     }
-    ElMessage.error(error.message);
+    ElMessage.error(translateErrorCode(error.errorCode) ?? error.message);
   },
 });
 
+app.use(i18n);
 app.use(router);
-app.use(ElementPlus, { locale: zhCn });
+app.use(ElementPlus);
 
 window.addEventListener('permissions-changed', async () => {
   const store = useUserStore(pinia);

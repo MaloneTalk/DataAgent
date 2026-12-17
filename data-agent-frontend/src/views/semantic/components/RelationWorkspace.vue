@@ -17,6 +17,7 @@
 
 <script setup lang="ts">
   import { computed } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import type { LogicalTableRelationResponse } from '@/api/semantic';
   import { formatLogicalRelationType } from '../utils';
   import type { RelationDraftPreview, RelationDragCreatePayload, TableNodeLayout } from '../types';
@@ -34,6 +35,8 @@
     enabled: boolean;
     invalidReason: string | null;
   }
+
+  const { t, locale } = useI18n();
 
   const props = defineProps<{
     loading: boolean;
@@ -95,15 +98,24 @@
     onCreateRelation: payload => emit('drag-create-relation', payload),
   });
 
+  const formatRelationType = (value: Parameters<typeof formatLogicalRelationType>[0]) => {
+    void locale.value;
+    return formatLogicalRelationType(value);
+  };
+
   const relationEdges = computed<RelationEdge[]>(() =>
     props.relations.flatMap(relation => {
       const geometry = getRelationGeometry(relation, nodeMap.value);
       if (!geometry) return [];
 
-      const relationTypeLabel = formatLogicalRelationType(relation.relationType);
+      const relationTypeLabel = formatRelationType(relation.relationType);
       const typeLabel =
-        relation.sourceColumnNames.length > 1 ? '多列' + relationTypeLabel : relationTypeLabel;
-      const label = relation.invalidReason ? `失效 · ${typeLabel}` : typeLabel;
+        relation.sourceColumnNames.length > 1
+          ? t('semantic.relation.multiColumn', { type: relationTypeLabel })
+          : relationTypeLabel;
+      const label = relation.invalidReason
+        ? t('semantic.relation.invalidEdge', { type: typeLabel })
+        : typeLabel;
       return [
         {
           relationId: relation.id,
@@ -136,7 +148,7 @@
         @pointerup="handleCanvasPointerUp"
         @pointerleave="handleCanvasPointerUp"
       >
-        <div v-if="loading" class="canvas-empty">正在加载表结构...</div>
+        <div v-if="loading" class="canvas-empty">{{ t('semantic.relation.loading') }}</div>
         <div
           v-else
           class="relation-canvas"
@@ -224,7 +236,7 @@
                 text-anchor="middle"
                 class="edge-label draft-label"
               >
-                草稿关系
+                {{ t('semantic.relation.draftRelation') }}
               </text>
             </template>
 
@@ -242,7 +254,7 @@
                 text-anchor="middle"
                 class="edge-label drag-label"
               >
-                拖拽创建
+                {{ t('semantic.relation.dragCreate') }}
               </text>
             </template>
           </svg>
@@ -259,15 +271,21 @@
               <div>
                 <h4>{{ node.tableName }}</h4>
                 <p>
-                  {{ node.objectType === 'VIEW' ? '普通视图' : '表' }} ·
-                  {{ node.domain || '未设置业务域' }}
+                  {{
+                    node.objectType === 'VIEW'
+                      ? t('semantic.relation.view')
+                      : t('semantic.relation.table')
+                  }}
+                  · {{ node.domain || t('semantic.relation.noDomain') }}
                 </p>
               </div>
               <el-tag v-if="!node.operable" type="warning" size="small">
-                {{ node.invalidReason || '不可操作' }}
+                {{ node.invalidReason || t('semantic.relation.notOperable') }}
               </el-tag>
             </header>
-            <p class="relation-node-desc">{{ node.description || '暂无语义描述' }}</p>
+            <p class="relation-node-desc">
+              {{ node.description || t('semantic.relation.noDescription') }}
+            </p>
             <ul class="relation-node-columns">
               <li
                 v-for="column in node.columns"
@@ -298,18 +316,30 @@
         </div>
 
         <div class="canvas-controls">
-          <button class="canvas-ctrl-btn" title="缩小" @click.stop="zoomOut">-</button>
+          <button
+            class="canvas-ctrl-btn"
+            :title="t('semantic.relation.zoomOut')"
+            @click.stop="zoomOut"
+          >
+            -
+          </button>
           <span class="canvas-ctrl-label">{{ zoomPercent }}%</span>
-          <button class="canvas-ctrl-btn" title="放大" @click.stop="zoomIn">+</button>
+          <button
+            class="canvas-ctrl-btn"
+            :title="t('semantic.relation.zoomIn')"
+            @click.stop="zoomIn"
+          >
+            +
+          </button>
         </div>
       </div>
 
       <aside class="relation-side">
         <div class="relation-side-card">
-          <h4>已记录关系</h4>
+          <h4>{{ t('semantic.relation.recordedRelations') }}</h4>
           <div v-if="relationError" class="error-tip">{{ relationError }}</div>
           <div v-if="!relations.length && !loading" class="canvas-empty">
-            当前页表还没有逻辑外键
+            {{ t('semantic.relation.noRelations') }}
           </div>
           <article
             v-for="relation in relations"
@@ -325,18 +355,26 @@
                 <strong>{{ relation.targetTableName }}</strong>
               </div>
               <el-tag :type="relation.enabled ? 'success' : 'info'">
-                {{ relation.enabled ? '已启用' : '已禁用' }}
+                {{
+                  relation.enabled
+                    ? t('semantic.relation.enabled')
+                    : t('semantic.relation.disabled')
+                }}
               </el-tag>
-              <el-tag v-if="relation.invalidReason" type="danger">已失效</el-tag>
+              <el-tag v-if="relation.invalidReason" type="danger">
+                {{ t('semantic.relation.invalid') }}
+              </el-tag>
             </div>
             <div class="relation-columns-line">
               {{ relation.sourceColumnNames.join(', ') }} ->
               {{ relation.targetColumnNames.join(', ') }}
             </div>
             <div class="relation-type-line">
-              {{ formatLogicalRelationType(relation.relationType) }}
+              {{ formatRelationType(relation.relationType) }}
             </div>
-            <div class="relation-description">{{ relation.description || '无备注' }}</div>
+            <div class="relation-description">
+              {{ relation.description || t('semantic.relation.noRemark') }}
+            </div>
             <div v-if="relation.invalidReason" class="relation-invalid">
               {{ relation.invalidReason }}
             </div>
@@ -345,8 +383,8 @@
                 :model-value="relation.enabled"
                 :disabled="relation.source === 'physical'"
                 inline-prompt
-                active-text="开"
-                inactive-text="关"
+                :active-text="t('semantic.relation.switchOn')"
+                :inactive-text="t('semantic.relation.switchOff')"
                 @click.stop
                 @change="
                   (value: string | number | boolean) =>
@@ -360,7 +398,7 @@
                   :disabled="relation.source === 'physical'"
                   @click.stop="emit('edit-relation', relation)"
                 >
-                  编辑
+                  {{ t('common.edit') }}
                 </el-button>
                 <el-button
                   link
@@ -368,7 +406,7 @@
                   :disabled="relation.source === 'physical'"
                   @click.stop="emit('delete-relation', relation)"
                 >
-                  删除
+                  {{ t('common.delete') }}
                 </el-button>
               </div>
             </div>

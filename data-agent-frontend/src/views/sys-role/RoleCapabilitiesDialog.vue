@@ -20,6 +20,11 @@
   import { computed, ref, watch } from 'vue';
   import { ElMessage, ElMessageBox } from 'element-plus';
   import * as api from '@/api/sysRole';
+  import { useI18n } from 'vue-i18n';
+  import { usePermissionLabels } from '@/composables/usePermissionLabels';
+  const { t } = useI18n();
+  const { permissionName, permissionModuleName, presetName, presetDescription } =
+    usePermissionLabels();
   const props = defineProps<{ roleId: number | null }>();
   const visible = defineModel<boolean>({ required: true });
   const catalog = ref<api.PermissionDefinition[]>([]);
@@ -27,7 +32,14 @@
   const selected = ref<string[]>([]);
   const loading = ref(false);
   const saving = ref(false);
-  const groups = computed(() => [...new Set(catalog.value.map(p => p.module))]);
+  const displayCatalog = computed(() =>
+    catalog.value.map(item => ({
+      ...item,
+      displayName: permissionName(item.code, item.name),
+      displayModule: permissionModuleName(item.code, item.module),
+    })),
+  );
+  const groups = computed(() => [...new Set(displayCatalog.value.map(p => p.displayModule))]);
   watch([visible, () => props.roleId], async ([value, roleId], _previous, onCleanup) => {
     let current = true;
     onCleanup(() => {
@@ -55,8 +67,8 @@
     }
   });
   function moduleCodes(module: string) {
-    return catalog.value
-      .filter(item => item.module === module && !item.superAdminOnly)
+    return displayCatalog.value
+      .filter(item => item.displayModule === module && !item.superAdminOnly)
       .map(item => item.code);
   }
 
@@ -106,9 +118,13 @@
   async function selectAllAssignable() {
     try {
       await ElMessageBox.confirm(
-        '将勾选所有可分配的功能权限，该角色权限将接近管理员，是否继续？',
-        '全选权限',
-        { type: 'warning' },
+        t('system.capabilities.selectAllConfirm'),
+        t('system.capabilities.selectAllTitle'),
+        {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning',
+        },
       );
     } catch {
       return;
@@ -121,7 +137,7 @@
     saving.value = true;
     try {
       await api.saveCapabilities(props.roleId, selected.value);
-      ElMessage.success('功能权限已保存');
+      ElMessage.success(t('system.capabilities.saved'));
       visible.value = false;
     } finally {
       saving.value = false;
@@ -129,22 +145,31 @@
   }
 </script>
 <template>
-  <el-drawer v-model="visible" title="角色功能权限" size="960px" :close-on-click-modal="false">
+  <el-drawer
+    v-model="visible"
+    :title="t('system.capabilities.title')"
+    size="960px"
+    :close-on-click-modal="false"
+  >
     <div v-loading="loading">
-      <p>未勾选的能力默认拒绝。仅授权管理限超级管理员，其余能力可按需分配。</p>
+      <p>{{ t('system.capabilities.description') }}</p>
       <div class="preset-row">
         <template v-if="presets.length > 0">
-          <span class="preset-label">常用组合：</span>
+          <span class="preset-label">{{ t('system.capabilities.presets') }}</span>
           <el-button
             v-for="preset in presets"
             :key="preset.code"
             size="small"
             :disabled="loading"
             :class="{ active: isPresetApplied(preset) }"
-            :title="`${preset.description}；再次点击取消应用`"
+            :title="
+              t('system.capabilities.presetTitle', {
+                description: presetDescription(preset.code, preset.description),
+              })
+            "
             @click="togglePreset(preset)"
           >
-            {{ preset.name }}
+            {{ presetName(preset.code, preset.name) }}
           </el-button>
         </template>
         <div class="selection-actions">
@@ -153,14 +178,14 @@
             :disabled="loading || selected.length === 0"
             @click="clearSelection"
           >
-            清空已选
+            {{ t('system.capabilities.clear') }}
           </el-button>
           <el-button
             size="small"
             :disabled="loading || catalog.length === 0"
             @click="selectAllAssignable"
           >
-            全选可分配项
+            {{ t('system.capabilities.selectAll') }}
           </el-button>
         </div>
       </div>
@@ -174,26 +199,27 @@
         </el-checkbox>
         <br />
         <el-checkbox
-          v-for="item in catalog.filter(p => p.module === group)"
+          v-for="item in displayCatalog.filter(p => p.displayModule === group)"
           :key="item.code"
           :model-value="selected.includes(item.code)"
           :disabled="item.superAdminOnly"
           :title="item.code"
           @change="(val: boolean) => toggleCode(item.code, val)"
         >
-          {{ item.name }}{{ item.superAdminOnly ? '（仅超管）' : '' }}
+          {{ item.displayName
+          }}{{ item.superAdminOnly ? t('system.capabilities.superAdminOnly') : '' }}
         </el-checkbox>
       </section>
     </div>
     <template #footer>
-      <el-button @click="visible = false">取消</el-button>
+      <el-button @click="visible = false">{{ t('common.cancel') }}</el-button>
       <el-button
         type="primary"
         :disabled="loading || catalog.length === 0"
         :loading="saving"
         @click="save"
       >
-        保存
+        {{ t('common.save') }}
       </el-button>
     </template>
   </el-drawer>

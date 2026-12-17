@@ -17,6 +17,7 @@
 
 <script setup lang="ts">
   import { computed, onMounted, reactive, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus';
   import {
     createModelEndpoint,
@@ -30,6 +31,8 @@
     type ModelProviderDescriptor,
   } from '@/api/model';
   import { formatDateTime } from '@/utils/dateTime';
+
+  const { t } = useI18n();
 
   const props = defineProps<{
     active: boolean;
@@ -52,8 +55,10 @@
   });
 
   const rules = computed<FormRules>(() => ({
-    name: [{ required: true, message: '请输入接入点名称', trigger: 'blur' }],
-    provider: [{ required: true, message: '请选择模型/API格式提供商', trigger: 'change' }],
+    name: [{ required: true, message: t('model.endpoint.form.nameRequired'), trigger: 'blur' }],
+    provider: [
+      { required: true, message: t('model.endpoint.form.providerRequired'), trigger: 'change' },
+    ],
   }));
 
   onMounted(() => {
@@ -118,10 +123,10 @@
       };
       if (editingId.value == null) {
         await createModelEndpoint(payload);
-        ElMessage.success('接入点已创建');
+        ElMessage.success(t('model.endpoint.created'));
       } else {
         await updateModelEndpoint(editingId.value, payload);
-        ElMessage.success('接入点已更新');
+        ElMessage.success(t('model.endpoint.updated'));
       }
       dialogVisible.value = false;
       await loadAll();
@@ -136,10 +141,10 @@
     try {
       if (row.status === 'ACTIVE') {
         await disableModelEndpoint(row.id);
-        ElMessage.success('接入点已停用');
+        ElMessage.success(t('model.endpoint.disabled'));
       } else {
         await enableModelEndpoint(row.id);
-        ElMessage.success('接入点已启用');
+        ElMessage.success(t('model.endpoint.enabled'));
       }
       await loadAll();
     } catch {
@@ -150,12 +155,16 @@
   async function remove(row: ModelEndpoint) {
     try {
       await ElMessageBox.confirm(
-        `确定要删除接入点「${row.name}」吗？被模型配置引用的接入点不能删除。`,
-        '提示',
-        { confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning' },
+        t('model.endpoint.deleteConfirm', { name: row.name }),
+        t('common.tip'),
+        {
+          confirmButtonText: t('common.delete'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning',
+        },
       );
       await deleteModelEndpoint(row.id);
-      ElMessage.success('接入点已删除');
+      ElMessage.success(t('model.endpoint.deleted'));
       await loadAll();
     } catch {
       // 用户取消或错误已由统一请求拦截器处理
@@ -171,60 +180,66 @@
   <div>
     <div class="panel-toolbar">
       <span class="panel-toolbar__hint">
-        接入点是用户可选择的模型/API格式提供商与 baseUrl 白名单。
+        {{ t('model.hint.endpoint') }}
       </span>
-      <el-button v-if="canUpdate" type="primary" @click="openCreate">新增接入点</el-button>
+      <el-button v-if="canUpdate" type="primary" @click="openCreate">
+        {{ t('model.endpoint.createTitle') }}
+      </el-button>
     </div>
 
     <el-table v-loading="loading" :data="endpoints" style="width: 100%">
-      <el-table-column prop="name" label="名称" min-width="140" />
-      <el-table-column label="模型/API格式提供商" min-width="190">
+      <el-table-column prop="name" :label="t('common.name')" min-width="140" />
+      <el-table-column :label="t('model.endpoint.providerLabel')" min-width="190">
         <template #default="{ row }">{{ providerLabel(row.provider) }}</template>
       </el-table-column>
       <el-table-column label="Base URL" min-width="240">
-        <template #default="{ row }">{{ row.baseUrl || '使用默认地址' }}</template>
+        <template #default="{ row }">{{ row.baseUrl || t('model.useDefaultAddress') }}</template>
       </el-table-column>
-      <el-table-column prop="description" label="描述" min-width="160" />
-      <el-table-column label="状态" width="100">
+      <el-table-column prop="description" :label="t('common.description')" min-width="160" />
+      <el-table-column :label="t('common.status')" width="100">
         <template #default="{ row }">
           <el-tag :type="row.status === 'ACTIVE' ? 'success' : 'info'">
-            {{ row.status === 'ACTIVE' ? '已启用' : '已停用' }}
+            {{ row.status === 'ACTIVE' ? t('model.status.enabled') : t('model.status.disabled') }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="创建时间" min-width="170">
+      <el-table-column :label="t('common.createdAt')" min-width="170">
         <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="220">
+      <el-table-column :label="t('common.actions')" width="280">
         <template #default="{ row }">
-          <el-button v-if="canUpdate" link type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button v-if="canUpdate" link type="primary" @click="openEdit(row)">
+            {{ t('common.edit') }}
+          </el-button>
           <el-button
             v-if="canSetStatus"
             link
             :type="row.status === 'ACTIVE' ? 'warning' : 'success'"
             @click="toggleStatus(row)"
           >
-            {{ row.status === 'ACTIVE' ? '停用' : '启用' }}
+            {{ row.status === 'ACTIVE' ? t('model.action.disable') : t('model.action.enable') }}
           </el-button>
-          <el-button v-if="canUpdate" link type="danger" @click="remove(row)">删除</el-button>
+          <el-button v-if="canUpdate" link type="danger" @click="remove(row)">
+            {{ t('common.delete') }}
+          </el-button>
         </template>
       </el-table-column>
     </el-table>
 
     <el-dialog
       v-model="dialogVisible"
-      :title="editingId == null ? '新增接入点' : '编辑接入点'"
+      :title="editingId == null ? t('model.endpoint.createTitle') : t('model.endpoint.editTitle')"
       width="600px"
       :close-on-click-modal="false"
     >
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="150px">
-        <el-form-item label="名称" prop="name">
-          <el-input v-model="form.name" placeholder="例如 DeepSeek 官方" />
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="auto">
+        <el-form-item :label="t('common.name')" prop="name">
+          <el-input v-model="form.name" :placeholder="t('model.endpoint.form.namePlaceholder')" />
         </el-form-item>
-        <el-form-item label="模型/API格式提供商" prop="provider">
+        <el-form-item :label="t('model.endpoint.providerLabel')" prop="provider">
           <el-select
             v-model="form.provider"
-            placeholder="请选择模型/API格式提供商"
+            :placeholder="t('model.endpoint.form.providerPlaceholder')"
             style="width: 100%"
           >
             <el-option
@@ -236,15 +251,22 @@
           </el-select>
         </el-form-item>
         <el-form-item label="Base URL">
-          <el-input v-model="form.baseUrl" placeholder="留空使用该模型/API格式提供商的默认地址" />
+          <el-input
+            v-model="form.baseUrl"
+            :placeholder="t('model.endpoint.form.baseUrlPlaceholder')"
+          />
         </el-form-item>
-        <el-form-item label="描述">
+        <el-form-item :label="t('common.description')">
           <el-input v-model="form.description" type="textarea" :rows="2" />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button :disabled="submitLoading" @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitLoading" @click="submit">保存</el-button>
+        <el-button :disabled="submitLoading" @click="dialogVisible = false">
+          {{ t('common.cancel') }}
+        </el-button>
+        <el-button type="primary" :loading="submitLoading" @click="submit">
+          {{ t('common.save') }}
+        </el-button>
       </template>
     </el-dialog>
   </div>

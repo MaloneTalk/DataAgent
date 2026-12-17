@@ -17,10 +17,13 @@
 
 <script setup lang="ts">
   import { onMounted, ref } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { toRefs } from 'vue';
   import { usePagedList } from '@/composables/usePagedList';
   import { getDataEvidence, type DataEvidence } from '@/api/evidence';
   import ProvenancePanel from '@/views/chat/components/ProvenancePanel.vue';
+
+  const { t } = useI18n();
 
   const props = defineProps<{
     fixedSessionId?: string;
@@ -60,7 +63,11 @@
   }
 
   function datasourceNames(row: DataEvidence) {
-    return row.evidence.datasources.map(source => source.name || source.id).join('、') || '-';
+    return (
+      row.evidence.datasources
+        .map(source => source.name || source.id)
+        .join(t('asset.evidence.datasourceSeparator')) || '-'
+    );
   }
 
   function queryCount(row: DataEvidence) {
@@ -78,7 +85,7 @@
 <template>
   <div>
     <div v-if="!fixedSessionId" class="page-header">
-      <h2 class="page-title">数据证据</h2>
+      <h2 class="page-title">{{ t('asset.evidence.title') }}</h2>
     </div>
 
     <div class="search-bar">
@@ -97,8 +104,10 @@
         style="width: 240px"
         @keyup.enter="search"
       />
-      <el-button type="primary" :loading="loading" @click="search">查询</el-button>
-      <el-button @click="reset">重置</el-button>
+      <el-button type="primary" :loading="loading" @click="search">
+        {{ t('asset.evidence.search') }}
+      </el-button>
+      <el-button @click="reset">{{ t('common.reset') }}</el-button>
     </div>
 
     <el-table v-loading="loading" :data="rows" style="width: 100%">
@@ -110,25 +119,35 @@
         min-width="220"
         show-overflow-tooltip
       />
-      <el-table-column label="状态" width="100">
+      <el-table-column :label="t('common.status')" width="140">
         <template #default="{ row }">
-          {{ row.evidence.status === 'COMPLETE' ? '完整记录' : '部分记录' }}
+          {{
+            row.evidence.status === 'COMPLETE'
+              ? t('asset.evidence.statusComplete')
+              : t('asset.evidence.statusPartial')
+          }}
         </template>
       </el-table-column>
-      <el-table-column label="查询次数" width="100">
+      <el-table-column :label="t('asset.evidence.queryCount')" width="130">
         <template #default="{ row }">{{ queryCount(row) }}</template>
       </el-table-column>
-      <el-table-column label="数据源" min-width="140" show-overflow-tooltip>
+      <el-table-column
+        :label="t('asset.evidence.datasource')"
+        min-width="140"
+        show-overflow-tooltip
+      >
         <template #default="{ row }">{{ datasourceNames(row) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="90" fixed="right">
+      <el-table-column :label="t('common.actions')" width="90" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" @click="showDetail(row)">查看</el-button>
+          <el-button link type="primary" @click="showDetail(row)">{{ t('common.view') }}</el-button>
         </template>
       </el-table-column>
     </el-table>
 
-    <div v-if="!loading && rows.length === 0" class="empty-tip">暂无数据证据</div>
+    <div v-if="!loading && rows.length === 0" class="empty-tip">
+      {{ t('asset.evidence.empty') }}
+    </div>
 
     <div v-if="total > 0" class="pagination-wrap">
       <el-pagination
@@ -144,7 +163,7 @@
 
     <el-dialog
       v-model="detailVisible"
-      title="数据证据详情"
+      :title="t('asset.evidence.detailTitle')"
       width="900px"
       top="30px"
       @closed="selected = null"

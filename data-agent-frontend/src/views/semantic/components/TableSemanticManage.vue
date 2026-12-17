@@ -18,6 +18,7 @@
 <script setup lang="ts">
   import { computed, onMounted, ref, watch } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
+  import { useI18n } from 'vue-i18n';
   import { ElMessage, ElMessageBox } from 'element-plus';
   import HelpTip from '@/components/common/HelpTip.vue';
   import { useDatasourceSelection } from '@/composables/useDatasourceSelection';
@@ -34,6 +35,7 @@
   import SyncPhysicalTableDialog from './SyncPhysicalTableDialog.vue';
   import { buildSyncSummary, physicalStatusSyncSummaryFields } from '../utils';
 
+  const { t } = useI18n();
   const route = useRoute();
   const router = useRouter();
   const {
@@ -92,14 +94,16 @@
     if (selectedDatasourceId === null) return;
     try {
       await ElMessageBox.confirm(
-        `确认重置表 ${row.tableName} 的语义信息（含业务唯一键）吗？若该表当前已标记为物理缺失，还会删除该表及其列的语义记录和所有关联到该表的逻辑关系；重新同步不会恢复这些关系。`,
-        '确认重置',
+        t('semantic.table.resetConfirm', { tableName: row.tableName }),
+        t('semantic.table.resetConfirmTitle'),
         {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
           type: 'warning',
         },
       );
       await resetTableSemantic(selectedDatasourceId, row.tableName);
-      ElMessage.success('重置成功');
+      ElMessage.success(t('semantic.table.resetSuccess'));
       await loadPage();
     } catch (err) {
       if (err !== 'cancel') {
@@ -166,12 +170,10 @@
   <section class="table-panel">
     <div class="page-header">
       <h2 class="page-title page-title-with-help">
-        表语义
+        {{ t('semantic.table.title') }}
         <HelpTip>
-          <strong>表语义</strong>
-          说明表或普通视图在业务上代表什么、属于哪个领域、是否对 AI
-          可见，以及它和其他对象的逻辑关系。数据粒度用于说明一行代表什么。
-          业务唯一键用于声明哪些字段共同唯一标识一行。
+          <strong>{{ t('semantic.table.helpTitle') }}</strong>
+          {{ t('semantic.table.helpContent') }}
         </HelpTip>
       </h2>
     </div>
@@ -182,7 +184,7 @@
           v-model="datasourceId"
           class="datasource-field"
           filterable
-          placeholder="选择数据源"
+          :placeholder="t('semantic.table.selectDatasource')"
           :loading="datasourceLoading"
           :disabled="datasourceLoading || refreshingPhysicalStatus"
           @change="handleDatasourceChange"
@@ -194,14 +196,16 @@
             :value="item.id"
           />
         </el-select>
-        <el-tag type="primary" effect="plain">共 {{ page.total }} 个表或视图</el-tag>
+        <el-tag type="primary" effect="plain">
+          {{ t('semantic.table.total', { total: page.total }) }}
+        </el-tag>
         <el-button
           v-permission="'semantic:table:sync'"
           :loading="refreshingPhysicalStatus"
           :disabled="datasourceId === null"
           @click="handleRefreshPhysicalStatus"
         >
-          刷新物理状态
+          {{ t('semantic.table.refreshPhysicalStatus') }}
         </el-button>
         <el-button
           v-permission="'semantic:table:sync'"
@@ -209,70 +213,99 @@
           :disabled="datasourceId === null || refreshingPhysicalStatus"
           @click="handleOpenSync"
         >
-          同步表或视图
+          {{ t('semantic.table.sync') }}
         </el-button>
       </div>
     </div>
 
     <div v-if="datasourceError || error" class="error-banner">
       <el-alert type="error" :closable="false" show-icon>
-        {{ datasourceError ? `数据源加载失败：${datasourceError.message}` : error }}
+        {{
+          datasourceError
+            ? t('semantic.table.datasourceLoadFailed', { error: datasourceError.message })
+            : error
+        }}
       </el-alert>
     </div>
 
     <el-table
       v-loading="datasourceLoading || loading"
       :data="rows"
-      :empty-text="datasourceId === null ? '暂无可访问的数据源' : '暂无表语义'"
+      :empty-text="
+        datasourceId === null ? t('semantic.table.emptyNoDatasource') : t('semantic.table.empty')
+      "
     >
-      <el-table-column prop="tableName" label="对象名称" min-width="150" />
-      <el-table-column label="类型" width="100" align="center">
+      <el-table-column prop="tableName" :label="t('semantic.table.objectName')" min-width="150" />
+      <el-table-column :label="t('common.type')" width="100" align="center">
         <template #default="{ row }">
           <el-tag :type="row.objectType === 'VIEW' ? 'warning' : 'info'" size="small">
-            {{ row.objectType === 'VIEW' ? '普通视图' : '表' }}
+            {{ row.objectType === 'VIEW' ? t('semantic.table.view') : t('semantic.table.table') }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="domain" label="领域" min-width="120" />
-      <el-table-column label="语义描述" min-width="180" show-overflow-tooltip>
+      <el-table-column prop="domain" :label="t('semantic.table.domain')" min-width="120" />
+      <el-table-column
+        :label="t('semantic.table.semanticDescription')"
+        min-width="180"
+        show-overflow-tooltip
+      >
         <template #default="{ row }">
           {{ row.tableDescription || '-' }}
         </template>
       </el-table-column>
-      <el-table-column label="数据粒度" min-width="180" show-overflow-tooltip>
+      <el-table-column
+        :label="t('semantic.table.dataGranularity')"
+        min-width="180"
+        show-overflow-tooltip
+      >
         <template #default="{ row }">
           {{ row.dataGranularity || '-' }}
         </template>
       </el-table-column>
-      <el-table-column label="业务唯一键" min-width="180" show-overflow-tooltip>
+      <el-table-column
+        :label="t('semantic.table.businessKey')"
+        min-width="180"
+        show-overflow-tooltip
+      >
         <template #default="{ row }">
           <el-tooltip v-if="row.businessKeyInvalidReason" :content="row.businessKeyInvalidReason">
-            <el-text type="warning">{{ row.businessKeyColumns?.join(' + ') }}（失效）</el-text>
+            <el-text type="warning">
+              {{
+                t('semantic.table.businessKeyInvalid', {
+                  columns: row.businessKeyColumns?.join(' + '),
+                })
+              }}
+            </el-text>
           </el-tooltip>
           <span v-else>{{ row.businessKeyColumns?.join(' + ') || '-' }}</span>
         </template>
       </el-table-column>
-      <el-table-column prop="isVisible" label="可见性" width="100" align="center">
+      <el-table-column
+        prop="isVisible"
+        :label="t('semantic.table.visibility')"
+        width="100"
+        align="center"
+      >
         <template #default="{ row }">
           <el-tag :type="row.isVisible ? 'success' : 'info'" size="small">
-            {{ row.isVisible ? '可见' : '隐藏' }}
+            {{ row.isVisible ? t('semantic.table.visible') : t('semantic.table.hidden') }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="物理状态" width="120" align="center">
+      <el-table-column :label="t('semantic.table.physicalStatus')" width="120" align="center">
         <template #default="{ row }">
           <el-tag :type="row.hasPhysicalTable ? 'success' : 'warning'" size="small">
-            {{ row.hasPhysicalTable ? '存在' : '缺失' }}
+            {{ row.hasPhysicalTable ? t('semantic.table.present') : t('semantic.table.missing') }}
           </el-tag>
         </template>
       </el-table-column>
 
-      <el-table-column label="更新时间" width="180">
+      <el-table-column :label="t('common.updatedAt')" width="180">
         <template #default="{ row }">
           {{ formatDateTime(row.updateTime) }}
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="220" fixed="right">
+      <el-table-column :label="t('common.actions')" width="220" fixed="right">
         <template #default="{ row }">
           <el-button
             v-permission="'semantic:table:update'"
@@ -281,7 +314,7 @@
             size="small"
             @click="editingTable = row"
           >
-            编辑
+            {{ t('common.edit') }}
           </el-button>
           <el-button
             v-permission="'semantic:column:read'"
@@ -290,7 +323,7 @@
             size="small"
             @click="handleManageColumns(row)"
           >
-            管理列
+            {{ t('semantic.table.manageColumns') }}
           </el-button>
           <el-button
             v-permission="'semantic:table:update'"
@@ -300,7 +333,7 @@
             size="small"
             @click="handleReset(row)"
           >
-            重置
+            {{ t('common.reset') }}
           </el-button>
         </template>
       </el-table-column>
@@ -329,7 +362,7 @@
 
     <el-drawer
       v-model="columnDrawerVisible"
-      :title="`列语义管理 - ${selectedTableForColumns}`"
+      :title="t('semantic.table.columnsDrawerTitle', { tableName: selectedTableForColumns })"
       direction="rtl"
       size="90%"
       @opened="handleColumnsDrawerOpened"

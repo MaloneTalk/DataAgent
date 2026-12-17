@@ -17,9 +17,11 @@
 
 <script setup lang="ts">
   import { onMounted, ref } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { getDatasourcePhysicalTables, type DatasourceTable } from '@/api/datasource';
 
   const visible = defineModel<boolean>({ required: true });
+  const { t } = useI18n();
 
   const props = defineProps<{
     datasourceId: number;
@@ -53,39 +55,50 @@
 </script>
 
 <template>
-  <el-drawer v-model="visible" :title="`${datasourceName} 的表`" size="min(720px, 100%)">
+  <el-drawer
+    v-model="visible"
+    :title="t('datasource.tables.title', { name: datasourceName })"
+    size="min(720px, 100%)"
+  >
     <div v-loading="loading" class="tables-content">
       <template v-if="failed">
         <el-alert
-          title="读取表列表失败，请检查数据源连接和数据库权限"
+          :title="t('datasource.tables.loadFailed')"
           type="error"
           :closable="false"
           show-icon
         />
-        <el-button class="retry-button" @click="loadTables">重新加载</el-button>
+        <el-button class="retry-button" @click="loadTables">
+          {{ t('datasource.tables.reload') }}
+        </el-button>
       </template>
 
       <template v-else-if="!loading">
-        <p class="table-count">共 {{ tables.length }} 个表或视图</p>
+        <p class="table-count">{{ t('datasource.tables.count', { count: tables.length }) }}</p>
 
-        <el-table :data="tables" empty-text="当前数据库没有可见的表或视图">
-          <el-table-column prop="tableName" label="名称" min-width="180" show-overflow-tooltip />
+        <el-table :data="tables" :empty-text="t('datasource.tables.empty')">
+          <el-table-column
+            prop="tableName"
+            :label="t('common.name')"
+            min-width="180"
+            show-overflow-tooltip
+          />
 
-          <el-table-column label="类型" width="110">
+          <el-table-column :label="t('common.type')" width="110">
             <template #default="{ row }">
               <el-tag :type="row.objectType === 'VIEW' ? 'warning' : 'info'">
                 {{
                   row.objectType === 'VIEW'
-                    ? '视图'
+                    ? t('datasource.tables.view')
                     : row.objectType === 'TABLE'
-                      ? '表'
+                      ? t('datasource.tables.table')
                       : row.objectType
                 }}
               </el-tag>
             </template>
           </el-table-column>
 
-          <el-table-column label="备注" min-width="180" show-overflow-tooltip>
+          <el-table-column :label="t('common.remark')" min-width="180" show-overflow-tooltip>
             <template #default="{ row }">
               {{ row.remarks || '-' }}
             </template>

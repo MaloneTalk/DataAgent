@@ -16,12 +16,17 @@
  */
 
 import type { EChartsOption } from 'echarts';
-import type { Row, Spec } from './shared';
+import type { ChartTexts, Row, Spec } from './shared';
+import { DEFAULT_CHART_TEXTS } from './shared';
 import { numberOrNull, zoomOptions } from './shared';
 
-export function buildHeatmapOption(spec: Spec, rows: Row[]): EChartsOption {
+export function buildHeatmapOption(
+  spec: Spec,
+  rows: Row[],
+  texts: ChartTexts = DEFAULT_CHART_TEXTS,
+): EChartsOption {
   const yField = spec.options?.heatmapYField;
-  if (!yField) throw new Error('热力图需要第二类别字段');
+  if (!yField) throw new Error(texts.heatmapRequiresY);
   const categories = [...new Set(rows.map(row => String(row[spec.xField])))];
   const yCategories = [...new Set(rows.map(row => String(row[yField])))];
   const xIndex = new Map(categories.map((value, index) => [value, index]));

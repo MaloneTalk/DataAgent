@@ -16,24 +16,31 @@
  */
 
 import type { EChartsOption } from 'echarts';
-import type { Row, Spec } from './shared';
+import type { ChartTexts, Row, Spec } from './shared';
+import { DEFAULT_CHART_TEXTS } from './shared';
 import { numberOrNull, referenceLines, zoomOptions } from './shared';
 
 /** 只用一个可见系列，缩放仅改变视窗，避免跨零或空值堆叠改变累计基线。 */
-export function buildWaterfallOption(spec: Spec, rows: Row[]): EChartsOption {
+export function buildWaterfallOption(
+  spec: Spec,
+  rows: Row[],
+  texts: ChartTexts = DEFAULT_CHART_TEXTS,
+): EChartsOption {
   const field = spec.yFields[0];
-  const { categories, base, data } = waterfallRows(spec, rows);
+  const { categories, base, data } = waterfallRows(spec, rows, texts);
   return {
     aria: {
       enabled: true,
       label: {
-        description:
-          `${spec.title}，瀑布图，共${data.length}项。` +
+        description: texts.waterfall.aria(
+          spec.title,
+          data.length,
           data
             .slice(0, 10)
-            .map(point => `${point.name}，原值${point.value[2]}，累计${point.value[4]}`)
-            .join('；') +
-          (data.length > 10 ? '；仅朗读前10项。' : '。'),
+            .map(point => texts.waterfall.detail(point))
+            .join(texts.waterfall.detailSeparator) +
+            (data.length > 10 ? texts.waterfall.more : texts.waterfall.end),
+        ),
       },
     },
     legend: { data: [field], top: 0 },
@@ -68,14 +75,14 @@ export function buildWaterfallOption(spec: Spec, rows: Row[]): EChartsOption {
         stackStrategy: 'all',
         dimensions: [
           { name: '__category', displayName: spec.xField, type: 'ordinal' },
-          { name: '__span', displayName: '图形跨度' },
+          { name: '__span', displayName: texts.waterfall.fieldSpan },
           { name: '__value', displayName: field },
-          { name: '__start', displayName: '起点' },
-          { name: '__end', displayName: '累计终点' },
+          { name: '__start', displayName: texts.waterfall.fieldStart },
+          { name: '__end', displayName: texts.waterfall.fieldEnd },
         ],
         encode: { x: 0, y: 1, tooltip: [2, 3, 4] },
         label: { show: true, position: 'top', formatter: '{@[2]}' },
-        markLine: referenceLines(spec, field, []),
+        markLine: referenceLines(spec, field, [], false, texts.referenceLabels),
         data,
       },
     ],
@@ -83,24 +90,24 @@ export function buildWaterfallOption(spec: Spec, rows: Row[]): EChartsOption {
 }
 
 /** 按原行序计算完整累计，并单独保留原增减值或绝对总计供展示使用。 */
-function waterfallRows(spec: Spec, rows: Row[]) {
+function waterfallRows(spec: Spec, rows: Row[], texts: ChartTexts) {
   const field = spec.yFields[0];
   const categories = rows.map(row => String(row[spec.xField]));
   const base: number[][] = [];
   let cumulative = 0;
   const data = rows.map((row, index) => {
     const value = numberOrNull(row[field]);
-    if (value == null) throw new Error('瀑布图需要完整数值');
+    if (value == null) throw new Error(texts.waterfall.invalidValue);
     const total =
       !!spec.options?.totalField &&
       (row[spec.options.totalField] === true || row[spec.options.totalField] === 1);
     const start = total ? 0 : cumulative;
     const end = total ? value : cumulative + value;
-    if (!Number.isFinite(end)) throw new Error('瀑布图累计值超出可显示范围');
+    if (!Number.isFinite(end)) throw new Error(texts.waterfall.outOfRange);
     cumulative = end;
     base.push([index, Math.min(start, end)]);
     return {
-      name: `${categories[index]}${total ? '（总计）' : ''}`,
+      name: `${categories[index]}${total ? texts.waterfall.total : ''}`,
       value: [index, Math.abs(end - start), value, start, end],
       itemStyle: { color: total ? '#5470c6' : value < 0 ? '#ee6666' : '#91cc75' },
     };

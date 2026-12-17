@@ -20,10 +20,13 @@
   import { toRefs } from 'vue';
   import { usePagedList } from '@/composables/usePagedList';
   import { ElMessage, ElMessageBox } from 'element-plus';
+  import { useI18n } from 'vue-i18n';
   import { getReports, deleteReport, type ReportResponse } from '@/api/report';
   import { formatDateTime } from '@/utils/dateTime';
   import { buildReportHtml, downloadHtml } from '@/utils/reportTemplate';
   import ReportPreviewDialog from '@/views/report/ReportPreviewDialog.vue';
+
+  const { t } = useI18n();
 
   const props = defineProps<{
     fixedSessionId?: string;
@@ -78,13 +81,17 @@
 
   async function handleDelete(row: ReportResponse) {
     try {
-      await ElMessageBox.confirm(`确定要删除报告「${row.title}」吗？`, '提示', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning',
-      });
+      await ElMessageBox.confirm(
+        t('asset.report.deleteConfirm', { title: row.title }),
+        t('common.tip'),
+        {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning',
+        },
+      );
       await deleteReport(row.id);
-      ElMessage.success('删除成功');
+      ElMessage.success(t('common.deleteSuccess'));
       fetchReports();
     } catch {
       // 用户取消或错误已由拦截器处理
@@ -94,7 +101,7 @@
   function handleExport(row: ReportResponse) {
     const html = buildReportHtml(row.title, row.content);
     downloadHtml(`${row.title || 'report'}.html`, html);
-    ElMessage.success('导出成功');
+    ElMessage.success(t('asset.report.exportSuccess'));
   }
 
   onMounted(() => {
@@ -105,7 +112,7 @@
 <template>
   <div>
     <div v-if="!embedded" class="page-header">
-      <h2 class="page-title">报告管理</h2>
+      <h2 class="page-title">{{ t('asset.report.title') }}</h2>
     </div>
 
     <div class="search-bar">
@@ -119,46 +126,59 @@
       />
       <el-input
         v-model="keyword"
-        placeholder="关键字"
+        :placeholder="t('asset.report.keyword')"
         clearable
         style="width: 200px"
         @keyup.enter="handleSearch"
       />
       <el-select v-model="sortOrder" style="width: 100px" @change="handleSearch">
-        <el-option label="降序" value="desc" />
-        <el-option label="升序" value="asc" />
+        <el-option :label="t('asset.report.sortDesc')" value="desc" />
+        <el-option :label="t('asset.report.sortAsc')" value="asc" />
       </el-select>
-      <el-button type="primary" :loading="loading" @click="handleSearch">查询</el-button>
-      <el-button @click="handleReset">重置</el-button>
+      <el-button type="primary" :loading="loading" @click="handleSearch">
+        {{ t('asset.report.search') }}
+      </el-button>
+      <el-button @click="handleReset">{{ t('common.reset') }}</el-button>
     </div>
 
     <el-table v-loading="loading" :data="reports" style="width: 100%">
       <el-table-column prop="id" label="ID" width="80" />
-      <el-table-column prop="title" label="标题" min-width="180" show-overflow-tooltip />
+      <el-table-column
+        :label="t('asset.report.columns.title')"
+        prop="title"
+        min-width="180"
+        show-overflow-tooltip
+      />
       <el-table-column prop="sessionId" label="Session ID" width="260" show-overflow-tooltip />
-      <el-table-column label="创建时间" width="180">
+      <el-table-column :label="t('asset.report.columns.createdAt')" width="180">
         <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
       </el-table-column>
-      <el-table-column label="更新时间" width="180">
+      <el-table-column :label="t('asset.report.columns.updatedAt')" width="180">
         <template #default="{ row }">{{ formatDateTime(row.updateTime) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="240" fixed="right">
+      <el-table-column :label="t('common.actions')" width="280" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" @click="handlePreview(row)">预览</el-button>
-          <el-button link type="success" @click="handleExport(row)">导出</el-button>
+          <el-button link type="primary" @click="handlePreview(row)">
+            {{ t('common.preview') }}
+          </el-button>
+          <el-button link type="success" @click="handleExport(row)">
+            {{ t('asset.report.export') }}
+          </el-button>
           <el-button
             v-permission="'asset:report:delete'"
             link
             type="danger"
             @click="handleDelete(row)"
           >
-            删除
+            {{ t('common.delete') }}
           </el-button>
         </template>
       </el-table-column>
     </el-table>
 
-    <div v-if="!loading && reports.length === 0" class="empty-tip">暂无报告数据</div>
+    <div v-if="!loading && reports.length === 0" class="empty-tip">
+      {{ t('asset.report.empty') }}
+    </div>
 
     <div v-if="total > 0" class="pagination-wrap">
       <el-pagination
