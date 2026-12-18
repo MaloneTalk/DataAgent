@@ -81,6 +81,7 @@ public class AgentToolController {
     }
 
     @PostMapping("/tools/{name}")
+    @RequirePatScope(PatScope.QUERY)
     public ToolResultVo callTool(
             @PathVariable String name,
             @RequestBody(required = false) Map<String, Object> input,

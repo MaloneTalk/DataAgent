@@ -17,8 +17,6 @@
  */
 package io.github.malonetalk.aop;
 
-import io.github.malonetalk.annotation.CliOperation;
-import io.github.malonetalk.annotation.CliTool;
 import io.github.malonetalk.annotation.RequirePatScope;
 import io.github.malonetalk.enums.PatScope;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
@@ -39,7 +37,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-/** 在带 PAT 的 HTTP 调用中按注解校验能力范围；JWT 与内置 Agent 调用保持原有权限链路。 */
+/** 只对显式声明 @RequirePatScope 的 PAT 入口校验能力范围，缺少 PAT 上下文时拒绝。 */
 @Aspect
 @Component
 @Order(-1)
@@ -47,37 +45,36 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public class AgentPatScopeAspect {
 
     @Around(
-            "@annotation(io.github.malonetalk.annotation.CliTool)"
-                    + " || @annotation(io.github.malonetalk.annotation.CliOperation)"
-                    + " || @annotation(io.github.malonetalk.annotation.RequirePatScope)"
+            "@annotation(io.github.malonetalk.annotation.RequirePatScope)"
                     + " || @within(io.github.malonetalk.annotation.RequirePatScope)")
     public Object checkScope(ProceedingJoinPoint invocation) throws Throwable {
-        if (RequestContextHolder.getRequestAttributes()
-                instanceof ServletRequestAttributes attributes) {
-            HttpServletRequest request = attributes.getRequest();
-            if (request.getAttribute(AgentAuthInterceptor.AUTHENTICATED_PAT_ATTRIBUTE)
-                    instanceof UserPatBo pat) {
-                PatScope required = requiredScope(invocation);
-                if (required != null && !PatScope.has(pat.scope(), required)) {
-                    MethodSignature signature = (MethodSignature) invocation.getSignature();
-                    log.warn(
-                            "Agent request rejected: PAT scope denied, operation={},"
-                                    + " requiredScope={}",
-                            LogValueUtils.identifier(
-                                    signature.getDeclaringType().getSimpleName()
-                                            + "."
-                                            + signature.getName()),
-                            required.name());
-                    throw BusinessErrorBuilder.forType(ErrorType.FORBIDDEN)
-                            .message(
-                                    "The PAT does not have the required scope for this"
-                                            + " operation.")
-                            .hint(
-                                    "Create a PAT with the required scope, or ask the user to"
-                                            + " confirm.")
-                            .toException();
-                }
-            }
+        PatScope required = requiredScope(invocation);
+        if (required == null) {
+            throw new IllegalStateException(
+                    "Missing @RequirePatScope declaration: " + invocation.getSignature());
+        }
+        if (!(RequestContextHolder.getRequestAttributes()
+                instanceof ServletRequestAttributes attributes)) {
+            throw BusinessErrorBuilder.forType(ErrorType.UNAUTHORIZED).toException();
+        }
+        HttpServletRequest request = attributes.getRequest();
+        if (!(request.getAttribute(AgentAuthInterceptor.AUTHENTICATED_PAT_ATTRIBUTE)
+                instanceof UserPatBo pat)) {
+            throw BusinessErrorBuilder.forType(ErrorType.UNAUTHORIZED).toException();
+        }
+        if (!PatScope.has(pat.scope(), required)) {
+            MethodSignature signature = (MethodSignature) invocation.getSignature();
+            log.warn(
+                    "Agent request rejected: PAT scope denied, operation={}, requiredScope={}",
+                    LogValueUtils.identifier(
+                            signature.getDeclaringType().getSimpleName()
+                                    + "."
+                                    + signature.getName()),
+                    required.name());
+            throw BusinessErrorBuilder.forType(ErrorType.FORBIDDEN)
+                    .message("The PAT does not have the required scope for this operation.")
+                    .hint("Create a PAT with the required scope, or ask the user to confirm.")
+                    .toException();
         }
         return invocation.proceed();
     }
@@ -90,15 +87,6 @@ public class AgentPatScopeAspect {
         if (explicit == null) {
             explicit = targetClass.getAnnotation(RequirePatScope.class);
         }
-        if (explicit != null) {
-            return explicit.value();
-        }
-        if (method.isAnnotationPresent(CliOperation.class)) {
-            return PatScope.SEMANTIC_MAINTAIN;
-        }
-        if (method.isAnnotationPresent(CliTool.class)) {
-            return PatScope.QUERY;
-        }
-        return null;
+        return explicit == null ? null : explicit.value();
     }
 }
