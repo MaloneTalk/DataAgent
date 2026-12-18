@@ -51,7 +51,7 @@ preview_data
 | `AgentToolController` | 提供 `/agent/health`、`/agent/tools`、`/agent/tools/{name}`、`/agent/metric-choice` |
 | `AgentMaintenanceController` | 提供 `/agent/maintenance/operations` 动态发现和调用维护操作 |
 | `AgentResultExportController` | 提供 `/agent/results/{resultId}/export`，按现有快照返回 CSV 流 |
-| `AgentPublicController` | 提供无需 PAT 的 `/public/agent/skill`、`/public/agent/maintenance/skill` 和 `/public/agent/meta` |
+| `AgentPublicController` | 提供无需 PAT 的 `/public/agent/skill` 和 `/public/agent/meta` |
 | `DataAgentTool.cliToolMethods()` + `@CliTool` | 声明哪些 `@Tool` 方法同时暴露为 REST 工具；`@CliTool(description = ...)` 可提供只描述 REST/CLI 可见能力的对外描述 |
 | `AgentToolInvoker` | 通过 Spring 代理调用工具，保留方法级权限切面，返回 `ToolResultBo` |
 | `CliOperationRegistry` | 扫描 `@CliOperation` 方法，绑定 JSON 输入并通过 Spring 代理调用 Controller，保留 `@RequirePermission` 等切面 |
@@ -177,7 +177,7 @@ curl http://localhost:8080/public/agent/skill
 curl http://localhost:8080/public/agent/meta
 ```
 
-`GET /public/agent/skill` 和 `GET /public/agent/maintenance/skill` 的 `data.content` 分别是问数与语义维护指南片段；`GET /public/agent/meta` 的 `data.minVersion` 是当前最低 CLI 版本，`data.features` 是当前服务端支持的 CLI 能力列表（例如 `resultExport`、`semanticMaintenance`）。`data-agent-cli skill` 需要本地已登录（或设置 `DATAAGENT_TOKEN`），否则提示 Agent 向用户询问 Base URL 和 PAT 并代为执行 `auth login --base-url <url> --token <pat>`；登录后会把 CLI 本地固定的认证、工具发现、session 与输出约定和该服务端片段拼接输出。服务端不可用时 CLI 仍会输出本地部分，并追加服务不可用提示及排查建议。
+`GET /public/agent/skill` 的 `data.content` 是后端内置的问数工具工作流与参数说明片段；`GET /public/agent/meta` 的 `data.minVersion` 是当前最低 CLI 版本，`data.features` 是当前服务端支持的 CLI 能力列表（例如 `resultExport`、`semanticMaintenance`）。`data-agent-cli skill` 需要本地已登录（或设置 `DATAAGENT_TOKEN`），否则提示 Agent 向用户询问 Base URL 和 PAT 并代为执行 `auth login --base-url <url> --token <pat>`；登录后会把 CLI 本地固定的认证、工具发现、session 与输出约定和该服务端片段拼接输出。服务端不可用时 CLI 仍会输出本地部分，并追加服务不可用提示及排查建议。
 
 导出已有快照时，直接 REST 调用为：
 

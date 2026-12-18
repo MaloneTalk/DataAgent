@@ -38,12 +38,6 @@ public class AgentPublicController {
         return new CliSkillVo(cliGuideService.skill());
     }
 
-    /** 返回语义层维护向外部 Agent 暴露的指南片段。 */
-    @GetMapping("/maintenance/skill")
-    public CliSkillVo maintenanceSkill() {
-        return new CliSkillVo(cliGuideService.maintenanceSkill());
-    }
-
     /** 返回当前后端要求的最低 CLI 版本和可选能力标识。 */
     @GetMapping("/meta")
     public CliMetaVo meta() {

@@ -108,10 +108,6 @@ export class DataAgentClient {
     return this.request<CliSkillVo>('GET', '/public/agent/skill');
   }
 
-  maintenanceSkill(): Promise<CliSkillVo> {
-    return this.request<CliSkillVo>('GET', '/public/agent/maintenance/skill');
-  }
-
   meta(): Promise<CliMetaVo> {
     return this.request<CliMetaVo>('GET', '/public/agent/meta');
   }

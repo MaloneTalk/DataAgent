@@ -16,7 +16,6 @@
  */
 
 import type { Command } from 'commander';
-import { loadConfig } from '../config/store.js';
 import { CliError, ExitCode } from '../errors.js';
 import { readInput } from '../input.js';
 import type { CallOptions, CommonOptions } from '../options.js';
@@ -27,26 +26,20 @@ import {
   printJson,
   printText,
 } from '../output.js';
-import { addCommonOptions, createPublicClient, createRuntime } from './common.js';
+import { CLI_MAINTENANCE_SKILL } from '../skill/guide.js';
+import { addCommonOptions, createRuntime } from './common.js';
 
 export function registerMaintenanceCommands(program: Command): void {
   const maintenance = program
     .command('maintenance')
     .description('Discover and call semantic maintenance operations');
 
-  const skill = maintenance
+  maintenance
     .command('skill')
-    .description('Print the semantic maintenance guide')
-    .option('--base-url <url>', 'DataAgent base URL')
-    .option('--timeout <seconds>', 'request timeout in seconds')
-    .option('--verbose', 'print request details to stderr');
-  skill.action(async () => {
-    const options = skill.opts<CommonOptions>();
-    const config = await loadConfig();
-    const client = await createPublicClient(options, config);
-    const result = await client.maintenanceSkill();
-    printText(result.content.trim());
-  });
+    .description('Print the semantic maintenance command guide')
+    .action(() => {
+      printText(CLI_MAINTENANCE_SKILL.trim());
+    });
 
   const list = addCommonOptions(
     maintenance.command('list').description('List available maintenance operations'),
