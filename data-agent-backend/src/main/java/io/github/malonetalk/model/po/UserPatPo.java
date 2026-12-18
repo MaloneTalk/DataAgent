@@ -37,6 +37,7 @@ public class UserPatPo extends BasePo {
     private String name;
     private String tokenPrefix;
     private String tokenHash;
+    private Integer scope;
     private LocalDateTime expiresAt;
     private LocalDateTime lastUsedAt;
     private LocalDateTime revokedAt;

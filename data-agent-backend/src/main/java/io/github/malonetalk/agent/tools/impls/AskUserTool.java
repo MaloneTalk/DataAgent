@@ -20,10 +20,10 @@ package io.github.malonetalk.agent.tools.impls;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
 import io.agentscope.core.tool.ToolSuspendException;
-import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.model.bo.ToolResultBo;
+import io.github.malonetalk.spi.DataAgentTool;
 import org.springframework.stereotype.Component;
 
 @Component

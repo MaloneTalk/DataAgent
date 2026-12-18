@@ -33,6 +33,7 @@ public interface UserPatMapper extends AuditableMapper<UserPatPo> {
                                 UserPatPo::getName,
                                 UserPatPo::getTokenPrefix,
                                 UserPatPo::getTokenHash,
+                                UserPatPo::getScope,
                                 UserPatPo::getExpiresAt,
                                 UserPatPo::getLastUsedAt,
                                 UserPatPo::getRevokedAt,

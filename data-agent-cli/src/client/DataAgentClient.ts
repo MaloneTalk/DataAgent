@@ -22,6 +22,7 @@ export interface UserPatVo {
   id: number;
   name: string;
   tokenPrefix: string;
+  scope?: number;
   expiresAt: string;
   lastUsedAt?: string | null;
   revokedAt?: string | null;
@@ -31,6 +32,14 @@ export interface UserPatVo {
 export interface AgentToolVo {
   name: string;
   description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface CliOperationVo {
+  name: string;
+  description: string;
+  readOnly: boolean;
+  constraints?: string[];
   parameters: Record<string, unknown>;
 }
 
@@ -115,6 +124,25 @@ export class DataAgentClient {
       input,
     );
     return { ...result, metadata: result.metadata ?? {} };
+  }
+
+  listMaintenanceOperations(): Promise<CliOperationVo[]> {
+    return this.request<CliOperationVo[]>('GET', '/agent/maintenance/operations');
+  }
+
+  describeMaintenanceOperation(name: string): Promise<CliOperationVo> {
+    return this.request<CliOperationVo>(
+      'GET',
+      `/agent/maintenance/operations/${encodeURIComponent(name)}`,
+    );
+  }
+
+  callMaintenanceOperation(name: string, input: Record<string, unknown>): Promise<unknown> {
+    return this.request<unknown>(
+      'POST',
+      `/agent/maintenance/operations/${encodeURIComponent(name)}`,
+      input,
+    );
   }
 
   confirmMetricChoice(metricKey: string): Promise<{ value: boolean }> {

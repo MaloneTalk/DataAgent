@@ -20,6 +20,7 @@ import { Command } from 'commander';
 import { registerAuthCommands } from './commands/auth.js';
 import { registerCheckUpdateCommand } from './commands/check-update.js';
 import { registerExportResultCommand } from './commands/export-result.js';
+import { registerMaintenanceCommands } from './commands/maintenance.js';
 import { registerSkillCommand } from './commands/skill.js';
 import { registerToolsCommands } from './commands/tools.js';
 import { exitCodeOf } from './errors.js';
@@ -50,6 +51,7 @@ async function main(): Promise<void> {
 
   registerAuthCommands(program);
   registerToolsCommands(program);
+  registerMaintenanceCommands(program);
   registerExportResultCommand(program);
   registerCheckUpdateCommand(program);
   registerSkillCommand(program);

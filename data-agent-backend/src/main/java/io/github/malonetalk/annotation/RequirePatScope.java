@@ -15,21 +15,17 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.agent;
+package io.github.malonetalk.annotation;
 
-import io.github.malonetalk.model.bo.UserContextBo;
-import java.io.OutputStream;
-import java.util.Optional;
+import io.github.malonetalk.enums.PatScope;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 
-/** 外部 PAT/CLI 按 result_id 导出已有完整快照为 CSV。 */
-public interface AgentResultExportService {
-    /**
-     * 建立外部会话上下文，校验指标澄清、导出权限、结果归属、来源数据权限和未截断状态，
-     * 并按与内部导出相同的 CSV 规则写入 output
-     */
-    void exportCsv(
-            UserContextBo user,
-            Optional<String> externalSessionId,
-            String resultId,
-            OutputStream output);
+/** 声明外部 PAT 调用所需的能力范围；未携带 PAT 的 Web/内置 Agent 调用不受该范围限制。 */
+@Target({ElementType.TYPE, ElementType.METHOD})
+@Retention(RetentionPolicy.RUNTIME)
+public @interface RequirePatScope {
+    PatScope value();
 }

@@ -17,8 +17,10 @@
  */
 package io.github.malonetalk.controller;
 
-import io.github.malonetalk.agent.AgentResultExportService;
+import io.github.malonetalk.annotation.RequirePatScope;
+import io.github.malonetalk.enums.PatScope;
 import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.service.cli.AgentResultExportService;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Optional;
@@ -42,6 +44,7 @@ public class AgentResultExportController {
 
     /** 按 result_id 和外部会话导出当前用户可访问的未截断快照为 CSV。 */
     @GetMapping("/{resultId}/export")
+    @RequirePatScope(PatScope.QUERY)
     public void exportCsv(
             @PathVariable String resultId,
             @RequestHeader(name = "X-Session-Id", required = false) String externalSessionId,

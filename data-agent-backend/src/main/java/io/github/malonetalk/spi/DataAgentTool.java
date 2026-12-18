@@ -15,8 +15,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.agent.tools;
+package io.github.malonetalk.spi;
 
+import io.github.malonetalk.annotation.CliTool;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
@@ -25,15 +26,15 @@ import org.springframework.util.ClassUtils;
 public interface DataAgentTool {
 
     /**
-     * 返回暴露为 REST 的工具方法；空列表表示仅 Agent 内部调用。
+     * 返回暴露为 CLI 的工具方法；空列表表示仅 Agent 内部调用。
      *
-     * <p>默认从当前工具类中查找带 {@link RestTool} 的方法，具体工具类不需要覆写。
-     * 与 AgentScope 一致，一个工具类可以声明多个 {@code @Tool} / {@code @RestTool} 方法。
+     * <p>默认从当前工具类中查找带 {@link CliTool} 的方法，具体工具类不需要覆写。
+     * 与 AgentScope 一致，一个工具类可以声明多个 {@code @Tool} / {@code @CliTool} 方法。
      */
-    default List<Method> restToolMethods() {
+    default List<Method> cliToolMethods() {
         Class<?> type = ClassUtils.getUserClass(getClass());
         return Arrays.stream(type.getDeclaredMethods())
-                .filter(method -> method.isAnnotationPresent(RestTool.class))
+                .filter(method -> method.isAnnotationPresent(CliTool.class))
                 .toList();
     }
 }

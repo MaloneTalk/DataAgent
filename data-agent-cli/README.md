@@ -1,6 +1,6 @@
 # data-agent-cli
 
-通过 PAT 调用 DataAgent 只读工具的命令行客户端。
+通过 PAT 调用 DataAgent 问数工具和语义层维护操作的命令行客户端。
 
 需要 Node.js 20 或更高版本。
 
@@ -12,7 +12,7 @@ npm install -g @malone-talk/data-agent-cli
 
 ## 创建 PAT
 
-在浏览器中打开 DataAgent，进入 **API 访问令牌** 页面（`/settings/tokens`），创建令牌并复制。Token 只会显示一次。
+在浏览器中打开 DataAgent，进入 **API 访问令牌** 页面（`/settings/tokens`），选择令牌能力范围（问数、语义层维护，或同时选择两者），创建令牌并复制。Token 只会显示一次。
 
 ## 登录
 
@@ -96,6 +96,19 @@ data-agent-cli skill-template
 ```
 
 该命令不需要登录或访问网络。
+
+## 语义层维护
+
+语义层维护使用独立的入口和 PAT 能力范围，与问数工具目录隔离。可先查看维护指南和当前服务端动态发现的操作：
+
+```bash
+data-agent-cli maintenance skill
+data-agent-cli maintenance list
+data-agent-cli maintenance describe semantic.table.update
+data-agent-cli maintenance call semantic.table.update --input @update.json
+```
+
+维护操作列表、参数结构和描述由服务端带 `@CliOperation` 注解的接口动态提供，新增维护能力无需重新发布 CLI。写操作带有副作用，调用前需由宿主 Agent 向用户说明并取得确认；密码等敏感输入优先使用 `--input @file` 或 `--input -`，不要在命令历史、回复或日志中暴露。实际能否调用取决于 PAT 是否具备语义层维护范围以及用户当前角色权限。
 
 ## Session 与 Trace
 

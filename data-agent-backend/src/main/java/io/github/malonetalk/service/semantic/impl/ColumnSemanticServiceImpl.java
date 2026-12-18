@@ -26,10 +26,10 @@ import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
 import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.ColumnPromptResponse;
+import io.github.malonetalk.model.bo.ColumnSemanticPageBo;
 import io.github.malonetalk.model.bo.ColumnSemanticResponse;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.SemanticConverter;
-import io.github.malonetalk.model.dto.ColumnSemanticPageQuery;
 import io.github.malonetalk.model.dto.ColumnSemanticUpdateRequest;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.DatasourcePo;
@@ -65,7 +65,7 @@ public class ColumnSemanticServiceImpl implements ColumnSemanticService {
 
     @Override
     public IPage<ColumnSemanticResponse> getColumnPage(
-            ColumnSemanticPageQuery query, UserContextBo user) {
+            ColumnSemanticPageBo query, UserContextBo user) {
         SemanticUtils.requireDatasourceId(query.datasourceId());
         String normalizedTableName =
                 SemanticUtils.requireTrimmed(
@@ -79,7 +79,7 @@ public class ColumnSemanticServiceImpl implements ColumnSemanticService {
         IPage<ColumnInfo> page =
                 columnSemanticInfoMapper.selectPageByDatasourceIdAndTableName(
                         new Page<>(pageNumber, pageSize),
-                        new ColumnSemanticPageQuery(
+                        new ColumnSemanticPageBo(
                                 query.datasourceId(),
                                 normalizedTableName,
                                 pageNumber,

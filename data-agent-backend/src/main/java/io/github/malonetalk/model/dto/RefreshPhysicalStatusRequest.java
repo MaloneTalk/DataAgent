@@ -17,7 +17,9 @@
  */
 package io.github.malonetalk.model.dto;
 
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import jakarta.validation.constraints.NotNull;
 
 public record RefreshPhysicalStatusRequest(
-        @NotNull(message = "datasourceId 不能为空") Integer datasourceId) {}
+        @NotNull(message = "datasourceId 不能为空") @JsonPropertyDescription("数据源 ID")
+                Integer datasourceId) {}

@@ -24,6 +24,7 @@ public record UserPatBo(
         Integer userId,
         String name,
         String tokenPrefix,
+        Integer scope,
         LocalDateTime expiresAt,
         LocalDateTime lastUsedAt,
         LocalDateTime revokedAt,

@@ -28,10 +28,10 @@ import io.github.malonetalk.mapper.LogicalTableRelationMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.LogicalTableRelationResponse;
+import io.github.malonetalk.model.bo.RelationSemanticPageBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.LogicalRelationConverter;
 import io.github.malonetalk.model.dto.BindLogicalTableRelationRequest;
-import io.github.malonetalk.model.dto.RelationSemanticPageQuery;
 import io.github.malonetalk.model.dto.UpdateLogicalTableRelationEnabledRequest;
 import io.github.malonetalk.model.dto.UpdateLogicalTableRelationRequest;
 import io.github.malonetalk.model.po.LogicalTableRelation;
@@ -71,7 +71,7 @@ public class RelationSemanticServiceImpl implements RelationSemanticService {
 
     @Override
     public IPage<LogicalTableRelationResponse> getRelationPage(
-            RelationSemanticPageQuery query, UserContextBo user) {
+            RelationSemanticPageBo query, UserContextBo user) {
         requireDatasource(query.datasourceId());
         String normalizedTableName =
                 SemanticUtils.normalizeObjectName(query.tableName(), "tableName");
@@ -81,7 +81,7 @@ public class RelationSemanticServiceImpl implements RelationSemanticService {
         IPage<LogicalTableRelation> page =
                 logicalTableRelationMapper.selectPageByDatasourceIdAndSourceTable(
                         new Page<>(pageNumber, pageSize),
-                        new RelationSemanticPageQuery(
+                        new RelationSemanticPageBo(
                                 query.datasourceId(),
                                 normalizedTableName,
                                 pageNumber,

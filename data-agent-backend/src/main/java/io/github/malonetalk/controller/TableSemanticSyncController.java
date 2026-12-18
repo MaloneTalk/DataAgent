@@ -17,6 +17,8 @@
  */
 package io.github.malonetalk.controller;
 
+import io.github.malonetalk.annotation.CliOperation;
+import io.github.malonetalk.annotation.CliOperationParam;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.PhysicalTableCandidateResponse;
@@ -44,23 +46,37 @@ public class TableSemanticSyncController {
     private final SemanticSyncService semanticSyncService;
     private final SemanticSyncConverter converter;
 
+    @CliOperation(
+            name = "semantic.sync.candidates",
+            description = "分页读取数据源中尚未同步或可刷新的物理表/视图候选及字段概览。",
+            readOnly = true)
     @GetMapping("/candidates")
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_SYNC)
     public BatchQueryVo<PhysicalTableCandidateResponse> getPhysicalTableCandidates(
-            @Valid PhysicalTableCandidatePageQuery query) {
+            @Valid @CliOperationParam PhysicalTableCandidatePageQuery query) {
         return BatchQueryConverter.toVo(semanticSyncService.getPhysicalTableCandidates(query));
     }
 
+    @CliOperation(
+            name = "semantic.sync.tables",
+            description = "将选中的物理表/视图同步为语义表并刷新字段元数据；属于写操作，执行前需用户确认。",
+            constraints = {"已存在对象会更新，缺失项会被标记"},
+            readOnly = false)
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_SYNC)
-    public SyncTableSemanticsVo syncTables(@Valid @RequestBody SyncTableSemanticsRequest request) {
+    public SyncTableSemanticsVo syncTables(
+            @Valid @CliOperationParam @RequestBody SyncTableSemanticsRequest request) {
         return converter.toVo(semanticSyncService.syncTables(request));
     }
 
+    @CliOperation(
+            name = "semantic.sync.refreshPhysicalStatus",
+            description = "刷新数据源中已同步表/视图的物理存在状态；属于写操作，执行前需用户确认。",
+            readOnly = false)
     @PostMapping("/physical-status")
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_SYNC)
     public SyncTableSemanticsVo refreshPhysicalStatus(
-            @Valid @RequestBody RefreshPhysicalStatusRequest request) {
+            @Valid @CliOperationParam @RequestBody RefreshPhysicalStatusRequest request) {
         return converter.toVo(semanticSyncService.refreshPhysicalStatus(request));
     }
 }

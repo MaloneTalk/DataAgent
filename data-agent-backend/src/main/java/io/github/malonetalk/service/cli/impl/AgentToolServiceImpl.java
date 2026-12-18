@@ -15,17 +15,16 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.agent.impl;
+package io.github.malonetalk.service.cli.impl;
 
-import io.github.malonetalk.agent.AgentToolService;
-import io.github.malonetalk.agent.tools.AgentToolContextBuilder;
-import io.github.malonetalk.agent.tools.AgentToolInvoker;
-import io.github.malonetalk.agent.tools.ToolExceptionMapper;
+import io.github.malonetalk.helper.tool.ToolExceptionMapper;
+import io.github.malonetalk.infrastructure.cli.AgentToolInvoker;
 import io.github.malonetalk.model.bo.AgentToolCallResultBo;
 import io.github.malonetalk.model.bo.AgentToolDefinitionBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.service.cli.AgentToolService;
 import io.github.malonetalk.service.metric.MetricClarificationService;
 import io.micrometer.tracing.Tracer;
 import java.util.List;

@@ -17,9 +17,13 @@
  */
 package io.github.malonetalk.model.dto;
 
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import jakarta.validation.constraints.NotNull;
 
 public record UpdateLogicalTableRelationEnabledRequest(
-        @NotNull(message = "datasourceId 不能为空") Integer datasourceId,
-        @NotNull(message = "relationId 不能为空") Integer relationId,
-        @NotNull(message = "enabled 不能为空") Boolean enabled) {}
+        @NotNull(message = "datasourceId 不能为空") @JsonPropertyDescription("数据源 ID")
+                Integer datasourceId,
+        @NotNull(message = "relationId 不能为空") @JsonPropertyDescription("逻辑外键关系 ID")
+                Integer relationId,
+        @NotNull(message = "enabled 不能为空") @JsonPropertyDescription("是否启用关系；启用前会校验关系完整性")
+                Boolean enabled) {}

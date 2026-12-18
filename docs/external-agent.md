@@ -1,16 +1,17 @@
 # 外部 Agent 接入（REST + PAT + CLI）
 
-Data Agent 支持外部 Agent 通过 PAT 调用一组只读数据工具，由调用方自行完成推理和编排。本文说明 PAT 鉴权、`/agent/**` REST 接口、`data-agent-cli` 和配套 Skill 的配置与使用。
+Data Agent 支持外部 Agent 通过 PAT 调用只读问数工具和语义层维护操作，由调用方自行完成推理和编排。本文说明 PAT 鉴权、`/agent/**` REST 接口、`data-agent-cli` 和配套 Skill 的配置与使用。
 
 ## 1. 接入组成
 
 | 能力 | 说明 |
 | --- | --- |
-| 个人访问令牌（PAT） | 用户自助创建、查看、吊销长期 Token；数据库只保存 SHA-256 哈希 |
+| 个人访问令牌（PAT） | 用户自助创建、查看、吊销长期 Token；数据库只保存哈希和位掩码能力范围（1 问数、2 语义层维护） |
 | `access:pat:manage` 权限 | 控制个人设置中的 PAT 管理页面和接口 |
 | `/agent/**` REST 接口 | 校验 `X-CLI-Version` 并使用 PAT 鉴权，与 `/api/**` 的 JWT 会话完全隔离 |
-| `/public/agent/**` 只读接口 | 无需 PAT，提供 CLI 指南、最低 CLI 版本与能力列表 |
-| 工具 REST 暴露 | 通过 `@RestTool` 把指定 `@Tool` 方法暴露为 REST 工具 |
+| `/public/agent/**` 只读接口 | 无需 PAT，提供问数/维护指南、最低 CLI 版本与能力列表 |
+| 工具 REST 暴露 | 通过 `@CliTool` 把指定 `@Tool` 方法暴露为只读问数 REST 工具 |
+| 语义维护动态暴露 | 通过 `@CliOperation` 把 Controller 维护接口暴露到独立的 `/agent/maintenance/**` 通道 |
 | `data-agent-cli` | npm CLI，负责登录、工具发现、工具调用、session 和 trace |
 | `data-agent-cli skill-template` | 输出可保存到外部 Agent Skill 目录的 `SKILL.md` 内容 |
 
@@ -48,10 +49,12 @@ preview_data
 | `user_pat` / `/api/auth/pats` | PAT 创建、列表和吊销，仅保存哈希 |
 | `AgentAuthInterceptor` | 校验 `/agent/**` 的 `X-CLI-Version` 和 PAT，加载用户并检查启用状态 |
 | `AgentToolController` | 提供 `/agent/health`、`/agent/tools`、`/agent/tools/{name}`、`/agent/metric-choice` |
+| `AgentMaintenanceController` | 提供 `/agent/maintenance/operations` 动态发现和调用维护操作 |
 | `AgentResultExportController` | 提供 `/agent/results/{resultId}/export`，按现有快照返回 CSV 流 |
 | `AgentPublicController` | 提供无需 PAT 的 `/public/agent/skill` 和 `/public/agent/meta` |
-| `DataAgentTool.restToolMethods()` + `@RestTool` | 声明哪些 `@Tool` 方法同时暴露为 REST 工具；`@RestTool(description = ...)` 可提供只描述 REST/CLI 可见能力的对外描述 |
+| `DataAgentTool.cliToolMethods()` + `@CliTool` | 声明哪些 `@Tool` 方法同时暴露为 REST 工具；`@CliTool(description = ...)` 可提供只描述 REST/CLI 可见能力的对外描述 |
 | `AgentToolInvoker` | 通过 Spring 代理调用工具，保留方法级权限切面，返回 `ToolResultBo` |
+| `CliOperationRegistry` | 扫描 `@CliOperation` 方法，绑定 JSON 输入并通过 Spring 代理调用 Controller，保留 `@RequirePermission` 等切面 |
 
 工具适配器将工作委托给业务服务。固定权限由 `@RequirePermission` 检查，表列授权和 SQL 校验由 Service 执行；异常统一转换为工具失败结果，`success=false` 不会记成操作成功。
 
@@ -65,14 +68,14 @@ access:pat:manage 访问令牌：管理
 
 超级管理员默认拥有该权限，但仍需要给普通角色显式授权。
 
-`access:pat:manage` 只允许管理令牌。读取数据源和语义还需 `data:schema:read`，查询需 `analysis:sql:execute`，指标口径需 `semantic:metric:read`，并配置对应数据源下的表或视图及可见列。导出已有快照为 CSV 还需 `asset:export:create`。仅调用外部只读工具不要求 `analysis:chat:use`。权限在执行时重新检查；`/agent/health` 和工具目录可访问不代表数据查询一定可执行。
+`access:pat:manage` 只允许管理令牌。读取数据源和语义还需 `data:schema:read`，查询需 `analysis:sql:execute`，指标口径需 `semantic:metric:read`，并配置对应数据源下的表或视图及可见列。导出已有快照为 CSV 还需 `asset:export:create`。维护入口按操作要求对应的 `data:datasource:*`、`semantic:*` 等权限。仅调用外部只读工具不要求 `analysis:chat:use`。PAT 能力位掩码只隔离问数入口和维护入口，具体操作仍按用户当前角色权限在执行时重新检查；`/agent/health` 和目录可访问不代表操作一定可执行。
 
 ## 4. 创建 PAT
 
 登录 Web 后进入「API 访问令牌」页面（`/settings/tokens`）：
 
 1. 点击「新建令牌」。
-2. 填写名称，选择有效期，默认 90 天。
+2. 填写名称，选择能力范围（问数、语义层维护，可同时选择，位掩码 1/2），选择有效期，默认 90 天。
 3. 创建成功后立即复制 Token。Token 只显示一次。
 
 每个用户最多保留 10 个未吊销且未过期的 PAT。
@@ -174,7 +177,7 @@ curl http://localhost:8080/public/agent/skill
 curl http://localhost:8080/public/agent/meta
 ```
 
-`GET /public/agent/skill` 的 `data.content` 是当前后端内置的工具工作流与参数说明片段；`GET /public/agent/meta` 的 `data.minVersion` 是当前最低 CLI 版本，`data.features` 是当前服务端支持的 CLI 能力列表（例如 `resultExport`）。`data-agent-cli skill` 需要本地已登录（或设置 `DATAAGENT_TOKEN`），否则提示 Agent 向用户询问 Base URL 和 PAT 并代为执行 `auth login --base-url <url> --token <pat>`；登录后会把 CLI 本地固定的认证、工具发现、session 与输出约定和该服务端片段拼接输出。服务端不可用时 CLI 仍会输出本地部分，并追加服务不可用提示及排查建议。
+`GET /public/agent/skill` 的 `data.content` 是后端内置的问数工具工作流与参数说明片段；`GET /public/agent/meta` 的 `data.minVersion` 是当前最低 CLI 版本，`data.features` 是当前服务端支持的 CLI 能力列表（例如 `resultExport`、`semanticMaintenance`）。`data-agent-cli skill` 需要本地已登录（或设置 `DATAAGENT_TOKEN`），否则提示 Agent 向用户询问 Base URL 和 PAT 并代为执行 `auth login --base-url <url> --token <pat>`；登录后会把 CLI 本地固定的认证、工具发现、session 与输出约定和该服务端片段拼接输出。服务端不可用时 CLI 仍会输出本地部分，并追加服务不可用提示及排查建议。
 
 导出已有快照时，直接 REST 调用为：
 
@@ -268,6 +271,19 @@ data-agent-cli export-result <result-id> --output result.csv
 该命令调用 PAT 接口 `GET /agent/results/{resultId}/export`（同样需要 `X-CLI-Version` 和 `X-Session-Id`），只读取已有快照并按既有 CSV 规则流式返回 `text/csv`，不重新执行 SQL。它会重新校验当前用户、会话归属、来源表列权限、导出权限和未截断状态；`truncated=true` 的快照会被拒绝。CLI 将响应流写入本地文件并在失败或中断时清理临时文件，不打印 CSV 内容。需要进一步分析时，由外部 Agent 在本地终端运行 Python 脚本读取导出的 CSV，只输出必要汇总结果。
 
 数据源「检查」、表关系图及指标「拆解」属于 Web 管理功能，操作见[语义层文档](semantic-layer.md)。指标图接口 `GET /api/metric/{id}/dependencies` 使用 Web JWT，返回图节点、边、直接使用方及定义版本；受限用户读取该图时，须配置可验证的来源表并具备全部依赖字段授权。PAT 不提供这些管理接口的访问权限。
+
+### 语义层维护操作
+
+语义层维护使用独立入口，不能通过 `tools call` 调用。使用具备语义层维护范围的 PAT：
+
+```bash
+data-agent-cli maintenance skill
+data-agent-cli maintenance list
+data-agent-cli maintenance describe datasource.create
+data-agent-cli maintenance call datasource.create --input @datasource.json
+```
+
+服务端启动时扫描 Controller 上带 `@CliOperation` 的方法并注册为维护操作，发现结果包含操作名、说明、是否只读和 JSON Schema 参数说明。直接 REST 调用使用 `GET /agent/maintenance/operations`、`GET /agent/maintenance/operations/{name}` 和 `POST /agent/maintenance/operations/{name}`，请求体为展开后的 JSON 对象（路径/查询参数和请求体 DTO 字段位于同一层）。写操作需要用户确认；密码等敏感参数应使用文件或 stdin 输入，不进入日志和回复。删除类操作当前不对外暴露。
 
 ## 6. 安装 Skill
 

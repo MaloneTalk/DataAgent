@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.agent.tools;
+package io.github.malonetalk.service.cli.impl;
 
 import io.github.malonetalk.helper.session.SessionIdHelper;
 import io.github.malonetalk.model.bo.ToolCallContext;

@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.model.dto;
 
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
@@ -24,10 +25,13 @@ import lombok.Builder;
 
 @Builder
 public record TableSemanticUpdateRequest(
-        @NotNull(message = "datasourceId 不能为空") Integer datasourceId,
-        @NotBlank(message = "tableName 不能为空") String tableName,
-        String domain,
-        String tableDescription,
-        String dataGranularity,
-        List<@NotBlank(message = "业务唯一键字段不能为空") String> businessKeyColumns,
-        @NotNull(message = "isVisible 不能为空") Boolean isVisible) {}
+        @NotNull(message = "datasourceId 不能为空") @JsonPropertyDescription("数据源 ID")
+                Integer datasourceId,
+        @NotBlank(message = "tableName 不能为空") @JsonPropertyDescription("表名或普通视图名") String tableName,
+        @JsonPropertyDescription("所属业务领域") String domain,
+        @JsonPropertyDescription("表的业务语义描述") String tableDescription,
+        @JsonPropertyDescription("数据粒度，说明一行代表什么业务实体或事件") String dataGranularity,
+        @JsonPropertyDescription("管理员声明的业务唯一键字段；不创建数据库约束，也不自动校验数据唯一性")
+                List<@NotBlank(message = "业务唯一键字段不能为空") String> businessKeyColumns,
+        @NotNull(message = "isVisible 不能为空") @JsonPropertyDescription("是否对 AI 可见")
+                Boolean isVisible) {}
