@@ -17,9 +17,11 @@
 
 <script setup lang="ts">
   import { ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { getTableSemanticPage, type TableSemanticInfo } from '@/api/semantic';
   import { useUserStore } from '@/stores/user';
 
+  const { t } = useI18n();
   const tableId = defineModel<number | undefined>();
   const props = defineProps<{ datasourceId: number | undefined }>();
   const tables = ref<TableSemanticInfo[]>([]);
@@ -38,7 +40,7 @@
       error.value = '';
       if (datasourceId === undefined) return;
       if (!user.hasPermission('semantic:table:read')) {
-        error.value = '无表语义读取权限，请联系管理员';
+        error.value = t('metric.sourceTable.noPermission');
         return;
       }
       loading.value = true;
@@ -71,16 +73,23 @@
     filterable
     clearable
     :loading="loading"
-    placeholder="选择已同步的来源表"
+    :placeholder="t('metric.sourceTable.placeholder')"
   >
     <el-option
       v-for="table in tables"
       :key="table.id!"
       :value="table.id!"
       :label="
-        table.tableDescription ? `${table.tableName}（${table.tableDescription}）` : table.tableName
+        table.tableDescription
+          ? t('metric.sourceTable.optionWithDescription', {
+              name: table.tableName,
+              description: table.tableDescription,
+            })
+          : table.tableName
       "
     />
   </el-select>
-  <div v-if="error" class="semantic-error-tip">来源表加载失败：{{ error }}</div>
+  <div v-if="error" class="semantic-error-tip">
+    {{ t('metric.sourceTable.loadFailed', { error }) }}
+  </div>
 </template>

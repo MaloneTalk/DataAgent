@@ -19,28 +19,33 @@ package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
+import io.github.malonetalk.helper.permission.PermissionPresetHelper;
+import io.github.malonetalk.model.converter.PermissionConverter;
 import io.github.malonetalk.model.vo.ListVo;
+import io.github.malonetalk.model.vo.PermissionPresetVo;
 import io.github.malonetalk.model.vo.PermissionVo;
 import java.util.Arrays;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/sys")
+@RequiredArgsConstructor
 public class PermissionController {
+    private final PermissionConverter converter;
+
     @RequirePermission(PermissionEnum.SYS_ROLE_READ)
     @GetMapping("/permissions")
     public ListVo<PermissionVo> catalog() {
+        return new ListVo<>(Arrays.stream(PermissionEnum.values()).map(converter::toVo).toList());
+    }
+
+    @RequirePermission(PermissionEnum.SYS_ROLE_READ)
+    @GetMapping("/permission-presets")
+    public ListVo<PermissionPresetVo> presets() {
         return new ListVo<>(
-                Arrays.stream(PermissionEnum.values())
-                        .map(
-                                p ->
-                                        new PermissionVo(
-                                                p.getCode(),
-                                                p.getName(),
-                                                p.getModule(),
-                                                p.isSuperAdminOnly()))
-                        .toList());
+                PermissionPresetHelper.presets().stream().map(converter::toVo).toList());
     }
 }

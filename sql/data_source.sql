@@ -207,10 +207,13 @@ CREATE TABLE IF NOT EXISTS `sys_role` (
     `id`          INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `name`        VARCHAR(64)  NOT NULL COMMENT '角色名称',
     `description` VARCHAR(255) NULL COMMENT '角色描述',
+    `creator_id`  BIGINT DEFAULT NULL COMMENT '创建人ID',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updater_id`  BIGINT DEFAULT NULL COMMENT '修改人ID',
     `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `is_deleted`  TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除标记:0-未删除,1-已删除',
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_name` (`name`)
+    KEY `idx_name` (`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='角色';
 
 -- 角色-表白名单：角色可见的表；缺省不可见（新表不会自动泄露）。
@@ -219,9 +222,13 @@ CREATE TABLE IF NOT EXISTS `role_table_permission` (
     `role_id`       INT NOT NULL COMMENT '角色ID',
     `datasource_id` INT NOT NULL COMMENT '数据源ID',
     `table_name`    VARCHAR(128) NOT NULL COMMENT '物理表名（与 table_info.table_name 一致）',
+    `creator_id`    BIGINT DEFAULT NULL COMMENT '创建人ID',
     `create_time`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updater_id`    BIGINT DEFAULT NULL COMMENT '修改人ID',
+    `update_time`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `is_deleted`    TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除标记:0-未删除,1-已删除',
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_role_ds_table` (`role_id`, `datasource_id`, `table_name`),
+    KEY `idx_role_ds_table` (`role_id`, `datasource_id`, `table_name`),
     KEY `idx_role_id` (`role_id`),
     KEY `idx_datasource_id` (`datasource_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='角色-表 白名单';
@@ -233,9 +240,13 @@ CREATE TABLE IF NOT EXISTS `role_hidden_column` (
     `datasource_id` INT NOT NULL COMMENT '数据源ID',
     `table_name`    VARCHAR(128) NOT NULL COMMENT '物理表名',
     `column_name`   VARCHAR(128) NOT NULL COMMENT '列名（记录存在即对角色不可见）',
+    `creator_id`    BIGINT DEFAULT NULL COMMENT '创建人ID',
     `create_time`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updater_id`    BIGINT DEFAULT NULL COMMENT '修改人ID',
+    `update_time`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `is_deleted`    TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除标记:0-未删除,1-已删除',
     PRIMARY KEY (`id`),
-    UNIQUE KEY `uk_role_ds_table_col` (`role_id`, `datasource_id`, `table_name`, `column_name`),
+    KEY `idx_role_ds_table_col` (`role_id`, `datasource_id`, `table_name`, `column_name`),
     KEY `idx_role_id` (`role_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='角色-隐藏列（黑名单）';
 
@@ -267,6 +278,7 @@ CREATE TABLE IF NOT EXISTS `user_session` (
     `user_id`    INT          NOT NULL COMMENT '用户ID，关联 sys_user.id',
     `session_id` VARCHAR(255) NOT NULL COMMENT '会话ID（对应 agentscope_sessions.session_id）',
     `title`      VARCHAR(30) DEFAULT NULL COMMENT '首条用户消息摘要',
+    `model_config_id` INT DEFAULT NULL COMMENT '会话绑定模型配置ID；创建后不可切换',
     `create_time` DATETIME    DEFAULT CURRENT_TIMESTAMP,
     `last_active_at` DATETIME DEFAULT NULL COMMENT '最近一次消息保存时间；空表示尚无消息',
     PRIMARY KEY (`user_id`, `session_id`),
@@ -302,11 +314,55 @@ CREATE TABLE IF NOT EXISTS `mcp_server` (
     KEY `idx_mcp_server_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='MCP Server 配置表';
 
-CREATE TABLE IF NOT EXISTS sys_role_permission (
-    role_id INT NOT NULL,
-    permission_code VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    PRIMARY KEY (role_id, permission_code)
+CREATE TABLE IF NOT EXISTS `model_endpoint` (
+    `id` INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `name` VARCHAR(128) NOT NULL COMMENT '接入点展示名称',
+    `provider` VARCHAR(64) NOT NULL COMMENT '模型提供商标识',
+    `base_url` VARCHAR(500) DEFAULT NULL COMMENT '接入地址；空表示使用Provider默认地址',
+    `status` VARCHAR(32) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE/INACTIVE',
+    `description` VARCHAR(500) DEFAULT NULL COMMENT '描述',
+    `creator_id` BIGINT DEFAULT NULL COMMENT '创建人ID',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updater_id` BIGINT DEFAULT NULL COMMENT '修改人ID',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除标记',
+    PRIMARY KEY (`id`),
+    KEY `idx_model_endpoint_name` (`name`),
+    KEY `idx_model_endpoint_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='模型接入点白名单';
+
+CREATE TABLE IF NOT EXISTS `model_config` (
+    `id` INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `name` VARCHAR(128) NOT NULL COMMENT '配置展示名称',
+    `owner_user_id` INT NOT NULL DEFAULT 0 COMMENT '所有者用户ID；0表示全局共享配置',
+    `endpoint_id` INT NOT NULL COMMENT '模型接入点ID',
+    `model_name` VARCHAR(128) NOT NULL COMMENT '模型名称',
+    `api_key` VARCHAR(500) DEFAULT NULL COMMENT 'API密钥（明文存储）',
+    `thinking_enabled` TINYINT(1) DEFAULT NULL COMMENT '思考开关；仅支持该能力的Provider使用',
+    `status` VARCHAR(32) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE/INACTIVE',
+    `description` VARCHAR(500) DEFAULT NULL COMMENT '描述',
+    `creator_id` BIGINT DEFAULT NULL COMMENT '创建人ID',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updater_id` BIGINT DEFAULT NULL COMMENT '修改人ID',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除标记',
+    PRIMARY KEY (`id`),
+    KEY `idx_model_config_owner_name` (`owner_user_id`, `name`),
+    KEY `idx_model_config_owner_status` (`owner_user_id`, `status`),
+    KEY `idx_model_config_endpoint` (`endpoint_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='模型配置';
+
+CREATE TABLE IF NOT EXISTS `sys_role_permission` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `role_id` INT NOT NULL COMMENT '角色ID',
+    `permission_code` VARCHAR(100) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '功能权限编码',
+    `creator_id` BIGINT DEFAULT NULL COMMENT '创建人ID',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updater_id` BIGINT DEFAULT NULL COMMENT '修改人ID',
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除标记:0-未删除,1-已删除',
+    PRIMARY KEY (`id`),
+    KEY `idx_role_permission` (`role_id`, `permission_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='角色功能权限';
 
 CREATE TABLE IF NOT EXISTS `role_capability_log` (

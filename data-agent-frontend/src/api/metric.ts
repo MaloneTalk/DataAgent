@@ -20,16 +20,16 @@ import type { ApiResponse } from './request';
 import type { BooleanVo, PageResponse } from './types';
 
 export const metricCalculationTypeLabels = {
-  EXPRESSION: '普通表达式',
-  DISTINCT_COUNT: '去重计数',
-  RATIO: '分子分母计算',
-  SNAPSHOT: '快照',
+  EXPRESSION: 'metric.calculationType.EXPRESSION',
+  DISTINCT_COUNT: 'metric.calculationType.DISTINCT_COUNT',
+  RATIO: 'metric.calculationType.RATIO',
+  SNAPSHOT: 'metric.calculationType.SNAPSHOT',
 } as const;
 
 export const metricValueTypeLabels = {
-  NUMBER: '普通数值',
-  MONEY: '金额',
-  PERCENT: '百分比',
+  NUMBER: 'metric.valueType.NUMBER',
+  MONEY: 'metric.valueType.MONEY',
+  PERCENT: 'metric.valueType.PERCENT',
 } as const;
 
 export type MetricCalculationType = keyof typeof metricCalculationTypeLabels;

@@ -108,9 +108,27 @@ export interface PermissionDefinition {
   module: string;
   superAdminOnly: boolean;
 }
+
+export interface PermissionPreset {
+  code: string;
+  name: string;
+  description: string;
+  codes: string[];
+}
+
+export function copyRole(sourceRoleId: number, payload: RoleRequest) {
+  return request
+    .post<ApiResponse<RoleResponse>>(`/sys/role/${sourceRoleId}/copy`, payload)
+    .then(res => res.data.data);
+}
 export function getPermissionCatalog() {
   return request
     .get<ApiResponse<PermissionDefinition[]>>('/sys/permissions')
+    .then(r => r.data.data);
+}
+export function getPermissionPresets() {
+  return request
+    .get<ApiResponse<PermissionPreset[]>>('/sys/permission-presets')
     .then(r => r.data.data);
 }
 export function getCapabilities(id: number) {

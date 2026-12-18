@@ -57,6 +57,9 @@ public interface RolePermissionService {
     /** 返回角色在指定数据源下按表配置的隐藏列，用于列权限回显；没有配置时返回空列表。 */
     List<ColumnPermissionBo> getColumnPermissions(Integer roleId, Integer datasourceId);
 
+    /** 将源角色的功能权限、表范围与隐藏列复制到目标角色，写入新角色的权限变更记录；不复制源角色本身。 */
+    void copyGrants(UserContextBo actor, Integer sourceRoleId, Integer targetRoleId);
+
     /** 为角色删除流程清除该角色的功能权限、表白名单和隐藏列；调用方负责角色存在性、用户引用检查及删除授权。 */
     void deleteByRoleId(Integer roleId);
 }

@@ -18,6 +18,8 @@
 import { marked, Renderer } from 'marked';
 import { downloadBlob } from './download';
 import { buildChartOption } from './chartOption';
+import { createChartTexts } from '@/i18n/chartTexts';
+import { currentLocale, translate } from '@/i18n';
 import type { ChartPayload } from '@/api/agent';
 
 const REPORT_CSS = `
@@ -52,7 +54,8 @@ th { background: #f3f4f6; font-weight: 600; }
 hr { border: none; border-top: 1px solid #e5e7eb; margin: 12px 0; }
 `;
 
-const REPORT_JS = `
+function buildReportJs(renderErrorPrefix: string): string {
+  return `
 window.onload = function() {
   if (typeof echarts === 'undefined') return;
   document.querySelectorAll('.chart-box[data-option]').forEach(function(box) {
@@ -62,11 +65,12 @@ window.onload = function() {
       chart.setOption(option);
     } catch(e) {
       box.classList.add('chart-error');
-      box.textContent = '图表渲染错误：' + e.message;
+      box.textContent = ${JSON.stringify(renderErrorPrefix)} + e.message;
     }
   });
 };
 `;
+}
 
 function escapeHtml(value: string): string {
   return value
@@ -78,17 +82,19 @@ function escapeHtml(value: string): string {
 
 export function buildReportHtml(title: string, markdownContent: string): string {
   const renderer = new Renderer();
+  const chartTexts = createChartTexts();
+  const renderErrorPrefix = translate('chat.report.renderError', { message: '' });
   renderer.html = ({ text }) => escapeHtml(text);
   renderer.code = ({ text, lang }) => {
     if (lang === 'data-agent-chart' || lang === 'echarts' || lang === 'json') {
       try {
         const option =
           lang === 'data-agent-chart'
-            ? JSON.stringify(buildChartOption(JSON.parse(text) as ChartPayload))
+            ? JSON.stringify(buildChartOption(JSON.parse(text) as ChartPayload, chartTexts))
             : text;
         return `<div class="chart-box" data-option="${encodeURIComponent(option)}"></div>`;
       } catch (error) {
-        return `<div class="chart-box chart-error">图表渲染错误：${escapeHtml(String(error))}</div>`;
+        return `<div class="chart-box chart-error">${escapeHtml(renderErrorPrefix + String(error))}</div>`;
       }
     }
     return `<pre><code class="language-${escapeHtml(lang || '')}">${escapeHtml(text)}</code></pre>`;
@@ -96,7 +102,7 @@ export function buildReportHtml(title: string, markdownContent: string): string 
   const content = marked.parse(markdownContent, { renderer, async: false });
 
   return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="${currentLocale()}">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -106,7 +112,7 @@ export function buildReportHtml(title: string, markdownContent: string): string 
 </head>
 <body>
 <div class="container">${content}</div>
-<script>${REPORT_JS}</script>
+<script>${buildReportJs(renderErrorPrefix)}</script>
 </body>
 </html>`;
 }

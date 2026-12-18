@@ -142,6 +142,9 @@ public enum ErrorCode {
     /** 模型服务拒绝后端凭证，与用户登录状态无关。 */
     MODEL_AUTHENTICATION_FAILED,
 
+    /** 当前用户没有可用模型配置，或会话绑定的模型配置已不可用。 */
+    MODEL_NOT_CONFIGURED,
+
     /** 数据服务暂时不可用。 */
     DATA_SERVICE_UNAVAILABLE,
 

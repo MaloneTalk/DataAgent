@@ -17,12 +17,14 @@
 
 <script setup lang="ts">
   import { ref, reactive, computed } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
   import { createDatasource, updateDatasource, type DatasourceResponse } from '@/api/datasource';
   import { useFieldErrors } from '@/composables/useFieldErrors';
   const props = defineProps<{ datasource?: DatasourceResponse }>();
   const dialogVisible = defineModel<boolean>({ required: true });
   const emit = defineEmits<{ saved: [] }>();
+  const { t } = useI18n();
   const submitLoading = ref(false);
   const isEdit = computed(() => !!props.datasource);
   const formRef = ref<FormInstance>();
@@ -41,33 +43,45 @@
   const { fieldErrors, clearFieldErrors, applyFieldErrors } = useFieldErrors(form);
 
   // value 与后端 DataSourceType.code 一致
-  const dataSourceTypes = [
+  const dataSourceTypes = computed(() => [
     { value: 'mysql', label: 'MySQL' },
     { value: 'postgresql', label: 'PostgreSQL' },
     { value: 'oracle', label: 'Oracle' },
     { value: 'clickhouse', label: 'ClickHouse' },
     { value: 'sqlserver', label: 'SQL Server' },
-    { value: 'dameng', label: '达梦 DM' },
+    { value: 'dameng', label: t('datasource.types.dameng') },
     { value: 'oceanbase', label: 'OceanBase' },
     { value: 'sqlite', label: 'SQLite' },
-  ];
+  ]);
 
   const isSqlite = computed(() => form.type === 'sqlite');
 
   const rules = computed<FormRules>(() => ({
-    name: [{ required: true, message: '请输入数据源名称', trigger: 'blur' }],
-    type: [{ required: true, message: '请选择数据源类型', trigger: 'change' }],
-    host: isSqlite.value ? [] : [{ required: true, message: '请输入主机地址', trigger: 'blur' }],
-    port: isSqlite.value ? [] : [{ required: true, message: '请输入端口', trigger: 'blur' }],
+    name: [{ required: true, message: t('datasource.validation.nameRequired'), trigger: 'blur' }],
+    type: [{ required: true, message: t('datasource.validation.typeRequired'), trigger: 'change' }],
+    host: isSqlite.value
+      ? []
+      : [{ required: true, message: t('datasource.validation.hostRequired'), trigger: 'blur' }],
+    port: isSqlite.value
+      ? []
+      : [{ required: true, message: t('datasource.validation.portRequired'), trigger: 'blur' }],
     databaseName: isSqlite.value
       ? []
-      : [{ required: true, message: '请输入数据库名', trigger: 'blur' }],
-    username: isSqlite.value ? [] : [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+      : [
+          {
+            required: true,
+            message: t('datasource.validation.databaseNameRequired'),
+            trigger: 'blur',
+          },
+        ],
+    username: isSqlite.value
+      ? []
+      : [{ required: true, message: t('datasource.validation.usernameRequired'), trigger: 'blur' }],
     connectionUrl: isSqlite.value
       ? [
           {
             required: true,
-            message: '请输入连接URL（如 jdbc:sqlite:/path/to/db）',
+            message: t('datasource.validation.connectionUrlRequired'),
             trigger: 'blur',
           },
         ]
@@ -99,10 +113,10 @@
     try {
       if (isEdit.value) {
         await updateDatasource(form);
-        ElMessage.success('编辑成功');
+        ElMessage.success(t('datasource.editSuccess'));
       } else {
         await createDatasource({ ...form });
-        ElMessage.success('连接测试通过，数据源已保存');
+        ElMessage.success(t('datasource.createSuccess'));
       }
       emit('saved');
       dialogVisible.value = false;
@@ -121,8 +135,8 @@
 <template>
   <el-dialog
     v-model="dialogVisible"
-    :title="isEdit ? '编辑数据源' : '新增数据源'"
-    width="600px"
+    :title="isEdit ? t('datasource.editTitle') : t('datasource.createTitle')"
+    width="640px"
     :close-on-click-modal="false"
     :close-on-press-escape="!submitLoading"
     :show-close="!submitLoading"
@@ -132,13 +146,13 @@
       :model="form"
       :rules="rules"
       :disabled="submitLoading"
-      label-width="100px"
+      label-width="auto"
     >
-      <el-form-item label="数据源名称" prop="name" :error="fieldErrors.name">
-        <el-input v-model="form.name" placeholder="请输入数据源名称" />
+      <el-form-item :label="t('datasource.fields.name')" prop="name" :error="fieldErrors.name">
+        <el-input v-model="form.name" :placeholder="t('datasource.placeholders.name')" />
       </el-form-item>
-      <el-form-item label="数据源类型" prop="type" :error="fieldErrors.type">
-        <el-select v-model="form.type" placeholder="请选择数据源类型">
+      <el-form-item :label="t('datasource.fields.type')" prop="type" :error="fieldErrors.type">
+        <el-select v-model="form.type" :placeholder="t('datasource.placeholders.type')">
           <el-option
             v-for="item in dataSourceTypes"
             :key="item.value"
@@ -152,45 +166,88 @@
         type="info"
         :closable="false"
         show-icon
-        title="后端默认仅内置 MySQL 驱动"
-        description="使用 PostgreSQL / Oracle 等其他数据库前，请先在 data-agent-backend/pom.xml 中添加对应 JDBC 驱动依赖并重新构建后端，否则连接时会提示「未找到数据库驱动」。"
+        :title="t('datasource.driverTipTitle')"
+        :description="t('datasource.driverTipDescription')"
         class="driver-tip"
       />
-      <el-form-item label="主机地址" prop="host" :error="fieldErrors.host">
-        <el-input v-model="form.host" placeholder="请输入主机地址" />
+      <el-form-item :label="t('datasource.fields.host')" prop="host" :error="fieldErrors.host">
+        <el-input v-model="form.host" :placeholder="t('datasource.placeholders.host')" />
       </el-form-item>
-      <el-form-item label="端口" prop="port" :error="fieldErrors.port">
-        <el-input-number v-model="form.port" :min="1" :max="65535" placeholder="请输入端口" />
+      <el-form-item :label="t('datasource.fields.port')" prop="port" :error="fieldErrors.port">
+        <el-input-number
+          v-model="form.port"
+          :min="1"
+          :max="65535"
+          :placeholder="t('datasource.placeholders.port')"
+        />
       </el-form-item>
-      <el-form-item label="数据库名" prop="databaseName" :error="fieldErrors.databaseName">
-        <el-input v-model="form.databaseName" placeholder="请输入数据库名" />
+      <el-form-item
+        :label="t('datasource.fields.databaseName')"
+        prop="databaseName"
+        :error="fieldErrors.databaseName"
+      >
+        <el-input
+          v-model="form.databaseName"
+          :placeholder="t('datasource.placeholders.databaseName')"
+        />
       </el-form-item>
-      <el-form-item label="用户名" prop="username" :error="fieldErrors.username">
-        <el-input v-model="form.username" placeholder="请输入用户名" />
+      <el-form-item
+        :label="t('datasource.fields.username')"
+        prop="username"
+        :error="fieldErrors.username"
+      >
+        <el-input v-model="form.username" :placeholder="t('datasource.placeholders.username')" />
       </el-form-item>
-      <el-form-item label="密码" prop="password" :error="fieldErrors.password">
-        <el-input v-model="form.password" type="password" placeholder="请输入密码" show-password />
+      <el-form-item
+        :label="t('datasource.fields.password')"
+        prop="password"
+        :error="fieldErrors.password"
+      >
+        <el-input
+          v-model="form.password"
+          type="password"
+          :placeholder="t('datasource.placeholders.password')"
+          show-password
+        />
       </el-form-item>
       <el-alert
         v-if="isSqlite"
         type="info"
         :closable="false"
         show-icon
-        title="SQLite 为本地文件数据库"
-        description="无需填写主机 / 端口 / 数据库名，请在「连接URL」中直接填写形如 jdbc:sqlite:/path/to/db 的文件路径。"
+        :title="t('datasource.sqliteTipTitle')"
+        :description="t('datasource.sqliteTipDescription')"
         class="driver-tip"
       />
-      <el-form-item label="连接URL" prop="connectionUrl" :error="fieldErrors.connectionUrl">
-        <el-input v-model="form.connectionUrl" placeholder="请输入连接URL（可选）" />
+      <el-form-item
+        :label="t('datasource.fields.connectionUrl')"
+        prop="connectionUrl"
+        :error="fieldErrors.connectionUrl"
+      >
+        <el-input
+          v-model="form.connectionUrl"
+          :placeholder="t('datasource.placeholders.connectionUrl')"
+        />
       </el-form-item>
-      <el-form-item label="描述" prop="description" :error="fieldErrors.description">
-        <el-input v-model="form.description" type="textarea" :rows="3" placeholder="请输入描述" />
+      <el-form-item
+        :label="t('datasource.fields.description')"
+        prop="description"
+        :error="fieldErrors.description"
+      >
+        <el-input
+          v-model="form.description"
+          type="textarea"
+          :rows="3"
+          :placeholder="t('datasource.placeholders.description')"
+        />
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button :disabled="submitLoading" @click="handleCancel">取消</el-button>
+      <el-button :disabled="submitLoading" @click="handleCancel">
+        {{ t('common.cancel') }}
+      </el-button>
       <el-button type="primary" :loading="submitLoading" @click="handleSubmit">
-        {{ isEdit ? '保存' : '测试并保存' }}
+        {{ isEdit ? t('common.save') : t('datasource.saveAndTest') }}
       </el-button>
     </template>
   </el-dialog>

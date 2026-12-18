@@ -16,30 +16,64 @@
  -->
 
 <script setup lang="ts">
-  import { computed } from 'vue';
+  import { computed, watch } from 'vue';
   import { useRoute, RouterView } from 'vue-router';
+  import { useI18n } from 'vue-i18n';
   import AppHeader from './components/layout/AppHeader.vue';
   import AppSidebar from './components/layout/AppSidebar.vue';
+  import { getElementLocale } from './i18n/locales';
+  import { useLocaleStore } from './stores/locale';
 
   const route = useRoute();
-  // 登录页全屏独立渲染，不挂顶栏/侧栏。
+  const localeStore = useLocaleStore();
+  const { t, locale } = useI18n();
   const isLoginPage = computed(() => route.path === '/login');
+  const elementLocale = computed(() => getElementLocale(localeStore.locale));
+
+  watch(
+    [() => route.meta.titleKey, locale],
+    ([titleKey]) => {
+      document.title = titleKey ? t(titleKey) : 'Data Agent';
+    },
+    { immediate: true },
+  );
 </script>
 
 <template>
-  <RouterView v-if="isLoginPage" />
-  <div v-else class="app-container">
-    <AppHeader />
-    <div class="app-main">
-      <AppSidebar />
-      <main class="app-content">
+  <el-config-provider :locale="elementLocale">
+    <div v-if="isLoginPage" class="login-container">
+      <AppHeader :show-account="false" />
+      <div class="login-main">
         <RouterView />
-      </main>
+      </div>
     </div>
-  </div>
+    <div v-else class="app-container">
+      <AppHeader show-account />
+      <div class="app-main">
+        <AppSidebar />
+        <main class="app-content">
+          <RouterView />
+        </main>
+      </div>
+    </div>
+  </el-config-provider>
 </template>
 
 <style scoped>
+  .login-container {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    background-color: var(--app-bg-page);
+  }
+
+  .login-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
   .app-container {
     display: flex;
     flex-direction: column;

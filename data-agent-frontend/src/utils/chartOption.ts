@@ -21,9 +21,13 @@ import { buildCartesianOption } from './chart/cartesian';
 import { buildHeatmapOption } from './chart/heatmap';
 import { buildPieOption } from './chart/pie';
 import { buildWaterfallOption } from './chart/waterfall';
+import { DEFAULT_CHART_TEXTS, type ChartTexts } from './chart/shared';
 
 /** 聊天和报告共用可 JSON 序列化的配置；不依赖 formatter 或自定义渲染函数。 */
-export function buildChartOption({ spec, rows }: ChartPayload): EChartsOption {
+export function buildChartOption(
+  { spec, rows }: ChartPayload,
+  texts: ChartTexts = DEFAULT_CHART_TEXTS,
+): EChartsOption {
   const common: EChartsOption = {
     aria: { enabled: true },
     tooltip: { trigger: 'item', renderMode: 'richText' },
@@ -33,10 +37,10 @@ export function buildChartOption({ spec, rows }: ChartPayload): EChartsOption {
     case 'pie':
       return { ...common, ...buildPieOption(spec, rows) };
     case 'heatmap':
-      return { ...common, ...buildHeatmapOption(spec, rows) };
+      return { ...common, ...buildHeatmapOption(spec, rows, texts) };
     case 'waterfall':
-      return { ...common, ...buildWaterfallOption(spec, rows) };
+      return { ...common, ...buildWaterfallOption(spec, rows, texts) };
     default:
-      return { ...common, ...buildCartesianOption(spec, rows) };
+      return { ...common, ...buildCartesianOption(spec, rows, texts) };
   }
 }

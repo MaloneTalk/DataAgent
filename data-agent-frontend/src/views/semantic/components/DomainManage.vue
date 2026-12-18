@@ -16,7 +16,8 @@
  -->
 
 <script setup lang="ts">
-  import { onMounted, reactive, ref } from 'vue';
+  import { computed, onMounted, reactive, ref } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import type { FormInstance, FormRules } from 'element-plus';
   import { ElMessage, ElMessageBox } from 'element-plus';
   import HelpTip from '@/components/common/HelpTip.vue';
@@ -30,6 +31,8 @@
     type DomainInfo,
   } from '@/api/domain';
   import { formatDateTime } from '@/utils/dateTime';
+
+  const { t } = useI18n();
 
   interface DomainEditForm {
     name: string;
@@ -60,10 +63,17 @@
   } = useFieldErrors(domainForm);
   const selectedDomain = ref<DomainInfo | null>(null);
 
-  const domainRules: FormRules<DomainEditForm> = {
-    name: [{ required: true, message: '领域名称不能为空', trigger: 'blur' }],
-    description: [{ required: true, whitespace: true, message: '域描述不能为空', trigger: 'blur' }],
-  };
+  const domainRules = computed<FormRules<DomainEditForm>>(() => ({
+    name: [{ required: true, message: t('semantic.domain.nameRequired'), trigger: 'blur' }],
+    description: [
+      {
+        required: true,
+        whitespace: true,
+        message: t('semantic.domain.descriptionRequired'),
+        trigger: 'blur',
+      },
+    ],
+  }));
 
   const handleOpenDomainCreate = () => {
     clearDomainFieldErrors();
@@ -105,10 +115,10 @@
 
       if (selectedDomain.value) {
         await updateDomain(selectedDomain.value.id, payload);
-        ElMessage.success('领域已更新');
+        ElMessage.success(t('semantic.domain.updated'));
       } else {
         await createDomain(payload);
-        ElMessage.success('领域已创建');
+        ElMessage.success(t('semantic.domain.created'));
       }
 
       domainDialogVisible.value = false;
@@ -122,13 +132,17 @@
 
   const handleDeleteDomain = async (row: DomainInfo) => {
     try {
-      await ElMessageBox.confirm(`确定要删除领域 ${row.name} 吗？`, '提示', {
-        type: 'warning',
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-      });
+      await ElMessageBox.confirm(
+        t('semantic.domain.deleteConfirm', { name: row.name }),
+        t('common.tip'),
+        {
+          type: 'warning',
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+        },
+      );
       await deleteDomain(row.id);
-      ElMessage.success('领域已删除');
+      ElMessage.success(t('semantic.domain.deleted'));
       await loadDomainPage();
     } catch {
       // ignore cancel
@@ -144,11 +158,10 @@
   <section class="table-panel">
     <div class="page-header">
       <h2 class="page-title page-title-with-help">
-        数据领域
+        {{ t('semantic.domain.title') }}
         <HelpTip>
-          <strong>数据领域</strong>
-          是业务主题分类，例如会员、订单、商品、售后。领域用于把表分组，帮助 AI
-          先判断该去哪些表里找数据。
+          <strong>{{ t('semantic.domain.helpTitle') }}</strong>
+          {{ t('semantic.domain.helpContent') }}
         </HelpTip>
       </h2>
     </div>
@@ -160,30 +173,37 @@
           type="primary"
           @click="handleOpenDomainCreate"
         >
-          新增领域
+          {{ t('semantic.domain.add') }}
         </el-button>
-        <el-tag type="primary" effect="plain">共 {{ domainPage.total }} 个领域</el-tag>
+        <el-tag type="primary" effect="plain">
+          {{ t('semantic.domain.total', { total: domainPage.total }) }}
+        </el-tag>
       </div>
     </div>
 
     <el-table v-loading="domainLoading" :data="domainRows" class="semantic-table">
-      <el-table-column prop="name" label="领域名称" min-width="200" />
-      <el-table-column prop="description" label="描述" min-width="300" show-overflow-tooltip>
+      <el-table-column prop="name" :label="t('semantic.domain.name')" min-width="200" />
+      <el-table-column
+        prop="description"
+        :label="t('common.description')"
+        min-width="300"
+        show-overflow-tooltip
+      >
         <template #default="{ row }">
           {{ row.description || '-' }}
         </template>
       </el-table-column>
-      <el-table-column label="创建时间" width="180">
+      <el-table-column :label="t('common.createdAt')" width="180">
         <template #default="{ row }">
           {{ formatDateTime(row.createTime) }}
         </template>
       </el-table-column>
-      <el-table-column label="更新时间" width="180">
+      <el-table-column :label="t('common.updatedAt')" width="180">
         <template #default="{ row }">
           {{ formatDateTime(row.updateTime) }}
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="180" fixed="right">
+      <el-table-column :label="t('common.actions')" width="180" fixed="right">
         <template #default="{ row }">
           <el-button
             v-permission="'semantic:domain:update'"
@@ -191,7 +211,7 @@
             type="primary"
             @click="handleOpenDomainEdit(row)"
           >
-            编辑
+            {{ t('common.edit') }}
           </el-button>
           <el-button
             v-permission="'semantic:domain:delete'"
@@ -199,13 +219,15 @@
             type="danger"
             @click="handleDeleteDomain(row)"
           >
-            删除
+            {{ t('common.delete') }}
           </el-button>
         </template>
       </el-table-column>
     </el-table>
 
-    <div v-if="domainError" class="semantic-error-tip">领域加载失败：{{ domainError }}</div>
+    <div v-if="domainError" class="semantic-error-tip">
+      {{ t('semantic.domain.loadFailed', { error: domainError }) }}
+    </div>
 
     <div class="pagination-wrap">
       <el-pagination
@@ -222,26 +244,34 @@
 
     <el-dialog
       v-model="domainDialogVisible"
-      :title="selectedDomain ? '编辑领域' : '新增领域'"
+      :title="selectedDomain ? t('semantic.domain.editTitle') : t('semantic.domain.createTitle')"
       width="640px"
     >
-      <el-form ref="domainFormRef" :model="domainForm" :rules="domainRules" label-width="110px">
-        <el-form-item label="领域名称" prop="name" :error="domainFieldErrors.name">
-          <el-input v-model="domainForm.name" placeholder="例如：会员、订单、商品" />
+      <el-form ref="domainFormRef" :model="domainForm" :rules="domainRules" label-width="auto">
+        <el-form-item
+          :label="t('semantic.domain.name')"
+          prop="name"
+          :error="domainFieldErrors.name"
+        >
+          <el-input v-model="domainForm.name" :placeholder="t('semantic.domain.namePlaceholder')" />
         </el-form-item>
-        <el-form-item label="描述" prop="description" :error="domainFieldErrors.description">
+        <el-form-item
+          :label="t('common.description')"
+          prop="description"
+          :error="domainFieldErrors.description"
+        >
           <el-input
             v-model="domainForm.description"
             type="textarea"
             :rows="4"
-            placeholder="请输入领域的业务说明"
+            :placeholder="t('semantic.domain.descriptionPlaceholder')"
           />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="domainDialogVisible = false">取消</el-button>
+        <el-button @click="domainDialogVisible = false">{{ t('common.cancel') }}</el-button>
         <el-button type="primary" :loading="domainSubmitLoading" @click="handleSubmitDomain">
-          保存
+          {{ t('common.save') }}
         </el-button>
       </template>
     </el-dialog>

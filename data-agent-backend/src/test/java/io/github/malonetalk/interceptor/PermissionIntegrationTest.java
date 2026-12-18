@@ -18,7 +18,6 @@
 package io.github.malonetalk.interceptor;
 
 import static org.hamcrest.Matchers.startsWith;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -69,6 +68,7 @@ import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.service.metric.MetricClarificationService;
+import io.github.malonetalk.service.model.ModelConfigService;
 import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.permission.RolePermissionService;
 import io.github.malonetalk.service.permission.SysRoleService;
@@ -78,20 +78,17 @@ import io.github.malonetalk.service.provenance.AnswerProvenanceService;
 import io.github.malonetalk.service.session.SessionChartService;
 import io.github.malonetalk.service.session.SessionDatasourceService;
 import io.github.malonetalk.service.session.impl.SessionServiceImpl;
+import io.github.malonetalk.spi.model.ModelConfigBo;
 import io.github.malonetalk.utils.JwtUtils;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 import java.util.Set;
-import org.apache.ibatis.builder.xml.XMLMapperBuilder;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -122,7 +119,10 @@ class PermissionIntegrationTest {
         var holder = new UserContextHolder();
         var database = mock(javax.sql.DataSource.class);
         var ownership = mock(UserSessionMapper.class);
-        when(ownership.insertIgnore(eq(7), anyString())).thenReturn(1);
+        when(ownership.insertIgnore(eq(7), anyString(), eq(11))).thenReturn(1);
+        var modelConfigService = mock(ModelConfigService.class);
+        when(modelConfigService.requireUsableConfig(eq(7), eq(11)))
+                .thenReturn(ModelConfigBo.builder().provider("openai").modelName("test").build());
         var provenance = mock(AnswerProvenanceService.class);
         var sessions =
                 new SessionServiceImpl(
@@ -134,7 +134,8 @@ class PermissionIntegrationTest {
                         provenance,
                         new SessionHistoryConverter(new SessionToolResultConverter()),
                         new SessionSummaryConverter(),
-                        mock(SessionChartService.class));
+                        mock(SessionChartService.class),
+                        modelConfigService);
         var agent = mock(AgentServiceImpl.class, CALLS_REAL_METHODS);
         ReflectionTestUtils.setField(
                 agent, "ownership", new SessionOwnershipServiceImpl(ownership, permissions));
@@ -159,13 +160,14 @@ class PermissionIntegrationTest {
                                         .contentType(MediaType.APPLICATION_JSON))
                         .build();
 
-        mvc.perform(post("/api/agent/session")).andExpect(status().isForbidden());
+        mvc.perform(post("/api/agent/session").content("{\"modelConfigId\":11}"))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(ownership);
         when(capabilities.selectCodes(2)).thenReturn(List.of("analysis:chat:use"));
-        mvc.perform(post("/api/agent/session"))
+        mvc.perform(post("/api/agent/session").content("{\"modelConfigId\":11}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").value(startsWith("AGENTSCOPE_7_")));
-        verify(ownership).insertIgnore(eq(7), anyString());
+        verify(ownership).insertIgnore(eq(7), anyString(), eq(11));
         mvc.perform(
                         post("/api/agent/chat/stream")
                                 .content("{\"sessionId\":\"unowned\",\"message\":\"hello\"}"))
@@ -306,37 +308,15 @@ class PermissionIntegrationTest {
     }
 
     @Test
-    void configuredMapperPatternLoadsPermissionNamespacesAndStatements() throws Exception {
-        var properties = new Properties();
-        try (var input = new ClassPathResource("application.properties").getInputStream()) {
-            properties.load(input);
-        }
+    void permissionMappersRegisterNativeStatements() {
         var configuration = new MybatisConfiguration();
         var mapperTypes =
                 Set.of(
+                        RoleCapabilityMapper.class,
                         SysRoleMapper.class,
                         RoleTablePermissionMapper.class,
                         RoleHiddenColumnMapper.class);
-        var names = Set.of("RoleTablePermissionMapper.xml", "RoleHiddenColumnMapper.xml");
-        int loaded = 0;
-        var resources =
-                new PathMatchingResourcePatternResolver()
-                        .getResources(properties.getProperty("mybatis-plus.mapper-locations"));
-        for (var resource : resources) {
-            if (!names.contains(resource.getFilename())) continue;
-            try (var input = resource.getInputStream()) {
-                new XMLMapperBuilder(
-                                input,
-                                configuration,
-                                resource.toString(),
-                                configuration.getSqlFragments())
-                        .parse();
-            }
-            loaded++;
-        }
-        assertEquals(names.size(), loaded);
-        // SysRole no longer has XML; mapper scanning registers its native MP statements.
-        configuration.addMapper(SysRoleMapper.class);
+        mapperTypes.forEach(configuration::addMapper);
         for (Class<?> mapper : mapperTypes) {
             assertTrue(configuration.hasMapper(mapper), mapper.getName());
             for (String operation :

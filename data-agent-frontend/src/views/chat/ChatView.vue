@@ -18,6 +18,9 @@
 <script setup lang="ts">
   import { ref, nextTick, watch, onMounted, computed } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
+  import { ElMessage } from 'element-plus';
+  import { useI18n } from 'vue-i18n';
+  import { fetchAvailableModels, type AvailableModel } from '@/api/model';
   import { useAgentChat } from '@/composables/useAgentChat';
   import { useUserStore } from '@/stores/user';
   import ChatHeader from '@/views/chat/components/ChatHeader.vue';
@@ -28,11 +31,23 @@
   import ReportList from '@/views/report/ReportList.vue';
   import EvidenceList from '@/views/evidence/EvidenceList.vue';
 
+  const { t } = useI18n();
   const route = useRoute();
   const router = useRouter();
   const userStore = useUserStore();
   const canChat = computed(() => userStore.hasPermission('analysis:chat:use'));
   const canReadSessions = computed(() => userStore.hasPermission('analysis:session:read'));
+
+  const availableModels = ref<AvailableModel[]>([]);
+  const modelsLoading = ref(false);
+  const modelsError = ref(false);
+  const selectedModelConfigId = ref<number | null>(null);
+  const modelUnavailable = computed(
+    () =>
+      canChat.value &&
+      !modelsLoading.value &&
+      (modelsError.value || availableModels.value.length === 0),
+  );
 
   const {
     messages,
@@ -61,6 +76,23 @@
   const userMessages = computed(() =>
     messages.value.filter(m => m.role === 'user').map(m => m.content),
   );
+
+  async function loadModels() {
+    if (!canChat.value) return;
+    modelsLoading.value = true;
+    modelsError.value = false;
+    try {
+      availableModels.value = await fetchAvailableModels();
+      const exists = availableModels.value.some(m => m.id === selectedModelConfigId.value);
+      if (!exists) {
+        selectedModelConfigId.value = availableModels.value[0]?.id ?? null;
+      }
+    } catch {
+      modelsError.value = true;
+    } finally {
+      modelsLoading.value = false;
+    }
+  }
 
   async function loadSession(sid: string) {
     if (canReadSessions.value) {
@@ -101,10 +133,15 @@
   watch(messages, () => scrollToBottom(), { deep: true });
 
   onMounted(async () => {
-    const sid = route.params.sessionId as string | undefined;
-    if (sid) {
-      await loadSession(sid);
-    }
+    await Promise.all([
+      loadModels(),
+      (async () => {
+        const sid = route.params.sessionId as string | undefined;
+        if (sid) {
+          await loadSession(sid);
+        }
+      })(),
+    ]);
   });
 
   watch(
@@ -126,18 +163,27 @@
   });
 
   async function handleSend(text: string) {
-    if (!canChat.value) return;
-    const sid = await ensureSession();
-    if (sessionId.value !== sid) return;
-    sendMessage(text);
-    if (!activeSessionId.value) {
-      router.replace(`/chat/${sid}`);
+    if (!canChat.value || modelsLoading.value || modelUnavailable.value) return;
+    if (!sessionId.value && selectedModelConfigId.value == null) {
+      ElMessage.warning(t('chat.selectModelFirst'));
+      return;
+    }
+    try {
+      const sid = await ensureSession(selectedModelConfigId.value ?? undefined);
+      if (sessionId.value !== sid) return;
+      sendMessage(text, selectedModelConfigId.value ?? undefined);
+      if (!activeSessionId.value) {
+        router.replace(`/chat/${sid}`);
+      }
+    } catch {
+      // 创建会话失败时错误已由统一请求拦截器提示。
     }
   }
 
   function handleNewSession() {
     if (!canChat.value) return;
     newSession();
+    selectedModelConfigId.value = availableModels.value[0]?.id ?? null;
     router.push('/chat');
   }
 </script>
@@ -160,6 +206,10 @@
     <div class="chat-view__main">
       <ChatHeader
         v-model="selectedDatasourceIds"
+        v-model:model-config-id="selectedModelConfigId"
+        :available-models="availableModels"
+        :models-loading="modelsLoading"
+        :model-selection-locked="!!sessionId"
         :can-chat="canChat"
         :can-read-sessions="canReadSessions"
         :show-session-list="showSessionList"
@@ -172,22 +222,46 @@
       />
 
       <div ref="messagesContainer" class="chat-view__messages">
+        <el-alert
+          v-if="canChat && modelsError"
+          class="chat-view__model-alert"
+          type="error"
+          :closable="false"
+          show-icon
+          :title="t('chat.view.modelLoadFailed')"
+        >
+          <el-button type="primary" link :loading="modelsLoading" @click="loadModels">
+            {{ t('chat.view.clickRetry') }}
+          </el-button>
+        </el-alert>
+        <el-alert
+          v-else-if="canChat && !modelsLoading && availableModels.length === 0"
+          class="chat-view__model-alert"
+          type="warning"
+          :closable="false"
+          show-icon
+          :title="t('chat.view.noModel')"
+          :description="t('chat.view.noModelDescription')"
+        />
         <div v-if="messages.length === 0" class="chat-view__empty">
           <div class="chat-view__empty-text">
-            {{ canChat ? '开始对话，让 AI 帮你分析数据' : '选择会话查看历史记录' }}
+            {{
+              canChat
+                ? modelUnavailable
+                  ? t('chat.view.configureModelHint')
+                  : t('chat.view.startChatHint')
+                : t('chat.view.selectSessionHint')
+            }}
           </div>
-          <div v-if="canChat" class="chat-view__empty-hints">
-            <div
-              class="hint-item"
-              @click="handleSend('帮我查一下上个月高价值用户都买了哪些品类的商品？')"
-            >
-              "帮我查一下上个月高价值用户都买了哪些品类的商品？"
+          <div v-if="canChat && !modelUnavailable" class="chat-view__empty-hints">
+            <div class="hint-item" @click="handleSend(t('chat.view.hint1'))">
+              "{{ t('chat.view.hint1') }}"
             </div>
-            <div class="hint-item" @click="handleSend('分析今年第一季度的销售趋势')">
-              "分析今年第一季度的销售趋势"
+            <div class="hint-item" @click="handleSend(t('chat.view.hint2'))">
+              "{{ t('chat.view.hint2') }}"
             </div>
-            <div class="hint-item" @click="handleSend('统计各地区的用户活跃情况')">
-              "统计各地区的用户活跃情况"
+            <div class="hint-item" @click="handleSend(t('chat.view.hint3'))">
+              "{{ t('chat.view.hint3') }}"
             </div>
           </div>
         </div>
@@ -201,12 +275,12 @@
         />
 
         <div v-if="isStreaming && messages.length === 0" class="chat-view__thinking-hint">
-          思考中...
+          {{ t('chat.view.thinking') }}
         </div>
       </div>
 
       <ChatInput
-        v-if="canChat"
+        v-if="canChat && !modelUnavailable"
         :key="sessionId ?? 'new'"
         :is-streaming="isStreaming"
         :is-stopping="isStopping"
@@ -218,13 +292,13 @@
 
       <ReportPreviewDialog
         v-model:visible="previewVisible"
-        title="报告预览"
+        :title="t('chat.view.reportPreviewTitle')"
         :content="previewContent"
       />
 
       <el-dialog
         v-model="reportDialogVisible"
-        title="会话报告"
+        :title="t('chat.view.sessionReportsTitle')"
         width="960px"
         top="30px"
         destroy-on-close
@@ -234,7 +308,7 @@
 
       <el-dialog
         v-model="evidenceDialogVisible"
-        title="数据证据"
+        :title="t('chat.view.evidenceTitle')"
         width="960px"
         top="30px"
         destroy-on-close
@@ -295,6 +369,10 @@
     justify-content: center;
     padding: 60px 20px;
     color: var(--app-text-muted);
+  }
+
+  .chat-view__model-alert {
+    margin: 12px 20px 0;
   }
 
   .chat-view__empty-text {

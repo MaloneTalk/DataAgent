@@ -17,6 +17,7 @@
 
 <script setup lang="ts">
   import { computed, onMounted, toRefs, ref } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { ElMessage, ElMessageBox } from 'element-plus';
   import HelpTip from '@/components/common/HelpTip.vue';
   import { useDatasourceSelection } from '@/composables/useDatasourceSelection';
@@ -32,6 +33,7 @@
   import MetricEditDialog from './components/MetricEditDialog.vue';
   import MetricDependenciesDrawer from './components/MetricDependenciesDrawer.vue';
 
+  const { t } = useI18n();
   const keyword = ref('');
 
   const {
@@ -96,16 +98,26 @@
     metricDialogVisible.value = true;
   };
 
+  const calculationTypeLabel = (row: MetricInfo) => {
+    const key = metricCalculationTypeLabels[row.calculationType];
+    return key ? t(key) : '-';
+  };
+
+  const valueTypeLabel = (row: MetricInfo) => {
+    const key = row.valueType ? metricValueTypeLabels[row.valueType] : undefined;
+    return key ? t(key) : t('metric.notConfigured');
+  };
+
   const handleDelete = async (row: MetricInfo) => {
     const datasourceId = selectedDatasourceId.value;
     try {
-      await ElMessageBox.confirm(`确定要删除指标口径 ${row.name} 吗？`, '提示', {
+      await ElMessageBox.confirm(t('metric.deleteConfirm', { name: row.name }), t('common.tip'), {
         type: 'warning',
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
+        confirmButtonText: t('common.confirm'),
+        cancelButtonText: t('common.cancel'),
       });
       await deleteMetric(row.id);
-      ElMessage.success('指标口径已删除');
+      ElMessage.success(t('metric.deleteSuccess'));
       if (datasourceId !== selectedDatasourceId.value) return;
       if (metricRows.value.length === 1 && page.value > 1) {
         page.value -= 1;
@@ -137,11 +149,10 @@
   <div class="metric-page">
     <div class="page-header">
       <h2 class="page-title page-title-with-help">
-        指标口径
+        {{ t('metric.title') }}
         <HelpTip>
-          <strong>指标口径</strong>
-          是指标的统一计算规则。它定义业务叫法、计算方式、结果类型、单位、倍率、币种、过滤条件和时间字段，供
-          Agent 生成 SQL 时检索使用。
+          <strong>{{ t('metric.helpTitle') }}</strong>
+          {{ t('metric.helpContent') }}
         </HelpTip>
       </h2>
     </div>
@@ -153,7 +164,7 @@
             v-model="selectedDatasourceId"
             class="datasource-field"
             filterable
-            placeholder="选择数据源"
+            :placeholder="t('metric.selectDatasource')"
             :loading="datasourceLoading"
             :disabled="datasourceLoading"
             @change="handleDatasourceChange"
@@ -169,7 +180,7 @@
             v-model="keyword"
             class="keyword-field"
             clearable
-            placeholder="按名称 / key / 同义词搜索"
+            :placeholder="t('metric.keywordPlaceholder')"
           />
           <el-button
             v-permission="'semantic:metric:create'"
@@ -178,83 +189,124 @@
             :disabled="selectedDatasourceId === undefined"
             @click="handleOpenCreate"
           >
-            新增指标
+            {{ t('metric.addMetric') }}
           </el-button>
           <el-tag v-if="!datasourceEmpty" type="primary" effect="plain">
-            共 {{ total }} 个指标
+            {{ t('metric.total', { total }) }}
           </el-tag>
         </div>
       </div>
 
       <div v-if="datasourceError" class="semantic-error-tip">
-        数据源加载失败：{{ datasourceError.message }}
+        {{ t('metric.datasourceLoadFailed', { message: datasourceError.message }) }}
       </div>
       <div v-else-if="datasourceEmpty" class="semantic-error-tip">
-        暂无数据源，请先在「数据源管理」中添加数据源
+        {{ t('metric.noDatasource') }}
       </div>
 
       <template v-else>
         <el-table v-loading="metricLoading" :data="filteredRows" class="semantic-table">
-          <el-table-column prop="metricKey" label="指标 Key" min-width="160" />
-          <el-table-column prop="name" label="指标名称" min-width="160" />
-          <el-table-column label="定义模式" width="100">
+          <el-table-column
+            prop="metricKey"
+            :label="t('metric.columns.metricKey')"
+            min-width="160"
+          />
+          <el-table-column prop="name" :label="t('metric.columns.name')" min-width="160" />
+          <el-table-column :label="t('metric.columns.definitionType')" width="110">
             <template #default="{ row }">
-              {{ row.definitionType === 'FORMULA' ? '派生指标' : '基础口径' }}
+              {{
+                row.definitionType === 'FORMULA'
+                  ? t('metric.definitionType.FORMULA')
+                  : t('metric.definitionType.SQL')
+              }}
             </template>
           </el-table-column>
-          <el-table-column prop="calculationType" label="计算方式" min-width="140">
+          <el-table-column
+            prop="calculationType"
+            :label="t('metric.columns.calculationType')"
+            min-width="140"
+          >
             <template #default="{ row }: { row: MetricInfo }">
-              {{ metricCalculationTypeLabels[row.calculationType] || '-' }}
+              {{ calculationTypeLabel(row) }}
             </template>
           </el-table-column>
-          <el-table-column prop="valueType" label="结果类型" min-width="120">
+          <el-table-column prop="valueType" :label="t('metric.columns.valueType')" min-width="120">
             <template #default="{ row }: { row: MetricInfo }">
-              {{ row.valueType ? metricValueTypeLabels[row.valueType] : '未配置' }}
+              {{ valueTypeLabel(row) }}
             </template>
           </el-table-column>
-          <el-table-column prop="unit" label="标准单位" min-width="100">
+          <el-table-column prop="unit" :label="t('metric.columns.unit')" min-width="100">
             <template #default="{ row }">{{ row.unit || '-' }}</template>
           </el-table-column>
           <el-table-column
             prop="resultMultiplier"
-            label="结果倍率"
+            :label="t('metric.columns.resultMultiplier')"
             min-width="140"
             show-overflow-tooltip
           />
-          <el-table-column prop="currencyCode" label="币种" min-width="90">
+          <el-table-column
+            prop="currencyCode"
+            :label="t('metric.columns.currencyCode')"
+            min-width="90"
+          >
             <template #default="{ row }">{{ row.currencyCode || '-' }}</template>
           </el-table-column>
-          <el-table-column prop="aliases" label="同义词" min-width="180" show-overflow-tooltip>
+          <el-table-column
+            prop="aliases"
+            :label="t('metric.columns.aliases')"
+            min-width="180"
+            show-overflow-tooltip
+          >
             <template #default="{ row }">
               {{ row.aliases || '-' }}
             </template>
           </el-table-column>
-          <el-table-column prop="measureExpr" label="度量" min-width="180" show-overflow-tooltip>
+          <el-table-column
+            prop="measureExpr"
+            :label="t('metric.columns.measureExpr')"
+            min-width="180"
+            show-overflow-tooltip
+          >
             <template #default="{ row }">
               {{ row.measureExpr || '-' }}
             </template>
           </el-table-column>
-          <el-table-column prop="filters" label="过滤" min-width="200" show-overflow-tooltip>
+          <el-table-column
+            prop="filters"
+            :label="t('metric.columns.filters')"
+            min-width="200"
+            show-overflow-tooltip
+          >
             <template #default="{ row }">
               {{ row.filters || '-' }}
             </template>
           </el-table-column>
-          <el-table-column prop="timeField" label="时间字段" min-width="140" show-overflow-tooltip>
+          <el-table-column
+            prop="timeField"
+            :label="t('metric.columns.timeField')"
+            min-width="140"
+            show-overflow-tooltip
+          >
             <template #default="{ row }">
               {{ row.timeField || '-' }}
             </template>
           </el-table-column>
-          <el-table-column prop="description" label="说明" min-width="220" show-overflow-tooltip>
+          <el-table-column
+            prop="description"
+            :label="t('metric.columns.description')"
+            min-width="220"
+            show-overflow-tooltip
+          >
             <template #default="{ row }">
               {{ row.description || '-' }}
             </template>
           </el-table-column>
-          <el-table-column label="更新时间" width="180">
+          <el-table-column :label="t('common.updatedAt')" width="180">
             <template #default="{ row }">
               {{ formatDateTime(row.updateTime) }}
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="200" fixed="right">
+          <el-table-column :label="t('common.actions')" width="260" fixed="right">
             <template #default="{ row }">
               <el-button
                 v-permission="'semantic:metric:read'"
@@ -265,7 +317,7 @@
                   dependenciesVisible = true;
                 "
               >
-                拆解
+                {{ t('metric.dependencies.title') }}
               </el-button>
               <el-button
                 v-permission="'semantic:metric:update'"
@@ -273,7 +325,7 @@
                 type="primary"
                 @click="handleOpenEdit(row)"
               >
-                编辑
+                {{ t('common.edit') }}
               </el-button>
               <el-button
                 v-permission="'semantic:metric:delete'"
@@ -281,7 +333,7 @@
                 type="danger"
                 @click="handleDelete(row)"
               >
-                删除
+                {{ t('common.delete') }}
               </el-button>
             </template>
           </el-table-column>
@@ -299,7 +351,9 @@
           />
         </div>
 
-        <div v-if="metricError" class="semantic-error-tip">指标口径加载失败：{{ metricError }}</div>
+        <div v-if="metricError" class="semantic-error-tip">
+          {{ t('metric.loadFailed', { error: metricError }) }}
+        </div>
       </template>
     </section>
 

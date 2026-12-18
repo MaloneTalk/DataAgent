@@ -24,7 +24,13 @@
   import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus';
   import * as sysRoleApi from '@/api/sysRole';
   import type { RoleResponse } from '@/api/sysRole';
+  import { useUserStore } from '@/stores/user';
   import { formatDateTime } from '@/utils/dateTime';
+  import { useI18n } from 'vue-i18n';
+
+  const { t } = useI18n();
+  const userStore = useUserStore();
+  const canGrant = computed(() => userStore.hasPermission('sys:role:grant'));
 
   const capabilitiesVisible = ref(false);
   const capabilitiesRoleId = ref<number | null>(null);
@@ -49,15 +55,23 @@
   const editingId = ref<number | null>(null);
   const isEdit = computed(() => editingId.value !== null);
   const formRef = ref<FormInstance>();
-  const form = reactive({ name: '', description: '' });
-  const rules: FormRules<typeof form> = {
-    name: [{ required: true, message: '请输入角色名称', trigger: 'blur' }],
-  };
+  const form = reactive({ name: '', description: '', copyFromRoleId: 0 });
+  const rules = computed<FormRules<typeof form>>(() => ({
+    name: [{ required: true, message: t('system.role.nameRequired'), trigger: 'blur' }],
+  }));
 
   function openCreate() {
     editingId.value = null;
     form.name = '';
     form.description = '';
+    form.copyFromRoleId = 0;
+    formVisible.value = true;
+  }
+  function openCopy(role: RoleResponse) {
+    editingId.value = null;
+    form.name = t('system.role.copyName', { name: role.name });
+    form.description = role.description ?? '';
+    form.copyFromRoleId = role.id;
     formVisible.value = true;
   }
   function openEdit(role: RoleResponse) {
@@ -71,11 +85,30 @@
     if (!(await formRef.value.validate().catch(() => false))) return;
     try {
       if (editingId.value != null) {
-        await sysRoleApi.updateRole(editingId.value, { ...form });
-        ElMessage.success('更新成功');
+        await sysRoleApi.updateRole(editingId.value, {
+          name: form.name,
+          description: form.description,
+        });
+        ElMessage.success(t('system.role.updated'));
+      } else if (form.copyFromRoleId > 0) {
+        await sysRoleApi.copyRole(form.copyFromRoleId, {
+          name: form.name,
+          description: form.description,
+        });
+        ElMessage.success(t('system.role.copySuccess'));
       } else {
-        await sysRoleApi.createRole({ ...form });
-        ElMessage.success('创建成功');
+        const created = await sysRoleApi.createRole({
+          name: form.name,
+          description: form.description,
+        });
+        ElMessage.success(t('system.role.created'));
+        formVisible.value = false;
+        await reload();
+        if (canGrant.value) {
+          capabilitiesRoleId.value = created.id;
+          capabilitiesVisible.value = true;
+        }
+        return;
       }
       formVisible.value = false;
       await reload();
@@ -87,9 +120,17 @@
   // ── Delete ──
   async function handleDelete(role: RoleResponse) {
     try {
-      await ElMessageBox.confirm(`确定删除角色「${role.name}」吗？`, '提示', { type: 'warning' });
+      await ElMessageBox.confirm(
+        t('system.role.deleteConfirm', { name: role.name }),
+        t('common.tip'),
+        {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning',
+        },
+      );
       await sysRoleApi.deleteRole(role.id);
-      ElMessage.success('删除成功');
+      ElMessage.success(t('system.role.deleted'));
       await reload();
     } catch {
       /* cancel or error */
@@ -117,52 +158,64 @@
 <template>
   <div>
     <div class="page-header">
-      <h2 class="page-title">角色管理</h2>
+      <h2 class="page-title">{{ t('system.role.title') }}</h2>
     </div>
 
     <div class="table-actions">
       <el-button v-permission="'sys:role:create'" type="primary" @click="openCreate">
-        新建角色
+        {{ t('system.role.create') }}
       </el-button>
     </div>
 
     <el-table v-loading="loading" :data="roles" border stripe style="width: 100%">
       <el-table-column prop="id" label="ID" width="70" align="center" />
-      <el-table-column prop="name" label="角色名称" min-width="140" />
-      <el-table-column prop="description" label="描述" min-width="200" show-overflow-tooltip />
-      <el-table-column label="创建时间" width="180" align="center">
+      <el-table-column prop="name" :label="t('system.role.name')" min-width="140" />
+      <el-table-column
+        prop="description"
+        :label="t('common.description')"
+        min-width="200"
+        show-overflow-tooltip
+      />
+      <el-table-column :label="t('common.createdAt')" width="180" align="center">
         <template #default="{ row }">
           {{ formatDateTime(row.createTime) }}
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="420" align="center" fixed="right">
+      <el-table-column :label="t('common.actions')" width="580" align="center" fixed="right">
         <template #default="{ row }">
-          <el-button v-permission="'sys:role:update'" size="small" @click="openEdit(row)">
-            编辑
-          </el-button>
-          <el-button
-            v-permission="'sys:role:grant'"
-            size="small"
-            type="primary"
-            @click="
-              capabilitiesRoleId = row.id;
-              capabilitiesVisible = true;
-            "
-          >
-            功能权限
-          </el-button>
-          <el-button v-permission="'sys:role:grant'" size="small" @click="openPermission(row)">
-            数据范围
-          </el-button>
-          <el-button size="small" @click="openCapabilityLogs(row)">变更日志</el-button>
-          <el-button
-            v-permission="'sys:role:delete'"
-            size="small"
-            type="danger"
-            @click="handleDelete(row)"
-          >
-            删除
-          </el-button>
+          <div class="role-actions">
+            <el-button v-permission="'sys:role:update'" size="small" @click="openEdit(row)">
+              {{ t('common.edit') }}
+            </el-button>
+            <el-button v-permission="'sys:role:grant'" size="small" @click="openCopy(row)">
+              {{ t('system.role.copy') }}
+            </el-button>
+            <el-button
+              v-permission="'sys:role:grant'"
+              size="small"
+              type="primary"
+              @click="
+                capabilitiesRoleId = row.id;
+                capabilitiesVisible = true;
+              "
+            >
+              {{ t('system.role.capabilities') }}
+            </el-button>
+            <el-button v-permission="'sys:role:grant'" size="small" @click="openPermission(row)">
+              {{ t('system.role.dataScope') }}
+            </el-button>
+            <el-button size="small" @click="openCapabilityLogs(row)">
+              {{ t('system.role.changeLog') }}
+            </el-button>
+            <el-button
+              v-permission="'sys:role:delete'"
+              size="small"
+              type="danger"
+              @click="handleDelete(row)"
+            >
+              {{ t('common.delete') }}
+            </el-button>
+          </div>
         </template>
       </el-table-column>
     </el-table>
@@ -172,30 +225,54 @@
     <!-- Create / Edit dialog -->
     <el-dialog
       v-model="formVisible"
-      :title="isEdit ? '编辑角色' : '新建角色'"
-      width="400px"
+      :title="t(isEdit ? 'system.role.edit' : 'system.role.create')"
+      width="460px"
       :close-on-click-modal="false"
     >
       <el-form
         ref="formRef"
         :model="form"
         :rules="rules"
-        label-width="80px"
+        label-width="auto"
         @submit.prevent="onSubmitForm"
       >
-        <el-form-item label="名称" prop="name">
-          <el-input v-model="form.name" placeholder="请输入角色名称" />
+        <el-form-item :label="t('common.name')" prop="name">
+          <el-input v-model="form.name" :placeholder="t('system.role.namePlaceholder')" />
         </el-form-item>
-        <el-form-item label="描述">
-          <el-input v-model="form.description" type="textarea" :rows="3" placeholder="可选" />
+        <el-form-item :label="t('common.description')">
+          <el-input
+            v-model="form.description"
+            type="textarea"
+            :rows="3"
+            :placeholder="t('common.optional')"
+          />
+        </el-form-item>
+        <el-form-item v-if="!isEdit && canGrant" :label="t('system.role.copyFrom')">
+          <el-select v-model="form.copyFromRoleId" style="width: 100%">
+            <el-option :value="0" :label="t('system.role.noCopy')" />
+            <el-option v-for="role in roles" :key="role.id" :value="role.id" :label="role.name" />
+          </el-select>
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="formVisible = false">取消</el-button>
-        <el-button type="primary" @click="onSubmitForm">确定</el-button>
+        <el-button @click="formVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" @click="onSubmitForm">{{ t('common.confirm') }}</el-button>
       </template>
     </el-dialog>
 
     <RoleDataScopeDialog v-model="permVisible" :role-id="permRoleId" :role-name="permRoleName" />
   </div>
 </template>
+
+<style scoped>
+  .role-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .role-actions :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+</style>

@@ -21,14 +21,17 @@ import io.github.malonetalk.model.bo.ColumnPermissionBo;
 import io.github.malonetalk.model.bo.RoleBo;
 import io.github.malonetalk.model.bo.RoleCapabilityLogBo;
 import io.github.malonetalk.model.bo.TablePermissionBo;
+import io.github.malonetalk.model.dto.RoleRequest;
 import io.github.malonetalk.model.po.RoleCapabilityLogPo;
-import io.github.malonetalk.model.po.RoleHiddenColumn;
-import io.github.malonetalk.model.po.RoleTablePermission;
-import io.github.malonetalk.model.po.SysRole;
+import io.github.malonetalk.model.po.RoleCapabilityPo;
+import io.github.malonetalk.model.po.RoleHiddenColumnPo;
+import io.github.malonetalk.model.po.RoleTablePermissionPo;
+import io.github.malonetalk.model.po.SysRolePo;
 import io.github.malonetalk.model.vo.ColumnPermissionResponse;
 import io.github.malonetalk.model.vo.RoleCapabilityLogVo;
 import io.github.malonetalk.model.vo.RoleResponse;
 import io.github.malonetalk.model.vo.TablePermissionResponse;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -56,16 +59,37 @@ public interface RoleConverter {
     ColumnPermissionResponse toVo(ColumnPermissionBo value);
 
     /** 将角色记录映射为业务模型。 */
-    RoleBo toResponse(SysRole role);
+    RoleBo toResponse(SysRolePo role);
+
+    /** 将新建角色的名称与描述映射为持久化对象，并写入同一创建时间。 */
+    @BeanMapping(ignoreByDefault = true)
+    @Mapping(target = "name", source = "request.name")
+    @Mapping(target = "description", source = "request.description")
+    @Mapping(target = "createTime", source = "now")
+    @Mapping(target = "updateTime", source = "now")
+    SysRolePo toPo(RoleRequest request, LocalDateTime now);
+
+    /** 将功能权限编码组装为角色权限关联记录。 */
+    default List<RoleCapabilityPo> toCapabilityRows(Integer roleId, List<String> codes) {
+        return codes.stream()
+                .map(
+                        code -> {
+                            RoleCapabilityPo row = new RoleCapabilityPo();
+                            row.setRoleId(roleId);
+                            row.setPermissionCode(code);
+                            return row;
+                        })
+                .toList();
+    }
 
     /** 按数据源分组表权限记录，转换为角色的数据范围列表。 */
-    default List<TablePermissionBo> toTablePermissions(List<RoleTablePermission> permissions) {
+    default List<TablePermissionBo> toTablePermissions(List<RoleTablePermissionPo> permissions) {
         return permissions.stream()
                 .collect(
                         Collectors.groupingBy(
-                                RoleTablePermission::getDatasourceId,
+                                RoleTablePermissionPo::getDatasourceId,
                                 Collectors.mapping(
-                                        RoleTablePermission::getTableName, Collectors.toList())))
+                                        RoleTablePermissionPo::getTableName, Collectors.toList())))
                 .entrySet()
                 .stream()
                 .map(entry -> new TablePermissionBo(entry.getKey(), entry.getValue()))
@@ -73,21 +97,65 @@ public interface RoleConverter {
     }
 
     /** 按表分组隐藏列记录，转换为每张表的列权限描述。 */
-    default List<ColumnPermissionBo> toColumnPermissions(List<RoleHiddenColumn> permissions) {
+    default List<ColumnPermissionBo> toColumnPermissions(List<RoleHiddenColumnPo> permissions) {
         return permissions.stream()
                 .collect(
                         Collectors.groupingBy(
-                                RoleHiddenColumn::getTableName,
+                                RoleHiddenColumnPo::getTableName,
                                 Collectors.mapping(
-                                        RoleHiddenColumn::getColumnName, Collectors.toList())))
+                                        RoleHiddenColumnPo::getColumnName, Collectors.toList())))
                 .entrySet()
                 .stream()
                 .map(entry -> new ColumnPermissionBo(entry.getKey(), entry.getValue()))
                 .toList();
     }
 
+    /** 将已校验的表名单组装为角色表权限记录。 */
+    default List<RoleTablePermissionPo> toTablePermissionRows(
+            Integer roleId, Integer datasourceId, List<String> tableNames) {
+        return tableNames.stream()
+                .map(
+                        tableName -> {
+                            RoleTablePermissionPo row = new RoleTablePermissionPo();
+                            row.setRoleId(roleId);
+                            row.setDatasourceId(datasourceId);
+                            row.setTableName(tableName);
+                            return row;
+                        })
+                .toList();
+    }
+
+    /** 将源角色的表权限复制为指定角色的新记录，不复制主键与审计字段。 */
+    default List<RoleTablePermissionPo> copyTablePermissionRows(
+            Integer roleId, List<RoleTablePermissionPo> source) {
+        return source.stream()
+                .map(
+                        row -> {
+                            RoleTablePermissionPo copy = new RoleTablePermissionPo();
+                            copy.setRoleId(roleId);
+                            copy.setDatasourceId(row.getDatasourceId());
+                            copy.setTableName(row.getTableName());
+                            return copy;
+                        })
+                .toList();
+    }
+
+    /** 将源角色的隐藏列复制为指定角色的新记录，不复制主键与审计字段。 */
+    default List<RoleHiddenColumnPo> copyHiddenColumns(
+            Integer roleId, List<RoleHiddenColumnPo> source) {
+        return source.stream()
+                .map(
+                        row ->
+                                toHiddenColumn(
+                                        roleId,
+                                        row.getDatasourceId(),
+                                        row.getTableName(),
+                                        row.getColumnName()))
+                .toList();
+    }
+
     /** 将已校验的表与隐藏列配置展开为持久化记录，不判断角色权限或列是否存在。 */
-    default List<RoleHiddenColumn> toHiddenColumns(
+    default List<RoleHiddenColumnPo> toHiddenColumns(
             Integer roleId, Integer datasourceId, Map<String, List<String>> columnsByTable) {
         return columnsByTable.entrySet().stream()
                 .flatMap(
@@ -109,6 +177,6 @@ public interface RoleConverter {
     @Mapping(target = "datasourceId", source = "datasourceId")
     @Mapping(target = "tableName", source = "tableName")
     @Mapping(target = "columnName", source = "columnName")
-    RoleHiddenColumn toHiddenColumn(
+    RoleHiddenColumnPo toHiddenColumn(
             Integer roleId, Integer datasourceId, String tableName, String columnName);
 }

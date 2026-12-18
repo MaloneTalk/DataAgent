@@ -6,7 +6,9 @@
 
 - 保持简单，只实现当前需要的功能。文件超过约 400 行、方法超过约 80 行时，按职责考虑拆分，避免空转发层。
 - 依次优先使用 JDK、Spring 原生能力、已安装依赖，再考虑自写；优先官方 Spring Boot starter。
-- 使用 Lombok 和 MapStruct 生成机械代码。多字段对象优先 Builder；复杂字段转换、格式转换和多步对象组装必须进入 `model.converter`，Service 只调用转换类，简单赋值不必新建转换器。
+- 使用 Lombok 和 MapStruct 生成机械代码。多字段对象优先 Builder。
+- 实体、DTO、BO、VO 之间的转换统一放在 `model.converter`：字段结构接近时使用 MapStruct 接口生成映射；字段差异较大或包含格式转换、多步对象组装时编写 Converter 类，不把转换逻辑分散在 Controller 或 Service；仅纯字段透传可直接赋值。Service 只调用转换类。
+- 历史代码中仍可能存在分散在 Controller 或 Service 的转换逻辑；修改相关模块时顺手迁移到 `model.converter`，不做与当前需求无关的全量清理。
 - 命名说明意图；合理使用链式写法，复杂表达式分步写。复用已有能力，避免提前抽象。
 - 新增或修改方法时先判断是否可被其他调用方复用。优先查找现有实现；确有共用逻辑时提取到职责明确的 Helper 或公共工具类，避免复制。纯业务辅助放 `helper`，通用无状态逻辑放 `utils`；需要协调 Service 的逻辑仍留在业务 Impl。
 - 关键业务规则、权限判断、事务、取消和异常恢复等位置必须写清注释，说明意图和限制。注释与命名共同保证可读性，不用注释掩盖过长或难懂的实现。
@@ -45,6 +47,9 @@
 - PO / DTO / VO / BO 放在 `model.po` / `model.dto` / `model.vo` / `model.bo`。
 - PO 继承 `BasePo`；JSON 响应 VO 实现 `BaseVo`，Controller 直接返回 VO，由 `BaseVoResponseAdvice` 统一包装。文件下载和 SSE 使用各自协议。
 - 实体 Mapper 继承 `AuditableMapper<T>`，优先 MyBatis-Plus；确需复杂查询时才使用 XML。每个 Mapper 方法只完成一个持久化目的，业务校验、决策、跨 Mapper 协调和事务都放在 Service 的 Impl，不能移进 Mapper 的 default 方法或 XML。
+- `AuditableMapper` 覆写 `delete(Wrapper)` 是为了兼容既有 wrapper 删除调用并保证逻辑删除触发审计填充，允许先查询主键再调用 `deleteByIds`；不要按 Mapper 原子性规则删除或改回默认实现，移除前必须评估所有 `mapper.delete(...)` 调用方并同步回归保护测试。
+- 批量写入使用 MyBatis-Plus 提供的批量 API（如 `BaseMapper.insert(Collection)` / `saveBatch`），避免在循环中逐条调用 Mapper 产生多次 IO；不要为绕过审计字段填充而手写 SQL 或 XML。
+- 历史代码中仍存在手写 SQL、XML 和循环逐条写入；开发新功能或修复问题需要改动相关模块时，顺手将本次实际涉及路径上的这类问题改用 MyBatis-Plus 与批量 API，不做与当前需求无关的全量清理。
 - 元数据库 SQL 兼容 MySQL 5.7，不使用窗口函数、CTE 或其他 MySQL 8 专有语法。
 - 数据库列表使用 MyBatis-Plus `Page/IPage` 与分页拦截器，禁止先查全表再切片。HTTP 边界通过转换器输出 `BatchQueryVo`。
 - 文件附件列表和 JDBC 元数据候选列表不是数据库实体分页，按各自的数据来源处理，不照搬到普通数据库列表。

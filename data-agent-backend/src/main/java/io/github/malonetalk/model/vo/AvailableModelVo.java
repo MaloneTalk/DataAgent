@@ -15,20 +15,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.agent.models;
+package io.github.malonetalk.model.vo;
 
-import lombok.Data;
-
-@Data
-public class ModelConfig {
-
-    private String provider;
-
-    private String name;
-
-    private String baseUrl;
-
-    private String apiKey;
-
-    private Boolean thinkingEnabled;
-}
+public record AvailableModelVo(
+        Integer id, String name, String provider, String modelName, boolean shared)
+        implements BaseVo {}

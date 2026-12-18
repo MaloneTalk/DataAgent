@@ -17,9 +17,15 @@
 
 <script setup lang="ts">
   import { onMounted } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { useDatasource } from '@/composables/useDatasource';
+  import type { AvailableModel } from '@/api/model';
 
+  const { t } = useI18n();
   const props = defineProps<{
+    availableModels: AvailableModel[];
+    modelsLoading: boolean;
+    modelSelectionLocked: boolean;
     canChat: boolean;
     canReadSessions: boolean;
     showSessionList: boolean;
@@ -28,6 +34,7 @@
   }>();
 
   const selectedDatasourceIds = defineModel<number[]>({ required: true });
+  const modelConfigId = defineModel<number | null>('modelConfigId', { required: true });
   const emit = defineEmits<{
     'toggle-sessions': [];
     'show-reports': [];
@@ -61,11 +68,39 @@
     <div class="chat-header__right">
       <template v-if="canChat">
         <el-select
+          v-if="!modelSelectionLocked"
+          v-model="modelConfigId"
+          class="chat-header__model-select"
+          :aria-label="t('chat.header.selectModel')"
+          :placeholder="t('chat.header.chooseModel')"
+          :no-data-text="t('chat.header.noModels')"
+          :loading="modelsLoading"
+          :disabled="
+            isStreaming || hasPendingQuestion || modelsLoading || availableModels.length === 0
+          "
+        >
+          <el-option
+            v-for="model in availableModels"
+            :key="model.id"
+            :value="model.id"
+            :label="
+              t('chat.header.modelOption', {
+                name: model.name,
+                provider: model.provider,
+                model: model.modelName,
+              })
+            "
+          />
+        </el-select>
+        <el-tag v-else type="info" class="chat-header__model-locked">
+          {{ t('chat.header.modelLocked') }}
+        </el-tag>
+        <el-select
           v-model="selectedDatasourceIds"
           class="chat-header__datasource-select"
-          aria-label="选择聊天数据源"
-          placeholder="全部可访问数据源"
-          no-data-text="暂无可访问的数据源"
+          :aria-label="t('chat.header.selectDatasource')"
+          :placeholder="t('chat.header.allDatasources')"
+          :no-data-text="t('chat.header.noDatasources')"
           multiple
           filterable
           clearable
@@ -79,7 +114,11 @@
             v-for="ds in datasources"
             :key="ds.id"
             :value="ds.id"
-            :label="ds.status === 'ACTIVE' ? ds.name : `${ds.name}（已停用）`"
+            :label="
+              ds.status === 'ACTIVE'
+                ? ds.name
+                : t('chat.header.datasourceDisabled', { name: ds.name })
+            "
             :disabled="ds.status !== 'ACTIVE'"
           />
         </el-select>
@@ -90,16 +129,18 @@
           :loading="datasourcesLoading"
           @click="fetchDatasources"
         >
-          数据源加载失败，重试
+          {{ t('chat.header.datasourceLoadFailed') }}
         </el-button>
       </template>
       <el-button v-permission="'asset:report:read'" text @click="emit('show-reports')">
-        会话报告
+        {{ t('chat.header.sessionReports') }}
       </el-button>
       <el-button v-permission="'asset:evidence:read'" text @click="emit('show-evidence')">
-        数据证据
+        {{ t('chat.header.dataEvidence') }}
       </el-button>
-      <el-button v-if="canChat" text @click="emit('new-session')">新建会话</el-button>
+      <el-button v-if="canChat" text @click="emit('new-session')">
+        {{ t('chat.header.newSession') }}
+      </el-button>
     </div>
   </div>
 </template>
@@ -129,6 +170,15 @@
     align-items: center;
     min-width: 0;
     gap: 4px;
+  }
+
+  .chat-header__model-select {
+    width: 220px;
+    max-width: 100%;
+  }
+
+  .chat-header__model-locked {
+    flex-shrink: 0;
   }
 
   .chat-header__datasource-select {

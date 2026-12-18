@@ -19,7 +19,10 @@ package io.github.malonetalk.agent.models;
 
 import io.agentscope.core.model.DashScopeChatModel;
 import io.agentscope.core.model.Model;
+import io.github.malonetalk.spi.model.ModelConfigBo;
+import io.github.malonetalk.spi.model.ModelProvider;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 @Component
 public class DashscopeModelProvider implements ModelProvider {
@@ -30,13 +33,21 @@ public class DashscopeModelProvider implements ModelProvider {
     }
 
     @Override
-    public Model createModel(ModelConfig config) {
+    public boolean supportsThinking() {
+        return true;
+    }
+
+    @Override
+    public Model createModel(ModelConfigBo config) {
         DashScopeChatModel.Builder builder =
                 DashScopeChatModel.builder()
-                        .apiKey(config.getApiKey())
-                        .modelName(config.getName())
+                        .apiKey(config.apiKey())
+                        .modelName(config.modelName())
                         .stream(true);
-        if (Boolean.TRUE.equals(config.getThinkingEnabled())) {
+        if (StringUtils.hasText(config.baseUrl())) {
+            builder.baseUrl(config.baseUrl());
+        }
+        if (Boolean.TRUE.equals(config.thinkingEnabled())) {
             builder.enableThinking(true);
         }
         return builder.build();

@@ -34,4 +34,6 @@ public class UserSessionPo extends BasePo {
     private String sessionId;
 
     private Integer userId;
+
+    private Integer modelConfigId;
 }

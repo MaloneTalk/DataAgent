@@ -15,13 +15,23 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.agent.models;
+package io.github.malonetalk.model.po;
 
-import io.github.malonetalk.common.Constants;
-import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.stereotype.Component;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
 
-// TODO: 之后从yml硬编码配置改为可由用户通过http接口修改的配置
-@Component
-@ConfigurationProperties(prefix = Constants.PROPERTIES_PREFIX + ".model")
-public class ModelProperties extends ModelConfig {}
+/** 角色功能权限关联，业务唯一组合为 role_id 与 permission_code。 */
+@Data
+@EqualsAndHashCode(callSuper = true)
+@TableName("sys_role_permission")
+public class RoleCapabilityPo extends BasePo {
+
+    @TableId(type = IdType.AUTO)
+    private Long id;
+
+    private Integer roleId;
+    private String permissionCode;
+}

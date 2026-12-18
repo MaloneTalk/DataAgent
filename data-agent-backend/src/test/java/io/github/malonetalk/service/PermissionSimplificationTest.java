@@ -45,8 +45,8 @@ import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.CsvImportPo;
 import io.github.malonetalk.model.po.DatasourcePo;
-import io.github.malonetalk.model.po.RoleHiddenColumn;
-import io.github.malonetalk.model.po.RoleTablePermission;
+import io.github.malonetalk.model.po.RoleHiddenColumnPo;
+import io.github.malonetalk.model.po.RoleTablePermissionPo;
 import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.service.csv.impl.CsvAccessServiceImpl;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
@@ -119,10 +119,10 @@ class PermissionSimplificationTest {
         when(users.selectAuthProjection(7)).thenReturn(stored);
         when(converter.toContextBo(stored)).thenReturn(user);
         when(capabilities.selectCodes(2)).thenReturn(List.of("analysis:sql:execute"));
-        RoleTablePermission table = new RoleTablePermission();
+        RoleTablePermissionPo table = new RoleTablePermissionPo();
         table.setTableName("orders");
         when(tables.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(table));
-        RoleHiddenColumn hidden = new RoleHiddenColumn();
+        RoleHiddenColumnPo hidden = new RoleHiddenColumnPo();
         hidden.setTableName("orders");
         hidden.setColumnName("phone");
         when(columns.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(hidden));
@@ -206,7 +206,7 @@ class PermissionSimplificationTest {
 
     @Test
     void hiddenColumnListIsLoadedOnceForAllReferencedColumns() {
-        RoleHiddenColumn hidden = new RoleHiddenColumn();
+        RoleHiddenColumnPo hidden = new RoleHiddenColumnPo();
         hidden.setTableName("orders");
         hidden.setColumnName("phone");
         when(columns.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(hidden));
@@ -226,9 +226,9 @@ class PermissionSimplificationTest {
         var ready = new CsvImportPo();
         ready.setPhysicalTableName("Csv_Ready");
         when(imports.selectList(any())).thenReturn(List.of(ready));
-        var readyGrant = new RoleTablePermission();
+        var readyGrant = new RoleTablePermissionPo();
         readyGrant.setTableName("Csv_Ready");
-        var pendingGrant = new RoleTablePermission();
+        var pendingGrant = new RoleTablePermissionPo();
         pendingGrant.setTableName("Csv_Pending");
         when(tables.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(readyGrant, pendingGrant));
         var context = UserContextBo.builder().userId(7).roleId(2).superAdmin(superAdmin).build();

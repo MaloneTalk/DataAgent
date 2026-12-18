@@ -17,9 +17,11 @@
 
 <script setup lang="ts">
   import { computed, ref } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import type { ChatMessage, TraceStep } from '@/composables/useAgentChat';
   import { INTERACTIVE_TOOLS, isInteractiveTool } from '@/utils/interactiveTools';
 
+  const { t } = useI18n();
   const props = defineProps<{
     message: ChatMessage;
   }>();
@@ -29,25 +31,30 @@
   }>();
 
   const isExpanded = ref(false);
+  const COMPLETION_CODES = {
+    REQUEST_CANCELLED: true,
+    QUERY_TIMEOUT: true,
+    REQUEST_TIMEOUT: true,
+    FORBIDDEN: true,
+    TABLE_HIDDEN: true,
+    SQL_SYNTAX_UNSUPPORTED: true,
+    SCHEMA_UPGRADE_REQUIRED: true,
+    MODEL_EXECUTION_FAILED: true,
+    MODEL_AUTHENTICATION_FAILED: true,
+    MODEL_PROVIDER_UNAVAILABLE: true,
+    SQL_TERMINATION_UNCONFIRMED: true,
+    STREAM_INTERRUPTED: true,
+  };
   const completionLabel = computed(() => {
-    if (props.message.isStreaming) return '执行中';
+    if (props.message.isStreaming) return t('chat.completion.running');
     const error = props.message.traceSteps[props.message.traceSteps.length - 1];
-    if (error?.type !== 'error') return '已完成';
-    const labels: Record<string, string> = {
-      REQUEST_CANCELLED: '已取消',
-      QUERY_TIMEOUT: '查询超时',
-      REQUEST_TIMEOUT: '请求超时',
-      FORBIDDEN: '权限不足',
-      TABLE_HIDDEN: '权限不足',
-      SQL_SYNTAX_UNSUPPORTED: '语法不支持',
-      SCHEMA_UPGRADE_REQUIRED: '数据库需升级',
-      MODEL_EXECUTION_FAILED: '模型失败',
-      MODEL_AUTHENTICATION_FAILED: '模型鉴权失败',
-      MODEL_PROVIDER_UNAVAILABLE: '模型不可用',
-      SQL_TERMINATION_UNCONFIRMED: '数据库任务终止未确认',
-      STREAM_INTERRUPTED: '响应中断',
-    };
-    return labels[error.errorCode ?? ''] ?? '执行失败';
+    if (error?.type !== 'error') return t('chat.completion.done');
+    const code = error.errorCode ?? '';
+    if (code) {
+      const key = `chat.completion.${code}`;
+      if (code in COMPLETION_CODES) return t(key);
+    }
+    return t('chat.completion.failed');
   });
 
   function toggleExpand() {
@@ -67,55 +74,48 @@
 
     const parts: string[] = [];
     if (toolStepCount > 0) {
-      parts.push(`${toolStepCount} 次工具调用`);
+      parts.push(t('chat.traceSummary.toolCalls', { count: toolStepCount }));
     }
     if (thinkCount > 0) {
-      parts.push(`${thinkCount} 条思考`);
+      parts.push(t('chat.traceSummary.thoughts', { count: thinkCount }));
     }
-    return parts.join(' | ') || `${props.message.traceSteps.length} 个步骤`;
+    return (
+      parts.join(' | ') || t('chat.traceSummary.steps', { count: props.message.traceSteps.length })
+    );
   });
-
-  const stepLabels: Record<string, string> = {
-    thinking: '思考',
-    tool_call: '动作',
-    tool_result: '观察',
-    question: '问题',
-    report: '报告',
-    error: '错误',
-  };
 
   function stepLabel(step: TraceStep): string {
     if (step.type === 'tool_call' && isInteractiveTool(step.toolCall?.name)) {
-      return `[${INTERACTIVE_TOOLS[step.toolCall!.name].label}]`;
+      return `[${t(INTERACTIVE_TOOLS[step.toolCall!.name].labelKey)}]`;
     }
     if (step.type === 'tool_result' && isInteractiveTool(step.toolResult?.name)) {
-      return `[${INTERACTIVE_TOOLS[step.toolResult!.name].resultLabel}]`;
+      return `[${t(INTERACTIVE_TOOLS[step.toolResult!.name].resultLabelKey)}]`;
     }
-    return `[${stepLabels[step.type] ?? step.type}]`;
+    return `[${t(`chat.steps.${step.type}`)}]`;
   }
 
   function stepContent(step: TraceStep): string {
     if (step.type === 'tool_call' && step.toolCall) {
       if (isInteractiveTool(step.toolCall.name)) {
         const def = INTERACTIVE_TOOLS[step.toolCall.name];
-        return (step.toolCall.input[def.questionField] as string) ?? '等待用户输入...';
+        return (step.toolCall.input[def.questionField] as string) ?? t('chat.waitingUserInput');
       }
-      return `调用工具: ${step.toolCall.name}`;
+      return t('chat.toolCall', { name: step.toolCall.name });
     }
     if (step.type === 'tool_result' && step.toolResult) {
       if (isInteractiveTool(step.toolResult.name)) {
-        return step.toolResult.output || '(无内容)';
+        return step.toolResult.output || t('chat.noContent');
       }
-      return `工具 ${step.toolResult.name} 返回结果`;
+      return t('chat.toolResult', { name: step.toolResult.name });
     }
     if (step.type === 'question') {
-      return `等待用户回答: ${step.content ?? ''}`;
+      return t('chat.questionWaiting', { content: step.content ?? '' });
     }
     if (step.type === 'report') {
-      return '报告已生成';
+      return t('chat.reportGenerated');
     }
     if (step.type === 'error') {
-      const message = step.content ?? '请求失败';
+      const message = step.content ?? t('chat.requestFailed');
       return step.errorCode ? `[${step.errorCode}] ${message}` : message;
     }
     return step.content ?? '';
@@ -170,7 +170,7 @@
         </div>
         <div v-if="step.type === 'report' && step.toolResult" class="trace-step__code">
           <el-button link type="primary" @click="emit('previewReport', step.toolResult!.output)">
-            预览报告
+            {{ t('chat.previewReport') }}
           </el-button>
         </div>
       </div>

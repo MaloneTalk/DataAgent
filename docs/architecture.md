@@ -151,12 +151,20 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 
 `/api/mcp-server` 保存 STDIO 或 HTTP/SSE Server 配置及启停状态。目前仅提供配置管理，Agent 装配不连接这些 Server 或注册其工具。对外工具接入使用[REST、PAT 与 CLI](external-agent.md)。
 
+### 模型配置管理
+
+`/api/model-endpoint` 保存管理员维护的 Provider 与 `baseUrl` 接入点白名单；`/api/model-config/shared` 保存全局模型配置；`/api/model-config/mine` 保存当前用户的私有模型配置，私有配置只能引用启用的接入点且不能自定义 `baseUrl`。`/api/model-config/available` 返回当前用户创建会话可选的模型。
+
+会话在 `POST /api/agent/session` 创建时通过 `modelConfigId` 绑定模型配置，用户会话表保存该引用，之后不提供切换模型接口。对话开始前同步校验绑定配置及接入点仍可用；模型工厂契约位于 `spi.model`，Provider 实现位于 `agent.models`，全局模型管理权限为 `sys:model:read/update/set-status`，私有配置按 `owner_user_id` 隔离。
+
 ## 5. API 概览（常用端点）
 
 | 接口 | 用途 |
 | --- | --- |
 | `/api/auth/*` | JWT 登录、本人资料及 PAT 管理 |
 | `/api/agent/session*` | 会话创建、历史、取消与删除 |
+| `/api/model-config*`、`/api/model-endpoint*` | 模型配置、接入点和可用模型查询 |
+| `/api/version` | 后端运行版本 |
 | `/api/agent/chat/stream` | 流式对话 |
 | `/api/agent/evidence` | 数据证据 |
 | `/api/datasource*` | 数据源、连接检查与对象查看 |

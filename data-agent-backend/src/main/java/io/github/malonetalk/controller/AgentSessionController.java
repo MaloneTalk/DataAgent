@@ -21,16 +21,19 @@ import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.SessionInfo;
 import io.github.malonetalk.model.bo.TurnItem;
+import io.github.malonetalk.model.dto.CreateSessionRequest;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.vo.ListVo;
 import io.github.malonetalk.model.vo.ScalarVo;
 import io.github.malonetalk.service.permission.SessionOwnershipService;
 import io.github.malonetalk.service.session.SessionService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -59,8 +62,10 @@ public class AgentSessionController {
 
     @PostMapping("/session")
     @RequirePermission(PermissionEnum.ANALYSIS_CHAT_USE)
-    public ScalarVo<String> createSession() {
-        return new ScalarVo<>(sessions.createAgentScopeSession(users.checkAndGet().userId()));
+    public ScalarVo<String> createSession(@Valid @RequestBody CreateSessionRequest request) {
+        return new ScalarVo<>(
+                sessions.createAgentScopeSession(
+                        users.checkAndGet().userId(), request.modelConfigId()));
     }
 
     @DeleteMapping("/session/{sessionId}")

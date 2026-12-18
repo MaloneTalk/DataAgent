@@ -111,6 +111,8 @@ jobs:
           file: docker/backend/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
+          build-args: |
+            APP_VERSION=${{ steps.meta.outputs.tag }}
           tags: |
             ghcr.io/malonetalk/data-agent-backend:dev
             ghcr.io/malonetalk/data-agent-backend:${{ steps.meta.outputs.tag }}
@@ -180,6 +182,8 @@ jobs:
           file: docker/backend/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
+          build-args: |
+            APP_VERSION=${{ needs.detect.outputs.version }}
           tags: |
             ghcr.io/malonetalk/data-agent-backend:${{ needs.detect.outputs.version }}
             ghcr.io/malonetalk/data-agent-backend:latest

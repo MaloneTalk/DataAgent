@@ -18,8 +18,10 @@
 <script setup lang="ts">
   import { ref, computed, nextTick, watch } from 'vue';
 
+  import { useI18n } from 'vue-i18n';
   import type { PendingQuestion } from '@/composables/useAgentChat';
 
+  const { t } = useI18n();
   const props = defineProps<{
     isStreaming: boolean;
     isStopping: boolean;
@@ -64,6 +66,15 @@
     const limit = Math.min(50, cut);
     const truncated = raw.slice(0, limit);
     return truncated.length < raw.length ? truncated + '…' : truncated;
+  });
+
+  const placeholder = computed(() => {
+    if (historyPreview.value !== null) {
+      return t('chat.historyConfirmPlaceholder', { text: historyPreview.value });
+    }
+    if (props.pendingQuestion && !props.isStreaming) return t('chat.answerPlaceholder');
+    if (props.isStreaming) return t('chat.streamingPlaceholder');
+    return t('chat.placeholder');
   });
 
   watch(inputText, () => {
@@ -148,22 +159,14 @@
 <template>
   <div class="chat-input">
     <div v-if="props.pendingQuestion && !isStreaming" class="chat-input__question-banner">
-      <span class="chat-input__question-label">Agent 提问：</span>
+      <span class="chat-input__question-label">{{ t('chat.agentQuestion') }}</span>
       <span class="chat-input__question-text">{{ props.pendingQuestion.question }}</span>
     </div>
     <textarea
       ref="textareaRef"
       v-model="inputText"
       class="chat-input__textarea"
-      :placeholder="
-        historyPreview !== null
-          ? historyPreview + '  (Tab 确认)'
-          : props.pendingQuestion && !isStreaming
-            ? '输入你的回答，Enter 发送...'
-            : isStreaming
-              ? '正在回复中...'
-              : '输入消息，Enter 发送，Shift+Enter 换行'
-      "
+      :placeholder="placeholder"
       :disabled="isStreaming"
       rows="1"
       @keydown="handleKeydown"
@@ -175,7 +178,7 @@
       :disabled="!inputText.trim()"
       @click="handleSend"
     >
-      发送
+      {{ t('chat.send') }}
     </el-button>
     <el-button
       v-else
@@ -184,7 +187,7 @@
       :loading="isStopping"
       @click="emit('stop')"
     >
-      {{ isStopping ? '正在取消' : '停止' }}
+      {{ isStopping ? t('chat.stopping') : t('chat.stop') }}
     </el-button>
   </div>
 </template>

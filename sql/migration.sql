@@ -1026,3 +1026,365 @@ CREATE TABLE IF NOT EXISTS `role_capability_log` (
     PRIMARY KEY (`id`),
     KEY `idx_role_capability_log_role_time` (`role_id`, `create_time`, `id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='角色功能权限变更日志';
+
+-- 模型接入点、模型配置与会话模型绑定（MySQL 5.7）。
+
+CREATE TABLE IF NOT EXISTS `model_endpoint` (
+    `id` INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `name` VARCHAR(128) NOT NULL COMMENT '接入点展示名称',
+    `provider` VARCHAR(64) NOT NULL COMMENT '模型提供商标识',
+    `base_url` VARCHAR(500) DEFAULT NULL COMMENT '接入地址；空表示使用Provider默认地址',
+    `status` VARCHAR(32) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE/INACTIVE',
+    `description` VARCHAR(500) DEFAULT NULL COMMENT '描述',
+    `creator_id` BIGINT DEFAULT NULL COMMENT '创建人ID',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updater_id` BIGINT DEFAULT NULL COMMENT '修改人ID',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除标记',
+    PRIMARY KEY (`id`),
+    KEY `idx_model_endpoint_name` (`name`),
+    KEY `idx_model_endpoint_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='模型接入点白名单';
+
+CREATE TABLE IF NOT EXISTS `model_config` (
+    `id` INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `name` VARCHAR(128) NOT NULL COMMENT '配置展示名称',
+    `owner_user_id` INT NOT NULL DEFAULT 0 COMMENT '所有者用户ID；0表示全局共享配置',
+    `endpoint_id` INT NOT NULL COMMENT '模型接入点ID',
+    `model_name` VARCHAR(128) NOT NULL COMMENT '模型名称',
+    `api_key` VARCHAR(500) DEFAULT NULL COMMENT 'API密钥（明文存储）',
+    `thinking_enabled` TINYINT(1) DEFAULT NULL COMMENT '思考开关；仅支持该能力的Provider使用',
+    `status` VARCHAR(32) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE/INACTIVE',
+    `description` VARCHAR(500) DEFAULT NULL COMMENT '描述',
+    `creator_id` BIGINT DEFAULT NULL COMMENT '创建人ID',
+    `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updater_id` BIGINT DEFAULT NULL COMMENT '修改人ID',
+    `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除标记',
+    PRIMARY KEY (`id`),
+    KEY `idx_model_config_owner_name` (`owner_user_id`, `name`),
+    KEY `idx_model_config_owner_status` (`owner_user_id`, `status`),
+    KEY `idx_model_config_endpoint` (`endpoint_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='模型配置';
+
+SET @migration_sql = IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_session' AND COLUMN_NAME = 'model_config_id'), 'SELECT 1', 'ALTER TABLE user_session ADD COLUMN model_config_id INT DEFAULT NULL COMMENT ''会话绑定模型配置ID；创建后不可切换''');
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- 为角色功能权限表补充单列主键与审计字段；组合键改为普通索引，配合逻辑删除保留历史行。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_role_permission'
+          AND COLUMN_NAME = 'id'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `sys_role_permission` ADD COLUMN `id` BIGINT NOT NULL AUTO_INCREMENT FIRST, ADD UNIQUE KEY `uk_sys_role_permission_id` (`id`)'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_role_permission'
+          AND INDEX_NAME = 'PRIMARY' AND COLUMN_NAME = 'role_id'
+    ),
+    'ALTER TABLE `sys_role_permission` DROP PRIMARY KEY',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_role_permission'
+          AND INDEX_NAME = 'PRIMARY'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `sys_role_permission` ADD PRIMARY KEY (`id`)'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_role_permission'
+          AND INDEX_NAME = 'uk_sys_role_permission_id'
+    ),
+    'ALTER TABLE `sys_role_permission` DROP INDEX `uk_sys_role_permission_id`',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_role_permission'
+          AND INDEX_NAME = 'idx_role_permission'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `sys_role_permission` ADD KEY `idx_role_permission` (`role_id`, `permission_code`)'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_role_permission'
+          AND COLUMN_NAME = 'creator_id'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `sys_role_permission` ADD COLUMN `creator_id` BIGINT DEFAULT NULL COMMENT ''创建人ID'''
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_role_permission'
+          AND COLUMN_NAME = 'updater_id'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `sys_role_permission` ADD COLUMN `updater_id` BIGINT DEFAULT NULL COMMENT ''修改人ID'''
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_role_permission'
+          AND COLUMN_NAME = 'update_time'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `sys_role_permission` ADD COLUMN `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT ''更新时间'''
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_role_permission'
+          AND COLUMN_NAME = 'is_deleted'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `sys_role_permission` ADD COLUMN `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT ''逻辑删除标记:0-未删除,1-已删除'''
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- 角色表补充审计字段与逻辑删除。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_role'
+          AND INDEX_NAME = 'uk_name'
+    ),
+    'ALTER TABLE `sys_role` DROP INDEX `uk_name`, ADD KEY `idx_name` (`name`)',
+    IF(
+        EXISTS(
+            SELECT 1 FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_role'
+              AND INDEX_NAME = 'idx_name'
+        ),
+        'SELECT 1',
+        'ALTER TABLE `sys_role` ADD KEY `idx_name` (`name`)'
+    )
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_role'
+          AND COLUMN_NAME = 'creator_id'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `sys_role` ADD COLUMN `creator_id` BIGINT DEFAULT NULL COMMENT ''创建人ID'''
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_role'
+          AND COLUMN_NAME = 'updater_id'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `sys_role` ADD COLUMN `updater_id` BIGINT DEFAULT NULL COMMENT ''修改人ID'''
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_role'
+          AND COLUMN_NAME = 'is_deleted'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `sys_role` ADD COLUMN `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT ''逻辑删除标记:0-未删除,1-已删除'''
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- 角色表列授权补充审计字段；唯一键改为普通索引以配合逻辑删除。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_table_permission'
+          AND COLUMN_NAME = 'creator_id'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `role_table_permission` ADD COLUMN `creator_id` BIGINT DEFAULT NULL COMMENT ''创建人ID'''
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_table_permission'
+          AND COLUMN_NAME = 'updater_id'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `role_table_permission` ADD COLUMN `updater_id` BIGINT DEFAULT NULL COMMENT ''修改人ID'''
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_table_permission'
+          AND COLUMN_NAME = 'update_time'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `role_table_permission` ADD COLUMN `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT ''更新时间'''
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_table_permission'
+          AND COLUMN_NAME = 'is_deleted'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `role_table_permission` ADD COLUMN `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT ''逻辑删除标记:0-未删除,1-已删除'''
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_table_permission'
+          AND INDEX_NAME = 'uk_role_ds_table'
+    ),
+    'ALTER TABLE `role_table_permission` DROP INDEX `uk_role_ds_table`, ADD KEY `idx_role_ds_table` (`role_id`, `datasource_id`, `table_name`)',
+    IF(
+        EXISTS(
+            SELECT 1 FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_table_permission'
+              AND INDEX_NAME = 'idx_role_ds_table'
+        ),
+        'SELECT 1',
+        'ALTER TABLE `role_table_permission` ADD KEY `idx_role_ds_table` (`role_id`, `datasource_id`, `table_name`)'
+    )
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- 角色隐藏列补充审计字段；唯一键改为普通索引以配合逻辑删除。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_hidden_column'
+          AND COLUMN_NAME = 'creator_id'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `role_hidden_column` ADD COLUMN `creator_id` BIGINT DEFAULT NULL COMMENT ''创建人ID'''
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_hidden_column'
+          AND COLUMN_NAME = 'updater_id'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `role_hidden_column` ADD COLUMN `updater_id` BIGINT DEFAULT NULL COMMENT ''修改人ID'''
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_hidden_column'
+          AND COLUMN_NAME = 'update_time'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `role_hidden_column` ADD COLUMN `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT ''更新时间'''
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_hidden_column'
+          AND COLUMN_NAME = 'is_deleted'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `role_hidden_column` ADD COLUMN `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT ''逻辑删除标记:0-未删除,1-已删除'''
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_hidden_column'
+          AND INDEX_NAME = 'uk_role_ds_table_col'
+    ),
+    'ALTER TABLE `role_hidden_column` DROP INDEX `uk_role_ds_table_col`, ADD KEY `idx_role_ds_table_col` (`role_id`, `datasource_id`, `table_name`, `column_name`)',
+    IF(
+        EXISTS(
+            SELECT 1 FROM information_schema.STATISTICS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_hidden_column'
+              AND INDEX_NAME = 'idx_role_ds_table_col'
+        ),
+        'SELECT 1',
+        'ALTER TABLE `role_hidden_column` ADD KEY `idx_role_ds_table_col` (`role_id`, `datasource_id`, `table_name`, `column_name`)'
+    )
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;

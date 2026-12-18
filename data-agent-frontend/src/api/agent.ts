@@ -17,6 +17,7 @@
 
 import request, { ApiError, handleApiError, getAuthToken, type ApiResponse } from './request';
 import type { BooleanVo } from './types';
+import { translate } from '@/i18n';
 
 export type ChatStreamEventType =
   | 'summary'
@@ -134,6 +135,8 @@ export interface SessionInfo {
   title: string;
   createdAt: string;
   lastActiveAt: string;
+  modelConfigId?: number | null;
+  modelName?: string | null;
   datasources: Array<{ id: number; name: string | null }>;
 }
 
@@ -160,8 +163,8 @@ function authHeaders(): Record<string, string> {
   return headers;
 }
 
-export async function createSession(): Promise<string> {
-  const response = await request.post<ApiResponse<string>>('/agent/session');
+export async function createSession(modelConfigId: number): Promise<string> {
+  const response = await request.post<ApiResponse<string>>('/agent/session', { modelConfigId });
   return response.data.data;
 }
 
@@ -259,7 +262,7 @@ export async function* streamChat(
       if (event) yield event;
     }
     if (!terminated && !abortSignal?.aborted) {
-      throw new ApiError('响应意外中断，任务结果未确认，请稍后重试。', {
+      throw new ApiError(translate('errors.streamInterrupted'), {
         errorCode: 'STREAM_INTERRUPTED',
       });
     }

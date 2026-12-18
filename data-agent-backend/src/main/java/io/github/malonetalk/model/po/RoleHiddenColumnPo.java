@@ -15,11 +15,23 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.agent.models;
+package io.github.malonetalk.model.po;
 
-import io.agentscope.core.model.Model;
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
 
-public interface ModelFactory {
+@Data
+@EqualsAndHashCode(callSuper = true)
+@TableName("role_hidden_column")
+public class RoleHiddenColumnPo extends BasePo {
+    @TableId(type = IdType.AUTO)
+    private Integer id;
 
-    Model getInstance(ModelConfig config);
+    private Integer roleId;
+    private Integer datasourceId;
+    private String tableName;
+    private String columnName;
 }

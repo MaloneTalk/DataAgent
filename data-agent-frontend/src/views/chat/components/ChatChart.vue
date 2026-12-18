@@ -17,6 +17,7 @@
 
 <script setup lang="ts">
   import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { init, use, type ECharts } from 'echarts/core';
   import { BarChart, LineChart, PieChart, ScatterChart, HeatmapChart } from 'echarts/charts';
   import {
@@ -31,6 +32,7 @@
   import { CanvasRenderer } from 'echarts/renderers';
   import type { ChartPayload } from '@/api/agent';
   import { buildChartOption } from '@/utils/chartOption';
+  import { createChartTexts } from '@/i18n/chartTexts';
 
   use([
     BarChart,
@@ -48,6 +50,7 @@
     CanvasRenderer,
   ]);
 
+  const { t, locale } = useI18n();
   const props = defineProps<{ chart: ChartPayload }>();
   const container = ref<HTMLElement | null>(null);
   const error = ref('');
@@ -58,9 +61,9 @@
     if (!instance) return;
     try {
       error.value = '';
-      instance.setOption(buildChartOption(props.chart), { notMerge: true });
+      instance.setOption(buildChartOption(props.chart, createChartTexts()), { notMerge: true });
     } catch {
-      error.value = '图表渲染失败，请调整图表类型或字段后重试。';
+      error.value = t('chat.chart.renderFailed');
     }
   }
 
@@ -71,7 +74,7 @@
     observer.observe(container.value);
     render();
   });
-  watch(() => props.chart, render);
+  watch([() => props.chart, locale], render);
   onBeforeUnmount(() => {
     observer?.disconnect();
     instance?.dispose();

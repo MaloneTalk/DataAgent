@@ -21,6 +21,42 @@ import type { ChartPayload } from '@/api/agent';
 export type Spec = ChartPayload['spec'];
 export type Row = ChartPayload['rows'][number];
 
+export interface ChartTexts {
+  referenceLabels: Record<'constant' | 'average' | 'min' | 'max', string>;
+  waterfall: {
+    aria: (title: string, count: number, details: string) => string;
+    detail: (point: { name: string; value: number[] }) => string;
+    detailSeparator: string;
+    more: string;
+    end: string;
+    total: string;
+    fieldSpan: string;
+    fieldStart: string;
+    fieldEnd: string;
+    invalidValue: string;
+    outOfRange: string;
+  };
+  heatmapRequiresY: string;
+}
+
+export const DEFAULT_CHART_TEXTS: ChartTexts = {
+  referenceLabels: { constant: '参考值', average: '平均值', min: '最小值', max: '最大值' },
+  waterfall: {
+    aria: (title, count, details) => `${title}，瀑布图，共${count}项。${details}`,
+    detail: point => `${point.name}，原值${point.value[2]}，累计${point.value[4]}`,
+    detailSeparator: '；',
+    more: '；仅朗读前10项。',
+    end: '。',
+    total: '（总计）',
+    fieldSpan: '图形跨度',
+    fieldStart: '起点',
+    fieldEnd: '累计终点',
+    invalidValue: '瀑布图需要完整数值',
+    outOfRange: '瀑布图累计值超出可显示范围',
+  },
+  heatmapRequiresY: '热力图需要第二类别字段',
+};
+
 export function numberOrNull(value: Row[string] | undefined): number | null {
   if (value == null) return null;
   const number = Number(value);
@@ -33,9 +69,9 @@ export function referenceLines(
   field: string,
   values: (number | null)[],
   horizontal = false,
+  labels: ChartTexts['referenceLabels'] = DEFAULT_CHART_TEXTS.referenceLabels,
 ): BarSeriesOption['markLine'] {
   const numbers = values.filter((value): value is number => value != null);
-  const labels = { constant: '参考值', average: '平均值', min: '最小值', max: '最大值' };
   const data = (spec.options?.referenceLines ?? []).flatMap(line => {
     if (line.field !== field) return [];
     if (spec.chartType === 'waterfall' && line.type !== 'constant') return [];

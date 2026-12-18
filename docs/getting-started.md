@@ -21,18 +21,7 @@ cp docker/.env.example docker/.env
 
 然后编辑 `docker/.env`，参考以下说明：
 
-**必填项：**
-
-```bash
-# AI 模型配置（必须配置，否则 AI 功能无法使用）
-IO_GITHUB_MALONETALK_MODEL_API_KEY={你的密钥}
-IO_GITHUB_MALONETALK_MODEL_PROVIDER=openai
-IO_GITHUB_MALONETALK_MODEL_NAME=deepseek-v4-flash
-IO_GITHUB_MALONETALK_MODEL_BASE_URL=https://api.deepseek.com
-IO_GITHUB_MALONETALK_MODEL_THINKING_ENABLED=true
-```
-
-**可选项（有默认值，生产环境建议修改）：**
+**环境变量：**
 
 ```bash
 # 数据库密码（默认：root）
@@ -44,6 +33,8 @@ JWT_SECRET=
 # 管理员初始密码（默认：admin）
 ADMIN_INIT_PASSWORD=
 ```
+
+模型配置通过前端「模型配置」页面维护：使用管理员账号登录后配置接入点和全局模型配置，普通用户也可以添加自己的私有模型。未配置并启用可用模型时 AI 问数不可用。
 
 ### 启动
 
@@ -140,7 +131,7 @@ mysql -u root -p data_agent < sql/migration.sql
 
 ### 3. 配置并启动后端
 
-后端默认端口 `8080`，应用名 `data-agent-management`。启动前需要告诉它：元数据库在哪、用哪个 LLM。
+后端默认端口 `8080`，应用名 `data-agent-management`。启动前需要配置元数据库；模型在启动后通过前端页面配置。
 
 ### 3.1 元数据库（环境变量，推荐）
 
@@ -150,22 +141,16 @@ export DB_USERNAME="root"
 export DB_PASSWORD="你的密码"
 ```
 
-### 3.2 LLM 提供商（环境变量，推荐）
+### 3.2 模型配置（启动后通过页面配置）
 
-配置键前缀为 `io.github.malonetalk.model`，支持 `provider`：`openai` / `ollama` / `dashscope` / `anthropic`。
+后端启动后，用管理员账号登录前端，进入「模型配置」：
 
-```bash
-# 以 OpenAI 兼容端点为例
-export IO_GITHUB_MALONETALK_MODEL_PROVIDER="openai"
-export IO_GITHUB_MALONETALK_MODEL_NAME="gpt-4o-mini"
-export IO_GITHUB_MALONETALK_MODEL_BASE_URL="https://api.openai.com/v1"
-export IO_GITHUB_MALONETALK_MODEL_API_KEY="sk-你的密钥"
+1. 在「模型接入点」创建 Provider 与 `baseUrl` 组合（`baseUrl` 留空使用 SDK 默认地址）。
+2. 在「全局模型配置」创建模型配置并测试连接，填写模型名称和 API Key。
+3. 普通用户在「我的模型」中只能选择管理员提供的启用接入点，填写自己的 API Key 和模型名称。
+4. 新建会话时从可用模型中选择一个创建；会话创建后模型不可切换。
 
-# DashScope 模型是否开启思考能力，默认 true；其他 provider 当前会忽略
-export IO_GITHUB_MALONETALK_MODEL_THINKING_ENABLED="true"
-```
-
-模型密钥通过环境变量 `IO_GITHUB_MALONETALK_MODEL_API_KEY` 注入，勿写入仓库。详见 [configuration.md](configuration.md#8-安全提示)。
+支持 `openai` / `ollama` / `dashscope` / `anthropic` / `gemini`。API Key 当前明文存储于元数据库，管理接口不返回明文。详见 [configuration.md](configuration.md#2-模型配置)。
 
 ### 3.3 认证配置（JWT + 管理员）
 
@@ -213,10 +198,10 @@ npm run dev
 
 > **先分清两类数据库**：「数据源管理」里配置的是 **Agent 要连接、执行 SQL 数据分析的目标数据库**（你的业务库），不是第 2 步准备的元数据库 `data_agent`（后端存放语义层/数据源配置/会话的库）。元数据库在后端启动时通过环境变量 `DB_URL` 指定，不在页面上配置。
 
-1. 打开 http://localhost:3000 。
+1. 打开 http://localhost:3000 并用管理员账号登录；在「模型配置」中维护模型接入点和全局模型配置并测试连接。普通用户可以在「我的模型」中添加私有配置；没有任何可用模型时 AI 问数不可用。
 2. 在「数据源管理」中新增业务库，点击「测试并保存」；仅连接通过后才创建，随后点击「激活」。列表中的「测试连接」可复测，「查看表」可确认数据库可见的表与视图，「表语义」可直达该源的语义配置。新建数据源默认禁用，查看物理表不会自动同步语义。支持 MySQL / PostgreSQL / Oracle / ClickHouse / SQL Server / 达梦 / OceanBase / SQLite，非 MySQL 类型须先添加驱动（见 [常见问题](#常见问题) 第一条）。要分析本地文件，先按 [CSV 导入](csv-import.md) 配置并导入，等待任务 READY。
 3. 在「语义管理 → 表语义 → 同步表或视图」选择物理表或普通视图，再把相关表/列映射成业务语言；指标口径也在这里维护。可按业务配置计算方式、结果类型、单位、倍率和币种，例如分转元的倍率为 `0.01`，百分比的倍率为 `1`，只在展示时乘以100。完整规则见 [指标业务属性](semantic-layer.md#5-指标业务属性)。CSV 就绪表已自动同步，可直接完善语义。
-4. 进入聊天界面，在顶部选择数据源；留空表示全部可访问的启用数据源。输入类似：*"上个月各区域销售额是多少？请用柱状图展示。"*，观察流式回答、SQL 与图表。新会话 ID 由服务端分配，反问续接保持当轮数据源选择，见[会话协议](architecture.md#会话与数据源协议)。
+4. 进入聊天界面，在顶部选择模型和数据源，模型在会话创建后锁定；数据源留空表示全部可访问的启用数据源。输入类似：*"上个月各区域销售额是多少？请用柱状图展示。"*，观察流式回答、SQL 与图表。新会话 ID 由服务端分配，反问续接保持当轮数据源选择，见[会话协议](architecture.md#会话与数据源协议)。
 5. 在「资产管理 → 数据证据」查看回答涉及的 SQL 执行、指标、Python 和表列来源；报告与 CSV 导出也可在资产管理中查看。
 
 > 初始的 `admin` 用户是超级管理员。如需多人使用，在「系统管理」中配置角色的功能权限、表白名单与隐藏列黑名单，再为用户分配角色。Agent 的语义读取、SQL 查询和导出均检查权限；未授权默认拒绝。常用权限组合见 [权限说明](permissions.md#配置角色)。
@@ -243,7 +228,7 @@ JOIN 仅允许保持主表行粒度的多对一或一对一方向，且必须覆
 - **新增数据源连接失败，提示「未找到数据库驱动」**：后端默认仅内置 MySQL 驱动。请在 `data-agent-backend/pom.xml` 中添加你所用数据库的 JDBC 驱动依赖（坐标见 [configuration.md](configuration.md#4-查询数据源)），重新构建并启动后端后再试。
 - **启动后端报数据源连接失败**：检查 `DB_URL` 中的库名、账号密码，以及 MySQL 是否允许该连接方式。
 - **前端白屏 / 接口 404**：确认后端已起在 8080，且前端的 `/api` 代理指向正确。
-- **LLM 调用报错 401**：检查 `io.github.malonetalk.model.api-key` / `base-url` 是否与所选 `provider` 匹配。
+- **LLM 调用报错 401 / 模型不可用**：在「模型配置」中检查对应模型配置和接入点是否启用、API Key 和模型名称是否正确，并点击「测试连接」。
 - **找不到内置 Skill**：检查启动日志中 `FileSystemSkillRepository path` 的绝对路径；从后端目录启动时应指向 `../skills`，新增或修改后重启后端。
 - **普通用户看不到数据源或查询被拒绝**：检查角色的功能权限、目标表白名单、隐藏列配置，以及表结构是否已同步。
 - **编辑数据源后显示「未测试」**：保存会清除旧测试结果，点击列表中的「测试连接」重新验证；测试不改变原有激活状态。

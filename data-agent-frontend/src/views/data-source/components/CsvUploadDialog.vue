@@ -17,6 +17,7 @@
 
 <script setup lang="ts">
   import { computed, reactive, ref, toRaw, watch } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { ElMessage } from 'element-plus';
   import { useUserStore } from '@/stores/user';
   import {
@@ -32,6 +33,7 @@
   const props = defineProps<{ initial?: CsvImport }>();
   const emit = defineEmits<{ imported: [] }>();
   const user = useUserStore();
+  const { t } = useI18n();
   const options = reactive({ encoding: 'UTF-8', delimiter: ',', header: true, emptyAsNull: true });
   const form = reactive<CsvImportConfirm>({ displayName: '', description: '', columns: [] });
   const file = ref<File>();
@@ -81,11 +83,11 @@
 
   async function preview() {
     if (!task.value && !file.value) {
-      ElMessage.warning('请先选择 CSV 文件');
+      ElMessage.warning(t('datasource.csvUpload.selectFileFirst'));
       return;
     }
     if (file.value && file.value.size > 50 * 1024 * 1024) {
-      ElMessage.warning('文件不能超过 50 MiB');
+      ElMessage.warning(t('datasource.csvUpload.fileTooLarge'));
       return;
     }
     const requestId = ++previewRequest;
@@ -113,7 +115,7 @@
   async function confirm() {
     if (!task.value || changed.value) return;
     if (!form.displayName.trim() || form.columns.some(column => !column.name.trim())) {
-      ElMessage.warning('请填写表名称及所有字段名称');
+      ElMessage.warning(t('datasource.csvUpload.fillNames'));
       return;
     }
     const requestId = previewRequest;
@@ -122,7 +124,7 @@
       await confirmCsv(task.value.id, form);
       emit('imported');
       if (requestId !== previewRequest || !visible.value) return;
-      ElMessage.success('已提交导入，可在记录中查看进度');
+      ElMessage.success(t('datasource.csvUpload.submitted'));
       visible.value = false;
     } catch {
       // The request interceptor displays the error.
@@ -135,68 +137,66 @@
 <template>
   <el-dialog
     v-model="visible"
-    title="导入 CSV"
+    :title="t('datasource.csv.import')"
     width="min(1100px, 95vw)"
     :close-on-click-modal="false"
     destroy-on-close
   >
-    <el-alert
-      title="单文件最多 50 MiB、10 万条记录、100 列。请确认字段类型，转换失败会停止整次导入。"
-      type="info"
-      :closable="false"
-    />
-    <el-form label-width="95px" class="csv-form" :disabled="busy">
-      <el-form-item label="CSV 文件">
+    <el-alert :title="t('datasource.csvUpload.alert')" type="info" :closable="false" />
+    <el-form label-width="auto" class="csv-form" :disabled="busy">
+      <el-form-item :label="t('datasource.csvUpload.csvFile')">
         <input
           type="file"
           accept=".csv,text/csv"
-          aria-label="选择 CSV 文件"
+          :aria-label="t('datasource.csvUpload.chooseFileAria')"
           :disabled="busy"
           @change="chooseFile"
         />
         <span v-if="props.initial && !file">{{ props.initial.originalFilename }}</span>
       </el-form-item>
       <div class="parse-options">
-        <el-form-item label="编码">
+        <el-form-item :label="t('datasource.csvUpload.encoding')">
           <el-select v-model="options.encoding">
             <el-option label="UTF-8" value="UTF-8" />
             <el-option label="GB18030" value="GB18030" />
           </el-select>
         </el-form-item>
-        <el-form-item label="分隔符">
+        <el-form-item :label="t('datasource.csvUpload.delimiter')">
           <el-select v-model="options.delimiter">
-            <el-option label="逗号" value="," />
-            <el-option label="分号" value=";" />
-            <el-option label="Tab" :value="'\t'" />
+            <el-option :label="t('datasource.csvUpload.delimiterComma')" value="," />
+            <el-option :label="t('datasource.csvUpload.delimiterSemicolon')" value=";" />
+            <el-option :label="t('datasource.csvUpload.delimiterTab')" :value="'\t'" />
           </el-select>
         </el-form-item>
       </div>
-      <el-form-item label="解析选项">
-        <el-checkbox v-model="options.header">第一条记录是表头</el-checkbox>
-        <el-checkbox v-model="options.emptyAsNull">空单元格转为 NULL</el-checkbox>
+      <el-form-item :label="t('datasource.csvUpload.parseOptions')">
+        <el-checkbox v-model="options.header">{{ t('datasource.csvUpload.header') }}</el-checkbox>
+        <el-checkbox v-model="options.emptyAsNull">
+          {{ t('datasource.csvUpload.emptyAsNull') }}
+        </el-checkbox>
         <el-button :loading="busy" @click="preview">
-          {{ task ? '重新预览' : '上传并预览' }}
+          {{ task ? t('datasource.csvUpload.repreview') : t('datasource.csvUpload.uploadPreview') }}
         </el-button>
       </el-form-item>
       <template v-if="task">
         <el-alert
           v-if="changed"
-          title="解析选项已变化，请重新预览后提交。重新预览会重置字段类型。"
+          :title="t('datasource.csvUpload.optionsChanged')"
           type="warning"
           :closable="false"
         />
-        <el-form-item label="表名称">
+        <el-form-item :label="t('datasource.csvUpload.displayName')">
           <el-input v-model="form.displayName" :maxlength="200" />
         </el-form-item>
-        <el-form-item label="说明">
+        <el-form-item :label="t('datasource.csvUpload.description')">
           <el-input v-model="form.description" type="textarea" :maxlength="400" />
         </el-form-item>
-        <p>根据前 1,000 条数据推断类型。编号有前导零时请使用文本；金额请使用 DECIMAL。</p>
+        <p>{{ t('datasource.csvUpload.inferHint') }}</p>
         <el-table :data="form.columns" max-height="300">
-          <el-table-column label="字段名称" min-width="150">
+          <el-table-column :label="t('datasource.csvUpload.columnName')" min-width="150">
             <template #default="{ row }"><el-input v-model="row.name" :maxlength="200" /></template>
           </el-table-column>
-          <el-table-column label="类型" width="150">
+          <el-table-column :label="t('common.type')" width="150">
             <template #default="{ row }">
               <el-select v-model="row.type">
                 <el-option
@@ -208,7 +208,7 @@
               </el-select>
             </template>
           </el-table-column>
-          <el-table-column label="长度 / 精度" min-width="210">
+          <el-table-column :label="t('datasource.csvUpload.lengthPrecision')" min-width="210">
             <template #default="{ row }">
               <el-input-number
                 v-if="row.type === 'VARCHAR'"
@@ -219,7 +219,7 @@
               <template v-if="row.type === 'DECIMAL'">
                 <el-input-number
                   v-model="row.precision"
-                  aria-label="总位数"
+                  :aria-label="t('datasource.csvUpload.precisionAria')"
                   :min="1"
                   :max="65"
                   controls-position="right"
@@ -227,7 +227,7 @@
                 />
                 <el-input-number
                   v-model="row.scale"
-                  aria-label="小数位数"
+                  :aria-label="t('datasource.csvUpload.scaleAria')"
                   :min="0"
                   :max="Math.min(30, row.precision)"
                   controls-position="right"
@@ -237,7 +237,7 @@
             </template>
           </el-table-column>
         </el-table>
-        <p>数据预览（最多 20 条）</p>
+        <p>{{ t('datasource.csvUpload.previewHint') }}</p>
         <el-table :data="task.preview" max-height="240">
           <el-table-column
             v-for="column in form.columns"
@@ -251,14 +251,14 @@
       </template>
     </el-form>
     <template #footer>
-      <el-button :disabled="busy" @click="visible = false">关闭</el-button>
+      <el-button :disabled="busy" @click="visible = false">{{ t('common.close') }}</el-button>
       <el-button
         type="primary"
         :disabled="!task || changed || !canConfirm"
         :loading="busy"
         @click="confirm"
       >
-        确认导入
+        {{ t('datasource.csvUpload.confirmImport') }}
       </el-button>
     </template>
   </el-dialog>

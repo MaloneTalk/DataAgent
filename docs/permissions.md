@@ -7,6 +7,7 @@
 超级管理员进入「系统管理 → 角色管理」，先配置功能权限，再配置数据源下的表白名单和隐藏列，最后为用户分配角色。
 
 - 用户关联一个角色。没有角色时只能使用登录、本人资料和修改本人密码等基础接口。
+- 新建角色时可以选择复制已有角色，一次带出功能权限、表白名单和隐藏列；空白角色创建成功后可直接打开功能权限弹窗配置，弹窗支持常用权限预设和按模块全选。
 - 权限码没有通配符或继承关系；查看权限不包含创建、修改、删除等权限。
 - 没有授权表的数据源不能用于普通用户分析；新增表默认不可访问。隐藏列是黑名单，已授权表的新增列默认可见。
 - 超级管理员由 `sys_user.is_super_admin` 标识，与角色 ID 无关。只有 `sys:role:grant` 限超级管理员；普通角色不能修改超级管理员账号。
@@ -22,6 +23,8 @@
 | 生成图表 | 输入快照的 SQL、表列和会话权限；没有独立图表权限码 |
 | CSV 导入 | `data:csv:import`、`semantic:table:sync`；页面还需 `data:datasource:read` |
 | 管理本人 PAT | `access:pat:manage`；PAT 不额外授予工具或数据权限 |
+| 管理本人模型 | `analysis:chat:use`；只能管理本人私有模型，只能选择管理员启用的接入点 |
+| 管理全局模型配置 / 接入点 | `sys:model:read`、`sys:model:update`、`sys:model:set-status`；拥有权限的用户也可创建本人私有模型 |
 | 查看数据证据 | `asset:evidence:read`；普通用户只看本人会话，超级管理员可看全部 |
 | 创建导出 | `asset:export:create`、`analysis:sql:execute`，以及输入快照的访问权限 |
 | 查看导出列表 / 下载附件 | 分别要求 `asset:export:read` / `asset:export:download`；快照下载还会重验来源数据权限 |
@@ -51,6 +54,7 @@
 | 用户 | `sys:user:read`、`sys:user:create`、`sys:user:update`、`sys:user:set-status`、`sys:user:reset-password`、`sys:user:assign-role` |
 | 角色 | `sys:role:read`、`sys:role:create`、`sys:role:update`、`sys:role:delete`、`sys:role:grant` |
 | MCP 配置 | `sys:mcp:read`、`sys:mcp:update`、`sys:mcp:set-status` |
+| 模型配置 | `sys:model:read`、`sys:model:update`、`sys:model:set-status` |
 | PAT | `access:pat:manage` |
 
 ## 后端执行规则
@@ -87,6 +91,7 @@ SQL 执行由 `SqlExecutionService` 编排：
 ### 会话、快照与资产
 
 - 会话归属以数据库记录为准，不通过解析 sessionId 授权。`read-all` 只扩大会话读取范围，不授予删除他人会话或读取他人数据证据的权限。
+- 会话创建时绑定模型配置，模型配置的共享/私有归属与启用状态在创建会话和每轮对话前重新校验；会话内不提供切换模型。
 - 普通用户的报告、导出和证据限本人会话，超级管理员可访问全量范围。
 - SQL/Python 快照按 session 保存。后续分析、绘图、下载必须匹配 session 和结果引用，并重新检查当前数据源、表列及 JOIN 权限；外部 CLI 导出快照 CSV 同样需要 `asset:export:create` 并重验这些归属与权限。
 - 快照没有有效期或定时清理。`truncated=true` 的结果不能用于完整分析或导出；导出行数上限跟随 `analysis-results.max-rows`。
@@ -126,6 +131,8 @@ SQL 执行由 `SqlExecutionService` 编排：
 | 接口 | 用途 |
 | --- | --- |
 | `GET /api/sys/permissions` | 权限目录 |
+| `GET /api/sys/permission-presets` | 常用功能权限预设组合 |
+| `POST /api/sys/role/{id}/copy` | 复制已有角色的功能权限与数据范围，创建新角色 |
 | `GET /api/auth/me` | 当前用户、角色及有效权限 |
 | `GET /api/sys/role/{id}/capabilities` | 角色功能权限 |
 | `PUT /api/sys/role/{id}/capabilities` | 全量替换功能权限，提交 `{ "codes": [] }` |

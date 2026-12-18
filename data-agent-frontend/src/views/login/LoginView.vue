@@ -17,22 +17,24 @@
  -->
 
 <script setup lang="ts">
-  import { reactive, ref } from 'vue';
+  import { computed, reactive, ref } from 'vue';
   import { useRouter } from 'vue-router';
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
   import { useUserStore } from '@/stores/user';
+  import { useI18n } from 'vue-i18n';
 
   const router = useRouter();
   const userStore = useUserStore();
+  const { t } = useI18n();
 
   const formRef = ref<FormInstance>();
   const loading = ref(false);
   const form = reactive({ username: '', password: '' });
 
-  const rules: FormRules<typeof form> = {
-    username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
-    password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
-  };
+  const rules = computed<FormRules<typeof form>>(() => ({
+    username: [{ required: true, message: t('layout.login.usernameRequired'), trigger: 'blur' }],
+    password: [{ required: true, message: t('layout.login.passwordRequired'), trigger: 'blur' }],
+  }));
 
   async function onSubmit() {
     if (!formRef.value) return;
@@ -41,7 +43,7 @@
     loading.value = true;
     try {
       await userStore.login({ username: form.username, password: form.password });
-      ElMessage.success('登录成功');
+      ElMessage.success(t('layout.login.success'));
       router.push('/chat');
     } catch {
       // 401 已由请求层统一提示（"用户名或密码错误" 等），此处仅复位按钮。
@@ -55,7 +57,7 @@
   <div class="login-page">
     <div class="login-card">
       <div class="login-title">Data Agent</div>
-      <div class="login-subtitle">请登录后使用</div>
+      <div class="login-subtitle">{{ t('layout.login.subtitle') }}</div>
       <el-form
         ref="formRef"
         :model="form"
@@ -64,26 +66,26 @@
         label-position="top"
         @submit.prevent="onSubmit"
       >
-        <el-form-item label="用户名" prop="username">
+        <el-form-item :label="t('layout.login.username')" prop="username">
           <el-input
             v-model="form.username"
-            placeholder="请输入用户名"
+            :placeholder="t('layout.login.usernamePlaceholder')"
             autocomplete="username"
             @keyup.enter="onSubmit"
           />
         </el-form-item>
-        <el-form-item label="密码" prop="password">
+        <el-form-item :label="t('layout.login.password')" prop="password">
           <el-input
             v-model="form.password"
             type="password"
             show-password
-            placeholder="请输入密码"
+            :placeholder="t('layout.login.passwordPlaceholder')"
             autocomplete="current-password"
             @keyup.enter="onSubmit"
           />
         </el-form-item>
         <el-button type="primary" class="login-submit" :loading="loading" @click="onSubmit">
-          登录
+          {{ loading ? t('layout.login.submitting') : t('layout.login.submit') }}
         </el-button>
       </el-form>
     </div>
@@ -93,9 +95,10 @@
 <style scoped>
   .login-page {
     display: flex;
+    flex: 1;
     align-items: center;
     justify-content: center;
-    min-height: 100vh;
+    min-height: 0;
     background-color: var(--app-bg-page);
   }
 

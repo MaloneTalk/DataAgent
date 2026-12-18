@@ -17,12 +17,14 @@
 
 <script setup lang="ts">
   import { onMounted, ref } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import HelpTip from '@/components/common/HelpTip.vue';
   import RelationEditDialog from './RelationEditDialog.vue';
   import RelationWorkspace from './RelationWorkspace.vue';
   import { useRelationWorkspaceData } from '../composables/useRelationWorkspaceData';
   import { useRelationForm } from '../composables/useRelationForm';
 
+  const { t } = useI18n();
   const {
     datasourceList,
     datasourceLoading,
@@ -94,11 +96,10 @@
   <div class="relation-manage-page">
     <div class="page-header">
       <h2 class="page-title page-title-with-help">
-        逻辑外键
+        {{ t('semantic.relation.title') }}
         <HelpTip>
-          <strong>逻辑外键</strong>
-          是语义层里的表关联说明。即使数据库没有真实外键，也可以告诉 AI 哪些字段能
-          join，减少乱连表。
+          <strong>{{ t('semantic.relation.helpTitle') }}</strong>
+          {{ t('semantic.relation.helpContent') }}
         </HelpTip>
       </h2>
     </div>
@@ -109,7 +110,7 @@
           v-model="selectedDatasourceId"
           class="toolbar-field"
           filterable
-          placeholder="选择数据源"
+          :placeholder="t('semantic.relation.selectDatasource')"
           :loading="datasourceLoading"
           :disabled="datasourceLoading || relationSubmitLoading"
           @change="handleDatasourceChange"
@@ -122,11 +123,13 @@
           />
         </el-select>
         <div class="toolbar-actions">
-          <el-button @click="handleResetViewport">重置视图</el-button>
+          <el-button @click="handleResetViewport">
+            {{ t('semantic.relation.resetViewport') }}
+          </el-button>
         </div>
       </div>
       <div v-if="datasourceError" class="semantic-error-tip">
-        数据源加载失败：{{ datasourceError.message }}
+        {{ t('semantic.relation.datasourceLoadFailed', { error: datasourceError.message }) }}
       </div>
     </section>
 

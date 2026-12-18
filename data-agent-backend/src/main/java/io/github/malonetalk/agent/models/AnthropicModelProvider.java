@@ -19,7 +19,10 @@ package io.github.malonetalk.agent.models;
 
 import io.agentscope.core.model.AnthropicChatModel;
 import io.agentscope.core.model.Model;
+import io.github.malonetalk.spi.model.ModelConfigBo;
+import io.github.malonetalk.spi.model.ModelProvider;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 @Component
 public class AnthropicModelProvider implements ModelProvider {
@@ -29,11 +32,15 @@ public class AnthropicModelProvider implements ModelProvider {
     }
 
     @Override
-    public Model createModel(ModelConfig config) {
-        return AnthropicChatModel.builder()
-                .apiKey(config.getApiKey())
-                .modelName(config.getName())
-                .stream(true)
-                .build();
+    public Model createModel(ModelConfigBo config) {
+        AnthropicChatModel.Builder builder =
+                AnthropicChatModel.builder()
+                        .apiKey(config.apiKey())
+                        .modelName(config.modelName())
+                        .stream(true);
+        if (StringUtils.hasText(config.baseUrl())) {
+            builder.baseUrl(config.baseUrl());
+        }
+        return builder.build();
     }
 }

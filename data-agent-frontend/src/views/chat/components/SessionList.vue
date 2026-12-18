@@ -19,6 +19,8 @@
   import { ref, onMounted } from 'vue';
   import { useRouter } from 'vue-router';
   import { ElMessage, ElMessageBox } from 'element-plus';
+  import { useI18n } from 'vue-i18n';
+  import { currentLocale } from '@/i18n';
   import { fetchSessionList, clearSession, type SessionInfo } from '@/api/agent';
 
   const props = defineProps<{
@@ -30,6 +32,7 @@
     sessionDeleted: [sessionId: string];
   }>();
 
+  const { t } = useI18n();
   const router = useRouter();
   const sessions = ref<SessionInfo[]>([]);
   const loading = ref(false);
@@ -45,7 +48,10 @@
 
   function datasourceLabel(s: SessionInfo): string {
     const names = (s.datasources ?? []).map(d => d.name ?? `#${d.id}`);
-    return names.length ? names.join('、') : '未绑定数据源';
+    const datasource = names.length
+      ? names.join(t('chat.sessionList.datasourceSeparator'))
+      : t('chat.sessionList.unboundDatasource');
+    return s.modelName ? `${s.modelName} · ${datasource}` : datasource;
   }
 
   function formatTime(iso: string): string {
@@ -54,13 +60,13 @@
     const now = new Date();
     const diffMs = now.getTime() - d.getTime();
     const diffMin = Math.floor(diffMs / 60000);
-    if (diffMin < 1) return '刚刚';
-    if (diffMin < 60) return `${diffMin}分钟前`;
+    if (diffMin < 1) return t('chat.sessionList.justNow');
+    if (diffMin < 60) return t('chat.sessionList.minutesAgo', { count: diffMin });
     const diffHour = Math.floor(diffMin / 60);
-    if (diffHour < 24) return `${diffHour}小时前`;
+    if (diffHour < 24) return t('chat.sessionList.hoursAgo', { count: diffHour });
     const diffDay = Math.floor(diffHour / 24);
-    if (diffDay < 7) return `${diffDay}天前`;
-    return d.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' });
+    if (diffDay < 7) return t('chat.sessionList.daysAgo', { count: diffDay });
+    return d.toLocaleDateString(currentLocale(), { month: 'short', day: 'numeric' });
   }
 
   function selectSession(sid: string) {
@@ -74,14 +80,20 @@
   async function handleDelete(e: MouseEvent, s: SessionInfo) {
     e.stopPropagation();
     try {
-      await ElMessageBox.confirm(`确定要删除会话「${s.title || s.sessionId}」吗？`, '提示', {
-        type: 'warning',
-      });
+      await ElMessageBox.confirm(
+        t('chat.sessionList.deleteConfirm', { title: s.title || s.sessionId }),
+        t('common.tip'),
+        {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning',
+        },
+      );
     } catch {
       return;
     }
     await clearSession(s.sessionId);
-    ElMessage.success('删除成功');
+    ElMessage.success(t('common.deleteSuccess'));
     emit('sessionDeleted', s.sessionId);
     if (s.sessionId === props.activeSessionId) {
       router.push('/chat');
@@ -96,14 +108,16 @@
 <template>
   <div class="session-list">
     <div class="session-list__header">
-      <span class="session-list__title">会话记录</span>
+      <span class="session-list__title">{{ t('chat.sessionList.title') }}</span>
       <el-button size="small" text @click="loadList" :loading="loading">
-        <span v-if="!loading">刷新</span>
+        <span v-if="!loading">{{ t('common.refresh') }}</span>
       </el-button>
     </div>
 
     <div class="session-list__body">
-      <div v-if="sessions.length === 0 && !loading" class="session-list__empty">暂无会话</div>
+      <div v-if="sessions.length === 0 && !loading" class="session-list__empty">
+        {{ t('chat.sessionList.empty') }}
+      </div>
       <div
         v-for="s in sessions"
         :key="s.sessionId"
@@ -121,7 +135,7 @@
             v-permission="'analysis:session:delete'"
             class="session-item__delete"
             @click="e => handleDelete(e, s)"
-            title="删除会话"
+            :title="t('chat.sessionList.delete')"
           >
             ×
           </button>
@@ -135,7 +149,7 @@
         class="new-session-btn"
         @click="handleNewSession"
       >
-        新建会话
+        {{ t('chat.sessionList.newSession') }}
       </el-button>
     </div>
   </div>

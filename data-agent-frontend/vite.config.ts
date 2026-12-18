@@ -17,7 +17,13 @@
 
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
+
+const packageJson = JSON.parse(
+  readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf8'),
+) as { version: string };
+const appVersion = process.env.VITE_APP_VERSION || packageJson.version;
 
 /**
  * Vite configuration file
@@ -27,6 +33,9 @@ import { fileURLToPath, URL } from 'node:url';
 export default defineConfig({
   // Enable Vue 3 support
   plugins: [vue()],
+  define: {
+    __APP_VERSION__: JSON.stringify(appVersion),
+  },
   // Path alias configuration: '@' -> 'src' directory
   // Allows importing like: import xxx from '@/components/xxx'
   resolve: {

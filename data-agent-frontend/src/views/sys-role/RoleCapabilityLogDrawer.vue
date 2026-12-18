@@ -20,7 +20,11 @@
   import * as api from '@/api/sysRole';
   import type { PermissionDefinition, RoleCapabilityLog } from '@/api/sysRole';
   import { formatDateTime } from '@/utils/dateTime';
+  import { useI18n } from 'vue-i18n';
+  import { usePermissionLabels } from '@/composables/usePermissionLabels';
 
+  const { t } = useI18n();
+  const { permissionName: localizedPermissionName } = usePermissionLabels();
   const props = defineProps<{ roleId: number | null; roleName: string }>();
   const visible = defineModel<boolean>({ required: true });
   const loading = ref(false);
@@ -32,7 +36,8 @@
   let requestId = 0;
 
   function permissionName(code: string) {
-    return definitions.value.find(item => item.code === code)?.name ?? code;
+    const fallback = definitions.value.find(item => item.code === code)?.name ?? code;
+    return localizedPermissionName(code, fallback);
   }
 
   function added(log: RoleCapabilityLog) {
@@ -83,31 +88,34 @@
 </script>
 
 <template>
-  <el-drawer v-model="visible" :title="`功能权限变更日志 - ${roleName}`" size="760px">
+  <el-drawer v-model="visible" :title="t('system.capabilityLog.title', { roleName })" size="760px">
     <el-table v-loading="loading" :data="logs" border stripe>
-      <el-table-column label="操作时间" width="170">
+      <el-table-column :label="t('system.capabilityLog.time')" width="170">
         <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
       </el-table-column>
-      <el-table-column label="操作人" width="140">
+      <el-table-column :label="t('system.capabilityLog.operator')" width="140">
         <template #default="{ row }">
-          {{ row.operatorName || `用户 ${row.operatorId ?? '-'}` }}
+          {{
+            row.operatorName ||
+            t('system.capabilityLog.fallbackOperator', { id: row.operatorId ?? '-' })
+          }}
         </template>
       </el-table-column>
-      <el-table-column label="权限变化" min-width="400">
+      <el-table-column :label="t('system.capabilityLog.changes')" min-width="400">
         <template #default="{ row }">
           <div class="change-line">
-            <span class="change-label">新增</span>
+            <span class="change-label">{{ t('system.capabilityLog.added') }}</span>
             <el-tag v-for="code in added(row)" :key="code" type="success" size="small">
               {{ permissionName(code) }}
             </el-tag>
-            <span v-if="added(row).length === 0" class="empty">无</span>
+            <span v-if="added(row).length === 0" class="empty">{{ t('common.none') }}</span>
           </div>
           <div class="change-line">
-            <span class="change-label">移除</span>
+            <span class="change-label">{{ t('system.capabilityLog.removed') }}</span>
             <el-tag v-for="code in removed(row)" :key="code" type="danger" size="small">
               {{ permissionName(code) }}
             </el-tag>
-            <span v-if="removed(row).length === 0" class="empty">无</span>
+            <span v-if="removed(row).length === 0" class="empty">{{ t('common.none') }}</span>
           </div>
         </template>
       </el-table-column>
@@ -137,8 +145,10 @@
   }
 
   .change-label {
-    width: 34px;
+    flex-shrink: 0;
+    min-width: 56px;
     color: var(--app-text-secondary);
+    white-space: nowrap;
   }
 
   .empty {

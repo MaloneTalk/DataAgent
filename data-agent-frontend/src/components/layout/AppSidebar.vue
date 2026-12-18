@@ -19,41 +19,50 @@
   import { ref, computed } from 'vue';
   import { useUserStore } from '@/stores/user';
   import { useRoute, useRouter } from 'vue-router';
+  import { useI18n } from 'vue-i18n';
+
+  interface MenuItem {
+    path: string;
+    titleKey: string;
+    children?: MenuItem[];
+  }
 
   const route = useRoute();
   const router = useRouter();
   const userStore = useUserStore();
+  const { t } = useI18n();
 
   const isCollapse = ref(false);
 
-  const menuItems = [
-    { path: '/chat', title: 'AI 智能分析' },
-    { path: '/data-source', title: '数据源管理' },
+  const menuItems: MenuItem[] = [
+    { path: '/chat', titleKey: 'layout.menu.chat' },
+    { path: '/model-config', titleKey: 'layout.menu.modelConfig' },
+    { path: '/data-source', titleKey: 'layout.menu.dataSource' },
     {
       path: '/semantic',
-      title: '语义管理',
+      titleKey: 'layout.menu.semantic',
       children: [
-        { path: '/semantic/domain', title: '数据领域' },
-        { path: '/semantic/table', title: '表语义' },
-        { path: '/semantic/metric', title: '指标口径' },
-        { path: '/semantic/relation', title: '逻辑外键' },
+        { path: '/semantic/domain', titleKey: 'layout.menu.domain' },
+        { path: '/semantic/table', titleKey: 'layout.menu.tableSemantic' },
+        { path: '/semantic/metric', titleKey: 'layout.menu.metric' },
+        { path: '/semantic/relation', titleKey: 'layout.menu.relation' },
       ],
     },
     {
       path: '/asset',
-      title: '资产管理',
+      titleKey: 'layout.menu.asset',
       children: [
-        { path: '/asset/report', title: '报告管理' },
-        { path: '/asset/table-export', title: '表格导出' },
-        { path: '/asset/evidence', title: '数据证据' },
+        { path: '/asset/report', titleKey: 'layout.menu.report' },
+        { path: '/asset/table-export', titleKey: 'layout.menu.tableExport' },
+        { path: '/asset/evidence', titleKey: 'layout.menu.evidence' },
       ],
     },
     {
       path: '/system',
-      title: '系统管理',
+      titleKey: 'layout.menu.system',
       children: [
-        { path: '/system/user', title: '用户管理' },
-        { path: '/system/role', title: '角色管理' },
+        { path: '/system/user', titleKey: 'layout.menu.user' },
+        { path: '/system/role', titleKey: 'layout.menu.role' },
       ],
     },
   ];
@@ -83,14 +92,14 @@
       <template v-for="item in visibleItems" :key="item.path">
         <el-sub-menu v-if="item.children" :index="item.path">
           <template #title>
-            <span>{{ item.title }}</span>
+            <span>{{ t(item.titleKey) }}</span>
           </template>
           <el-menu-item v-for="child in item.children" :key="child.path" :index="child.path">
-            <span>{{ child.title }}</span>
+            <span>{{ t(child.titleKey) }}</span>
           </el-menu-item>
         </el-sub-menu>
         <el-menu-item v-else :index="item.path">
-          <span>{{ item.title }}</span>
+          <span>{{ t(item.titleKey) }}</span>
         </el-menu-item>
       </template>
     </el-menu>

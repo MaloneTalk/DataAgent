@@ -18,6 +18,7 @@
 package io.github.malonetalk.service.permission;
 
 import io.github.malonetalk.model.bo.RoleBo;
+import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.dto.RoleRequest;
 import java.util.List;
 
@@ -29,6 +30,9 @@ public interface SysRoleService {
 
     /** 检查角色名称未被占用后创建角色，返回持久化后的角色信息；新角色不自动获得功能或数据权限。 */
     RoleBo create(RoleRequest request);
+
+    /** 校验源角色与名称后创建新角色，并在同一事务内复制源角色的功能权限、表范围和隐藏列。 */
+    RoleBo copy(UserContextBo actor, Integer sourceRoleId, RoleRequest request);
 
     /** 要求角色存在且新名称未被其他角色占用，更新名称和描述后返回角色信息；不修改其授权。 */
     RoleBo update(Integer id, RoleRequest request);

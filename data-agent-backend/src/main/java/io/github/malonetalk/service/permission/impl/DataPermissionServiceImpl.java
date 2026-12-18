@@ -27,7 +27,7 @@ import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.po.DatasourcePo;
-import io.github.malonetalk.model.po.RoleTablePermission;
+import io.github.malonetalk.model.po.RoleTablePermissionPo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.TableAvailabilityService;
 import io.github.malonetalk.service.permission.DataPermissionService;
@@ -73,7 +73,7 @@ public class DataPermissionServiceImpl implements DataPermissionService {
                         .collect(
                                 Collectors.toMap(
                                         p -> normalizeIdentifier(p.getTableName()),
-                                        RoleTablePermission::getTableName));
+                                        RoleTablePermissionPo::getTableName));
         return new DataPermissionScopeBo(false, granted, hiddenByTable(user, datasourceId));
     }
 
@@ -108,7 +108,7 @@ public class DataPermissionServiceImpl implements DataPermissionService {
         }
         Set<Integer> granted =
                 tables.selectByRoleId(user.roleId()).stream()
-                        .map(RoleTablePermission::getDatasourceId)
+                        .map(RoleTablePermissionPo::getDatasourceId)
                         .collect(Collectors.toSet());
         return datasources.findActiveByIds(granted).stream()
                 .map(DatasourcePo::getId)

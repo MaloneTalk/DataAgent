@@ -270,6 +270,12 @@ public enum ErrorType {
             ErrorMessages.MODEL_AUTHENTICATION_FAILED,
             ErrorHints.CHECK_MODEL_CONFIGURATION),
 
+    MODEL_NOT_CONFIGURED(
+            ErrorStatusCodes.SERVICE_UNAVAILABLE,
+            ErrorCode.MODEL_NOT_CONFIGURED,
+            ErrorMessages.MODEL_NOT_CONFIGURED,
+            ErrorHints.CHECK_MODEL_CONFIGURATION),
+
     DATA_SERVICE_UNAVAILABLE(
             ErrorStatusCodes.SERVICE_UNAVAILABLE,
             ErrorCode.DATA_SERVICE_UNAVAILABLE,

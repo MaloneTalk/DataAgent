@@ -15,24 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.model.po;
+package io.github.malonetalk.model.vo;
 
-import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableId;
-import com.baomidou.mybatisplus.annotation.TableName;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-
-@Data
-@EqualsAndHashCode(callSuper = true)
-@TableName(
-        value = "sys_role",
-        autoResultMap = true,
-        excludeProperty = {"creatorId", "updaterId", "isDeleted"})
-public class SysRole extends BasePo {
-    @TableId(type = IdType.AUTO)
-    private Integer id;
-
-    private String name;
-    private String description;
-}
+public record ModelEndpointOptionVo(Integer id, String name, String provider, String baseUrl)
+        implements BaseVo {}

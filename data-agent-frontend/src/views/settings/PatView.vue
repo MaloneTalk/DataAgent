@@ -21,13 +21,16 @@
   import { ElMessage, ElMessageBox } from 'element-plus';
   import { createUserPat, getUserPats, revokeUserPat, type UserPat } from '@/api/pat';
   import { formatDateTime } from '@/utils/dateTime';
+  import { useI18n } from 'vue-i18n';
 
-  const expiryOptions = [
-    { value: 30, label: '30 天' },
-    { value: 90, label: '90 天' },
-    { value: 180, label: '180 天' },
-    { value: 365, label: '365 天' },
-  ];
+  const { t } = useI18n();
+
+  const expiryOptions = computed(() => [
+    { value: 30, label: t('system.pat.expiryDays', { days: 30 }) },
+    { value: 90, label: t('system.pat.expiryDays', { days: 90 }) },
+    { value: 180, label: t('system.pat.expiryDays', { days: 180 }) },
+    { value: 365, label: t('system.pat.expiryDays', { days: 365 }) },
+  ]);
 
   const pats = ref<UserPat[]>([]);
   const loading = ref(false);
@@ -41,10 +44,10 @@
     expiryDays: 90,
   });
 
-  const rules: FormRules = {
-    name: [{ required: true, message: '请输入令牌名称', trigger: 'blur' }],
-    expiryDays: [{ required: true, message: '请选择有效期', trigger: 'change' }],
-  };
+  const rules = computed<FormRules>(() => ({
+    name: [{ required: true, message: t('system.pat.nameRequired'), trigger: 'blur' }],
+    expiryDays: [{ required: true, message: t('system.pat.expiryRequired'), trigger: 'change' }],
+  }));
 
   const createdDialogVisible = ref(false);
   const createdToken = ref('');
@@ -67,9 +70,9 @@
   }
 
   function patStatus(pat: UserPat): { label: string; type: 'success' | 'warning' | 'info' } {
-    if (pat.revokedAt) return { label: '已吊销', type: 'info' };
-    if (isExpired(pat)) return { label: '已过期', type: 'warning' };
-    return { label: '有效', type: 'success' };
+    if (pat.revokedAt) return { label: t('system.pat.statusRevoked'), type: 'info' };
+    if (isExpired(pat)) return { label: t('system.pat.statusExpired'), type: 'warning' };
+    return { label: t('system.pat.statusValid'), type: 'success' };
   }
 
   function isExpired(pat: UserPat): boolean {
@@ -110,14 +113,18 @@
 
   async function handleRevoke(row: UserPat) {
     try {
-      await ElMessageBox.confirm(`确定要吊销令牌「${row.name}」吗？`, '提示', {
-        confirmButtonText: '吊销',
-        cancelButtonText: '取消',
-        type: 'warning',
-      });
+      await ElMessageBox.confirm(
+        t('system.pat.revokeConfirm', { name: row.name }),
+        t('common.tip'),
+        {
+          confirmButtonText: t('system.pat.revoke'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning',
+        },
+      );
       await revokeUserPat(row.id);
       await fetchList();
-      ElMessage.success('已吊销');
+      ElMessage.success(t('system.pat.revokeSuccess'));
     } catch {
       // 用户取消或错误已由 request 拦截器处理
     }
@@ -126,9 +133,9 @@
   async function copyToken() {
     try {
       await navigator.clipboard.writeText(createdToken.value);
-      ElMessage.success('已复制到剪贴板');
+      ElMessage.success(t('system.pat.copied'));
     } catch {
-      ElMessage.error('复制失败，请手动选择复制');
+      ElMessage.error(t('system.pat.copyFailed'));
     }
   }
 
@@ -149,79 +156,85 @@
 <template>
   <div>
     <div class="page-header">
-      <h2 class="page-title">API 访问令牌</h2>
-      <el-button type="primary" @click="handleCreate">新建令牌</el-button>
+      <h2 class="page-title">{{ t('system.pat.title') }}</h2>
+      <el-button type="primary" @click="handleCreate">{{ t('system.pat.create') }}</el-button>
     </div>
 
     <el-alert
       type="info"
       :closable="false"
       show-icon
-      title="令牌只在创建时显示一次"
-      description="请创建后立即复制保存。丢失后只能吊销并重新创建。每个用户最多保留 10 个有效令牌。"
+      :title="t('system.pat.tipTitle')"
+      :description="t('system.pat.tipDescription')"
       class="pat-tip"
     />
 
     <el-table v-loading="loading" :data="pats" style="width: 100%">
-      <el-table-column prop="name" label="名称" min-width="140" />
-      <el-table-column label="Token 前缀" min-width="160">
+      <el-table-column prop="name" :label="t('system.pat.name')" min-width="140" />
+      <el-table-column :label="t('system.pat.tokenPrefix')" min-width="160">
         <template #default="{ row }">
           <code class="token-prefix">{{ row.tokenPrefix }}…</code>
         </template>
       </el-table-column>
-      <el-table-column label="创建时间" min-width="170">
+      <el-table-column :label="t('common.createdAt')" min-width="170">
         <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
       </el-table-column>
-      <el-table-column label="过期时间" min-width="170">
+      <el-table-column :label="t('system.pat.expiresAt')" min-width="170">
         <template #default="{ row }">{{ formatDateTime(row.expiresAt) }}</template>
       </el-table-column>
-      <el-table-column label="最后使用" min-width="170">
+      <el-table-column :label="t('system.pat.lastUsed')" min-width="170">
         <template #default="{ row }">{{ formatDateTime(row.lastUsedAt) }}</template>
       </el-table-column>
-      <el-table-column label="状态" width="100">
+      <el-table-column :label="t('common.status')" width="100">
         <template #default="{ row }">
           <el-tag :type="patStatus(row).type">{{ patStatus(row).label }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="100">
+      <el-table-column :label="t('common.actions')" width="100">
         <template #default="{ row }">
           <el-button v-if="canRevoke(row)" link type="danger" @click="handleRevoke(row)">
-            吊销
+            {{ t('system.pat.revoke') }}
           </el-button>
         </template>
       </el-table-column>
     </el-table>
 
     <div v-if="error" class="error-tip">
-      数据加载失败，
-      <el-button type="primary" link @click="fetchList">点击重试</el-button>
+      {{ t('system.pat.loadFailed') }}
+      <el-button type="primary" link @click="fetchList">{{ t('system.pat.clickRetry') }}</el-button>
     </div>
 
-    <el-dialog v-model="createDialogVisible" title="新建访问令牌" width="460px">
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
-        <el-form-item label="名称" prop="name">
-          <el-input v-model="form.name" placeholder="例如 macbook-cli / cursor" maxlength="64" />
+    <el-dialog v-model="createDialogVisible" :title="t('system.pat.createTitle')" width="480px">
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="auto">
+        <el-form-item :label="t('system.pat.name')" prop="name">
+          <el-input
+            v-model="form.name"
+            :placeholder="t('system.pat.namePlaceholder')"
+            maxlength="64"
+          />
         </el-form-item>
-        <el-form-item label="有效期" prop="expiryDays">
+        <el-form-item :label="t('system.pat.expiry')" prop="expiryDays">
           <el-radio-group v-model="form.expiryDays">
             <el-radio-button v-for="item in expiryOptions" :key="item.value" :value="item.value">
               {{ item.label }}
             </el-radio-button>
           </el-radio-group>
         </el-form-item>
-        <el-form-item label="到期时间">
+        <el-form-item :label="t('system.pat.expiresAt')">
           <span class="expiry-preview">{{ formatDateTime(expiryPreview) }}</span>
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="createDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="createLoading" @click="submitCreate">确定</el-button>
+        <el-button @click="createDialogVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="createLoading" @click="submitCreate">
+          {{ t('common.confirm') }}
+        </el-button>
       </template>
     </el-dialog>
 
     <el-dialog
       v-model="createdDialogVisible"
-      title="令牌创建成功"
+      :title="t('system.pat.createdTitle')"
       width="560px"
       :close-on-click-modal="false"
       @closed="closeCreatedDialog"
@@ -230,17 +243,17 @@
         type="warning"
         :closable="false"
         show-icon
-        title="请立即复制并妥善保存"
-        description="关闭此窗口后将无法再次查看该 Token。"
+        :title="t('system.pat.createdTipTitle')"
+        :description="t('system.pat.createdTipDescription')"
         class="created-tip"
       />
       <div v-if="createdPat" class="created-meta">
         <div>
-          <span class="meta-label">名称：</span>
+          <span class="meta-label">{{ t('system.pat.nameLabel') }}</span>
           {{ createdPat.name }}
         </div>
         <div>
-          <span class="meta-label">过期时间：</span>
+          <span class="meta-label">{{ t('system.pat.expiresAtLabel') }}</span>
           {{ formatDateTime(createdPat.expiresAt) }}
         </div>
       </div>
@@ -248,8 +261,8 @@
         <code>{{ createdToken }}</code>
       </div>
       <template #footer>
-        <el-button type="primary" @click="copyToken">复制 Token</el-button>
-        <el-button @click="closeCreatedDialog">我已保存</el-button>
+        <el-button type="primary" @click="copyToken">{{ t('system.pat.copyToken') }}</el-button>
+        <el-button @click="closeCreatedDialog">{{ t('system.pat.saved') }}</el-button>
       </template>
     </el-dialog>
   </div>

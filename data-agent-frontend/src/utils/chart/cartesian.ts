@@ -16,16 +16,21 @@
  */
 
 import type { EChartsOption, SeriesOption } from 'echarts';
-import type { Row, Spec } from './shared';
+import type { ChartTexts, Row, Spec } from './shared';
+import { DEFAULT_CHART_TEXTS } from './shared';
 import { numberOrNull, referenceLines, zoomOptions } from './shared';
 
-export function buildCartesianOption(spec: Spec, rows: Row[]): EChartsOption {
+export function buildCartesianOption(
+  spec: Spec,
+  rows: Row[],
+  texts: ChartTexts = DEFAULT_CHART_TEXTS,
+): EChartsOption {
   const categories = [...new Set(rows.map(row => String(row[spec.xField])))];
   const horizontal = spec.chartType === 'horizontal_bar';
   const combo = spec.chartType === 'combo';
   const lineFields = new Set(spec.options?.lineFields ?? []);
   const series = [...groupRows(spec, rows)].flatMap(([group, grouped]) =>
-    spec.yFields.map(field => metricSeries(spec, field, group, grouped, categories)),
+    spec.yFields.map(field => metricSeries(spec, field, group, grouped, categories, texts)),
   );
   const categoryAxis = {
     type: 'category' as const,
@@ -94,6 +99,7 @@ function metricSeries(
   group: string,
   rows: Row[],
   categories: string[],
+  texts: ChartTexts,
 ): SeriesOption {
   const byCategory = new Map(rows.map(row => [String(row[spec.xField]), row]));
   const scatter = spec.chartType === 'scatter';
@@ -114,6 +120,12 @@ function metricSeries(
     data: scatter ? points : values,
     ...(spec.chartType === 'stacked_bar' ? { stack: 'all-measures' } : {}),
     ...(spec.chartType === 'combo' ? { yAxisIndex: line ? 1 : 0 } : {}),
-    markLine: referenceLines(spec, field, values, spec.chartType === 'horizontal_bar'),
+    markLine: referenceLines(
+      spec,
+      field,
+      values,
+      spec.chartType === 'horizontal_bar',
+      texts.referenceLabels,
+    ),
   } as SeriesOption;
 }

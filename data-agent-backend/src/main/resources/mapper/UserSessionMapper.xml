@@ -3,19 +3,21 @@
 <mapper namespace="io.github.malonetalk.mapper.UserSessionMapper">
 
     <insert id="insertIgnore">
-        INSERT IGNORE INTO user_session (user_id, session_id)
-        VALUES (#{userId}, #{sessionId})
+        INSERT IGNORE INTO user_session (user_id, session_id, model_config_id)
+        VALUES (#{userId}, #{sessionId}, #{modelConfigId})
     </insert>
 
     <select id="selectSummaries" resultType="io.github.malonetalk.model.bo.SessionSummaryBo">
-        SELECT session_id, title, create_time AS created_at, last_active_at
-        FROM user_session
-        WHERE session_id LIKE 'AGENTSCOPE!_%' ESCAPE '!'
-          AND last_active_at IS NOT NULL
+        SELECT us.session_id, us.title, us.create_time AS created_at, us.last_active_at,
+               us.model_config_id, mc.name AS model_name
+        FROM user_session us
+        LEFT JOIN model_config mc ON mc.id = us.model_config_id AND mc.is_deleted = 0
+        WHERE us.session_id LIKE 'AGENTSCOPE!_%' ESCAPE '!'
+          AND us.last_active_at IS NOT NULL
         <if test="userId != null">
-            AND user_id = #{userId}
+            AND us.user_id = #{userId}
         </if>
-        ORDER BY last_active_at DESC, session_id DESC
+        ORDER BY us.last_active_at DESC, us.session_id DESC
     </select>
 
     <update id="updateActivity">
