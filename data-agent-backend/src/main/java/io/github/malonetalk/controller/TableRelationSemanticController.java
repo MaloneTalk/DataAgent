@@ -77,6 +77,7 @@ public class TableRelationSemanticController {
     @CliOperation(
             name = "semantic.relation.create",
             description = "为源表创建逻辑外键关系并执行关系校验；写入前需用户确认。",
+            constraints = {"逻辑外键说明可 join 的字段，即使数据库没有真实外键", "源表和目标表不能相同，源列与目标列数量必须一致并按位置配对"},
             readOnly = false)
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_CREATE)
@@ -91,6 +92,7 @@ public class TableRelationSemanticController {
     @CliOperation(
             name = "semantic.relation.update",
             description = "更新指定逻辑外键关系的字段配对、类型、说明或启用状态；写入前需用户确认。",
+            constraints = {"源表和目标表不能相同，源列与目标列数量必须一致并按位置配对"},
             readOnly = false)
     @PutMapping
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_UPDATE)
@@ -104,7 +106,8 @@ public class TableRelationSemanticController {
 
     @CliOperation(
             name = "semantic.relation.setEnabled",
-            description = "启用或停用指定逻辑外键关系；启用时会重新校验关系，写入前需用户确认。",
+            description = "启用或停用指定逻辑外键关系；写入前需用户确认。",
+            constraints = {"启用前会重新校验关系完整性"},
             readOnly = false)
     @PutMapping("/enabled")
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_UPDATE)

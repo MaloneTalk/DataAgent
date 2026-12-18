@@ -60,6 +60,7 @@ public class TableSemanticSyncController {
     @CliOperation(
             name = "semantic.sync.tables",
             description = "将选中的物理表/视图同步为语义表并刷新字段元数据；属于写操作，执行前需用户确认。",
+            constraints = {"已存在对象会更新，缺失项会被标记"},
             readOnly = false)
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_SYNC)

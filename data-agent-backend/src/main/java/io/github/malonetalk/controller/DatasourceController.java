@@ -105,7 +105,12 @@ public class DatasourceController {
 
     @CliOperation(
             name = "datasource.create",
-            description = "创建数据库数据源；创建前会测试连接，成功后的数据源初始为停用状态。写入前需用户确认，密码不得出现在日志或回复中。",
+            description = "创建数据库数据源；创建前会测试连接，成功后的数据源初始为停用状态；写入前需用户确认。",
+            constraints = {
+                "SQLite 无需填写主机、端口和数据库名，连接 URL 填 jdbc:sqlite:/path/to/db",
+                "其他数据库需后端已安装对应 JDBC 驱动",
+                "密码不得出现在日志或回复中"
+            },
             readOnly = false)
     @PostMapping
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_CREATE)
@@ -116,7 +121,11 @@ public class DatasourceController {
 
     @CliOperation(
             name = "datasource.update",
-            description = "修改已有数据源连接配置；password 留空或省略时保留原密码。写入前需用户确认。",
+            description = "修改已有数据源连接配置；写入前需用户确认。",
+            constraints = {
+                "password 留空或省略时保留原密码",
+                "SQLite 连接 URL 填 jdbc:sqlite:/path/to/db；其他数据库需后端已安装对应 JDBC 驱动"
+            },
             readOnly = false)
     @PutMapping("/{id}")
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_UPDATE)

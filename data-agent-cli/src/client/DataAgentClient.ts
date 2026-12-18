@@ -39,6 +39,7 @@ export interface CliOperationVo {
   name: string;
   description: string;
   readOnly: boolean;
+  constraints?: string[];
   parameters: Record<string, unknown>;
 }
 

@@ -17,13 +17,17 @@
  */
 package io.github.malonetalk.model.dto;
 
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import io.github.malonetalk.enums.ColumnSemanticType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 public record ColumnSemanticUpdateRequest(
-        @NotNull(message = "datasourceId 不能为空") Integer datasourceId,
-        @NotBlank(message = "columnName 不能为空") String columnName,
-        String columnDescription,
-        ColumnSemanticType semanticType,
-        @NotNull(message = "isVisible 不能为空") Boolean isVisible) {}
+        @NotNull(message = "datasourceId 不能为空") @JsonPropertyDescription("数据源 ID")
+                Integer datasourceId,
+        @NotBlank(message = "columnName 不能为空") @JsonPropertyDescription("列名") String columnName,
+        @JsonPropertyDescription("列的业务语义描述") String columnDescription,
+        @JsonPropertyDescription("语义类型：IDENTIFIER 标识、DIMENSION 维度、MEASURE 度量、TIME 时间、LOCATION 地点")
+                ColumnSemanticType semanticType,
+        @NotNull(message = "isVisible 不能为空") @JsonPropertyDescription("是否对 AI 可见")
+                Boolean isVisible) {}

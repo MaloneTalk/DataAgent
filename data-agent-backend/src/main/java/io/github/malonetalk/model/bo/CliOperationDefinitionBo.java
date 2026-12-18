@@ -17,7 +17,12 @@
  */
 package io.github.malonetalk.model.bo;
 
+import java.util.List;
 import java.util.Map;
 
 public record CliOperationDefinitionBo(
-        String name, String description, boolean readOnly, Map<String, Object> parameters) {}
+        String name,
+        String description,
+        boolean readOnly,
+        List<String> constraints,
+        Map<String, Object> parameters) {}

@@ -79,6 +79,7 @@ public class DomainController {
     @CliOperation(
             name = "semantic.domain.create",
             description = "创建数据领域；写入前需用户确认。",
+            constraints = {"领域用于按业务主题分类表，帮助 Agent 判断应查询哪些表"},
             readOnly = false)
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_DOMAIN_CREATE)
@@ -89,6 +90,7 @@ public class DomainController {
     @CliOperation(
             name = "semantic.domain.update",
             description = "修改数据领域名称和说明；写入前需用户确认。",
+            constraints = {"领域用于按业务主题分类表，帮助 Agent 判断应查询哪些表"},
             readOnly = false)
     @PutMapping("/{id}")
     @RequirePermission(PermissionEnum.SEMANTIC_DOMAIN_UPDATE)

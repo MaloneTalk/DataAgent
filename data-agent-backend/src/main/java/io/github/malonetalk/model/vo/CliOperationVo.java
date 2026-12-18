@@ -17,8 +17,13 @@
  */
 package io.github.malonetalk.model.vo;
 
+import java.util.List;
 import java.util.Map;
 
 public record CliOperationVo(
-        String name, String description, boolean readOnly, Map<String, Object> parameters)
+        String name,
+        String description,
+        boolean readOnly,
+        List<String> constraints,
+        Map<String, Object> parameters)
         implements BaseVo {}

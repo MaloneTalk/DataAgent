@@ -104,11 +104,15 @@ export function printCliOperations(operations: CliOperationVo[]): void {
 }
 
 export function printCliOperation(operation: CliOperationVo): void {
+  const constraints = operation.constraints ?? [];
   printText(
     [
       `Name: ${operation.name}`,
       `Description: ${operation.description || '-'}`,
       `Read only: ${operation.readOnly ? 'yes' : 'no'}`,
+      ...(constraints.length > 0
+        ? ['Constraints:', ...constraints.map(constraint => `- ${constraint}`)]
+        : []),
       'Parameters:',
       JSON.stringify(operation.parameters, null, 2),
     ].join('\n'),

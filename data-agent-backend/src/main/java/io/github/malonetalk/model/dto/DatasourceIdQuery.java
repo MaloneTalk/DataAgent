@@ -17,9 +17,12 @@
  */
 package io.github.malonetalk.model.dto;
 
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 
 public record DatasourceIdQuery(
-        @NotNull(message = "datasourceId 不能为空") @Min(value = 1, message = "datasourceId 必须为正数")
+        @NotNull(message = "datasourceId 不能为空")
+                @Min(value = 1, message = "datasourceId 必须为正数")
+                @JsonPropertyDescription("数据源 ID")
                 Integer datasourceId) {}

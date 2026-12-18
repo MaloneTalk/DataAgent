@@ -17,17 +17,21 @@
  */
 package io.github.malonetalk.model.dto;
 
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Builder;
 
 @Builder
 public record DatasourceDto(
-        @NotBlank(message = "name 不能为空") String name,
-        @NotBlank(message = "type 不能为空") String type,
-        String host,
-        Integer port,
-        String databaseName,
-        String username,
-        String password,
-        String connectionUrl,
-        String description) {}
+        @NotBlank(message = "name 不能为空") @JsonPropertyDescription("数据源名称") String name,
+        @NotBlank(message = "type 不能为空")
+                @JsonPropertyDescription("数据源类型，如 mysql；非内置类型需后端已安装对应 JDBC 驱动")
+                String type,
+        @JsonPropertyDescription("主机地址；SQLite 无需填写") String host,
+        @JsonPropertyDescription("端口；SQLite 无需填写") Integer port,
+        @JsonPropertyDescription("数据库名；SQLite 无需填写") String databaseName,
+        @JsonPropertyDescription("用户名") String username,
+        @JsonPropertyDescription("密码；更新时留空表示保留原密码") String password,
+        @JsonPropertyDescription("连接URL（可选）；SQLite 填写 jdbc:sqlite:/path/to/db")
+                String connectionUrl,
+        @JsonPropertyDescription("数据源描述") String description) {}

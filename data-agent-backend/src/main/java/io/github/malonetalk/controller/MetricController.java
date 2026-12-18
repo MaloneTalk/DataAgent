@@ -60,7 +60,16 @@ public class MetricController {
     private final MetricConverter metricConverter;
     private final MetricDefinitionService definitions;
 
-    @CliOperation(name = "metric.create", description = "创建指标口径并校验定义依赖；写入前需用户确认。", readOnly = false)
+    @CliOperation(
+            name = "metric.create",
+            description = "创建指标口径并校验定义依赖；写入前需用户确认。",
+            constraints = {
+                "指标口径定义业务叫法、计算方式、结果类型、单位、倍率、币种、过滤条件和时间字段",
+                "派生指标引用同一来源表的指标，各依赖保留自身的过滤条件和时间口径",
+                "PERCENT 单位固定为 1 且结果倍率固定为 1",
+                "MONEY 必须配置 3 位币种"
+            },
+            readOnly = false)
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_CREATE)
     public MetricInfoVo create(@Valid @CliOperationParam @RequestBody MetricCreateDto dto) {
@@ -70,6 +79,11 @@ public class MetricController {
     @CliOperation(
             name = "metric.update",
             description = "按指标 ID 更新指标口径；metricKey 不可修改，写入前需用户确认。",
+            constraints = {
+                "派生指标引用同一来源表的指标，各依赖保留自身的过滤条件和时间口径",
+                "PERCENT 单位固定为 1 且结果倍率固定为 1",
+                "MONEY 必须配置 3 位币种"
+            },
             readOnly = false)
     @PutMapping("/{id}")
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_UPDATE)

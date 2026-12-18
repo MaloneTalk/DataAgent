@@ -17,10 +17,14 @@
  */
 package io.github.malonetalk.model.dto;
 
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 
 public record SyncTableSemanticsRequest(
-        @NotNull(message = "datasourceId 不能为空") Integer datasourceId,
-        @NotEmpty(message = "tableNames 不能为空") List<String> tableNames) {}
+        @NotNull(message = "datasourceId 不能为空") @JsonPropertyDescription("数据源 ID")
+                Integer datasourceId,
+        @NotEmpty(message = "tableNames 不能为空")
+                @JsonPropertyDescription("要同步的物理表或普通视图名列表；已存在则更新，缺失项会被标记")
+                List<String> tableNames) {}

@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.model.dto;
 
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
@@ -29,5 +30,6 @@ public class MetricQueryDto extends BaseBatchQueryDto {
 
     @NotNull(message = "datasourceId 不能为空")
     @Min(value = 1, message = "datasourceId 必须为正数")
+    @JsonPropertyDescription("数据源 ID")
     private Integer datasourceId;
 }

@@ -74,6 +74,7 @@ public class TableColumnSemanticController {
     @CliOperation(
             name = "semantic.column.update",
             description = "更新列说明、语义类型和可见性；写入前需用户确认。",
+            constraints = {"语义类型：IDENTIFIER 标识、DIMENSION 维度、MEASURE 度量、TIME 时间、LOCATION 地点"},
             readOnly = false)
     @PutMapping
     @RequirePermission(PermissionEnum.SEMANTIC_COLUMN_UPDATE)
