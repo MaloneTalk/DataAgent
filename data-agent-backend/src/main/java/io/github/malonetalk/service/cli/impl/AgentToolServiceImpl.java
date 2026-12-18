@@ -26,7 +26,6 @@ import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.service.cli.AgentToolService;
 import io.github.malonetalk.service.metric.MetricClarificationService;
-import io.github.malonetalk.service.tool.ToolRiskService;
 import io.micrometer.tracing.Tracer;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +40,6 @@ public class AgentToolServiceImpl implements AgentToolService {
     private final AgentToolInvoker invoker;
     private final ToolExceptionMapper toolExceptions;
     private final MetricClarificationService metricClarification;
-    private final ToolRiskService toolRiskService;
     private final AgentToolContextBuilder contexts;
     private final Tracer tracer;
 
@@ -66,7 +64,6 @@ public class AgentToolServiceImpl implements AgentToolService {
                         .sessionId(context.sessionId())
                         .userId(user.userId())
                         .build();
-        toolRiskService.requireAllowed(context, name, input == null ? Map.of() : input);
         ToolResultBo result =
                 toolExceptions.runOperation(
                         name, Optional.of(logContext), () -> invoker.invoke(name, input, context));
