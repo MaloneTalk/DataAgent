@@ -18,6 +18,7 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.CliOperation;
+import io.github.malonetalk.annotation.CliOperationParam;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.PhysicalTableCandidateResponse;
@@ -52,7 +53,7 @@ public class TableSemanticSyncController {
     @GetMapping("/candidates")
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_SYNC)
     public BatchQueryVo<PhysicalTableCandidateResponse> getPhysicalTableCandidates(
-            @Valid PhysicalTableCandidatePageQuery query) {
+            @Valid @CliOperationParam PhysicalTableCandidatePageQuery query) {
         return BatchQueryConverter.toVo(semanticSyncService.getPhysicalTableCandidates(query));
     }
 
@@ -62,7 +63,8 @@ public class TableSemanticSyncController {
             readOnly = false)
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_SYNC)
-    public SyncTableSemanticsVo syncTables(@Valid @RequestBody SyncTableSemanticsRequest request) {
+    public SyncTableSemanticsVo syncTables(
+            @Valid @CliOperationParam @RequestBody SyncTableSemanticsRequest request) {
         return converter.toVo(semanticSyncService.syncTables(request));
     }
 
@@ -73,7 +75,7 @@ public class TableSemanticSyncController {
     @PostMapping("/physical-status")
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_SYNC)
     public SyncTableSemanticsVo refreshPhysicalStatus(
-            @Valid @RequestBody RefreshPhysicalStatusRequest request) {
+            @Valid @CliOperationParam @RequestBody RefreshPhysicalStatusRequest request) {
         return converter.toVo(semanticSyncService.refreshPhysicalStatus(request));
     }
 }

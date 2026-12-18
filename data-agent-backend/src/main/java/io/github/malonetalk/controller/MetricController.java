@@ -19,6 +19,7 @@ package io.github.malonetalk.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.malonetalk.annotation.CliOperation;
+import io.github.malonetalk.annotation.CliOperationParam;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.converter.BatchQueryConverter;
@@ -62,7 +63,7 @@ public class MetricController {
     @CliOperation(name = "metric.create", description = "创建指标口径并校验定义依赖；写入前需用户确认。", readOnly = false)
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_CREATE)
-    public MetricInfoVo create(@Valid @RequestBody MetricCreateDto dto) {
+    public MetricInfoVo create(@Valid @CliOperationParam @RequestBody MetricCreateDto dto) {
         return metricConverter.toVo(metricService.create(dto, users.checkAndGet()));
     }
 
@@ -74,7 +75,7 @@ public class MetricController {
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_UPDATE)
     public MetricInfoVo update(
             @PathVariable @Positive(message = "id 必须为正数") Integer id,
-            @Valid @RequestBody MetricUpdateDto dto) {
+            @Valid @CliOperationParam @RequestBody MetricUpdateDto dto) {
         return metricConverter.toVo(metricService.update(id, dto, users.checkAndGet()));
     }
 
@@ -102,7 +103,7 @@ public class MetricController {
     @CliOperation(name = "metric.list", description = "分页读取指定数据源的指标口径定义。", readOnly = true)
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_READ)
-    public BatchQueryVo<MetricInfoVo> list(@Valid MetricQueryDto dto) {
+    public BatchQueryVo<MetricInfoVo> list(@Valid @CliOperationParam MetricQueryDto dto) {
         IPage<MetricInfoVo> page = metricQueries.page(dto).convert(metricConverter::toVo);
         return BatchQueryConverter.toVo(page);
     }

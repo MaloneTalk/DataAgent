@@ -18,6 +18,7 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.CliOperation;
+import io.github.malonetalk.annotation.CliOperationParam;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.converter.BatchQueryConverter;
@@ -53,7 +54,7 @@ public class DomainController {
     @CliOperation(name = "semantic.domain.list", description = "分页读取数据领域定义。", readOnly = true)
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_DOMAIN_READ)
-    public BatchQueryVo<DomainVo> findDomains(@Valid DomainPageQuery query) {
+    public BatchQueryVo<DomainVo> findDomains(@Valid @CliOperationParam DomainPageQuery query) {
         return BatchQueryConverter.toVo(domainService.getDomainPage(query), converter::toVo);
     }
 
@@ -81,7 +82,7 @@ public class DomainController {
             readOnly = false)
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_DOMAIN_CREATE)
-    public DomainVo create(@Valid @RequestBody DomainCreateRequest request) {
+    public DomainVo create(@Valid @CliOperationParam @RequestBody DomainCreateRequest request) {
         return converter.toVo(domainService.create(request));
     }
 
@@ -92,7 +93,8 @@ public class DomainController {
     @PutMapping("/{id}")
     @RequirePermission(PermissionEnum.SEMANTIC_DOMAIN_UPDATE)
     public DomainVo update(
-            @PathVariable Integer id, @Valid @RequestBody DomainUpdateRequest request) {
+            @PathVariable Integer id,
+            @Valid @CliOperationParam @RequestBody DomainUpdateRequest request) {
         requireNonNegativeId(id);
         return converter.toVo(domainService.update(id, request));
     }

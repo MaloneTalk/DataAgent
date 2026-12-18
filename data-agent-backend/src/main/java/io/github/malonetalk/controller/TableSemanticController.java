@@ -18,11 +18,13 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.CliOperation;
+import io.github.malonetalk.annotation.CliOperationParam;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.TableSemanticResponse;
 import io.github.malonetalk.model.converter.BatchQueryConverter;
 import io.github.malonetalk.model.dto.BatchResetTableSemanticRequest;
+import io.github.malonetalk.model.dto.DatasourceIdQuery;
 import io.github.malonetalk.model.dto.TableSemanticPageQuery;
 import io.github.malonetalk.model.dto.TableSemanticUpdateRequest;
 import io.github.malonetalk.model.holder.UserContextHolder;
@@ -59,7 +61,8 @@ public class TableSemanticController {
             readOnly = true)
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_READ)
-    public BatchQueryVo<TableSemanticResponse> findAllTables(@Valid TableSemanticPageQuery query) {
+    public BatchQueryVo<TableSemanticResponse> findAllTables(
+            @Valid @CliOperationParam TableSemanticPageQuery query) {
         return BatchQueryConverter.toVo(
                 tableSemanticService.getTablePage(query, users.checkAndGet()));
     }
@@ -70,8 +73,9 @@ public class TableSemanticController {
             readOnly = true)
     @GetMapping("/names")
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_READ)
-    public ListVo<String> listTableNames(@RequestParam @NotNull @Min(1) Integer datasourceId) {
-        return new ListVo<>(tableSemanticService.listTableNames(datasourceId, users.checkAndGet()));
+    public ListVo<String> listTableNames(@Valid @CliOperationParam DatasourceIdQuery query) {
+        return new ListVo<>(
+                tableSemanticService.listTableNames(query.datasourceId(), users.checkAndGet()));
     }
 
     @CliOperation(
@@ -80,9 +84,10 @@ public class TableSemanticController {
             readOnly = true)
     @GetMapping("/domains")
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_READ)
-    public ListVo<String> listTableDomains(@RequestParam @NotNull @Min(1) Integer datasourceId) {
+    public ListVo<String> listTableDomains(@Valid @CliOperationParam DatasourceIdQuery query) {
         return new ListVo<>(
-                tableSemanticService.listAvailableDomains(datasourceId, users.checkAndGet()));
+                tableSemanticService.listAvailableDomains(
+                        query.datasourceId(), users.checkAndGet()));
     }
 
     @CliOperation(
@@ -92,7 +97,7 @@ public class TableSemanticController {
     @PutMapping
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_UPDATE)
     public ScalarVo<Boolean> updateTableSemantic(
-            @Valid @RequestBody TableSemanticUpdateRequest request) {
+            @Valid @CliOperationParam @RequestBody TableSemanticUpdateRequest request) {
         tableSemanticService.updateTableSemantic(request, users.checkAndGet());
         return new ScalarVo<>(true);
     }

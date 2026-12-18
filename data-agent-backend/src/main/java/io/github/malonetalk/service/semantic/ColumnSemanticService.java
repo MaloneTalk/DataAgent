@@ -19,9 +19,9 @@ package io.github.malonetalk.service.semantic;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.malonetalk.model.bo.ColumnPromptResponse;
+import io.github.malonetalk.model.bo.ColumnSemanticPageBo;
 import io.github.malonetalk.model.bo.ColumnSemanticResponse;
 import io.github.malonetalk.model.bo.UserContextBo;
-import io.github.malonetalk.model.dto.ColumnSemanticPageQuery;
 import io.github.malonetalk.model.dto.ColumnSemanticUpdateRequest;
 import java.util.List;
 
@@ -29,7 +29,7 @@ import java.util.List;
 public interface ColumnSemanticService {
 
     /** 按用户可见范围分页查询表的列语义。 */
-    IPage<ColumnSemanticResponse> getColumnPage(ColumnSemanticPageQuery query, UserContextBo user);
+    IPage<ColumnSemanticResponse> getColumnPage(ColumnSemanticPageBo query, UserContextBo user);
 
     /** 校验字段归属和权限后更新列语义，不覆盖物理元数据。 */
     void updateColumnSemantic(

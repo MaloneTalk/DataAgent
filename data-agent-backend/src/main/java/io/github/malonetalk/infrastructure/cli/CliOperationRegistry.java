@@ -17,75 +17,74 @@
  */
 package io.github.malonetalk.infrastructure.cli;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JavaType;
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.module.jsonSchema.JsonSchema;
+import com.fasterxml.jackson.module.jsonSchema.JsonSchemaGenerator;
 import io.github.malonetalk.annotation.CliOperation;
+import io.github.malonetalk.annotation.CliOperationParam;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.CliOperationDefinitionBo;
 import io.github.malonetalk.model.vo.BaseVo;
-import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
-import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
-import java.lang.reflect.ParameterizedType;
-import java.lang.reflect.Type;
-import java.math.BigDecimal;
-import java.time.temporal.Temporal;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.DefaultParameterNameDiscoverer;
+import org.springframework.core.MethodIntrospector;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.ValueConstants;
 
 /** 扫描带 {@link CliOperation} 的 Controller 方法，绑定 JSON 输入并通过 Spring 代理调用。 */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class CliOperationRegistry implements SmartInitializingSingleton {
-    private static final String UNSUPPORTED_TYPES_PACKAGE = "jakarta.servlet";
+    private static final TypeReference<Map<String, Object>> SCHEMA_MAP_TYPE =
+            new TypeReference<>() {};
+
     private final ApplicationContext applicationContext;
     private final ObjectMapper objectMapper;
     private final Validator validator;
     private final DefaultParameterNameDiscoverer parameterNames =
             new DefaultParameterNameDiscoverer();
-
     private final Map<String, ExposedOperation> operations = new LinkedHashMap<>();
+    private JsonSchemaGenerator schemaGenerator;
 
     @Override
     public void afterSingletonsInstantiated() {
+        this.schemaGenerator = new JsonSchemaGenerator(objectMapper);
         Map<String, Object> controllers =
                 applicationContext.getBeansWithAnnotation(RestController.class);
         for (Object bean : controllers.values()) {
             Class<?> targetClass = AopUtils.getTargetClass(bean);
-            for (Method method : targetClass.getDeclaredMethods()) {
-                CliOperation annotation = method.getAnnotation(CliOperation.class);
-                if (annotation != null) {
-                    register(bean, targetClass, method, annotation);
-                }
-            }
+            Map<Method, CliOperation> methods =
+                    MethodIntrospector.selectMethods(
+                            targetClass,
+                            (MethodIntrospector.MetadataLookup<CliOperation>)
+                                    method ->
+                                            AnnotatedElementUtils.findMergedAnnotation(
+                                                    method, CliOperation.class));
+            methods.forEach(
+                    (method, annotation) -> register(bean, targetClass, method, annotation));
         }
         if (operations.isEmpty()) {
             log.warn("No CLI maintenance operations registered.");
@@ -112,7 +111,13 @@ public class CliOperationRegistry implements SmartInitializingSingleton {
             remaining.putAll(input);
         }
         Object[] arguments = bindArguments(operation, remaining);
-        validate(operation, arguments);
+        var violations =
+                validator
+                        .forExecutables()
+                        .validateParameters(operation.bean(), operation.method(), arguments);
+        if (!violations.isEmpty()) {
+            throw new ConstraintViolationException(violations);
+        }
         try {
             // 必须调用 Spring 代理 Bean，确保 @RequirePermission 等 AOP 切面生效。
             Object result = operation.method().invoke(operation.bean(), arguments);
@@ -147,60 +152,53 @@ public class CliOperationRegistry implements SmartInitializingSingleton {
         if (annotation.description() == null || annotation.description().isBlank()) {
             throw new IllegalStateException("CLI operation description is required: " + name);
         }
+        if (!Modifier.isPublic(targetClass.getModifiers())) {
+            throw new IllegalStateException("CLI operation controller must be public: " + name);
+        }
         if (!Modifier.isPublic(method.getModifiers())) {
             throw new IllegalStateException("CLI operation method must be public: " + name);
         }
         if (!BaseVo.class.isAssignableFrom(method.getReturnType())) {
-            throw new IllegalStateException("CLI operation method must return BaseVo: " + name);
+            throw new IllegalStateException("CLI operation must return BaseVo: " + name);
         }
         if (operations.containsKey(name)) {
             throw new IllegalStateException("Duplicate CLI operation name: " + name);
         }
         String[] discoveredNames = parameterNames.getParameterNames(method);
-        List<BoundParameter> bound = new ArrayList<>();
-        BoundParameter body = null;
+        List<PathParameter> pathParameters = new ArrayList<>();
+        DtoParameter dto = null;
         for (int index = 0; index < method.getParameterCount(); index++) {
             Parameter parameter = method.getParameters()[index];
-            if (isUnsupported(parameter.getType())) {
-                throw new IllegalStateException(
-                        "CLI operation does not support parameter type: " + name);
-            }
             PathVariable pathVariable = parameter.getAnnotation(PathVariable.class);
-            RequestParam requestParam = parameter.getAnnotation(RequestParam.class);
             if (pathVariable != null) {
-                bound.add(
-                        new BoundParameter(
-                                BoundKind.PATH,
+                pathParameters.add(
+                        new PathParameter(
                                 parameterName(pathVariable.value(), discoveredNames, index),
-                                true,
-                                null,
                                 parameter,
                                 index));
-            } else if (requestParam != null) {
-                String defaultValue =
-                        ValueConstants.DEFAULT_NONE.equals(requestParam.defaultValue())
-                                ? null
-                                : requestParam.defaultValue();
-                bound.add(
-                        new BoundParameter(
-                                BoundKind.QUERY,
-                                parameterName(requestParam.value(), discoveredNames, index),
-                                requestParam.required(),
-                                defaultValue,
-                                parameter,
-                                index));
-            } else {
-                if (isSimpleType(parameter.getType())) {
+                continue;
+            }
+            if (!parameter.isAnnotationPresent(CliOperationParam.class)) {
+                throw new IllegalStateException(
+                        "CLI operation parameters must be @PathVariable or @CliOperationParam: "
+                                + name);
+            }
+            if (dto != null) {
+                throw new IllegalStateException(
+                        "CLI operation supports at most one DTO parameter: " + name);
+            }
+            dto = new DtoParameter(parameter, index);
+        }
+        if (dto != null) {
+            Map<?, ?> dtoFields = dtoProperties(dto.parameter().getType());
+            for (PathParameter path : pathParameters) {
+                if (dtoFields.containsKey(path.name())) {
                     throw new IllegalStateException(
-                            "CLI operation supports simple path/query parameters or one DTO: "
-                                    + name);
+                            "CLI operation path parameter conflicts with DTO field: "
+                                    + name
+                                    + "."
+                                    + path.name());
                 }
-                if (body != null) {
-                    throw new IllegalStateException(
-                            "CLI operation supports at most one request body DTO: " + name);
-                }
-                body = new BoundParameter(BoundKind.BODY, null, true, null, parameter, index);
-                bound.add(body);
             }
         }
         operations.put(
@@ -210,80 +208,42 @@ public class CliOperationRegistry implements SmartInitializingSingleton {
                         annotation,
                         bean,
                         method,
-                        List.copyOf(bound),
-                        buildParameters(bound)));
+                        List.copyOf(pathParameters),
+                        dto,
+                        buildParameters(pathParameters, dto)));
     }
 
     private Object[] bindArguments(ExposedOperation operation, Map<String, Object> remaining) {
         Object[] arguments = new Object[operation.method().getParameterCount()];
-        for (BoundParameter parameter : operation.parameters()) {
-            if (parameter.kind() == BoundKind.BODY) {
-                arguments[parameter.index()] = convertBody(operation.name(), parameter, remaining);
-                continue;
+        for (PathParameter path : operation.pathParameters()) {
+            Object raw = remaining.remove(path.name());
+            if (raw == null) {
+                throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                        .message("Missing parameter: " + path.name())
+                        .hint("Read the operation definition and provide: " + path.name())
+                        .toException();
             }
-            arguments[parameter.index()] = bindPathOrQuery(operation.name(), parameter, remaining);
+            arguments[path.index()] =
+                    convert(raw, path.parameter(), "parameter '" + path.name() + "'");
+        }
+        if (operation.dto() != null) {
+            arguments[operation.dto().index()] =
+                    convert(
+                            remaining,
+                            operation.dto().parameter(),
+                            "request body for operation: " + operation.name());
         }
         return arguments;
     }
 
-    private Object bindPathOrQuery(
-            String operationName, BoundParameter parameter, Map<String, Object> remaining) {
-        Object raw = remaining.remove(parameter.name());
-        if (raw == null) {
-            if (parameter.defaultValue() != null) {
-                raw = parameter.defaultValue();
-            } else if (parameter.required()) {
-                throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
-                        .message("Missing parameter: " + parameter.name())
-                        .hint("Read the operation definition and provide: " + parameter.name())
-                        .toException();
-            } else {
-                return null;
-            }
-        }
+    private Object convert(Object raw, Parameter parameter, String label) {
         try {
-            return objectMapper.convertValue(raw, javaType(parameter.parameter()));
+            return objectMapper.convertValue(raw, javaType(parameter));
         } catch (IllegalArgumentException exception) {
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
-                    .message("Invalid value for parameter '" + parameter.name() + "'.")
+                    .message("Invalid " + label + ".")
                     .cause(exception)
                     .toException();
-        }
-    }
-
-    private Object convertBody(
-            String operationName, BoundParameter parameter, Map<String, Object> remaining) {
-        try {
-            return objectMapper.convertValue(remaining, javaType(parameter.parameter()));
-        } catch (IllegalArgumentException exception) {
-            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
-                    .message("Invalid request body for operation: " + operationName)
-                    .cause(exception)
-                    .toException();
-        }
-    }
-
-    private void validate(ExposedOperation operation, Object[] arguments) {
-        Set<ConstraintViolation<?>> violations =
-                new LinkedHashSet<>(
-                        validator
-                                .forExecutables()
-                                .validateParameters(
-                                        operation.bean(), operation.method(), arguments));
-        if (!violations.isEmpty()) {
-            throw new ConstraintViolationException(violations);
-        }
-        for (BoundParameter parameter : operation.parameters()) {
-            if (parameter.kind() != BoundKind.BODY) {
-                continue;
-            }
-            Object value = arguments[parameter.index()];
-            if (value != null) {
-                violations.addAll(validator.validate(value));
-            }
-        }
-        if (!violations.isEmpty()) {
-            throw new ConstraintViolationException(violations);
         }
     }
 
@@ -299,25 +259,16 @@ public class CliOperationRegistry implements SmartInitializingSingleton {
                                         .toException());
     }
 
-    private Map<String, Object> buildParameters(List<BoundParameter> parameters) {
+    private Map<String, Object> buildParameters(
+            List<PathParameter> pathParameters, DtoParameter dto) {
         Map<String, Object> properties = new LinkedHashMap<>();
         List<String> required = new ArrayList<>();
-        Set<String> consumedNames = new LinkedHashSet<>();
-        for (BoundParameter parameter : parameters) {
-            if (parameter.name() != null) {
-                consumedNames.add(parameter.name());
-            }
+        for (PathParameter path : pathParameters) {
+            properties.put(path.name(), schemaFor(javaType(path.parameter())));
+            required.add(path.name());
         }
-        for (BoundParameter parameter : parameters) {
-            if (parameter.kind() == BoundKind.BODY) {
-                addDtoProperties(
-                        parameter.parameter().getType(), consumedNames, properties, required);
-                continue;
-            }
-            properties.put(parameter.name(), simpleSchema(parameter.parameter().getType()));
-            if (parameter.required()) {
-                required.add(parameter.name());
-            }
+        if (dto != null) {
+            addDtoProperties(dto.parameter().getType(), properties, required);
         }
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
@@ -329,126 +280,37 @@ public class CliOperationRegistry implements SmartInitializingSingleton {
     }
 
     private void addDtoProperties(
-            Class<?> type,
-            Set<String> consumedNames,
-            Map<String, Object> properties,
-            List<String> required) {
-        Class<?> current = type;
-        while (current != null && current != Object.class) {
-            for (Field field : current.getDeclaredFields()) {
-                if (field.isSynthetic()
-                        || Modifier.isStatic(field.getModifiers())
-                        || Modifier.isTransient(field.getModifiers())
-                        || consumedNames.contains(field.getName())
-                        || properties.containsKey(field.getName())) {
-                    continue;
-                }
-                Map<String, Object> schema = simpleSchema(field.getGenericType());
-                if (required(field)) {
-                    required.add(field.getName());
-                }
-                properties.put(field.getName(), schema);
+            Class<?> type, Map<String, Object> properties, List<String> required) {
+        Map<?, ?> bodyProperties = dtoProperties(type);
+        for (Map.Entry<?, ?> entry : bodyProperties.entrySet()) {
+            String name = String.valueOf(entry.getKey());
+            properties.put(name, entry.getValue());
+            if (!validator.validateValue(type, name, null).isEmpty()) {
+                required.add(name);
             }
-            current = current.getSuperclass();
         }
     }
 
-    private boolean required(Field field) {
-        return field.isAnnotationPresent(NotNull.class)
-                || field.isAnnotationPresent(NotBlank.class)
-                || field.isAnnotationPresent(NotEmpty.class);
+    private Map<?, ?> dtoProperties(Class<?> type) {
+        JavaType javaType = objectMapper.getTypeFactory().constructType(type);
+        Map<String, Object> bodySchema = schemaFor(javaType);
+        return bodySchema.get("properties") instanceof Map<?, ?> map ? map : Map.of();
     }
 
-    private Map<String, Object> simpleSchema(Type type) {
-        Map<String, Object> schema = new LinkedHashMap<>();
-        Class<?> raw = rawClass(type);
-        if (raw == null) {
-            schema.put("type", "object");
-            return schema;
-        }
-        if (Collection.class.isAssignableFrom(raw)) {
-            schema.put("type", "array");
-            if (type instanceof ParameterizedType parameterized
-                    && parameterized.getActualTypeArguments().length > 0) {
-                schema.put("items", simpleSchema(parameterized.getActualTypeArguments()[0]));
-            } else {
-                schema.put("items", Map.of("type", "string"));
+    private Map<String, Object> schemaFor(JavaType type) {
+        try {
+            if (schemaGenerator == null) {
+                schemaGenerator = new JsonSchemaGenerator(objectMapper);
             }
-            return schema;
+            JsonSchema schema = schemaGenerator.generateSchema(type);
+            return objectMapper.convertValue(schema, SCHEMA_MAP_TYPE);
+        } catch (JsonMappingException exception) {
+            throw new IllegalStateException("Failed to generate JSON schema: " + type, exception);
         }
-        if (Map.class.isAssignableFrom(raw)) {
-            schema.put("type", "object");
-            return schema;
-        }
-        if (raw.isEnum()) {
-            schema.put("type", "string");
-            schema.put(
-                    "enum",
-                    List.of(raw.getEnumConstants()).stream().map(Object::toString).toList());
-            return schema;
-        }
-        schema.put("type", scalarType(raw));
-        return schema;
-    }
-
-    private String scalarType(Class<?> type) {
-        if (type == boolean.class || type == Boolean.class) {
-            return "boolean";
-        }
-        if (Number.class.isAssignableFrom(type)
-                || type == int.class
-                || type == long.class
-                || type == double.class
-                || type == float.class
-                || type == short.class
-                || type == byte.class) {
-            return type == BigDecimal.class
-                            || type == Double.class
-                            || type == double.class
-                            || type == Float.class
-                            || type == float.class
-                    ? "number"
-                    : "integer";
-        }
-        if (type == String.class
-                || CharSequence.class.isAssignableFrom(type)
-                || Temporal.class.isAssignableFrom(type)
-                || type.isEnum()) {
-            return "string";
-        }
-        return "object";
-    }
-
-    private Class<?> rawClass(Type type) {
-        if (type instanceof Class<?> clazz) {
-            return clazz;
-        }
-        if (type instanceof ParameterizedType parameterized
-                && parameterized.getRawType() instanceof Class<?> clazz) {
-            return clazz;
-        }
-        return null;
     }
 
     private JavaType javaType(Parameter parameter) {
         return objectMapper.getTypeFactory().constructType(parameter.getParameterizedType());
-    }
-
-    private boolean isUnsupported(Class<?> type) {
-        return type.getName().startsWith(UNSUPPORTED_TYPES_PACKAGE)
-                || org.springframework.core.io.Resource.class.isAssignableFrom(type)
-                || java.io.OutputStream.class.isAssignableFrom(type)
-                || java.io.InputStream.class.isAssignableFrom(type);
-    }
-
-    private boolean isSimpleType(Class<?> type) {
-        return type.isPrimitive()
-                || type.isEnum()
-                || Number.class.isAssignableFrom(type)
-                || type == String.class
-                || type == Boolean.class
-                || type == Character.class
-                || Temporal.class.isAssignableFrom(type);
     }
 
     private String parameterName(String declared, String[] discoveredNames, int index) {
@@ -463,26 +325,17 @@ public class CliOperationRegistry implements SmartInitializingSingleton {
         throw new IllegalStateException("Cannot determine CLI parameter name at index " + index);
     }
 
-    private enum BoundKind {
-        PATH,
-        QUERY,
-        BODY
-    }
+    private record PathParameter(String name, Parameter parameter, int index) {}
 
-    private record BoundParameter(
-            BoundKind kind,
-            String name,
-            boolean required,
-            String defaultValue,
-            Parameter parameter,
-            int index) {}
+    private record DtoParameter(Parameter parameter, int index) {}
 
     private record ExposedOperation(
             String name,
             CliOperation annotation,
             Object bean,
             Method method,
-            List<BoundParameter> parameters,
+            List<PathParameter> pathParameters,
+            DtoParameter dto,
             Map<String, Object> definitionParameters) {
         CliOperationDefinitionBo definition() {
             return new CliOperationDefinitionBo(

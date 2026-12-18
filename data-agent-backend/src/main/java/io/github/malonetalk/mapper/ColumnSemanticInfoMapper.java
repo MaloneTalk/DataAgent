@@ -19,7 +19,7 @@ package io.github.malonetalk.mapper;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import io.github.malonetalk.model.dto.ColumnSemanticPageQuery;
+import io.github.malonetalk.model.bo.ColumnSemanticPageBo;
 import io.github.malonetalk.model.po.ColumnInfo;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -46,7 +46,7 @@ public interface ColumnSemanticInfoMapper extends AuditableMapper<ColumnInfo> {
 
     IPage<ColumnInfo> selectPageByDatasourceIdAndTableName(
             IPage<ColumnInfo> page,
-            @Param("query") ColumnSemanticPageQuery query,
+            @Param("query") ColumnSemanticPageBo query,
             @Param("sortDescending") boolean sortDescending,
             @Param("roleId") Integer roleId);
 

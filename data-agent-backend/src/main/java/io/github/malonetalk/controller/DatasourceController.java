@@ -18,6 +18,7 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.CliOperation;
+import io.github.malonetalk.annotation.CliOperationParam;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.enums.Status;
@@ -108,7 +109,7 @@ public class DatasourceController {
             readOnly = false)
     @PostMapping
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_CREATE)
-    public BooleanVo save(@Valid @RequestBody DatasourceDto request) {
+    public BooleanVo save(@Valid @CliOperationParam @RequestBody DatasourceDto request) {
         dataSourceService.save(request);
         return BooleanVo.TRUE;
     }
@@ -119,7 +120,9 @@ public class DatasourceController {
             readOnly = false)
     @PutMapping("/{id}")
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_UPDATE)
-    public BooleanVo update(@PathVariable Integer id, @Valid @RequestBody DatasourceDto request) {
+    public BooleanVo update(
+            @PathVariable Integer id,
+            @Valid @CliOperationParam @RequestBody DatasourceDto request) {
         dataSourceService.update(id, request);
         return BooleanVo.TRUE;
     }
@@ -192,7 +195,8 @@ public class DatasourceController {
             readOnly = true)
     @PostMapping("/test")
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_CREATE)
-    public DatasourceTestVo testConfiguration(@Valid @RequestBody DatasourceDto request) {
+    public DatasourceTestVo testConfiguration(
+            @Valid @CliOperationParam @RequestBody DatasourceDto request) {
         return datasourceConverter.toVo(datasourceInspectionService.testConfiguration(request));
     }
 

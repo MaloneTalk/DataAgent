@@ -18,6 +18,7 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.CliOperation;
+import io.github.malonetalk.annotation.CliOperationParam;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.converter.BatchQueryConverter;
@@ -65,18 +66,11 @@ public class TableRelationSemanticController {
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_READ)
     public BatchQueryVo<LogicalTableRelationVo> listByTable(
-            @PathVariable @NotBlank String tableName, @Valid RelationSemanticPageQuery query) {
+            @PathVariable @NotBlank String tableName,
+            @Valid @CliOperationParam RelationSemanticPageQuery query) {
         var page =
                 relationSemanticService.getRelationPage(
-                        new RelationSemanticPageQuery(
-                                query.datasourceId(),
-                                tableName,
-                                query.page(),
-                                query.pageSize(),
-                                query.keyword(),
-                                query.enabled(),
-                                query.sortOrder()),
-                        users.checkAndGet());
+                        converter.toRelationPageBo(tableName, query), users.checkAndGet());
         return BatchQueryConverter.toVo(page, converter::toVo);
     }
 
@@ -88,7 +82,7 @@ public class TableRelationSemanticController {
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_CREATE)
     public LogicalTableRelationVo create(
             @PathVariable @NotBlank String tableName,
-            @Valid @RequestBody BindLogicalTableRelationRequest request) {
+            @Valid @CliOperationParam @RequestBody BindLogicalTableRelationRequest request) {
         return converter.toVo(
                 relationSemanticService.createRelationSemantic(
                         tableName, request, users.checkAndGet()));
@@ -102,7 +96,7 @@ public class TableRelationSemanticController {
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_UPDATE)
     public LogicalTableRelationVo update(
             @PathVariable @NotBlank String tableName,
-            @Valid @RequestBody UpdateLogicalTableRelationRequest request) {
+            @Valid @CliOperationParam @RequestBody UpdateLogicalTableRelationRequest request) {
         return converter.toVo(
                 relationSemanticService.updateRelationSemantic(
                         tableName, request, users.checkAndGet()));
@@ -116,7 +110,8 @@ public class TableRelationSemanticController {
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_UPDATE)
     public ScalarVo<Boolean> updateEnabled(
             @PathVariable @NotBlank String tableName,
-            @Valid @RequestBody UpdateLogicalTableRelationEnabledRequest request) {
+            @Valid @CliOperationParam @RequestBody
+                    UpdateLogicalTableRelationEnabledRequest request) {
         return new ScalarVo<>(
                 relationSemanticService.updateRelationSemanticEnabled(
                         tableName, request, users.checkAndGet()));

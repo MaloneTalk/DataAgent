@@ -23,7 +23,6 @@ import jakarta.validation.constraints.Pattern;
 
 public record ColumnSemanticPageQuery(
         @NotNull @Min(1) Integer datasourceId,
-        String tableName,
         @Min(1) Integer page,
         @Min(1) Integer pageSize,
         String keyword,

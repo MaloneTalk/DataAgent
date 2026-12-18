@@ -18,10 +18,12 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.CliOperation;
+import io.github.malonetalk.annotation.CliOperationParam;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.ColumnSemanticResponse;
 import io.github.malonetalk.model.converter.BatchQueryConverter;
+import io.github.malonetalk.model.converter.SemanticConverter;
 import io.github.malonetalk.model.dto.BatchResetColumnSemanticRequest;
 import io.github.malonetalk.model.dto.ColumnSemanticPageQuery;
 import io.github.malonetalk.model.dto.ColumnSemanticUpdateRequest;
@@ -52,6 +54,7 @@ public class TableColumnSemanticController {
     private final UserContextHolder users;
 
     private final ColumnSemanticService columnSemanticService;
+    private final SemanticConverter semanticConverter;
 
     @CliOperation(
             name = "semantic.column.list",
@@ -60,17 +63,11 @@ public class TableColumnSemanticController {
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_COLUMN_READ)
     public BatchQueryVo<ColumnSemanticResponse> findAllColumns(
-            @PathVariable @NotBlank String tableName, @Valid ColumnSemanticPageQuery query) {
+            @PathVariable @NotBlank String tableName,
+            @Valid @CliOperationParam ColumnSemanticPageQuery query) {
         var page =
                 columnSemanticService.getColumnPage(
-                        new ColumnSemanticPageQuery(
-                                query.datasourceId(),
-                                tableName,
-                                query.page(),
-                                query.pageSize(),
-                                query.keyword(),
-                                query.sortOrder()),
-                        users.checkAndGet());
+                        semanticConverter.toColumnPageBo(tableName, query), users.checkAndGet());
         return BatchQueryConverter.toVo(page);
     }
 
@@ -82,7 +79,7 @@ public class TableColumnSemanticController {
     @RequirePermission(PermissionEnum.SEMANTIC_COLUMN_UPDATE)
     public ScalarVo<Boolean> updateColumnSemantic(
             @PathVariable @NotBlank String tableName,
-            @Valid @RequestBody ColumnSemanticUpdateRequest request) {
+            @Valid @CliOperationParam @RequestBody ColumnSemanticUpdateRequest request) {
         columnSemanticService.updateColumnSemantic(tableName, request, users.checkAndGet());
         return new ScalarVo<>(true);
     }
