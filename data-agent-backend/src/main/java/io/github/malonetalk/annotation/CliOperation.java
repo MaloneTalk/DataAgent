@@ -33,6 +33,6 @@ public @interface CliOperation {
     /** 面向外部 Agent 的能力说明，描述用途、副作用和确认要求。 */
     String description();
 
-    /** 是否只读；默认 false 表示有副作用，调用前需要用户确认。 */
-    boolean readOnly() default false;
+    /** 是否只读；必须显式声明，false 表示有副作用，调用前需要用户确认。 */
+    boolean readOnly();
 }

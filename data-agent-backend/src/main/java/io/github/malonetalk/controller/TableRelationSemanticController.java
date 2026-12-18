@@ -80,7 +80,10 @@ public class TableRelationSemanticController {
         return BatchQueryConverter.toVo(page, converter::toVo);
     }
 
-    @CliOperation(name = "semantic.relation.create", description = "为源表创建逻辑外键关系并执行关系校验；写入前需用户确认。")
+    @CliOperation(
+            name = "semantic.relation.create",
+            description = "为源表创建逻辑外键关系并执行关系校验；写入前需用户确认。",
+            readOnly = false)
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_CREATE)
     public LogicalTableRelationVo create(
@@ -93,7 +96,8 @@ public class TableRelationSemanticController {
 
     @CliOperation(
             name = "semantic.relation.update",
-            description = "更新指定逻辑外键关系的字段配对、类型、说明或启用状态；写入前需用户确认。")
+            description = "更新指定逻辑外键关系的字段配对、类型、说明或启用状态；写入前需用户确认。",
+            readOnly = false)
     @PutMapping
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_UPDATE)
     public LogicalTableRelationVo update(
@@ -106,7 +110,8 @@ public class TableRelationSemanticController {
 
     @CliOperation(
             name = "semantic.relation.setEnabled",
-            description = "启用或停用指定逻辑外键关系；启用时会重新校验关系，写入前需用户确认。")
+            description = "启用或停用指定逻辑外键关系；启用时会重新校验关系，写入前需用户确认。",
+            readOnly = false)
     @PutMapping("/enabled")
     @RequirePermission(PermissionEnum.SEMANTIC_RELATION_UPDATE)
     public ScalarVo<Boolean> updateEnabled(

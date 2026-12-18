@@ -59,14 +59,17 @@ public class MetricController {
     private final MetricConverter metricConverter;
     private final MetricDefinitionService definitions;
 
-    @CliOperation(name = "metric.create", description = "创建指标口径并校验定义依赖；写入前需用户确认。")
+    @CliOperation(name = "metric.create", description = "创建指标口径并校验定义依赖；写入前需用户确认。", readOnly = false)
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_CREATE)
     public MetricInfoVo create(@Valid @RequestBody MetricCreateDto dto) {
         return metricConverter.toVo(metricService.create(dto, users.checkAndGet()));
     }
 
-    @CliOperation(name = "metric.update", description = "按指标 ID 更新指标口径；metricKey 不可修改，写入前需用户确认。")
+    @CliOperation(
+            name = "metric.update",
+            description = "按指标 ID 更新指标口径；metricKey 不可修改，写入前需用户确认。",
+            readOnly = false)
     @PutMapping("/{id}")
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_UPDATE)
     public MetricInfoVo update(

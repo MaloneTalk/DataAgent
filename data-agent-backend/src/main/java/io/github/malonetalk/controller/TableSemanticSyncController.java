@@ -58,7 +58,8 @@ public class TableSemanticSyncController {
 
     @CliOperation(
             name = "semantic.sync.tables",
-            description = "将选中的物理表/视图同步为语义表并刷新字段元数据；属于写操作，执行前需用户确认。")
+            description = "将选中的物理表/视图同步为语义表并刷新字段元数据；属于写操作，执行前需用户确认。",
+            readOnly = false)
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_SYNC)
     public SyncTableSemanticsVo syncTables(@Valid @RequestBody SyncTableSemanticsRequest request) {
@@ -67,7 +68,8 @@ public class TableSemanticSyncController {
 
     @CliOperation(
             name = "semantic.sync.refreshPhysicalStatus",
-            description = "刷新数据源中已同步表/视图的物理存在状态；属于写操作，执行前需用户确认。")
+            description = "刷新数据源中已同步表/视图的物理存在状态；属于写操作，执行前需用户确认。",
+            readOnly = false)
     @PostMapping("/physical-status")
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_SYNC)
     public SyncTableSemanticsVo refreshPhysicalStatus(

@@ -87,7 +87,8 @@ public class TableSemanticController {
 
     @CliOperation(
             name = "semantic.table.update",
-            description = "更新表的领域、说明、数据粒度、业务唯一键和可见性；需要提交完整目标字段，写入前需用户确认。")
+            description = "更新表的领域、说明、数据粒度、业务唯一键和可见性；需要提交完整目标字段，写入前需用户确认。",
+            readOnly = false)
     @PutMapping
     @RequirePermission(PermissionEnum.SEMANTIC_TABLE_UPDATE)
     public ScalarVo<Boolean> updateTableSemantic(

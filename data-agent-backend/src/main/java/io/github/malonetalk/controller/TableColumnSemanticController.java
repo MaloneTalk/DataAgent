@@ -74,7 +74,10 @@ public class TableColumnSemanticController {
         return BatchQueryConverter.toVo(page);
     }
 
-    @CliOperation(name = "semantic.column.update", description = "更新列说明、语义类型和可见性；写入前需用户确认。")
+    @CliOperation(
+            name = "semantic.column.update",
+            description = "更新列说明、语义类型和可见性；写入前需用户确认。",
+            readOnly = false)
     @PutMapping
     @RequirePermission(PermissionEnum.SEMANTIC_COLUMN_UPDATE)
     public ScalarVo<Boolean> updateColumnSemantic(

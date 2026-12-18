@@ -104,7 +104,8 @@ public class DatasourceController {
 
     @CliOperation(
             name = "datasource.create",
-            description = "创建数据库数据源；创建前会测试连接，成功后的数据源初始为停用状态。写入前需用户确认，密码不得出现在日志或回复中。")
+            description = "创建数据库数据源；创建前会测试连接，成功后的数据源初始为停用状态。写入前需用户确认，密码不得出现在日志或回复中。",
+            readOnly = false)
     @PostMapping
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_CREATE)
     public BooleanVo save(@Valid @RequestBody DatasourceDto request) {
@@ -114,7 +115,8 @@ public class DatasourceController {
 
     @CliOperation(
             name = "datasource.update",
-            description = "修改已有数据源连接配置；password 留空或省略时保留原密码。写入前需用户确认。")
+            description = "修改已有数据源连接配置；password 留空或省略时保留原密码。写入前需用户确认。",
+            readOnly = false)
     @PutMapping("/{id}")
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_UPDATE)
     public BooleanVo update(@PathVariable Integer id, @Valid @RequestBody DatasourceDto request) {
@@ -145,7 +147,10 @@ public class DatasourceController {
         return new ListVo<>(list);
     }
 
-    @CliOperation(name = "datasource.activate", description = "启用数据源，使其可被问数和语义维护使用；需用户确认。")
+    @CliOperation(
+            name = "datasource.activate",
+            description = "启用数据源，使其可被问数和语义维护使用；需用户确认。",
+            readOnly = false)
     @PutMapping("/{id}/activate")
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_SET_STATUS)
     public BooleanVo activate(@PathVariable Integer id) {
@@ -153,7 +158,10 @@ public class DatasourceController {
         return BooleanVo.TRUE;
     }
 
-    @CliOperation(name = "datasource.deactivate", description = "停用数据源；停用后不可用于问数，需用户确认。")
+    @CliOperation(
+            name = "datasource.deactivate",
+            description = "停用数据源；停用后不可用于问数，需用户确认。",
+            readOnly = false)
     @PutMapping("/{id}/deactivate")
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_SET_STATUS)
     public BooleanVo deactivate(@PathVariable Integer id) {
