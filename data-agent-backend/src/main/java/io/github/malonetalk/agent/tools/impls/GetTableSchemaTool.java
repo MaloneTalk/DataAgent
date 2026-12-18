@@ -63,7 +63,8 @@ public class GetTableSchemaTool implements DataAgentTool {
                     多表 SQL 以指标来源主表作为 table_name，提供 target_tables 获取候选 JOIN 方案，包括中间表、完整配对键、基数和警告。
                     ALLOWED 只表示声明键满足当前 JOIN 规则，执行时仍重新鉴权；BLOCKED 的方案不能执行。
                     每个目标最多搜索3跳、返回3个候选；truncated=true 表示可能遗漏其他路径，不等于没有关联。
-                    读取方案中其他参与表的字段，结合粒度、基数和业务口径消除歧义后再生成 SQL；不能凭路径长度猜测业务关系。
+                    按业务口径和粒度选方案，不能凭路径长度或缺少候选猜测关联。核对所有参与表（含中间表）的字段，按顺序使用完整配对键。
+                    按是否保留未匹配记录选择 LEFT 或 INNER JOIN。基数可能导致重复计数时，不能用 SUM(DISTINCT 金额) 掩盖重复。
                     """)
     public ToolResultBo getTableSchema(
             @ToolParam(
