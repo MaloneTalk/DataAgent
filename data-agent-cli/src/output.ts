@@ -91,13 +91,16 @@ export function printCliOperations(operations: CliOperationVo[]): void {
   }
   const nameWidth = Math.max('NAME'.length, ...operations.map(operation => operation.name.length));
   const lines = [
-    `${'NAME'.padEnd(nameWidth)}  WRITE   DESCRIPTION`,
-    `${'-'.repeat(nameWidth)}  -----   -----------`,
+    `${'NAME'.padEnd(nameWidth)}  WRITE   DESCRIPTION  CONSTRAINTS`,
+    `${'-'.repeat(nameWidth)}  -----   -----------  -----------`,
   ];
   for (const operation of operations) {
     const write = operation.readOnly ? '-' : 'yes';
+    const constraints = operation.constraints?.length ? operation.constraints.join('; ') : '-';
     lines.push(
-      `${operation.name.padEnd(nameWidth)}  ${write.padEnd(5)}   ${operation.description || '-'}`,
+      `${operation.name.padEnd(nameWidth)}  ${write.padEnd(5)}   ${
+        operation.description || '-'
+      }  ${constraints}`,
     );
   }
   printText(lines.join('\n'));
