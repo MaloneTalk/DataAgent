@@ -1,0 +1,159 @@
+# Warns on a PR when merging it would publish a release package.
+# Runs on every PR targeting main (not only when package.json changes), so a
+# released clean version lingering on main is caught early: when the PR does not
+# touch package.json, head === base and is still checked.
+# Detection mirrors dsh-publish.yml: the PR changes the DSH version from a
+# pre-release (e.g. `0.9.0-dev`) to a clean version (e.g. `0.9.0`).
+# It also fails, independent of that transition, whenever a PR's version is a
+# clean `X.Y.Z` that already exists on npm (even when head === base), and checks
+# that a clean release depends on a published clean CLI release.
+# A published CLI dependency that is not the npm `latest` version is reported as
+# a warning rather than a failure.
+
+name: dsh release notice
+
+on:
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  notice:
+    name: Notice release publish
+    runs-on: ubuntu-latest
+    if: github.repository == 'MaloneTalk/DataAgent'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const readManifest = async (sha) => {
+              const { exitCode, stdout } = await exec.getExecOutput(
+                'git',
+                ['show', `${sha}:data-agent-dsh/package.json`],
+                { ignoreReturnCode: true, silent: true }
+              );
+              if (exitCode !== 0 || !stdout.trim()) return null;
+              try {
+                return JSON.parse(stdout);
+              } catch {
+                return null;
+              }
+            };
+            const readVersion = async (sha) => {
+              const manifest = await readManifest(sha);
+              return manifest && typeof manifest.version === 'string' ? manifest.version : null;
+            };
+            const base = await readVersion(context.payload.pull_request.base.sha);
+            const headManifest = await readManifest(context.payload.pull_request.head.sha);
+            const head = headManifest && typeof headManifest.version === 'string'
+              ? headManifest.version
+              : null;
+            const headIsClean = Boolean(head) && !head.includes('-');
+            const isReleaseTransition =
+              headIsClean && Boolean(base) && base.includes('-') && head !== base;
+
+            // Check every PR whose (possibly unchanged) version is a clean X.Y.Z.
+            // A clean version must either not exist yet (about to be released) or
+            // not be the dev base, so an already-published clean version is always
+            // wrong — including when head === base.
+            let alreadyPublished = false;
+            if (headIsClean) {
+              const { exitCode } = await exec.getExecOutput(
+                'npm',
+                ['view', `@malone-talk/data-agent-dsh@${head}`, 'version'],
+                { ignoreReturnCode: true, silent: true }
+              );
+              alreadyPublished = exitCode === 0;
+            }
+
+            // For a clean DSH release, its CLI dependency must be a clean release
+            // version that exists on npm. A published dependency older than npm
+            // latest is only a warning.
+            const dependencyErrors = [];
+            const dependencyWarnings = [];
+            if (headIsClean) {
+              const dependency = headManifest && headManifest.dependencies
+                ? headManifest.dependencies['@malone-talk/data-agent-cli']
+                : null;
+              if (typeof dependency !== 'string' || !/^\d+\.\d+\.\d+$/.test(dependency)) {
+                dependencyErrors.push(
+                  `依赖的 \`@malone-talk/data-agent-cli\` 必须是已发布的正式版本号（当前为 \`${dependency ?? '未声明'}\`，不允许预发布版本、范围或 tag）。`
+                );
+              } else {
+                const { exitCode } = await exec.getExecOutput(
+                  'npm',
+                  ['view', `@malone-talk/data-agent-cli@${dependency}`, 'version'],
+                  { ignoreReturnCode: true, silent: true }
+                );
+                if (exitCode !== 0) {
+                  dependencyErrors.push(
+                    `依赖的 \`@malone-talk/data-agent-cli@${dependency}\` 尚不存在于 npm，请先发布该 CLI 正式版本。`
+                  );
+                } else {
+                  const latest = await exec.getExecOutput(
+                    'npm',
+                    ['view', '@malone-talk/data-agent-cli', 'dist-tags.latest'],
+                    { ignoreReturnCode: true, silent: true }
+                  );
+                  const latestVersion = latest.exitCode === 0 ? latest.stdout.trim() : '';
+                  if (latestVersion && latestVersion !== dependency) {
+                    dependencyWarnings.push(
+                      `依赖的 \`@malone-talk/data-agent-cli@${dependency}\` 是已发布的正式版本，但当前 npm \`latest\` 为 \`${latestVersion}\`；请确认是否需要升级依赖。`
+                    );
+                  }
+                }
+              }
+            }
+
+            const hasFailure = alreadyPublished || dependencyErrors.length > 0;
+            if (!isReleaseTransition && !hasFailure && dependencyWarnings.length === 0) return;
+
+            const marker = '<!-- dsh-release-notice -->';
+            const lines = [];
+            if (alreadyPublished) {
+              lines.push(
+                `❌ 该 PR 将 DSH 插件版本设为 \`@malone-talk/data-agent-dsh@${head}\`，但该版本已存在于 npm（正式版本不可覆盖）。请先修改版本号。`
+              );
+            } else if (isReleaseTransition) {
+              lines.push(`⚠️ 合并此 PR 将发布正式版 \`@malone-talk/data-agent-dsh@${head}\`。`);
+              lines.push('');
+              lines.push(
+                'npm 正式版本不可覆盖。合并后发布任务会挂起在 `cli-release` 环境，等待维护者在 Actions 中确认（维护者可自行 approve）。'
+              );
+            }
+            for (const error of dependencyErrors) {
+              lines.push(`❌ ${error}`);
+            }
+            for (const warning of dependencyWarnings) {
+              lines.push(`⚠️ ${warning}`);
+            }
+            const body = [marker, ...lines].join('\n');
+
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const { data: comments } = await github.rest.issues.listComments({
+              owner,
+              repo,
+              issue_number,
+              per_page: 100,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }
+
+            if (hasFailure) {
+              const reasons = [
+                alreadyPublished ? `Version ${head} already exists on npm; choose a new version.` : '',
+                ...dependencyErrors,
+              ].filter(Boolean);
+              core.setFailed(reasons.join(' '));
+            }
