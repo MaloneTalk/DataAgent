@@ -80,17 +80,14 @@ public class AgentToolInvoker {
     }
 
     private void register(DataAgentTool bean, Method method) {
-        Tool tool = method.getAnnotation(Tool.class);
-        if (tool == null) {
-            throw new IllegalStateException("@CliTool method must also have @Tool: " + method);
-        }
-        method.setAccessible(true);
         CliTool cliTool = method.getAnnotation(CliTool.class);
-        String name = tool.name().isBlank() ? method.getName() : tool.name();
-        String description =
-                cliTool == null || cliTool.description().isBlank()
-                        ? tool.description()
-                        : cliTool.description();
+        if (cliTool == null) {
+            throw new IllegalStateException("@CliTool annotation is required: " + method);
+        }
+        Tool tool = method.getAnnotation(Tool.class);
+        String name = resolveToolName(method, tool, cliTool);
+        String description = resolveDescription(method, tool, cliTool);
+        method.setAccessible(true);
         List<BoundParameter> parameters = invocationHelper.bindParameters(method);
         ExposedTool existing =
                 exposed.putIfAbsent(
@@ -103,6 +100,28 @@ public class AgentToolInvoker {
         if (existing != null) {
             throw new IllegalStateException("Duplicate CLI tool name: " + name);
         }
+    }
+
+    private String resolveToolName(Method method, Tool tool, CliTool cliTool) {
+        if (!cliTool.name().isBlank()) {
+            return cliTool.name();
+        }
+        if (tool != null) {
+            return tool.name().isBlank() ? method.getName() : tool.name();
+        }
+        throw new IllegalStateException(
+                "@CliTool method without @Tool must declare name: " + method);
+    }
+
+    private String resolveDescription(Method method, Tool tool, CliTool cliTool) {
+        if (!cliTool.description().isBlank()) {
+            return cliTool.description();
+        }
+        if (tool != null) {
+            return tool.description();
+        }
+        throw new IllegalStateException(
+                "@CliTool method without @Tool must declare description: " + method);
     }
 
     private record ExposedTool(

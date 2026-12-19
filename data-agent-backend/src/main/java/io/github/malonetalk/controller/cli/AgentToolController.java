@@ -26,17 +26,14 @@ import io.github.malonetalk.interceptor.AgentAuthInterceptor;
 import io.github.malonetalk.model.bo.UserPatBo;
 import io.github.malonetalk.model.converter.ExternalCatalogConverter;
 import io.github.malonetalk.model.converter.UserPatConverter;
-import io.github.malonetalk.model.dto.MetricChoiceDto;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.vo.AgentToolVo;
-import io.github.malonetalk.model.vo.BooleanVo;
 import io.github.malonetalk.model.vo.ListVo;
 import io.github.malonetalk.model.vo.ToolResultVo;
 import io.github.malonetalk.model.vo.UserPatVo;
 import io.github.malonetalk.service.cli.AgentToolService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -97,17 +94,5 @@ public class AgentToolController {
                         Optional.ofNullable(externalSessionId));
         return new ToolResultVo(
                 call.result().text(), call.result().metadata(), call.traceId().orElse(null));
-    }
-
-    @PostMapping("/metric-choice")
-    @RequirePatScope(PatScope.QUERY)
-    public BooleanVo confirmMetricChoice(
-            @Valid @RequestBody MetricChoiceDto choice,
-            @RequestHeader(name = "X-Session-Id", required = false) String externalSessionId) {
-        return new BooleanVo(
-                tools.confirmMetricChoice(
-                        choice.metricKey(),
-                        users.checkAndGet(),
-                        Optional.ofNullable(externalSessionId)));
     }
 }

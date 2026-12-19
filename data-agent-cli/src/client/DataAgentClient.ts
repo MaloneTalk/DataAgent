@@ -58,6 +58,7 @@ export interface CliSkillVo {
 export interface CliMetaVo {
   minVersion: string;
   features?: string[];
+  minDshVersion?: string;
 }
 
 export interface TraceProvider {
@@ -168,8 +169,9 @@ export class DataAgentClient {
     );
   }
 
-  confirmMetricChoice(metricKey: string, signal?: AbortSignal): Promise<{ value: boolean }> {
-    return this.request('POST', '/agent/metric-choice', { metricKey }, signal);
+  async confirmMetricChoice(metricKey: string, signal?: AbortSignal): Promise<{ value: boolean }> {
+    const result = await this.callTool('confirm_metric_choice', { metric_key: metricKey }, signal);
+    return { value: result.metadata.confirmed === true };
   }
 
   async exportResult(
@@ -284,7 +286,6 @@ export class DataAgentClient {
     const headers: Record<string, string> = {
       Accept: accept,
       'User-Agent': this.userAgent,
-      'X-CLI-Version': this.version,
       traceparent: trace.traceparent,
     };
     if (this.token) {
@@ -403,7 +404,7 @@ function envelopeError<T>(envelope: ApiEnvelope<T>): CliError {
 }
 
 function withCliUpgradeHint(errorCode: string, message: string): string {
-  if (errorCode !== 'CLI_VERSION_UNSUPPORTED') {
+  if (errorCode !== 'CLIENT_VERSION_UNSUPPORTED') {
     return message;
   }
   return (

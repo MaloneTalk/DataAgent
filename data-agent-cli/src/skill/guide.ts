@@ -67,7 +67,7 @@ data-agent-cli auth status
   PAT 可在 /settings/tokens 创建），然后由你执行
   \`data-agent-cli auth login --base-url <url> --token <pat>\` 完成登录后重试。
 - 不要在回复中回显 PAT，也不要将 PAT 写入文件、日志或持久化文档。
-- 服务端返回 CLI_VERSION_UNSUPPORTED 时，必须停止并强烈建议用户先升级 CLI。
+- 服务端返回 CLIENT_VERSION_UNSUPPORTED 时，必须停止并强烈建议用户先升级 CLI。
 
 ## 工具发现
 

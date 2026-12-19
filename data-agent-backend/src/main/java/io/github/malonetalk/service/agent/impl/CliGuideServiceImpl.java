@@ -19,7 +19,7 @@ package io.github.malonetalk.service.agent.impl;
 
 import io.github.malonetalk.enums.AgentClient;
 import io.github.malonetalk.model.converter.ClientToolPresentationConverter;
-import io.github.malonetalk.properties.CliCompatibilityProperties;
+import io.github.malonetalk.properties.ClientCompatibilityProperties;
 import io.github.malonetalk.service.agent.CliGuideService;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -94,7 +94,7 @@ public class CliGuideServiceImpl implements CliGuideService {
 - 不同数据源的同名表不能混用。
 - 指标优先使用 metric_key 精确查询。检查 lookupStatus，只有 RESOLVED 才能继续使用口径。
 - AMBIGUOUS 且 requiresClarification=true 时必须先向用户展示候选并取得明确选择，不能默认取第一名。
-- 获得用户选择后执行 tools confirm-metric <metric-key>，沿用同一 --session-id，返回 value=false 时重新查询并请用户再次选择，value=true 后再用 metric_key 读取完整口径。
+- 获得用户选择后执行 `tools call confirm_metric_choice --input '{"metric_key":"<metric-key>"}'`，沿用同一 --session-id；metadata.confirmed=false 时重新查询并请用户再次选择，metadata.confirmed=true 后再用 metric_key 读取完整口径。
 - requiresClarification=false 的多指标请求按名称分别查找，不让用户二选一。NOT_FOUND 不得自动套用建议指标。
 
 ## 示例：完整一次查询
@@ -159,7 +159,7 @@ data-agent-cli tools call preview_data \\
 """
                     .formatted(ClientToolPresentationConverter.CONFIRM_METRIC_TOOL);
 
-    private final CliCompatibilityProperties cliProperties;
+    private final ClientCompatibilityProperties compatibilityProperties;
 
     @Override
     public String skill(AgentClient client) {
@@ -168,11 +168,16 @@ data-agent-cli tools call preview_data \\
 
     @Override
     public String minCliVersion() {
-        return cliProperties.getMinVersion();
+        return compatibilityProperties.getMinCliVersion();
     }
 
     @Override
     public List<String> features() {
         return List.of("resultExport", "semanticMaintenance");
+    }
+
+    @Override
+    public String minDshVersion() {
+        return compatibilityProperties.getMinDshVersion();
     }
 }

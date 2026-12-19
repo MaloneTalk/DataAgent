@@ -107,15 +107,6 @@ export class DataAgentService {
     }
   }
 
-  async confirmMetricChoice(metricKey: string, exec: ToolRunContext): Promise<boolean> {
-    try {
-      const result = await this.createClient(exec).confirmMetricChoice(metricKey, exec.signal);
-      return result.value;
-    } catch (error) {
-      throw mapClientError(error, exec.signal);
-    }
-  }
-
   async exportResult(
     resultId: string,
     onResponse: (response: Response) => Promise<void>,
@@ -156,7 +147,7 @@ export class DataAgentService {
       token,
       timeoutMs: this.config.timeoutMs,
       version: VERSION,
-      userAgent: `data-agent-dsh/${PLUGIN_VERSION}`,
+      userAgent: `data-agent-dsh/${PLUGIN_VERSION} data-agent-cli/${VERSION}`,
       traceProvider: sessionKey => this.trace(sessionKey),
     };
   }

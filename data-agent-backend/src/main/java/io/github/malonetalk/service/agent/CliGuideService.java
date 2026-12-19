@@ -35,4 +35,7 @@ public interface CliGuideService {
 
     /** 返回当前外部 CLI 能力标识列表，供 CLI 判断服务端是否支持可选功能。 */
     List<String> features();
+
+    /** 返回后端要求的最低 DSH 插件正式版本号。 */
+    String minDshVersion();
 }

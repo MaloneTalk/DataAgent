@@ -25,7 +25,6 @@ import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.service.cli.AgentToolService;
-import io.github.malonetalk.service.metric.MetricClarificationService;
 import io.micrometer.tracing.Tracer;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +38,6 @@ import org.springframework.stereotype.Service;
 public class AgentToolServiceImpl implements AgentToolService {
     private final AgentToolInvoker invoker;
     private final ToolExceptionMapper toolExceptions;
-    private final MetricClarificationService metricClarification;
     private final AgentToolContextBuilder contexts;
     private final Tracer tracer;
 
@@ -68,12 +66,5 @@ public class AgentToolServiceImpl implements AgentToolService {
                 toolExceptions.runOperation(
                         name, Optional.of(logContext), () -> invoker.invoke(name, input, context));
         return new AgentToolCallResultBo(result, traceId);
-    }
-
-    @Override
-    public boolean confirmMetricChoice(
-            String metricKey, UserContextBo user, Optional<String> externalSessionId) {
-        return metricClarification.confirmChoice(
-                contexts.build(user, externalSessionId), metricKey);
     }
 }

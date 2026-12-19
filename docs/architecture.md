@@ -170,8 +170,8 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 | `/api/datasource*` | 数据源、连接检查与对象查看 |
 | `/api/results/{resultId}/download` | 带 session 的结果附件下载 |
 | `/api/sys/*` | 用户、角色和功能权限 |
-| `/agent/tools`、`/agent/tools/{name}`、`/agent/health`、`/agent/metric-choice` | PAT + `X-CLI-Version` 外部工具与指标确认入口 |
-| `/agent/results/{resultId}/export` | PAT + `X-CLI-Version` 导出已有未截断快照 CSV |
+| `/agent/tools`、`/agent/tools/{name}`、`/agent/health` | PAT + `User-Agent` 客户端版本外部工具入口（指标确认通过 `confirm_metric_choice` 工具提供） |
+| `/agent/results/{resultId}/export` | PAT + `User-Agent` 客户端版本导出已有未截断快照 CSV |
 | `/public/agent/**` | 公开 CLI 指南片段、最低 CLI 版本与能力列表 |
 
 具体参数以 Controller / DTO 为准，使用说明分别见[配置](configuration.md)、[权限](permissions.md)、[CSV](csv-import.md)和[外部接入](external-agent.md)。

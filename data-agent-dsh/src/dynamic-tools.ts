@@ -42,10 +42,11 @@ export function createDynamicTools(
   queryCatalog: readonly QueryCatalogItem[],
   maintenanceCatalog: readonly OperationCatalogItem[],
 ): DynamicToolSet {
-  const usedNames = new Set<string>([CONFIRM_METRIC_TOOL, EXPORT_RESULT_TOOL]);
+  const usedNames = new Set<string>([EXPORT_RESULT_TOOL]);
   const replacements = new Map<string, string>([
     ['data-agent-cli export-result', EXPORT_RESULT_TOOL],
     ['ask_user', 'ask_user_question'],
+    ['confirm_metric_choice', CONFIRM_METRIC_TOOL],
     ['tools confirm-metric <metric-key>', CONFIRM_METRIC_TOOL],
     ['工具参数统一通过 --input 传 JSON', '工具参数按各工具 JSON Schema 传入'],
     ['沿用同一 --session-id', '沿用同一会话'],

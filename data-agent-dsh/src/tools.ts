@@ -20,7 +20,7 @@ import { ToolArgsError, defineTool } from '@deepseek-ai/dsh-tools';
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools';
 import type {} from '@deepseek-ai/dsh-fs';
 import type {} from '@deepseek-ai/dsh-working-directory';
-import { CONFIRM_METRIC_TOOL, EXPORT_RESULT_TOOL } from './tool-output.js';
+import { EXPORT_RESULT_TOOL } from './tool-output.js';
 import type { DataAgentService } from './service.js';
 
 const EXPORT_RESULT_OUTPUT = {
@@ -46,39 +46,6 @@ const EXPORT_RESULT_OUTPUT = {
 
 export function createStaticTools(ctx: Context, service: DataAgentService): ToolDefinition[] {
   return [
-    defineTool({
-      name: CONFIRM_METRIC_TOOL,
-      description:
-        '记录用户明确选择的指标 key。仅在用户从 dataagent_get_metric_caliber 返回的候选中明确选定后调用；调用后需重新使用 dataagent_get_metric_caliber（metric_key）读取至 RESOLVED 才能执行查询。',
-      host: 'independent',
-      parameters: {
-        metric_key: {
-          type: 'string',
-          required: true,
-          description: '用户明确选择的指标稳定 key。',
-        },
-      },
-      output: {
-        schema: {
-          type: 'object',
-          additionalProperties: false,
-          properties: {
-            confirmed: { type: 'boolean' },
-          },
-        },
-        render: (_args, value) => [
-          {
-            type: 'text',
-            text: value.confirmed
-              ? 'Metric choice confirmed. Query dataagent_get_metric_caliber with metric_key to continue.'
-              : 'Metric candidates changed. Query dataagent_get_metric_caliber and ask the user to choose again.',
-          },
-        ],
-      },
-      async execute(args, exec) {
-        return { confirmed: await service.confirmMetricChoice(args.metric_key, exec) };
-      },
-    }),
     defineTool({
       name: EXPORT_RESULT_TOOL,
       description:
