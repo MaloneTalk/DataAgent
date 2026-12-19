@@ -6,7 +6,7 @@
  * published by the Free Software Foundation, either version 3 of the
  * License, or any later version.
  *
- * This program is distributed in the hope that it will be useful,
+ * This program is distributed in the hope that it will be useful
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU Affero General Public License for more details.
@@ -17,12 +17,18 @@
  */
 package io.github.malonetalk.service.agent;
 
+import io.github.malonetalk.enums.AgentClient;
 import java.util.List;
 
-/** 外部 CLI 使用的只读指南与兼容版本契约。 */
+/** 外部 Agent 使用的只读指南与兼容版本契约。 */
 public interface CliGuideService {
-    /** 返回面向外部 Agent 的 CLI 问数指南，只描述当前外部接口已暴露的能力与契约。 */
-    String skill();
+    /**
+     * 返回面向外部 Agent 的问数指南，只描述当前外部接口已暴露的能力与契约。
+     *
+     * @param client 请求客户端类型，决定指南中的工具引用与示例格式
+     * @return 对应客户端使用的问数指南内容
+     */
+    String skill(AgentClient client);
 
     /** 返回后端要求的外部 CLI 最低正式版本号。 */
     String minCliVersion();

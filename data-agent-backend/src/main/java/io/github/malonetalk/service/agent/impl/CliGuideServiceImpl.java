@@ -6,7 +6,7 @@
  * published by the Free Software Foundation, either version 3 of the
  * License, or any later version.
  *
- * This program is distributed in the hope that it will be useful,
+ * This program is distributed in the hope that it will be useful
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU Affero General Public License for more details.
@@ -17,6 +17,8 @@
  */
 package io.github.malonetalk.service.agent.impl;
 
+import io.github.malonetalk.enums.AgentClient;
+import io.github.malonetalk.helper.tool.ClientToolPresentation;
 import io.github.malonetalk.properties.CliCompatibilityProperties;
 import io.github.malonetalk.service.agent.CliGuideService;
 import java.util.List;
@@ -27,7 +29,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class CliGuideServiceImpl implements CliGuideService {
     // TODO: 评估根据 @CliTool 注册信息动态生成指南，避免与实际暴露的工具契约不一致。
-    private static final String SKILL_CONTENT =
+    private static final String CLI_SKILL_CONTENT =
 """
 ## 推荐问数流程
 
@@ -120,11 +122,48 @@ data-agent-cli tools call preview_data \\
 ~~~
 """;
 
+    private static final String DSH_SKILL_CONTENT =
+"""
+## 推荐问数流程
+
+1. 获取数据源：调用 `dataagent_get_datasources`。
+2. 获取领域：调用 `dataagent_get_domains`，参数示例 `{"datasource_id":1}`。
+3. 按领域获取表：调用 `dataagent_get_tables`，参数示例 `{"datasource_id":1,"domains":["sales"]}`。
+4. 指标场景先查口径，明确指标所在主表与粒度：调用 `dataagent_get_metric_caliber`，参数示例 `{"datasource_id":1,"hint":"上个月GMV"}`。
+5. 获取主表字段；多表场景传 target_tables，同时查询关联路径，单表场景省略该参数：
+   调用 `dataagent_get_table_schema`，参数示例 `{"datasource_id":1,"table_name":"orders","target_tables":["regions"]}`。
+   仅使用 joinPolicyStatus=ALLOWED 的方案，结合关系备注和指标口径选择；有歧义时先询问用户。
+   truncated=true 表示可能省略其他路径，NOT_FOUND_WITHIN_LIMITS 不代表全局不存在关联。
+6. 查看选定方案中其他参与表的结构，包括中间表（以下以 customers 为例）：
+   调用 `dataagent_get_table_schema`，参数示例 `{"datasource_id":1,"table_name":"customers"}`。
+7. 使用 SELECT 查询真实数据或数据库聚合结果，使用完整配对字段，按指标口径选择 INNER/LEFT JOIN。
+   调用 `dataagent_preview_data`，参数示例 `{"datasource_id":1,"sql":"SELECT ..."}`。
+8. 检查查询结果的 truncated。为 true 时结果不完整，应调整 SQL 范围或聚合后重新查询。
+   预览只展示前 100 行不等于结果被截断；不要把预览行当成完整结果做统计。
+   不要伪造数据，不用 SUM(DISTINCT 金额) 掩盖重复计数。
+9. 未截断结果需要完整数据时，使用相同会话调用 `dataagent_export_result` 导出 CSV 到工作区，再读取本地文件分析；不要把完整 CSV 打印到对话。
+
+## 参数规则
+
+- 工具调用自动沿用当前 DSH 会话，无需传递 session id；参数按各工具 JSON Schema 传入。
+- 多数据源时必须传 datasource_id；只有一个可选数据源时可以省略。
+- 不要伪造 tool name、参数名或字段名。
+- `dataagent_preview_data` 只允许 SELECT，不支持 INSERT/UPDATE/DELETE 等写操作。
+- `dataagent_preview_data` 展示最多 100 行、16000 字符的预览，只返回有限预览结果。
+- truncated=true 的结果不完整，不要根据部分样本推断全量统计或给出完整结论。
+- 不同数据源的同名表不能混用。
+- 指标优先使用 metric_key 精确查询。检查 lookupStatus，只有 RESOLVED 才能继续使用口径。
+- AMBIGUOUS 且 requiresClarification=true 时必须先向用户展示候选并取得明确选择，不能默认取第一名。
+- 获得用户选择后调用 `%s` 记录选择，沿用同一会话；返回 false 时重新查询并请用户再次选择，true 后再用 metric_key 读取完整口径。
+- requiresClarification=false 的多指标请求按名称分别查找，不让用户二选一。NOT_FOUND 不得自动套用建议指标。
+"""
+            .formatted(ClientToolPresentation.CONFIRM_METRIC_TOOL);
+
     private final CliCompatibilityProperties cliProperties;
 
     @Override
-    public String skill() {
-        return SKILL_CONTENT;
+    public String skill(AgentClient client) {
+        return client == AgentClient.DSH ? DSH_SKILL_CONTENT : CLI_SKILL_CONTENT;
     }
 
     @Override

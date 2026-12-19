@@ -18,11 +18,13 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.RequirePatScope;
+import io.github.malonetalk.enums.AgentClient;
 import io.github.malonetalk.enums.PatScope;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.interceptor.AgentAuthInterceptor;
 import io.github.malonetalk.model.bo.UserPatBo;
+import io.github.malonetalk.model.converter.ExternalCatalogConverter;
 import io.github.malonetalk.model.converter.UserPatConverter;
 import io.github.malonetalk.model.dto.MetricChoiceDto;
 import io.github.malonetalk.model.holder.UserContextHolder;
@@ -33,10 +35,12 @@ import io.github.malonetalk.model.vo.ToolResultVo;
 import io.github.malonetalk.model.vo.UserPatVo;
 import io.github.malonetalk.service.cli.AgentToolService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -70,14 +74,13 @@ public class AgentToolController {
 
     @GetMapping("/tools")
     @RequirePatScope(PatScope.QUERY)
-    public ListVo<AgentToolVo> listTools() {
+    public ListVo<AgentToolVo> listTools(
+            @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent,
+            HttpServletResponse response) {
+        response.setHeader(HttpHeaders.VARY, HttpHeaders.USER_AGENT);
         return new ListVo<>(
-                tools.listTools().stream()
-                        .map(
-                                tool ->
-                                        new AgentToolVo(
-                                                tool.name(), tool.description(), tool.parameters()))
-                        .toList());
+                ExternalCatalogConverter.toToolVos(
+                        tools.listTools(), AgentClient.fromUserAgent(userAgent)));
     }
 
     @PostMapping("/tools/{name}")

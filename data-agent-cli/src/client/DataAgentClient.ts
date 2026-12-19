@@ -31,12 +31,14 @@ export interface UserPatVo {
 
 export interface AgentToolVo {
   name: string;
+  clientName?: string;
   description: string;
   parameters: Record<string, unknown>;
 }
 
 export interface CliOperationVo {
   name: string;
+  clientName?: string;
   description: string;
   readOnly: boolean;
   constraints?: string[];
@@ -68,6 +70,7 @@ export interface DataAgentClientOptions {
   timeoutMs: number;
   version: string;
   sessionId?: string;
+  userAgent?: string;
   verbose?: boolean;
   logger?: (message: string) => void;
   traceProvider: TraceProvider;
@@ -87,6 +90,7 @@ export class DataAgentClient {
   private readonly timeoutMs: number;
   private readonly version: string;
   private readonly sessionId?: string;
+  private readonly userAgent: string;
   private readonly verbose: boolean;
   private readonly logger?: (message: string) => void;
   private readonly traceProvider: TraceProvider;
@@ -97,6 +101,7 @@ export class DataAgentClient {
     this.timeoutMs = options.timeoutMs;
     this.version = options.version;
     this.sessionId = options.sessionId;
+    this.userAgent = options.userAgent ?? `data-agent-cli/${options.version}`;
     this.verbose = Boolean(options.verbose);
     this.logger = options.logger;
     this.traceProvider = options.traceProvider;
@@ -278,7 +283,7 @@ export class DataAgentClient {
     const trace = await this.traceProvider(sessionKey);
     const headers: Record<string, string> = {
       Accept: accept,
-      'User-Agent': `data-agent-cli/${this.version}`,
+      'User-Agent': this.userAgent,
       'X-CLI-Version': this.version,
       traceparent: trace.traceparent,
     };

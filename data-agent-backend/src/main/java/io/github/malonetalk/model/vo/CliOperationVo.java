@@ -17,11 +17,13 @@
  */
 package io.github.malonetalk.model.vo;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import java.util.Map;
 
 public record CliOperationVo(
         String name,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String clientName,
         String description,
         boolean readOnly,
         List<String> constraints,

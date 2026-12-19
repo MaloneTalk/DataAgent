@@ -179,6 +179,8 @@ curl http://localhost:8080/public/agent/meta
 
 `GET /public/agent/skill` 的 `data.content` 是后端内置的问数工具工作流与参数说明片段；`GET /public/agent/meta` 的 `data.minVersion` 是当前最低 CLI 版本，`data.features` 是当前服务端支持的 CLI 能力列表（例如 `resultExport`、`semanticMaintenance`）。`data-agent-cli skill` 需要本地已登录（或设置 `DATAAGENT_TOKEN`），否则提示 Agent 向用户询问 Base URL 和 PAT 并代为执行 `auth login --base-url <url> --token <pat>`；登录后会把 CLI 本地固定的认证、工具发现、session 与输出约定和该服务端片段拼接输出。服务端不可用时 CLI 仍会输出本地部分，并追加服务不可用提示及排查建议。
 
+客户端展示适配通过标准 `User-Agent` 的 product token 识别，不新增查询参数：`User-Agent: data-agent-cli/<version>` 或缺失时使用 CLI 格式；`User-Agent: data-agent-dsh/<version>` 时，`/public/agent/skill` 返回不含 CLI 命令的原生工具指南，`/agent/tools` 与 `/agent/maintenance/operations`（含 `/{name}`）按 DSH 命名约定返回 `clientName`（例如 `dataagent_preview_data`、`dataagent_maintenance_datasource_create`）并改写描述中的工具引用。`name` 仍是服务端调用标识，调用 `/agent/tools/{name}` 和 `/agent/maintenance/operations/{name}` 时继续使用 `name`。以上响应的 `Vary` 头为 `User-Agent`。
+
 导出已有快照时，直接 REST 调用为：
 
 ```bash

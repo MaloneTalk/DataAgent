@@ -17,11 +17,15 @@
  */
 package io.github.malonetalk.controller;
 
+import io.github.malonetalk.enums.AgentClient;
 import io.github.malonetalk.model.vo.CliMetaVo;
 import io.github.malonetalk.model.vo.CliSkillVo;
 import io.github.malonetalk.service.agent.CliGuideService;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -32,10 +36,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class AgentPublicController {
     private final CliGuideService cliGuideService;
 
-    /** 返回当前后端内置的指南片段，由 CLI 与本地固定内容拼接。 */
+    /** 返回当前后端内置的指南片段，由客户端与本地固定内容拼接；按 User-Agent 选择客户端格式。 */
     @GetMapping("/skill")
-    public CliSkillVo skill() {
-        return new CliSkillVo(cliGuideService.skill());
+    public CliSkillVo skill(
+            @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent,
+            HttpServletResponse response) {
+        response.setHeader(HttpHeaders.VARY, HttpHeaders.USER_AGENT);
+        return new CliSkillVo(cliGuideService.skill(AgentClient.fromUserAgent(userAgent)));
     }
 
     /** 返回当前后端要求的最低 CLI 版本和可选能力标识。 */
