@@ -34,7 +34,10 @@ export function registerSkillCommand(program: Command): void {
   );
   skill.action(async () => {
     const options = skill.opts<CommonOptions>();
-    writeSection(CLI_SKILL_PREFIX);
+    const mockDsh = options.userAgent?.includes('data-agent-dsh/') ?? false;
+    if (!mockDsh) {
+      writeSection(CLI_SKILL_PREFIX);
+    }
     try {
       const config = await loadConfig();
       if (!config.token && !process.env.DATAAGENT_TOKEN?.trim()) {
@@ -49,7 +52,9 @@ export function registerSkillCommand(program: Command): void {
       const client = await createPublicClient(options, config);
       const result = await client.skill();
       writeSection(result.content);
-      writeSection(CLI_SKILL_SUFFIX);
+      if (!mockDsh) {
+        writeSection(CLI_SKILL_SUFFIX);
+      }
     } catch (error) {
       const payload = toErrorPayload(error);
       writeSection(
