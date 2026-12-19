@@ -49,12 +49,14 @@ public class AgentPublicController {
         return new CliSkillVo(cliGuideService.skill(AgentClient.fromUserAgent(userAgent)));
     }
 
-    /** 返回当前后端要求的最低 CLI/DSH 插件版本和可选能力标识。 */
+    /** 按客户端类型返回当前后端要求的最低版本和可选能力标识。 */
     @GetMapping("/meta")
-    public CliMetaVo meta() {
-        return new CliMetaVo(
-                cliGuideService.minCliVersion(),
-                cliGuideService.features(),
-                cliGuideService.minDshVersion());
+    public CliMetaVo meta(
+            @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent) {
+        String minVersion =
+                AgentClient.fromUserAgent(userAgent) == AgentClient.DSH
+                        ? cliGuideService.minDshVersion()
+                        : cliGuideService.minCliVersion();
+        return new CliMetaVo(minVersion, cliGuideService.features());
     }
 }

@@ -178,11 +178,11 @@ curl -H "User-Agent: data-agent-cli/1.0.4" http://localhost:8080/agent/public/sk
 curl http://localhost:8080/agent/public/meta
 ```
 
-`GET /agent/public/skill` 的 `data.content` 是后端内置的问数工具工作流与参数说明片段；`GET /agent/public/meta` 的 `data.minVersion` 是当前最低 CLI 版本，`data.minDshVersion` 是当前最低 DSH 插件版本，`data.features` 是当前服务端支持的 CLI 能力列表（例如 `resultExport`、`semanticMaintenance`）。`data-agent-cli skill` 需要本地已登录（或设置 `DATAAGENT_TOKEN`），否则提示 Agent 向用户询问 Base URL 和 PAT 并代为执行 `auth login --base-url <url> --token <pat>`；登录后会把 CLI 本地固定的认证、工具发现、session 与输出约定和该服务端片段拼接输出。服务端不可用时 CLI 仍会输出本地部分，并追加服务不可用提示及排查建议。
+`GET /agent/public/skill` 的 `data.content` 是后端内置的问数工具工作流与参数说明片段；`GET /agent/public/meta` 按 `User-Agent` 返回对应客户端的最低版本（`data.minVersion`：CLI 返回最低 CLI 版本，DSH 返回最低 DSH 插件版本），`data.features` 是当前服务端支持的 CLI 能力列表（例如 `resultExport`、`semanticMaintenance`）。`data-agent-cli skill` 需要本地已登录（或设置 `DATAAGENT_TOKEN`），否则提示 Agent 向用户询问 Base URL 和 PAT 并代为执行 `auth login --base-url <url> --token <pat>`；登录后会把 CLI 本地固定的认证、工具发现、session 与输出约定和该服务端片段拼接输出。服务端不可用时 CLI 仍会输出本地部分，并追加服务不可用提示及排查建议。
 
 客户端展示适配通过标准 `User-Agent` 的 product token 识别，不新增查询参数：包含 `data-agent-dsh/<version>` 时按 DSH 处理，`/agent/public/skill` 返回不含 CLI 命令的原生工具指南，`/agent/tools` 与 `/agent/maintenance/operations`（含 `/{name}`）按 DSH 命名约定返回 `clientName`（例如 `dataagent_preview_data`、`dataagent_confirm_metric_choice`、`dataagent_maintenance_datasource_create`）并改写描述中的工具引用；不含 DSH token 时按 CLI 处理。`name` 仍是服务端调用标识，调用 `/agent/tools/{name}` 和 `/agent/maintenance/operations/{name}` 时继续使用 `name`。以上响应的 `Vary` 头为 `User-Agent`。
 
-DSH 请求必须同时提供 `data-agent-dsh/<pluginVersion>` 和 `data-agent-cli/<cliVersion>` 两个 product token，分别校验 DSH 插件最低版本（默认 `0.9.0`）和 CLI 协议最低版本（默认 `1.0.4`）；缺少或不可解析的版本返回 `400 CLIENT_VERSION_INVALID`，任一版本低于最低要求返回 `426 CLIENT_VERSION_UNSUPPORTED`。`/agent/**` 与 `/agent/public/skill` 都执行该版本校验。
+DSH 请求的 `User-Agent` 同时携带 `data-agent-dsh/<pluginVersion>` 和 `data-agent-cli/<cliVersion>` 两个 product token，但服务端对 DSH 只校验 DSH 插件最低版本（默认 `0.9.0`），不校验其中的 CLI 版本（DSH 插件使用的 CLI 库版本由插件发布保证）；CLI 请求校验 `data-agent-cli` 最低版本（默认 `1.0.4`）。缺少或不可解析的对应版本返回 `400 CLIENT_VERSION_INVALID`，低于最低要求返回 `426 CLIENT_VERSION_UNSUPPORTED`。`/agent/**` 与 `/agent/public/skill` 都执行该版本校验。
 
 导出已有快照时，直接 REST 调用为：
 

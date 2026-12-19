@@ -52,7 +52,7 @@
 | `spring.application.name` | `data-agent-management` | 应用名 |
 | `spring.config.import` | `classpath:skill.properties` | 引入 Skill 配置 |
 | `io.github.malonetalk.clients.min-cli-version` | `1.0.4` | 外部 CLI 最低兼容版本（环境变量 `CLI_MIN_VERSION`）；通过 `User-Agent: data-agent-cli/<version>` 校验，预发布后缀按正式版本比较 |
-| `io.github.malonetalk.clients.min-dsh-version` | `0.9.0` | DSH 插件最低兼容版本（环境变量 `DSH_MIN_VERSION`）；通过 `User-Agent: data-agent-dsh/<version> data-agent-cli/<cliVersion>` 校验，预发布后缀按正式版本比较 |
+| `io.github.malonetalk.clients.min-dsh-version` | `0.9.0` | DSH 插件最低兼容版本（环境变量 `DSH_MIN_VERSION`）；通过 `User-Agent: data-agent-dsh/<version> data-agent-cli/<cliVersion>` 中的 DSH 版本校验，预发布后缀按正式版本比较 |
 
 ## 4. 查询数据源
 

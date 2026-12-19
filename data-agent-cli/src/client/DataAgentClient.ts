@@ -58,7 +58,6 @@ export interface CliSkillVo {
 export interface CliMetaVo {
   minVersion: string;
   features?: string[];
-  minDshVersion?: string;
 }
 
 export interface TraceProvider {

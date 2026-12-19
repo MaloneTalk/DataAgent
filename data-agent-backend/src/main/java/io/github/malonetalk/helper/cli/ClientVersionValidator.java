@@ -28,20 +28,22 @@ import java.util.Optional;
 public final class ClientVersionValidator {
     private ClientVersionValidator() {}
 
-    /** 按 User-Agent 中的客户端类型和版本校验最低兼容版本。 */
+    /** 按 User-Agent 中的客户端类型和版本校验最低兼容版本；DSH 只校验插件版本。 */
     public static void validate(String userAgent, ClientCompatibilityProperties properties) {
-        if (AgentClient.fromUserAgent(userAgent) == AgentClient.DSH) {
-            validateVersion(
-                    "data-agent-dsh",
-                    "@malone-talk/data-agent-dsh",
-                    AgentClient.DSH.version(userAgent),
-                    properties.getMinDshVersion());
+        switch (AgentClient.fromUserAgent(userAgent)) {
+            case DSH ->
+                    validateVersion(
+                            "data-agent-dsh",
+                            "@malone-talk/data-agent-dsh",
+                            AgentClient.DSH.version(userAgent),
+                            properties.getMinDshVersion());
+            case CLI ->
+                    validateVersion(
+                            "data-agent-cli",
+                            "data-agent-cli",
+                            AgentClient.CLI.version(userAgent),
+                            properties.getMinCliVersion());
         }
-        validateVersion(
-                "data-agent-cli",
-                "data-agent-cli",
-                AgentClient.CLI.version(userAgent),
-                properties.getMinCliVersion());
     }
 
     private static void validateVersion(
