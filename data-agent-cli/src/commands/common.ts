@@ -25,6 +25,7 @@ import {
   type Config,
 } from '../config/store.js';
 import { DataAgentClient } from '../client/DataAgentClient.js';
+import { CliError, ExitCode } from '../errors.js';
 import type { CommonOptions } from '../options.js';
 import { nextTrace } from '../trace/store.js';
 import { VERSION } from '../version.js';
@@ -40,13 +41,36 @@ export interface Runtime {
 }
 
 export function addCommonOptions(command: Command): Command {
-  return command
+  const withCommon = command
     .option('--base-url <url>', 'DataAgent base URL')
     .option('--token <pat>', 'personal access token')
     .option('--session-id <id>', 'session id sent as X-Session-Id')
     .option('--json', 'output JSON')
     .option('--timeout <seconds>', 'request timeout in seconds')
     .option('--verbose', 'print request details to stderr');
+  return addDebugOptions(withCommon);
+}
+
+export function addDebugOptions(command: Command): Command {
+  if (VERSION.includes('-')) {
+    command.option('--user-agent <value>', 'override User-Agent header for debugging');
+  }
+  return command;
+}
+
+export function resolveUserAgent(options: CommonOptions): string | undefined {
+  const value = options.userAgent?.trim();
+  if (!value) {
+    return undefined;
+  }
+  if (!VERSION.includes('-')) {
+    throw new CliError(
+      ExitCode.Usage,
+      'DEBUG_OPTION_UNAVAILABLE',
+      '--user-agent is only available in dev builds.',
+    );
+  }
+  return value;
 }
 
 export async function createPublicClient(
@@ -60,6 +84,7 @@ export async function createPublicClient(
     baseUrl,
     timeoutMs: timeoutSeconds * 1000,
     version: VERSION,
+    userAgent: resolveUserAgent(options),
     verbose: options.verbose,
     logger: options.verbose ? line => process.stderr.write(`${line}\n`) : undefined,
     traceProvider: sessionKey => nextTrace(sessionKey),
@@ -78,6 +103,7 @@ export async function createRuntime(options: CommonOptions): Promise<Runtime> {
     timeoutMs: timeoutSeconds * 1000,
     version: VERSION,
     sessionId,
+    userAgent: resolveUserAgent(options),
     verbose: options.verbose,
     logger: options.verbose ? line => process.stderr.write(`${line}\n`) : undefined,
     traceProvider: sessionKey => nextTrace(sessionKey),

@@ -21,15 +21,17 @@ import { ExitCode, exitCodeOf, toErrorPayload } from '../errors.js';
 import type { CommonOptions } from '../options.js';
 import { CLI_SKILL_PREFIX, CLI_SKILL_SUFFIX } from '../skill/guide.js';
 import { AGENT_SKILL_TEMPLATE } from '../skill/template.js';
-import { createPublicClient } from './common.js';
+import { addDebugOptions, createPublicClient } from './common.js';
 
 export function registerSkillCommand(program: Command): void {
-  const skill = program
-    .command('skill')
-    .description('Print the agent guide for data query workflows')
-    .option('--base-url <url>', 'DataAgent base URL')
-    .option('--timeout <seconds>', 'request timeout in seconds')
-    .option('--verbose', 'print request details to stderr');
+  const skill = addDebugOptions(
+    program
+      .command('skill')
+      .description('Print the agent guide for data query workflows')
+      .option('--base-url <url>', 'DataAgent base URL')
+      .option('--timeout <seconds>', 'request timeout in seconds')
+      .option('--verbose', 'print request details to stderr'),
+  );
   skill.action(async () => {
     const options = skill.opts<CommonOptions>();
     writeSection(CLI_SKILL_PREFIX);

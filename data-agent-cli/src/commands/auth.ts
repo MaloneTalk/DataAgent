@@ -36,7 +36,7 @@ import {
 import { promptLogin, promptToken } from '../prompt.js';
 import { nextTrace } from '../trace/store.js';
 import { VERSION } from '../version.js';
-import { addCommonOptions, createRuntime } from './common.js';
+import { addCommonOptions, createRuntime, resolveUserAgent } from './common.js';
 
 export function registerAuthCommands(program: Command): void {
   const auth = program.command('auth').description('Manage PAT authentication');
@@ -61,6 +61,7 @@ export function registerAuthCommands(program: Command): void {
       token,
       timeoutMs: timeoutSeconds * 1000,
       version: VERSION,
+      userAgent: resolveUserAgent(options),
       verbose: options.verbose,
       logger: options.verbose ? line => process.stderr.write(`${line}\n`) : undefined,
       traceProvider: sessionKey => nextTrace(sessionKey),
