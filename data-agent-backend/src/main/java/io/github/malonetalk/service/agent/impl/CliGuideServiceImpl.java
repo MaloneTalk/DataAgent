@@ -18,7 +18,6 @@
 package io.github.malonetalk.service.agent.impl;
 
 import io.github.malonetalk.enums.AgentClient;
-import io.github.malonetalk.model.converter.ClientToolPresentationConverter;
 import io.github.malonetalk.properties.ClientCompatibilityProperties;
 import io.github.malonetalk.service.agent.CliGuideService;
 import java.util.List;
@@ -28,7 +27,8 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class CliGuideServiceImpl implements CliGuideService {
-    // TODO: 评估根据 @CliTool 注册信息动态生成指南，避免与实际暴露的工具契约不一致。
+    // TODO: 评估根据 @CliTool 注册信息动态生成指南，避免与实际暴露的工具契约不一致；
+    //  同时评估 CLI 与 DSH 是否能共用一份模板并按客户端渲染差异，消除两套硬编码流程。
     private static final String CLI_SKILL_CONTENT =
 """
 ## 推荐问数流程
@@ -154,10 +154,9 @@ data-agent-cli tools call preview_data \\
 - 不同数据源的同名表不能混用。
 - 指标优先使用 metric_key 精确查询。检查 lookupStatus，只有 RESOLVED 才能继续使用口径。
 - AMBIGUOUS 且 requiresClarification=true 时必须先向用户展示候选并取得明确选择，不能默认取第一名。
-- 获得用户选择后调用 `%s` 记录选择，沿用同一会话；返回 false 时重新查询并请用户再次选择，true 后再用 metric_key 读取完整口径。
+- 获得用户选择后调用 `dataagent_confirm_metric_choice` 记录选择，沿用同一会话；返回 false 时重新查询并请用户再次选择，true 后再用 metric_key 读取完整口径。
 - requiresClarification=false 的多指标请求按名称分别查找，不让用户二选一。NOT_FOUND 不得自动套用建议指标。
-"""
-                    .formatted(ClientToolPresentationConverter.CONFIRM_METRIC_TOOL);
+""";
 
     private final ClientCompatibilityProperties compatibilityProperties;
 
@@ -167,17 +166,14 @@ data-agent-cli tools call preview_data \\
     }
 
     @Override
-    public String minCliVersion() {
-        return compatibilityProperties.getMinCliVersion();
+    public String minVersion(AgentClient client) {
+        return client == AgentClient.DSH
+                ? compatibilityProperties.getMinDshVersion()
+                : compatibilityProperties.getMinCliVersion();
     }
 
     @Override
     public List<String> features() {
         return List.of("resultExport", "semanticMaintenance");
-    }
-
-    @Override
-    public String minDshVersion() {
-        return compatibilityProperties.getMinDshVersion();
     }
 }

@@ -20,7 +20,7 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools';
 import type { AgentToolVo, CliOperationVo } from '@malone-talk/data-agent-cli';
 import { DataAgentService } from './service.js';
 import {
-  CONFIRM_METRIC_TOOL,
+  ASK_USER_QUESTION_TOOL,
   EXPORT_RESULT_TOOL,
   RAW_TOOL_RESULT_OUTPUT,
   TOOL_PREFIX,
@@ -45,9 +45,7 @@ export function createDynamicTools(
   const usedNames = new Set<string>([EXPORT_RESULT_TOOL]);
   const replacements = new Map<string, string>([
     ['data-agent-cli export-result', EXPORT_RESULT_TOOL],
-    ['ask_user', 'ask_user_question'],
-    ['confirm_metric_choice', CONFIRM_METRIC_TOOL],
-    ['tools confirm-metric <metric-key>', CONFIRM_METRIC_TOOL],
+    ['ask_user', ASK_USER_QUESTION_TOOL],
     ['工具参数统一通过 --input 传 JSON', '工具参数按各工具 JSON Schema 传入'],
     ['沿用同一 --session-id', '沿用同一会话'],
   ]);

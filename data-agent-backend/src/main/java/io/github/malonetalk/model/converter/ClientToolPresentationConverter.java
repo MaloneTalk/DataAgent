@@ -28,8 +28,8 @@ import java.util.regex.Pattern;
 
 /** 按外部客户端类型调整工具名称与描述引用的无状态规则。 */
 public final class ClientToolPresentationConverter {
-    public static final String CONFIRM_METRIC_TOOL = "dataagent_confirm_metric_choice";
     public static final String EXPORT_RESULT_TOOL = "dataagent_export_result";
+    public static final String ASK_USER_QUESTION_TOOL = "ask_user_question";
 
     private static final String TOOL_PREFIX = "dataagent_";
     private static final String MAINTENANCE_PREFIX = "dataagent_maintenance_";
@@ -37,14 +37,14 @@ public final class ClientToolPresentationConverter {
 
     private ClientToolPresentationConverter() {}
 
-    /** 返回客户端用于模型展示的工具名；CLI 不区分展示名时返回 null。 */
+    /** 返回客户端用于模型展示的工具名；CLI 直接返回原始名称。 */
     public static String toolClientName(AgentClient client, String name) {
-        return client == AgentClient.DSH ? TOOL_PREFIX + sanitize(name) : null;
+        return client == AgentClient.DSH ? TOOL_PREFIX + sanitize(name) : name;
     }
 
-    /** 返回客户端用于模型展示的维护操作工具名；CLI 不区分展示名时返回 null。 */
+    /** 返回客户端用于模型展示的维护操作工具名；CLI 直接返回原始名称。 */
     public static String operationClientName(AgentClient client, String name) {
-        return client == AgentClient.DSH ? MAINTENANCE_PREFIX + sanitize(name) : null;
+        return client == AgentClient.DSH ? MAINTENANCE_PREFIX + sanitize(name) : name;
     }
 
     /** 将描述中引用的工具名和 CLI 操作写法替换为当前客户端可调用的名称。 */
@@ -58,20 +58,13 @@ public final class ClientToolPresentationConverter {
         }
         Map<String, String> replacements = new LinkedHashMap<>();
         for (String name : toolNames) {
-            String mapped = toolClientName(client, name);
-            if (mapped != null) {
-                replacements.put(name, mapped);
-            }
+            replacements.put(name, toolClientName(client, name));
         }
         for (String name : operationNames) {
-            String mapped = operationClientName(client, name);
-            if (mapped != null) {
-                replacements.put(name, mapped);
-            }
+            replacements.put(name, operationClientName(client, name));
         }
         replacements.put("data-agent-cli export-result", EXPORT_RESULT_TOOL);
-        replacements.put("ask_user", "ask_user_question");
-        replacements.put("tools confirm-metric <metric-key>", CONFIRM_METRIC_TOOL);
+        replacements.put("ask_user", ASK_USER_QUESTION_TOOL);
 
         String result = description;
         List<String> names =

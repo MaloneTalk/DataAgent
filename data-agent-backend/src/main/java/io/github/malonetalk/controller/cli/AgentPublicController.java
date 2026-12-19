@@ -53,10 +53,7 @@ public class AgentPublicController {
     @GetMapping("/meta")
     public CliMetaVo meta(
             @RequestHeader(value = HttpHeaders.USER_AGENT, required = false) String userAgent) {
-        String minVersion =
-                AgentClient.fromUserAgent(userAgent) == AgentClient.DSH
-                        ? cliGuideService.minDshVersion()
-                        : cliGuideService.minCliVersion();
-        return new CliMetaVo(minVersion, cliGuideService.features());
+        AgentClient client = AgentClient.fromUserAgent(userAgent);
+        return new CliMetaVo(cliGuideService.minVersion(client), cliGuideService.features());
     }
 }

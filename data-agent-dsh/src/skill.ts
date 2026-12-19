@@ -16,7 +16,7 @@
  */
 
 import type { SkillRegistration } from '@deepseek-ai/dsh-skill';
-import { CONFIRM_METRIC_TOOL, TOOL_PREFIX } from './tool-output.js';
+import { TOOL_PREFIX } from './tool-output.js';
 
 export interface DataAgentSkillOptions {
   readonly serverGuide: string;
@@ -56,11 +56,6 @@ function convertCliBlocks(guide: string, rewriteText: (text: string) => string):
         const name = rewriteText(match[1]);
         if (!tools.includes(name)) {
           tools.push(name);
-        }
-      }
-      if (/data-agent-cli\s+tools\s+confirm-metric/.test(block)) {
-        if (!tools.includes(CONFIRM_METRIC_TOOL)) {
-          tools.push(CONFIRM_METRIC_TOOL);
         }
       }
       return tools.map(tool => `- 工具：\`${tool}\``).join('\n');

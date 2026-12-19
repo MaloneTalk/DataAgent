@@ -21,7 +21,7 @@ import type { ToolResultVo } from '@malone-talk/data-agent-cli';
 import { DataAgentError } from './errors.js';
 
 export const TOOL_PREFIX = 'dataagent_';
-export const CONFIRM_METRIC_TOOL = `${TOOL_PREFIX}confirm_metric_choice`;
+export const ASK_USER_QUESTION_TOOL = 'ask_user_question';
 export const EXPORT_RESULT_TOOL = `${TOOL_PREFIX}export_result`;
 
 export interface ToolResultValue {

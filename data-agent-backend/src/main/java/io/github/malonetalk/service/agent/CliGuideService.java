@@ -30,12 +30,14 @@ public interface CliGuideService {
      */
     String skill(AgentClient client);
 
-    /** 返回后端要求的外部 CLI 最低正式版本号。 */
-    String minCliVersion();
+    /**
+     * 返回后端要求对应客户端的最低正式版本号。
+     *
+     * @param client 客户端类型，决定返回 CLI 还是 DSH 插件最低版本
+     * @return 对应客户端的最低兼容版本
+     */
+    String minVersion(AgentClient client);
 
     /** 返回当前外部 CLI 能力标识列表，供 CLI 判断服务端是否支持可选功能。 */
     List<String> features();
-
-    /** 返回后端要求的最低 DSH 插件正式版本号。 */
-    String minDshVersion();
 }
