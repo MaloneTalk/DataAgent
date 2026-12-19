@@ -24,42 +24,35 @@ import java.util.regex.Pattern;
 
 /** 调用外部 Agent 接口的客户端类型，用于选择客户端特定的工具展示与指南内容。 */
 public enum AgentClient {
-    CLI,
-    DSH;
+    CLI("data-agent-cli"),
+    DSH("data-agent-dsh");
 
-    private static final Pattern CLI_PRODUCT_PATTERN =
-            Pattern.compile("(?i)(?:^|\\s)data-agent-cli/([^\\s]+)");
-    private static final Pattern DSH_PRODUCT_PATTERN =
-            Pattern.compile("(?i)(?:^|\\s)data-agent-dsh/([^\\s]+)");
+    private final Pattern productPattern;
+
+    AgentClient(String product) {
+        this.productPattern =
+                Pattern.compile("(?i)(?:^|\\s)" + Pattern.quote(product) + "/([^\\s]+)");
+    }
 
     /** 根据 User-Agent 的 product token 识别客户端；缺少 DSH token 时按 CLI 兼容处理。 */
     public static AgentClient fromUserAgent(String userAgent) {
         return declaresDsh(userAgent) ? DSH : CLI;
     }
 
-    /** 从 User-Agent 中提取 CLI 版本；缺少该 token 时返回 empty。 */
-    public static Optional<String> cliVersion(String userAgent) {
-        return productVersion(CLI_PRODUCT_PATTERN, userAgent);
-    }
-
-    /** 从 User-Agent 中提取 DSH 插件版本；缺少该 token 时返回 empty。 */
-    public static Optional<String> dshVersion(String userAgent) {
-        return productVersion(DSH_PRODUCT_PATTERN, userAgent);
-    }
-
     /** 判断 User-Agent 是否声明了 DSH 客户端 product token（即使版本段格式非法）。 */
-    public static boolean declaresDsh(String userAgent) {
+    private static boolean declaresDsh(String userAgent) {
         if (userAgent == null || userAgent.isBlank()) {
             return false;
         }
         return userAgent.toLowerCase(Locale.ROOT).contains("data-agent-dsh/");
     }
 
-    private static Optional<String> productVersion(Pattern pattern, String userAgent) {
+    /** 从 User-Agent 中提取当前客户端类型的版本；缺少对应 product token 时返回 empty。 */
+    public Optional<String> version(String userAgent) {
         if (userAgent == null || userAgent.isBlank()) {
             return Optional.empty();
         }
-        Matcher matcher = pattern.matcher(userAgent.trim());
+        Matcher matcher = productPattern.matcher(userAgent.trim());
         if (!matcher.find()) {
             return Optional.empty();
         }

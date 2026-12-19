@@ -30,24 +30,17 @@ public final class ClientVersionValidator {
 
     /** 按 User-Agent 中的客户端类型和版本校验最低兼容版本。 */
     public static void validate(String userAgent, ClientCompatibilityProperties properties) {
-        AgentClient client = AgentClient.fromUserAgent(userAgent);
-        if (client == AgentClient.DSH) {
+        if (AgentClient.fromUserAgent(userAgent) == AgentClient.DSH) {
             validateVersion(
                     "data-agent-dsh",
                     "@malone-talk/data-agent-dsh",
-                    AgentClient.dshVersion(userAgent),
+                    AgentClient.DSH.version(userAgent),
                     properties.getMinDshVersion());
-            validateVersion(
-                    "data-agent-cli",
-                    "data-agent-cli",
-                    AgentClient.cliVersion(userAgent),
-                    properties.getMinCliVersion());
-            return;
         }
         validateVersion(
                 "data-agent-cli",
                 "data-agent-cli",
-                AgentClient.cliVersion(userAgent),
+                AgentClient.CLI.version(userAgent),
                 properties.getMinCliVersion());
     }
 
