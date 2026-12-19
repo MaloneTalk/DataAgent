@@ -20,20 +20,26 @@ package io.github.malonetalk.service.metric.impl;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.MetricInfoMapper;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
+import io.github.malonetalk.model.bo.ToolResultBo;
+import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.MetricConverter;
 import io.github.malonetalk.model.converter.MetricPromptConverter;
 import io.github.malonetalk.model.dto.MetricQueryDto;
 import io.github.malonetalk.model.po.MetricInfoPo;
+import io.github.malonetalk.service.metric.MetricDefinitionService;
 import io.github.malonetalk.service.metric.MetricQueryService;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 /** Read-only metric lookup and paging; definition writes and their locks belong to MetricService. */
 @Service
@@ -42,6 +48,38 @@ public class MetricQueryServiceImpl implements MetricQueryService {
     private final MetricInfoMapper metricInfoMapper;
     private final MetricConverter metricConverter;
     private final MetricPromptConverter metricPromptConverter;
+
+    private final MetricDefinitionService definitions;
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public ToolResultBo catalog(Integer datasourceId, UserContextBo user, int page) {
+        if (page < 1)
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("page 必须为正整数")
+                    .toException();
+        // 分页仅取候选 key；同一事务内只解析本页及其依赖，不把不可访问的定义或总数返回给调用者。
+        var candidates =
+                metricInfoMapper.selectPage(
+                        new Page<>(page, 20),
+                        Wrappers.<MetricInfoPo>lambdaQuery()
+                                .select(MetricInfoPo::getMetricKey)
+                                .eq(MetricInfoPo::getDatasourceId, datasourceId)
+                                .and(
+                                        w ->
+                                                w.isNotNull(MetricInfoPo::getSourceTableId)
+                                                        .or()
+                                                        .eq(
+                                                                MetricInfoPo::getDefinitionType,
+                                                                MetricDefinitionType.FORMULA))
+                                .orderByAsc(MetricInfoPo::getName, MetricInfoPo::getId));
+        var keys = candidates.getRecords().stream().map(MetricInfoPo::getMetricKey).toList();
+        var summaries =
+                definitions.readableMetrics(datasourceId, keys, user).stream()
+                        .map(metricConverter::toSummary)
+                        .toList();
+        return metricPromptConverter.catalog(summaries, page, candidates.hasNext());
+    }
 
     /** An explicit key never falls back to fuzzy matching; duplicates remain a data conflict. */
     @Override

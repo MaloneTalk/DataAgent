@@ -17,13 +17,16 @@
  */
 package io.github.malonetalk.service.metric.impl;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.metric.MetricExpressionHelper;
+import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
 import io.github.malonetalk.mapper.MetricInfoMapper;
+import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
 import io.github.malonetalk.model.bo.MetricDependencyGraphBo;
@@ -49,6 +52,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -59,6 +63,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class MetricDefinitionServiceImpl implements MetricDefinitionService {
     private final SemanticMetadataQueryService semanticMetadata;
     private final MetricInfoMapper metrics;
+    private final TableInfoMapper tableMapper;
     private final MetricConverter converter;
     private final JsonUtils json;
     private final DataPermissionService permissions;
@@ -70,6 +75,45 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
         var resolution = resolver(snapshot(datasourceId, Optional.empty())).resolve(metricKey);
         requireReadable(resolution, permissions.loadScope(user, datasourceId));
         return resolution;
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public MetricResolutionBo.Batch resolveAuthorizedBatch(
+            Integer datasourceId, List<String> metricKeys, DataPermissionScopeBo scope) {
+        var snapshot = dependencySnapshot(datasourceId, metricKeys);
+        List<MetricResolutionBo> results = new ArrayList<>();
+        for (String key : metricKeys) {
+            var resolution = resolver(snapshot).resolve(key);
+            requireReadable(resolution, scope);
+            results.add(resolution);
+        }
+        var columns =
+                snapshot.columns().stream()
+                        .filter(SemanticAvailabilityHelper::hasPhysicalColumn)
+                        .filter(c -> scope.canColumn(c.getTableName(), c.getColumnName()))
+                        .toList();
+        return new MetricResolutionBo.Batch(List.copyOf(results), columns);
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<MetricInfoBo> readableMetrics(
+            Integer datasourceId, List<String> metricKeys, UserContextBo user) {
+        if (metricKeys.isEmpty()) return List.of();
+        var scope = permissions.loadScope(user, datasourceId);
+        var snapshot = dependencySnapshot(datasourceId, metricKeys);
+        List<MetricInfoBo> visible = new ArrayList<>();
+        for (String key : metricKeys) {
+            try {
+                resolver(snapshot).readableMetric(key, scope).ifPresent(visible::add);
+            } catch (BusinessException exception) {
+                // 失效的定义不阻断同页其他指标，存储故障等非口径错误仍交给工具出口。
+                if (exception.getErrorCode() != ErrorCode.BAD_REQUEST
+                        && exception.getErrorCode() != ErrorCode.FORBIDDEN) throw exception;
+            }
+        }
+        return visible;
     }
 
     /** Pairs versioned choices with current definitions in the requested key order. */
@@ -209,6 +253,56 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
                                     .add(metric.getMetricKey()));
         }
         return references;
+    }
+
+    /** 只读查询按依赖层批量加载；修改、反向引用和完整依赖图仍需全量快照。 */
+    private Snapshot dependencySnapshot(Integer datasourceId, List<String> roots) {
+        Set<String> seen = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        Set<String> pending = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        pending.addAll(roots);
+        List<MetricInfoPo> rows = new ArrayList<>();
+        for (int depth = 0;
+                !pending.isEmpty() && depth < MetricDefinitionResolver.MAX_DEPTH;
+                depth++) {
+            if (seen.size() + pending.size() > roots.size() * MetricDefinitionResolver.MAX_METRICS)
+                throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                        .message("指标依赖超过允许的节点数")
+                        .toException();
+            var batch =
+                    metrics.selectList(
+                            Wrappers.<MetricInfoPo>lambdaQuery()
+                                    .eq(MetricInfoPo::getDatasourceId, datasourceId)
+                                    .in(MetricInfoPo::getMetricKey, pending));
+            rows.addAll(batch);
+            seen.addAll(pending);
+            pending.clear();
+            for (var row : batch) {
+                if (row.getDefinitionType() != MetricDefinitionType.FORMULA) continue;
+                try {
+                    MetricExpressionHelper.formula(
+                            row.getMeasureExpr(),
+                            column -> {
+                                String key = column.getUnquotedColumnName();
+                                if (!seen.contains(key)) pending.add(key);
+                            });
+                } catch (BusinessException exception) {
+                    // 加载阶段只收集依赖。解析器逐个验证根指标，目录跳过坏口径，执行则整批拒绝。
+                    if (exception.getErrorCode() != ErrorCode.BAD_REQUEST) throw exception;
+                }
+            }
+        }
+        var ids =
+                rows.stream()
+                        .map(MetricInfoPo::getSourceTableId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
+        if (ids.isEmpty()) return new Snapshot(rows, List.of(), List.of());
+        var tables =
+                tableMapper.selectList(
+                        Wrappers.<TableInfo>lambdaQuery()
+                                .eq(TableInfo::getDatasourceId, datasourceId)
+                                .in(TableInfo::getId, ids));
+        return new Snapshot(rows, tables, semanticMetadata.columnsByTableIds(datasourceId, ids));
     }
 
     private Snapshot snapshot(Integer datasourceId, Optional<MetricInfoPo> metricOverride) {

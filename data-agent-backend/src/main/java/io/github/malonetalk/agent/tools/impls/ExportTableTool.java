@@ -53,7 +53,7 @@ public class ExportTableTool implements DataAgentTool {
             converter = ToolResultBoConverter.class,
             description =
                     """
-                    根据本会话 preview_data 或 execute_python 返回的 result_id，直接将已有完整快照导出为 CSV 文件。
+                    根据本会话查询或计算得到的 result_id，直接将已有完整快照导出为 CSV 文件。
                     导出全部已保存行，不只导出聊天预览的前100行；行数受服务端配置限制，截断或超出导出上限的快照会被拒绝。
                     此工具不接收 SQL 或 datasource_id，不重新查询数据库，也不执行数据计算；会重新验证会话归属及当前表列权限。
                     需要先计算时调用 execute_python(result_id)，再将其返回的新 Result ID 传给本工具。
@@ -62,11 +62,7 @@ public class ExportTableTool implements DataAgentTool {
                     继续分析仍使用这个 Result ID；附件与快照不自动到期，删除附件不删除快照数据。traceId 不是 Result ID。
                     """)
     public ToolResultBo exportTable(
-            @ToolParam(
-                            name = "result_id",
-                            description =
-                                    "本会话 preview_data 或 execute_python 返回的未截断 Result"
-                                            + " ID；导出完整快照而非仅前100行。")
+            @ToolParam(name = "result_id", description = "本会话查询或计算得到的未截断 Result ID；导出完整快照而非仅前100行。")
                     String resultId,
             @ToolParam(name = "title", description = "简洁准确的导出标题，说明数据范围或用途。") String title,
             Memory memory,

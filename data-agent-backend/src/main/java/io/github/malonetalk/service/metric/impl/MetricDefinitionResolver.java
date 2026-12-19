@@ -29,6 +29,7 @@ import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.metric.MetricExpressionHelper;
 import io.github.malonetalk.helper.sql.SqlExpressionHelper;
+import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.MetricDependencyGraphBo;
 import io.github.malonetalk.model.bo.MetricDependencyGraphBo.Edge;
 import io.github.malonetalk.model.bo.MetricDependencyGraphBo.Node;
@@ -57,6 +58,8 @@ import net.sf.jsqlparser.statement.select.AllColumns;
 /** Resolves one immutable datasource snapshot; all mutable state belongs to this call. */
 @RequiredArgsConstructor
 final class MetricDefinitionResolver {
+    static final int MAX_DEPTH = 32;
+    static final int MAX_METRICS = 128;
     private final List<MetricInfoPo> definitions;
     private final List<TableInfo> tables;
     private final List<ColumnInfo> columns;
@@ -69,10 +72,24 @@ final class MetricDefinitionResolver {
     private final Set<String> referencedColumns = new LinkedHashSet<>();
     private final Set<String> visiting = new LinkedHashSet<>();
 
-    MetricResolutionBo resolve(String key) {
+    private MetricInfoPo resolveRoot(String key) {
         MetricInfoPo root = findMetric(key);
         metric(root);
         requireCompatibleSources();
+        return root;
+    }
+
+    /** 目录沿用相同的依赖和物理字段检查，不生成依赖图快照或澄清版本。 */
+    Optional<MetricInfoBo> readableMetric(String key, DataPermissionScopeBo scope) {
+        var root = resolveRoot(key);
+        return sources.stream()
+                .findFirst()
+                .filter(table -> scope.canColumns(table.getTableName(), referencedColumns))
+                .map(table -> metrics.get(root.getMetricKey()));
+    }
+
+    MetricResolutionBo resolve(String key) {
+        MetricInfoPo root = resolveRoot(key);
         var source = sources.stream().findFirst();
         var graph =
                 MetricDependencyGraphBo.builder()
@@ -122,7 +139,7 @@ final class MetricDefinitionResolver {
                     .message("指标存在循环依赖: " + String.join(" → ", visiting) + " → " + key)
                     .toException();
         if (metrics.containsKey(key)) return;
-        if (visiting.size() >= 32 || metrics.size() >= 128)
+        if (visiting.size() >= MAX_DEPTH || metrics.size() >= MAX_METRICS)
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                     .message("指标依赖超过允许的深度或节点数")
                     .toException();

@@ -61,6 +61,7 @@ public class AnswerProvenanceHelper {
     private static final Set<String> TOOLS =
             Set.of(
                     ToolCallConstants.PREVIEW_DATA,
+                    ToolCallConstants.QUERY_METRICS,
                     ToolCallConstants.LEGACY_EXECUTE_SQL,
                     "export_table",
                     "get_metric_caliber",
@@ -90,17 +91,22 @@ public class AnswerProvenanceHelper {
         var evidence = new Evidence();
         for (ToolCallInfo call : calls.values()) {
             var result = Optional.ofNullable(results.get(call.id()));
+            if ("get_metric_caliber".equals(call.name())
+                    || ToolCallConstants.QUERY_METRICS.equals(call.name())) {
+                metadata(result, MetricToolMetadataBo.class)
+                        .map(MetricToolMetadataBo::metrics)
+                        .ifPresent(evidence.metrics::addAll);
+            }
             switch (call.name()) {
-                case ToolCallConstants.PREVIEW_DATA, ToolCallConstants.LEGACY_EXECUTE_SQL ->
+                case ToolCallConstants.PREVIEW_DATA,
+                        ToolCallConstants.QUERY_METRICS,
+                        ToolCallConstants.LEGACY_EXECUTE_SQL ->
                         evidence.addSql(
                                 call, sqlMetadata(result, sessionId, userId, evidence.warnings));
                 case "export_table" ->
                         evidence.addExport(
                                 call, sqlMetadata(result, sessionId, userId, evidence.warnings));
-                case "get_metric_caliber" ->
-                        metadata(result, MetricToolMetadataBo.class)
-                                .map(MetricToolMetadataBo::metrics)
-                                .ifPresent(evidence.metrics::addAll);
+
                 case "execute_python" -> {
                     evidence.pythonExecutions.add(pythonExecution(call, result));
                     result.map(ToolResultInfo::metadata)
@@ -122,7 +128,7 @@ public class AnswerProvenanceHelper {
      * 新结果只从同会话、同用户的私有描述还原 SQL 和执行时列授权，不把它们回填工具事件。
      * 中断后仍可保存已发布证据，因此不继承本轮取消信号；缺失或不可访问的引用降级为未确认。
      */
-    private Optional<SqlToolMetadataBo> sqlMetadata(
+    private Optional<QuerySnapshotBo> sqlMetadata(
             Optional<ToolResultInfo> result, String sessionId, int userId, List<String> warnings) {
         var completed =
                 result.filter(value -> !value.suspended())
@@ -140,12 +146,14 @@ public class AnswerProvenanceHelper {
                         .map(String.class::cast)
                         .filter(value -> !value.isBlank());
         // 无结果引用的历史事件沿用旧协议；已有引用读取失败时绝不回退到事件携带的 SQL。
-        if (resultId.isEmpty()) return metadata(completed, SqlToolMetadataBo.class);
+        if (resultId.isEmpty())
+            return metadata(completed, SqlToolMetadataBo.class)
+                    .map(source -> QuerySnapshotBo.builder().source(source).build());
         try {
             var stored =
                     snapshots.requireAccessible(
                             sessionId, resultId.orElseThrow(), AccessScope.ownedBy(userId));
-            return Optional.ofNullable(snapshots.describe(stored).source());
+            return Optional.of(snapshots.describe(stored));
         } catch (BusinessException exception) {
             if (exception.getErrorCode() != ErrorCode.RESOURCE_NOT_FOUND
                     && exception.getErrorCode() != ErrorCode.FORBIDDEN) throw exception;
@@ -187,18 +195,25 @@ public class AnswerProvenanceHelper {
         private final Map<Integer, List<ColumnInfo>> columnCache = new LinkedHashMap<>();
 
         /** 按结果引用导出仅复用来源血缘，不计为新 SQL 查询；旧版 SQL 导出保留历史语义。 */
-        private void addExport(ToolCallInfo call, Optional<SqlToolMetadataBo> metadata) {
+        private void addExport(ToolCallInfo call, Optional<QuerySnapshotBo> metadata) {
             if (input(call, "result_id").isEmpty()) {
                 addSql(call, metadata);
                 return;
             }
-            metadata.filter(value -> value.executedSql() != null)
+            metadata.map(QuerySnapshotBo::source)
+                    .filter(value -> value.executedSql() != null)
                     .ifPresent(value -> addLineage(value.executedSql(), value));
         }
 
-        private void addSql(ToolCallInfo call, Optional<SqlToolMetadataBo> metadata) {
-            var sql = input(call, "sql");
-            var execution = metadata.filter(value -> value.executedSql() != null);
+        private void addSql(ToolCallInfo call, Optional<QuerySnapshotBo> metadata) {
+            // 指标工具没有 SQL 入参，血缘从已校验归属的私有快照还原。
+            var sql =
+                    ToolCallConstants.QUERY_METRICS.equals(call.name())
+                            ? metadata.map(QuerySnapshotBo::originalSql)
+                            : input(call, "sql");
+            var execution =
+                    metadata.map(QuerySnapshotBo::source)
+                            .filter(value -> value.executedSql() != null);
             sqlExecutions.add(
                     SqlUse.builder()
                             .callId(call.id())

@@ -186,7 +186,8 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 | --- | --- |
 | `get_datasources` | 列出会话可用数据源 |
 | `get_domains` / `get_tables` / `get_table_schema` | 读取授权语义、表列及关系路径 |
-| `get_metric_caliber` | 查询指标定义与依赖，有歧义时要求用户澄清 |
+| `get_metric_caliber` | 分页浏览指标、查询口径和依赖，有歧义时要求用户澄清 |
+| `query_metrics` | 执行已配置指标，支持维度、过滤、时间范围、分桶和排序，保存查询快照 |
 | `preview_data` | 执行已授权 SELECT，保存快照并返回有界预览 |
 | `execute_python` | 基于一个完整快照计算，保存派生结果，按需生成附件 |
 | `generate_chart` | 用结果引用生成图表规格和展示数据 |

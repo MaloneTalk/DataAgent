@@ -28,12 +28,14 @@ import io.agentscope.core.tool.ToolExecutionContext;
 import io.agentscope.core.tool.ToolParam;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.core.util.JsonSchemaUtils;
+import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.AgentToolDefinitionBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.service.tool.ToolRiskService;
+import io.github.malonetalk.utils.LogValueUtils;
 import jakarta.annotation.PostConstruct;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -97,6 +99,18 @@ public class AgentToolInvoker {
     /** 参数来自模型输入或受信任的执行上下文；上下文身份及记忆不暴露给模型填写。 */
     private Object[] arguments(
             ExposedTool tool, Map<String, Object> input, ToolExecutionContext context) {
+        // 指标查询漏掉筛选或时间范围会改变统计口径。仅对该工具严格匹配公开参数，保持其他工具兼容。
+        if (ToolCallConstants.QUERY_METRICS.equals(tool.name()) && input != null) {
+            for (String key : input.keySet()) {
+                if (key == null
+                        || tool.parameters().stream().noneMatch(p -> key.equals(p.name()))) {
+                    throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                            .message("未知的指标查询参数：" + LogValueUtils.identifier(key))
+                            .hint("请按 query_metrics 的参数定义检查字段名。")
+                            .toException();
+                }
+            }
+        }
         Object[] arguments = new Object[tool.method().getParameterCount()];
         for (BoundParameter parameter : tool.parameters()) {
             if (parameter.name() == null) {
@@ -306,6 +320,8 @@ public class AgentToolInvoker {
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("type", "object");
         parameters.put("properties", properties);
+        if (ToolCallConstants.QUERY_METRICS.equals(tool.name()))
+            parameters.put("additionalProperties", false);
         if (!definitions.isEmpty()) {
             parameters.put("$defs", definitions);
         }

@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.service.metric;
 
+import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
 import io.github.malonetalk.model.bo.MetricDependencyGraphBo;
 import io.github.malonetalk.model.bo.MetricInfoBo;
@@ -32,6 +33,19 @@ public interface MetricDefinitionService {
     /** 解析指标定义依赖闭包，并按当前用户数据权限检查来源表和字段。 */
     MetricResolutionBo resolveAuthorized(
             Integer datasourceId, String metricKey, UserContextBo user);
+
+    /**
+     * 在同一份定义快照中按顺序解析全部指标，任一失败则拒绝整批执行。
+     * @param datasourceId 待查询的数据源
+     * @param metricKeys 已确认的指标标识
+     * @param scope 为当前调用者和该数据源加载的查询权限范围，仅在本次编译中复用
+     */
+    MetricResolutionBo.Batch resolveAuthorizedBatch(
+            Integer datasourceId, List<String> metricKeys, DataPermissionScopeBo scope);
+
+    /** 按目录顺序返回来源及依赖可读的指标，跳过失效口径，不生成澄清版本。 */
+    List<MetricInfoBo> readableMetrics(
+            Integer datasourceId, List<String> metricKeys, UserContextBo user);
 
     /** 按请求顺序返回仍可访问的候选及定义版本，供澄清选择和后续版本校验使用。 */
     Map<MetricChoiceBo, MetricInfoBo> availableChoices(

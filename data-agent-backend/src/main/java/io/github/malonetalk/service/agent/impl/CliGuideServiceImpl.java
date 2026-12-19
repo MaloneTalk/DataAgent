@@ -49,10 +49,11 @@ public class CliGuideServiceImpl implements CliGuideService {
    data-agent-cli tools call get_tables --input '{"datasource_id":1,"domains":["sales"]}'
    ~~~
 
-4. 指标场景先查口径，明确指标所在主表与粒度：
+4. 指标场景先查口径。省略 hint 和 metric_key 可分页查看目录。确认后按实际 key 执行，例如：
 
    ~~~bash
-   data-agent-cli tools call get_metric_caliber --input '{"datasource_id":1,"hint":"上个月GMV"}'
+   data-agent-cli tools call get_metric_caliber --input '{"datasource_id":1,"hint":"销售额"}'
+   data-agent-cli tools call query_metrics --input '{"datasource_id":1,"metric_keys":["sales_amount"],"time_range":{"start":"2026-01-01","end":"2026-02-01"}}'
    ~~~
 
 5. 获取主表字段；多表场景传 target_tables，同时查询关联路径，单表场景省略该参数：
@@ -70,7 +71,7 @@ public class CliGuideServiceImpl implements CliGuideService {
    data-agent-cli tools call get_table_schema --input '{"datasource_id":1,"table_name":"customers"}'
    ~~~
 
-7. 使用 SELECT 查询真实数据或数据库聚合结果，使用完整配对字段，按指标口径选择 INNER/LEFT JOIN。
+7. 普通查询使用 SELECT，使用完整配对字段，按业务含义选择 INNER/LEFT JOIN。已配置指标使用 query_metrics。
    preview_data 返回有限预览：
 
    ~~~bash
@@ -87,7 +88,7 @@ public class CliGuideServiceImpl implements CliGuideService {
 - 多数据源时必须传 datasource_id；只有一个可选数据源时可以省略。
 - 不要伪造 tool name、参数名或字段名。
 - preview_data 只允许 SELECT，不支持 INSERT/UPDATE/DELETE 等写操作。
-- preview_data 展示最多 100 行、16000 字符的预览，只返回有限预览结果。
+- query_metrics 和 preview_data 展示最多 100 行、16000 字符的预览，只返回有限预览结果。
 - truncated=true 的结果不完整，不要根据部分样本推断全量统计或给出完整结论。
 - 不同数据源的同名表不能混用。
 - 指标优先使用 metric_key 精确查询。检查 lookupStatus，只有 RESOLVED 才能继续使用口径。

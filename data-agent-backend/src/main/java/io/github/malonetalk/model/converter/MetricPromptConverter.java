@@ -25,8 +25,11 @@ import io.github.malonetalk.enums.MetricValueType;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
+import io.github.malonetalk.model.bo.MetricSummaryBo;
+import io.github.malonetalk.model.bo.ToolResultBo;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -50,12 +53,31 @@ public class MetricPromptConverter {
                 requiresClarification);
     }
 
+    /** 目录仅提供发现指标所需的摘要，避免被当成已执行的指标证据。 */
+    public ToolResultBo catalog(List<MetricSummaryBo> items, int page, boolean hasMore) {
+        String text =
+                items.stream()
+                        .map(
+                                m ->
+                                        m.metricKey()
+                                                + " "
+                                                + m.name()
+                                                + " "
+                                                + Objects.toString(m.unit(), "")
+                                                + " "
+                                                + Objects.toString(m.description(), ""))
+                        .collect(Collectors.joining("\n"));
+        return new ToolResultBo(
+                "指标目录第 " + page + " 页，" + (hasMore ? "可继续查询下一页" : "已到末页") + "\n" + text,
+                Map.of("items", items, "page", page, "hasMore", hasMore));
+    }
+
     public String formatDefinition(MetricResolutionBo resolution) {
         return resolution.metrics().stream().map(this::convert).collect(Collectors.joining("\n"))
                 + "\n来源表: "
                 + resolution.tableName().orElse("未配置")
                 + "\n以上为指标定义，尚未执行计算。metric.key 引用指标标准结果。"
-                + "请展开依赖定义，通过 preview_data 执行所需 SQL；可在 SQL 中聚合，或用 execute_python 分析完整未截断快照。"
+                + "请将已确认的 metric_key 交给 query_metrics 执行，保留配置口径。"
                 + "预览文本最多展示前100行，不代表快照只有100行；不能把定义当作查询结果，也不能汇总展示内容冒充总体。"
                 + "truncated=true 时须先调整查询范围或聚合粒度；文本省略不等于快照截断。\n";
     }
@@ -69,7 +91,7 @@ public class MetricPromptConverter {
         if (metric.getMeasureExpr() != null) {
             boolean formula = metric.getDefinitionType() == MetricDefinitionType.FORMULA;
             sb.append(String.format("%s: %s%n", formula ? "派生公式" : "度量", metric.getMeasureExpr()));
-            if (formula) sb.append("引用依赖指标的标准结果；生成 SQL 时仅应用一次各指标的结果倍率。\n");
+            if (formula) sb.append("引用依赖指标的标准结果；执行时已应用各指标的结果倍率。\n");
         }
         if (metric.getFilters() != null) {
             sb.append(String.format("过滤: %s%n", metric.getFilters()));
@@ -115,7 +137,7 @@ public class MetricPromptConverter {
             case SNAPSHOT -> sb.append("快照不可跨时间直接相加；快照时点及缺失处理须按表达式与说明确认，未明确时先澄清。\n");
             case EXPRESSION -> {}
         }
-        sb.append("计算方式为口径元数据，请结合表结构和度量表达式生成SQL。\n");
+        sb.append("已配置的指标请使用 query_metrics 查询。\n");
     }
 
     public String formatNotFound(String hint, List<MetricInfoBo> suggestions) {

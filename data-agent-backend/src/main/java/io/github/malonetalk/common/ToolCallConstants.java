@@ -28,6 +28,8 @@ public final class ToolCallConstants {
     public static final String GET_DATASOURCES = "get_datasources";
 
     /** 查询真实数据的预览工具；模型和 REST 入口统一使用此名称。 */
+    public static final String QUERY_METRICS = "query_metrics";
+
     public static final String PREVIEW_DATA = "preview_data";
 
     /** 仅用于读取旧会话的查询结果和证据，不再注册为可调用工具。 */
@@ -46,7 +48,7 @@ public final class ToolCallConstants {
             """
 
             If the question involves a business metric, call get_metric_caliber to confirm its \
-            caliber before writing SQL.\
+            caliber and use query_metrics to execute configured metrics.\
             """;
 
     public static final String SEPARATOR = ": ";

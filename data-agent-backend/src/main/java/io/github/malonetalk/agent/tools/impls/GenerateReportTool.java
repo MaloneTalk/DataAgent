@@ -50,9 +50,9 @@ public class GenerateReportTool implements DataAgentTool {
                     """
                     保存基于已完成分析的数据报告；相关步骤失败、指标歧义未解决或关键结果缺失时，先处理原因再保存。
                     正文使用结构清晰的 Markdown，结论必须来自本会话成功执行且未截断的真实结果，明确筛选范围和统计口径。
-                    图表使用 {{chart:图表Result ID}} 引用 generate_chart 已验证图表；数据表和计算结果使用 {{result:Result ID}} 引用 preview_data 或 execute_python 的结果。
+                    图表使用 {{chart:图表Result ID}} 引用 generate_chart 已验证图表；数据表和计算结果使用 {{result:Result ID}} 引用本会话已有的查询或计算结果。
                     服务端从快照填充真实数值与来源。禁止手写图表配置、完整数据表或计算结果，禁止使用截断结果或虚构ID。
-                    preview_data 文本最多展示前100行，Result ID 引用完整的有界快照；文本省略不等于快照截断。
+                    查询预览文本最多展示前100行，Result ID 引用完整的有界快照；文本省略不等于快照截断。
                     统计结论应来自 SQL 聚合或 execute_python 对完整未截断快照的计算，不能把前100行展示内容汇总冒充总体。
                     此工具不执行查询、不计算指标，只引用已保存的结果；报告表格最多200行，超限时应先聚合或筛选。
                     返回 SUCCESS: <报告ID> 表示保存成功；失败时按结构化错误的 hint 修正原因，不能盲目重复提交。
@@ -65,8 +65,8 @@ public class GenerateReportTool implements DataAgentTool {
                             description =
                                     """
                                     完整 Markdown 报告正文，禁止 HTML、内联脚本及 echarts/json/data-agent-chart 图表代码块。
-                                    至少包含一个真实引用：{{chart:图表Result ID}} 或 {{result:查询或Python的Result ID}}。
-                                    引用必须来自本会话成功执行的工具；图表ID来自 generate_chart，结果ID来自 preview_data 或 execute_python。
+                                    至少包含一个真实引用：{{chart:图表Result ID}} 或 {{result:查询或计算的Result ID}}。
+                                    引用必须来自本会话成功执行的工具；图表ID来自 generate_chart，结果ID来自已有的查询或计算结果。
                                     数据表和计算数值由服务端读取快照填充，不重抄数据，不引用截断快照，不把完整数据写进工具参数或会话。
                                     清晰说明数据范围、口径与限制；结论只覆盖已有证据，不能把前100行展示内容当作完整快照或推断未查询到的总体。
                                     可按执行摘要、背景、分析过程、结果解读、建议组织正文。

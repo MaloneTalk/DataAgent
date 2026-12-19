@@ -43,7 +43,7 @@ public record PhysicalColumnInfo(
             return trimmedTypeName;
         }
         return switch (trimmedTypeName.toUpperCase(Locale.ROOT)) {
-            case "CHAR", "VARCHAR" -> trimmedTypeName + "(" + columnSize + ")";
+            case "CHAR", "VARCHAR", "BIT" -> trimmedTypeName + "(" + columnSize + ")";
             case "DECIMAL", "NUMERIC" ->
                     trimmedTypeName
                             + "("

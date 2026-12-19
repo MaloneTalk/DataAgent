@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.model.bo;
 
+import io.github.malonetalk.model.po.ColumnInfo;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -27,4 +28,7 @@ public record MetricResolutionBo(
         List<MetricInfoBo> metrics,
         Optional<String> tableName,
         Set<String> referencedColumns,
-        MetricDependencyGraphBo graph) {}
+        MetricDependencyGraphBo graph) {
+    /** 批量解析与编译共享本次请求已获授权的来源列，不写入会话。 */
+    public record Batch(List<MetricResolutionBo> resolutions, List<ColumnInfo> columns) {}
+}

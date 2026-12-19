@@ -19,12 +19,28 @@ package io.github.malonetalk.service.semantic;
 
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.JoinPathResultBo;
+import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import java.util.List;
 
 /** 在当前用户可见的语义关系图中查找有界连接方案。 */
 public interface JoinPathService {
     int MAX_HOPS = 3;
+
+    /**
+     * 复用起点表的授权列，求唯一可执行路径及相关列。路径不唯一或搜索被截断时拒绝自动选路。
+     * @param datasource 当前会话的数据源
+     * @param baseTable 已解析的起点表
+     * @param targetTables 需要关联的目标表
+     * @param scope 当前用户在此数据源的查询权限
+     * @param baseColumns 同次请求内已读取并校验的起点表物理列
+     */
+    JoinPathResultBo.Resolved resolveUnique(
+            DatasourcePo datasource,
+            String baseTable,
+            List<String> targetTables,
+            DataPermissionScopeBo scope,
+            List<ColumnInfo> baseColumns);
 
     /**
      * 校验起点和目标表权限，返回保留候选问题说明的路径结果。

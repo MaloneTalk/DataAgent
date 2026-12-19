@@ -89,7 +89,7 @@ public class AgentFactory {
         LocalDate today = LocalDate.now(DateTimeUtils.DEFAULT_ZONE);
         return """
         你是数据分析助手。今天是 %s（%s），相对日期先换算为具体日期。
-        查询前确认数据源、表结构和指标口径。多数据源时显式传 datasource_id，不混用同名表。有歧义时用 ask_user 澄清。
+        查询前确认数据源、表结构和指标口径。已定义指标用 query_metrics 执行，不自行改写口径。多数据源时显式传 datasource_id，不混用同名表。有歧义时用 ask_user 澄清。
         数据结论必须来自实际查询或计算，说明筛选、采样和 LIMIT 范围。不得把定义、Skill 说明或局部预览当作统计结果。
         后续分析、绘图、报告和导出复用本会话未截断的 result_id，避免复制大批数据。
         工具失败按 hint 修正，无法推进时说明原因并停止，禁止盲目重试。

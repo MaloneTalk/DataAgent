@@ -24,6 +24,7 @@ import io.github.malonetalk.model.bo.MetricCandidateBo;
 import io.github.malonetalk.model.bo.MetricDependencyGraphBo.Node;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
+import io.github.malonetalk.model.bo.MetricSummaryBo;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.dto.MetricCreateDto;
 import io.github.malonetalk.model.dto.MetricUpdateDto;
@@ -32,6 +33,7 @@ import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.MetricInfoPo;
 import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.model.vo.MetricInfoVo;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -64,6 +66,8 @@ public interface MetricConverter {
 
     MetricInfoVo toVo(MetricInfoBo bo);
 
+    MetricSummaryBo toSummary(MetricInfoBo metric);
+
     MetricCandidateBo toCandidate(MetricInfoBo bo);
 
     @Mapping(target = "key", source = "metricKey")
@@ -83,6 +87,13 @@ public interface MetricConverter {
                 .key(key)
                 .name(Optional.ofNullable(column.getColumnDescription()).orElse(key))
                 .build();
+    }
+
+    /** 仅追加本次实际使用的口径证据，查询 SQL 和数据仍保存在私有快照。 */
+    default ToolResultBo withMetrics(ToolResultBo preview, List<MetricInfoBo> metrics) {
+        var metadata = new LinkedHashMap<>(preview.metadata());
+        metadata.put("metrics", metrics.stream().map(this::toMetricUse).toList());
+        return new ToolResultBo(preview.text(), metadata);
     }
 
     default ToolResultBo toToolResult(MetricLookupBo lookup, DatasourcePo datasource) {

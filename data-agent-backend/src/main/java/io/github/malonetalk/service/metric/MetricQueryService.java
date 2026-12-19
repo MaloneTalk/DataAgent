@@ -20,11 +20,22 @@ package io.github.malonetalk.service.metric;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
+import io.github.malonetalk.model.bo.ToolResultBo;
+import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.dto.MetricQueryDto;
 import java.util.Optional;
 
 /** 指标口径检索、详情与分页读取。 */
 public interface MetricQueryService {
+
+    /**
+     * 浏览当前用户有权访问的指标摘要，不改变会话澄清状态。
+     * @param datasourceId 当前会话内的数据源
+     * @param user 当前调用者
+     * @param page 从 1 开始的目录页码
+     * @return 本页可见摘要和翻页信息
+     */
+    ToolResultBo catalog(Integer datasourceId, UserContextBo user, int page);
 
     /** 按明确 key 或自然语言提示检索指标口径；明确 key 未命中时不退化为模糊匹配。 */
     MetricLookupBo lookupCaliber(
