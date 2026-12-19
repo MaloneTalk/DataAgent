@@ -17,16 +17,18 @@
  */
 package io.github.malonetalk.service.metric;
 
+import io.github.malonetalk.model.bo.MetricChoiceBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.po.DatasourcePo;
+import java.util.List;
 import java.util.Optional;
 
 /** 指标候选选择协议，区分模型查询与用户显式确认。 */
 public interface MetricClarificationService {
 
-    /** 清空会话中待确认的指标候选和问题标识，用于会话删除或状态重置。 */
+    /** 清空会话中待确认的指标候选、已读版本和问题标识，用于会话删除或状态重置。 */
     void clearSession(String sessionId);
 
     /** 查询完整口径并维护候选澄清状态；只有用户已确认的 key 才可解除待选择状态。 */
@@ -48,4 +50,13 @@ public interface MetricClarificationService {
 
     /** 要求当前会话没有未完成的指标澄清，否则阻止后续 SQL、导出等数据操作。 */
     void requireResolved(ToolCallContext context);
+
+    /**
+     * 执行前核对同一用户和会话中已读取的全部根指标，任一未读取、版本变化或仍待澄清时拒绝执行。
+     * @param context 当前工具执行身份与会话
+     * @param datasourceId 已获授权的数据源
+     * @param versions 本次编译使用的根指标及其依赖闭包版本
+     */
+    void requireConfirmed(
+            ToolCallContext context, Integer datasourceId, List<MetricChoiceBo> versions);
 }

@@ -29,7 +29,6 @@ import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.metric.MetricExpressionHelper;
 import io.github.malonetalk.helper.sql.SqlExpressionHelper;
-import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.MetricDependencyGraphBo;
 import io.github.malonetalk.model.bo.MetricDependencyGraphBo.Edge;
 import io.github.malonetalk.model.bo.MetricDependencyGraphBo.Node;
@@ -39,11 +38,7 @@ import io.github.malonetalk.model.converter.MetricConverter;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.MetricInfoPo;
 import io.github.malonetalk.model.po.TableInfo;
-import io.github.malonetalk.utils.JsonUtils;
-import io.github.malonetalk.utils.Sha256Utils;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -64,33 +59,25 @@ final class MetricDefinitionResolver {
     private final List<TableInfo> tables;
     private final List<ColumnInfo> columns;
     private final MetricConverter converter;
-    private final JsonUtils json;
-    private final boolean collectGraph;
     private final Map<String, MetricInfoBo> metrics = new LinkedHashMap<>();
-    private final Map<String, Node> nodes = new LinkedHashMap<>();
-    private final Set<Edge> edges = new LinkedHashSet<>();
     private final Set<TableInfo> sources = new LinkedHashSet<>();
     private final Set<String> referencedColumns = new LinkedHashSet<>();
     private final Set<String> visiting = new LinkedHashSet<>();
+    private Optional<Graph> graph = Optional.empty();
 
-    private MetricInfoPo resolveRoot(String key) {
-        MetricInfoPo root = findMetric(key);
-        metric(root);
-        requireCompatibleSources();
-        return root;
+    private static final class Graph {
+        private final Map<String, Node> nodes = new LinkedHashMap<>();
+        private final Set<Edge> edges = new LinkedHashSet<>();
     }
 
-    /** 目录沿用相同的依赖和物理字段检查，不生成依赖图快照或澄清版本。 */
-    Optional<MetricInfoBo> readableMetric(String key, DataPermissionScopeBo scope) {
-        var root = resolveRoot(key);
-        return sources.stream()
-                .findFirst()
-                .filter(table -> scope.canColumns(table.getTableName(), referencedColumns))
-                .map(table -> metrics.get(root.getMetricKey()));
+    MetricDefinitionResolver collectGraph() {
+        graph = Optional.of(new Graph());
+        return this;
     }
 
     MetricResolutionBo resolve(String key) {
-        resolveRoot(key);
+        metric(findMetric(key));
+        requireCompatibleSources();
         return MetricResolutionBo.builder()
                 .metrics(List.copyOf(metrics.values()))
                 .tableName(sources.stream().findFirst().map(TableInfo::getTableName))
@@ -99,13 +86,14 @@ final class MetricDefinitionResolver {
     }
 
     /** 仅依赖拆解收集节点和边，调用方完成来源授权后再生成图。 */
-    MetricDependencyGraphBo graph(MetricInfoPo root, List<Node> usedBy) {
+    MetricDependencyGraphBo graph(MetricInfoPo root, List<Node> usedBy, String definitionHash) {
+        var collected = graph.orElseThrow();
         return MetricDependencyGraphBo.builder()
                 .rootId(metricId(root))
-                .nodes(List.copyOf(nodes.values()))
-                .edges(List.copyOf(edges))
+                .nodes(List.copyOf(collected.nodes.values()))
+                .edges(List.copyOf(collected.edges))
                 .usedBy(usedBy)
-                .definitionHash(definitionHash())
+                .definitionHash(definitionHash)
                 .build();
     }
 
@@ -127,14 +115,6 @@ final class MetricDefinitionResolver {
                     .toException();
     }
 
-    /** 只有澄清和依赖拆解需要闭包版本。 */
-    String definitionHash() {
-        return hash(
-                Arrays.asList(
-                        metrics.values().stream().map(converter::toDefinitionSnapshot).toList(),
-                        sources.stream().findFirst().map(TableInfo::getTableName).orElse(null)));
-    }
-
     private void metric(MetricInfoPo metric) {
         String key = metric.getMetricKey();
         if (visiting.contains(key))
@@ -148,7 +128,7 @@ final class MetricDefinitionResolver {
                     .toException();
         visiting.add(key);
         metrics.put(key, converter.toBo(metric));
-        if (collectGraph) nodes.put(metricId(metric), converter.toDependencyNode(metric));
+        graph.ifPresent(g -> g.nodes.put(metricId(metric), converter.toDependencyNode(metric)));
         if (metric.getDefinitionType() == MetricDefinitionType.FORMULA) formula(metric);
         else sql(metric);
         visiting.remove(key);
@@ -167,7 +147,8 @@ final class MetricDefinitionResolver {
                 parent.getMeasureExpr(),
                 column -> {
                     MetricInfoPo dependency = findMetric(column.getUnquotedColumnName());
-                    if (collectGraph) edges.add(new Edge(metricId(parent), metricId(dependency)));
+                    graph.ifPresent(
+                            g -> g.edges.add(new Edge(metricId(parent), metricId(dependency))));
                     metric(dependency);
                     if (dependency.getDefinitionType() != MetricDefinitionType.FORMULA
                             && dependency.getSourceTableId() == null)
@@ -253,11 +234,12 @@ final class MetricDefinitionResolver {
                                         BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                                                 .message("物理字段不存在: " + column)
                                                 .toException());
-        if (collectGraph) {
-            var node = converter.toDependencyNode(table, physical);
-            nodes.put(node.id(), node);
-            edges.add(new Edge(metricId(owner), node.id()));
-        }
+        graph.ifPresent(
+                g -> {
+                    var node = converter.toDependencyNode(table, physical);
+                    g.nodes.put(node.id(), node);
+                    g.edges.add(new Edge(metricId(owner), node.id()));
+                });
         referencedColumns.add(physical.getColumnName());
     }
 
@@ -283,10 +265,6 @@ final class MetricDefinitionResolver {
                                 BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                                         .message("来源表不存在或不属于当前数据源: " + id)
                                         .toException());
-    }
-
-    private String hash(Object definition) {
-        return Sha256Utils.sha256Hex(json.toJson(definition).getBytes(StandardCharsets.UTF_8));
     }
 
     private static String metricId(MetricInfoPo metric) {

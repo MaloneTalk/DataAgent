@@ -18,6 +18,8 @@
 package io.github.malonetalk.model.bo;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
+import java.util.List;
 import lombok.Builder;
 
 /** Internal query data. New conversation metadata contains only its external result reference. */
@@ -30,6 +32,7 @@ public record QuerySnapshotBo(
         SqlToolMetadataBo source,
         String queriedAt,
         String sourceResultId,
-        String code) {
+        String code,
+        List<MetricUse> metricReferences) {
     public static final String METADATA_KEY = "querySnapshot";
 }

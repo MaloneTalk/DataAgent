@@ -124,7 +124,7 @@ SQL 执行由 `SqlExecutionService` 编排：
 
 指标拆解要求 `semantic:metric:read`，并检查整个依赖闭包涉及的表和字段。任一引用未授权时拒绝拆解，直接使用方列表仅返回可读指标。受限用户查看 SQL 指标拆解前必须绑定来源表；前端来源表选择还需 `semantic:table:read`。
 
-`get_metric_caliber` 和 `query_metrics` 均要求 `semantic:metric:read` 并重读当前定义与权限。同名指标出现歧义时，必须由用户确认；澄清完成前会阻止 SQL、Python、图表、报告和导出。具体规则见[指标依赖](semantic-layer.md#7-指标依赖拆解)。
+`get_metric_caliber` 和 `query_metrics` 均要求 `semantic:metric:read` 并重读当前定义与权限。执行还要求 `analysis:sql:execute`，每个根指标必须在同一用户、会话和数据源下取得 `RESOLVED`，执行时版本须与已读口径一致。同名指标出现歧义时，必须由用户确认；澄清完成前会阻止 SQL、Python、图表、报告和导出。具体规则见[指标依赖](semantic-layer.md#7-指标依赖拆解)。
 
 ## 接口
 

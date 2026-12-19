@@ -19,6 +19,7 @@ package io.github.malonetalk.agent.tools.impls;
 
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
+import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.RestTool;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
@@ -26,6 +27,7 @@ import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo;
+import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Comparison;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Filter;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Grain;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Order;
@@ -40,7 +42,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-public class QueryMetricsTool {
+public class QueryMetricsTool implements DataAgentTool {
     private final ToolDatasourceResolver datasources;
     private final MetricExecutionService execution;
 
@@ -59,7 +61,11 @@ public class QueryMetricsTool {
     public ToolResultBo queryMetrics(
             @ToolParam(name = "datasource_id", description = "仅会话只有一个可用数据源时可省略。", required = false)
                     Integer datasourceId,
-            @ToolParam(name = "metric_keys", description = "1 至 32 个已确认且不重复的指标 key。")
+            @ToolParam(
+                            name = "metric_keys",
+                            description =
+                                    "1 至 32 个不重复的指标 key。每个 key 都须在同一会话、同一数据源经 get_metric_caliber 取得"
+                                            + " RESOLVED，口径变化后须重新读取。")
                     List<String> keys,
             @ToolParam(name = "dimensions", description = "分组字段数组，默认不分组。", required = false)
                     List<String> dimensions,
@@ -73,6 +79,14 @@ public class QueryMetricsTool {
                             description = "MySQL 和 OceanBase 支持时间分组，输出 time_bucket。周从周一开始。",
                             required = false)
                     Grain grain,
+            @ToolParam(
+                            name = "comparison",
+                            required = false,
+                            description =
+                                    "YOY 同比要求完整自然月区间，MOM 月环比要求单个完整自然月。须指定 time_range，使用同一时间字段，不与"
+                                            + " time_grain 同用。每项输出原 key、本期对应的 key_previous 和增长率"
+                                            + " key_growth（比值，比较期为零或缺失时返回 NULL）。")
+                    Comparison comparison,
             @ToolParam(
                             name = "filters",
                             description =
@@ -98,6 +112,7 @@ public class QueryMetricsTool {
                         .dimensions(dimensions == null ? List.of() : dimensions)
                         .timeRange(Optional.ofNullable(range))
                         .timeGrain(Optional.ofNullable(grain))
+                        .comparison(Optional.ofNullable(comparison))
                         .filters(filters == null ? List.of() : filters)
                         .orderBy(order == null ? List.of() : order)
                         .limit(Optional.ofNullable(limit))

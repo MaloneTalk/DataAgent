@@ -26,6 +26,7 @@ import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.MetricInfoMapper;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
+import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.MetricConverter;
@@ -36,6 +37,8 @@ import io.github.malonetalk.service.metric.MetricDefinitionService;
 import io.github.malonetalk.service.metric.MetricQueryService;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -83,7 +86,9 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                                                         MetricDefinitionType.FORMULA))
                         .orderByAsc(MetricInfoPo::getName, MetricInfoPo::getId));
         var keys = page.getRecords().stream().map(MetricInfoPo::getMetricKey).toList();
-        return definitions.readableMetrics(datasourceId, keys, user);
+        return definitions.readableDefinitions(datasourceId, keys, user).stream()
+                .map(MetricResolutionBo::root)
+                .toList();
     }
 
     /** An explicit key never falls back to fuzzy matching; duplicates remain a data conflict. */
@@ -95,16 +100,10 @@ public class MetricQueryServiceImpl implements MetricQueryService {
             UserContextBo user) {
         var key = metricKey.map(String::strip).filter(value -> !value.isEmpty());
         if (key.isPresent()) {
-            List<MetricInfoBo> exact =
-                    toBoList(metricInfoMapper.selectAllByKey(datasourceId, key.get()));
-            if (exact.size() > 1) {
-                throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
-                        .message("同一数据源存在重复的有效指标 key: " + key.get())
-                        .toException();
-            }
-            return exact.isEmpty()
-                    ? notFound(datasourceId, key.get(), user)
-                    : metricPromptConverter.toResolvedLookup(exact.get(0));
+            return definitions
+                    .findAuthorized(datasourceId, key.get(), user)
+                    .map(metricPromptConverter::toResolvedLookup)
+                    .orElseGet(() -> notFound(datasourceId, key.get(), user));
         }
         String query =
                 hint.map(String::strip)
@@ -114,27 +113,35 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                                         BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                                                 .message("metric_key 和 hint 至少填写一项")
                                                 .toException());
+        // 初筛仅读取名称与别名，命中后再批量加载依赖。不可见指标不能影响可见指标的匹配顺序。
+        var names =
+                metricInfoMapper.selectList(
+                        Wrappers.<MetricInfoPo>lambdaQuery()
+                                .select(
+                                        MetricInfoPo::getMetricKey,
+                                        MetricInfoPo::getName,
+                                        MetricInfoPo::getAliases)
+                                .eq(MetricInfoPo::getDatasourceId, datasourceId)
+                                .orderByAsc(MetricInfoPo::getName, MetricInfoPo::getId));
+        var keys = MetricMatcher.matchingKeys(toBoList(names), query);
+        var visible = definitions.readableDefinitions(datasourceId, keys, user);
+        if (visible.isEmpty()) return notFound(datasourceId, query, user);
         var matched =
-                MetricMatcher.match(
-                        toBoList(metricInfoMapper.selectByDatasource(datasourceId)), query);
-        if (matched.candidates().isEmpty()) return notFound(datasourceId, query, user);
-        if (matched.candidates().size() == 1)
-            return metricPromptConverter.toResolvedLookup(matched.candidates().get(0));
-        // 冲突候选由澄清服务统一校验权限并记录版本，独立候选直接展示前须先过滤。
-        if (matched.conflicting())
-            return metricPromptConverter.toCandidateLookup(matched.candidates(), true);
-        var keys = matched.candidates().stream().map(MetricInfoBo::getMetricKey).toList();
-        var visible = definitions.readableMetrics(datasourceId, keys, user);
-        return visible.isEmpty()
-                ? notFound(query, List.of())
-                : metricPromptConverter.toCandidateLookup(visible, false);
+                MetricMatcher.match(visible.stream().map(MetricResolutionBo::root).toList(), query);
+        var byKey =
+                visible.stream()
+                        .collect(
+                                Collectors.toMap(
+                                        r -> r.root().getMetricKey(), Function.identity()));
+        var candidates =
+                matched.candidates().stream().map(m -> byKey.get(m.getMetricKey())).toList();
+        return candidates.size() == 1
+                ? metricPromptConverter.toResolvedLookup(candidates.get(0))
+                : metricPromptConverter.toCandidateLookup(candidates, matched.conflicting());
     }
 
     private MetricLookupBo notFound(Integer datasourceId, String query, UserContextBo user) {
-        return notFound(query, readablePage(datasourceId, new Page<>(1, 5, false), user));
-    }
-
-    private MetricLookupBo notFound(String query, List<MetricInfoBo> suggestions) {
+        var suggestions = readablePage(datasourceId, new Page<>(1, 5, false), user);
         return new MetricLookupBo(
                 MetricLookupBo.Status.NOT_FOUND,
                 metricPromptConverter.formatNotFound(query, suggestions),

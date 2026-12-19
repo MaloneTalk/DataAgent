@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.service.asset.impl;
 
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
@@ -27,6 +28,7 @@ import io.github.malonetalk.properties.ResultSnapshotProperties;
 import io.github.malonetalk.service.asset.QueryPreviewService;
 import io.github.malonetalk.service.asset.ResultSnapshotService;
 import io.github.malonetalk.service.sql.SqlExecutionService;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -41,7 +43,11 @@ public class QueryPreviewServiceImpl implements QueryPreviewService {
     private final ResultPreviewConverter preview;
 
     @Override
-    public ToolResultBo preview(DatasourcePo datasource, String sql, ToolCallContext context) {
+    public ToolResultBo preview(
+            DatasourcePo datasource,
+            String sql,
+            ToolCallContext context,
+            List<MetricUse> metricReferences) {
         var execution =
                 sqlExecution.executeDetailed(
                         datasource,
@@ -58,6 +64,7 @@ public class QueryPreviewServiceImpl implements QueryPreviewService {
         var snapshot =
                 converter.querySnapshot(sql, execution.result()).toBuilder()
                         .source(metadata)
+                        .metricReferences(List.copyOf(metricReferences))
                         .build();
         var resultMetadata = converter.toPublicMetadata(metadata);
         resultMetadata.put(QuerySnapshotBo.METADATA_KEY, snapshots.save(snapshot, context));

@@ -38,17 +38,21 @@ import org.springframework.stereotype.Component;
 @Component
 public class MetricPromptConverter {
     /** 将调用方已确定的单个指标组装为已解析结果，保证口径文本与候选字段指向同一定义。 */
-    public MetricLookupBo toResolvedLookup(MetricInfoBo metric) {
-        return new MetricLookupBo(
-                MetricLookupBo.Status.RESOLVED, convert(metric), List.of(metric), false);
+    public MetricLookupBo toResolvedLookup(MetricResolutionBo resolution) {
+        var root = resolution.root();
+        String text =
+                resolution.tableName().isPresent() ? formatDefinition(resolution) : convert(root);
+        return new MetricLookupBo(MetricLookupBo.Status.RESOLVED, text, List.of(resolution), false);
     }
 
     /** 组装候选列表及说明文本；是否需要用户澄清由调用方决定，不在转换时重新匹配或选择指标。 */
     public MetricLookupBo toCandidateLookup(
-            List<MetricInfoBo> candidates, boolean requiresClarification) {
+            List<MetricResolutionBo> candidates, boolean requiresClarification) {
         return new MetricLookupBo(
                 MetricLookupBo.Status.AMBIGUOUS,
-                formatCandidates(candidates, requiresClarification),
+                formatCandidates(
+                        candidates.stream().map(MetricResolutionBo::root).toList(),
+                        requiresClarification),
                 candidates,
                 requiresClarification);
     }
@@ -72,7 +76,7 @@ public class MetricPromptConverter {
                 Map.of("items", items, "page", page, "hasMore", hasMore));
     }
 
-    public String formatDefinition(MetricResolutionBo resolution) {
+    private String formatDefinition(MetricResolutionBo resolution) {
         return resolution.metrics().stream().map(this::convert).collect(Collectors.joining("\n"))
                 + "\n来源表: "
                 + resolution.tableName().orElse("未配置")

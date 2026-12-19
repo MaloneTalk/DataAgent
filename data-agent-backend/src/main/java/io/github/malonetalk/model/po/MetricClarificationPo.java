@@ -35,6 +35,7 @@ public class MetricClarificationPo extends BasePo {
     private String sessionId;
     private Integer datasourceId;
     private String candidatesJson;
+    private String resolvedMetricsJson;
     private String confirmedMetricKey;
     private String questionToolCallId;
 }

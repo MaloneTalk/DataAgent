@@ -920,6 +920,19 @@ CREATE TABLE IF NOT EXISTS `metric_clarification` (
     UNIQUE KEY `uk_metric_choice_user_session` (`user_id`, `session_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Pending metric choices';
 
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'metric_clarification'
+          AND COLUMN_NAME = 'resolved_metrics_json'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `metric_clarification` ADD COLUMN `resolved_metrics_json` JSON NULL COMMENT ''当前会话按数据源记录的已读取指标版本'''
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
 -- Metric dependency definitions; existing SQL definitions are preserved.
 
 SET @migration_sql = IF(

@@ -49,10 +49,10 @@ public class CliGuideServiceImpl implements CliGuideService {
    data-agent-cli tools call get_tables --input '{"datasource_id":1,"domains":["sales"]}'
    ~~~
 
-4. 指标场景先查口径。省略 hint 和 metric_key 可分页查看目录。确认后按实际 key 执行，例如：
+4. 指标场景先查口径。省略 hint 和 metric_key 可分页查看目录。在相同会话和数据源下，每个要输出的 key 都须先取得 RESOLVED。口径变化后重新读取。完整自然月区间同比可传 comparison=YOY，单个自然月环比传 MOM，不能同时指定 time_grain。
 
    ~~~bash
-   data-agent-cli tools call get_metric_caliber --input '{"datasource_id":1,"hint":"销售额"}'
+   data-agent-cli tools call get_metric_caliber --input '{"datasource_id":1,"metric_key":"sales_amount"}'
    data-agent-cli tools call query_metrics --input '{"datasource_id":1,"metric_keys":["sales_amount"],"time_range":{"start":"2026-01-01","end":"2026-02-01"}}'
    ~~~
 

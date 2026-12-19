@@ -14,7 +14,7 @@ description: 查询业务数据时核对指标口径、选择多表关联方案�
 
 ## 执行已定义指标
 
-用 `query_metrics` 传已确认的 `metric_keys`。需要分组或过滤时先用 `get_table_schema` 核对字段，再传 `dimensions` 和 `filters`。时间范围 `time_range` 含起始日期、不含结束日期。同一来源的指标可以一起查询。结果已应用倍率，不重复换算，不把 NULL 当作零。口径无法执行时说明原因，不用手写 SQL 替代。
+同一会话、同一数据源下逐个读取要输出的指标并取得 `RESOLVED` 后，用 `query_metrics` 传 `metric_keys`。版本变化时重新读取口径。完整自然月区间同比用 `comparison=YOY`，单个自然月环比用 `comparison=MOM`，均要求相同时间字段，不能同时分桶。`_previous` 是比较期值，`_growth` 是增长率比值。需要分组或过滤时先用 `get_table_schema` 核对字段，再传 `dimensions` 和 `filters`。时间范围 `time_range` 含起始日期、不含结束日期。同一来源的指标可以一起查询。结果已应用倍率，不重复换算，不把 NULL 当作零。口径无法执行时说明原因，不用手写 SQL 替代。
 
 ## 编写普通只读 SELECT
 

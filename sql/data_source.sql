@@ -436,6 +436,7 @@ CREATE TABLE IF NOT EXISTS `metric_clarification` (
     `session_id` VARCHAR(255) NOT NULL,
     `datasource_id` INT NOT NULL DEFAULT 0,
     `candidates_json` JSON NOT NULL,
+    `resolved_metrics_json` JSON NULL COMMENT '当前会话按数据源记录的已读取指标版本',
     `confirmed_metric_key` VARCHAR(255) NOT NULL DEFAULT '',
     `question_tool_call_id` VARCHAR(255) NOT NULL DEFAULT '',
     `creator_id` BIGINT DEFAULT NULL,

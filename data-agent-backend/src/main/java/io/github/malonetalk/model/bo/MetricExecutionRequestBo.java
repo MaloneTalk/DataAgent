@@ -28,10 +28,16 @@ public record MetricExecutionRequestBo(
         List<String> dimensions,
         Optional<TimeRange> timeRange,
         Optional<Grain> timeGrain,
+        Optional<Comparison> comparison,
         List<Filter> filters,
         List<Order> orderBy,
         Optional<Integer> limit) {
     public record TimeRange(String start, String end) {}
+
+    public enum Comparison {
+        YOY,
+        MOM
+    }
 
     public enum Grain {
         DAY,

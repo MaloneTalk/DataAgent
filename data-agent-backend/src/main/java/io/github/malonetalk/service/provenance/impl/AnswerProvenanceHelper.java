@@ -91,11 +91,15 @@ public class AnswerProvenanceHelper {
         var evidence = new Evidence();
         for (ToolCallInfo call : calls.values()) {
             var result = Optional.ofNullable(results.get(call.id()));
-            if ("get_metric_caliber".equals(call.name())
-                    || ToolCallConstants.QUERY_METRICS.equals(call.name())) {
+            if ("get_metric_caliber".equals(call.name())) {
                 metadata(result, MetricToolMetadataBo.class)
                         .map(MetricToolMetadataBo::metrics)
-                        .ifPresent(evidence.metrics::addAll);
+                        .ifPresent(
+                                uses ->
+                                        uses.forEach(
+                                                use ->
+                                                        evidence.metrics.add(
+                                                                use.withCallId(call.id()))));
             }
             switch (call.name()) {
                 case ToolCallConstants.PREVIEW_DATA,
@@ -206,6 +210,14 @@ public class AnswerProvenanceHelper {
         }
 
         private void addSql(ToolCallInfo call, Optional<QuerySnapshotBo> metadata) {
+            // 只有成功发布且当前可访问的快照能证明口径被执行，不从工具入参推断。
+            if (ToolCallConstants.QUERY_METRICS.equals(call.name())) {
+                metadata.map(QuerySnapshotBo::metricReferences)
+                        .ifPresent(
+                                uses ->
+                                        uses.forEach(
+                                                use -> metrics.add(use.withCallId(call.id()))));
+            }
             // 指标工具没有 SQL 入参，血缘从已校验归属的私有快照还原。
             var sql =
                     ToolCallConstants.QUERY_METRICS.equals(call.name())

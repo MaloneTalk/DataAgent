@@ -29,6 +29,7 @@ import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.asset.QueryPreviewService;
 import io.github.malonetalk.service.metric.MetricClarificationService;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -89,6 +90,6 @@ public class PreviewDataTool implements DataAgentTool {
             ToolCallContext ctx) {
         clarification.requireResolved(ctx);
         DatasourcePo datasource = datasourceResolver.resolve(ctx, datasourceId);
-        return previews.preview(datasource, sql, ctx);
+        return previews.preview(datasource, sql, ctx, List.of());
     }
 }

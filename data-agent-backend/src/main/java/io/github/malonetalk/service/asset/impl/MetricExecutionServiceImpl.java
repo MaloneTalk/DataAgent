@@ -24,11 +24,13 @@ import static io.github.malonetalk.utils.RequestAssertUtils.requireNotEmpty;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.metric.MetricSqlCompiler;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.JoinPathResultBo;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
+import io.github.malonetalk.model.converter.MetricChoiceConverter;
 import io.github.malonetalk.model.converter.MetricConverter;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.asset.MetricExecutionService;
@@ -55,6 +57,7 @@ public class MetricExecutionServiceImpl implements MetricExecutionService {
     private final JoinPathService paths;
     private final QueryPreviewService previews;
     private final MetricConverter converter;
+    private final MetricChoiceConverter choices;
 
     @Override
     public ToolResultBo execute(
@@ -75,6 +78,9 @@ public class MetricExecutionServiceImpl implements MetricExecutionService {
         var batch =
                 definitions.resolveAuthorizedBatch(datasource.getId(), request.metricKeys(), scope);
         var resolved = batch.resolutions();
+        // 比对、编译和证据均使用同一批定义，确认后若倍率、时间列或任一依赖改变则整批拒绝。
+        var versions = resolved.stream().map(choices::toChoice).toList();
+        clarification.requireConfirmed(context, datasource.getId(), versions);
         var sources = resolved.stream().map(MetricResolutionBo::tableName).distinct().toList();
         if (sources.stream().anyMatch(Optional::isEmpty))
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
@@ -91,12 +97,18 @@ public class MetricExecutionServiceImpl implements MetricExecutionService {
                         ? new JoinPathResultBo.Resolved(List.of(), batch.columns())
                         : paths.resolveUnique(datasource, base, targets, scope, batch.columns());
         var metrics = resolved.stream().flatMap(r -> r.metrics().stream()).distinct().toList();
-        var roots = resolved.stream().map(r -> r.metrics().get(0).getMetricKey()).toList();
+        var roots = resolved.stream().map(r -> r.root().getMetricKey()).toList();
         var sql =
                 new MetricSqlCompiler(datasource.getType(), base, plan.columns(), plan.joins())
                         .compile(request, roots, metrics);
         // 与普通查询共用执行时授权、JOIN 复核、取消及快照发布边界。
-        return converter.withMetrics(previews.preview(datasource, sql, context), metrics);
+        List<MetricUse> references = new ArrayList<>();
+        for (int i = 0; i < resolved.size(); i++) {
+            references.addAll(
+                    converter.metricUses(
+                            resolved.get(i), versions.get(i), "EXECUTED", request.comparison()));
+        }
+        return previews.preview(datasource, sql, context, references);
     }
 
     private List<String> targetTables(String base, MetricExecutionRequestBo request) {

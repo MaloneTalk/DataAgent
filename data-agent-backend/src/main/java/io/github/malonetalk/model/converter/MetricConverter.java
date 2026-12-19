@@ -21,9 +21,12 @@ import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_DIS
 
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.MetricCandidateBo;
+import io.github.malonetalk.model.bo.MetricChoiceBo;
 import io.github.malonetalk.model.bo.MetricDependencyGraphBo.Node;
+import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Comparison;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
+import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.MetricSummaryBo;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.dto.MetricCreateDto;
@@ -33,7 +36,6 @@ import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.MetricInfoPo;
 import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.model.vo.MetricInfoVo;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -80,8 +82,25 @@ public interface MetricConverter {
 
     MetricCandidateBo toCandidate(MetricInfoBo bo);
 
-    @Mapping(target = "key", source = "metricKey")
-    MetricUse toMetricUse(MetricInfoBo bo);
+    @Mapping(target = "key", source = "bo.metricKey")
+    @Mapping(target = "rootKey", source = "version.metricKey")
+    @Mapping(
+            target = "resultMultiplier",
+            expression =
+                    "java(bo.getResultMultiplier() == null ? \"1\" :"
+                            + " bo.getResultMultiplier().stripTrailingZeros().toPlainString())")
+    MetricUse toMetricUse(MetricInfoBo bo, MetricChoiceBo version, String stage, String comparison);
+
+    /** 依赖沿用本次确认或执行的根版本，证据与查询使用同一份已授权定义。 */
+    default List<MetricUse> metricUses(
+            MetricResolutionBo resolution,
+            MetricChoiceBo version,
+            String stage,
+            Optional<Comparison> comparison) {
+        return resolution.metrics().stream()
+                .map(m -> toMetricUse(m, version, stage, comparison.map(Enum::name).orElse(null)))
+                .toList();
+    }
 
     @Mapping(target = "id", expression = "java(\"METRIC:\" + metric.getId())")
     @Mapping(target = "type", source = "definitionType", defaultValue = "SQL")
@@ -99,28 +118,13 @@ public interface MetricConverter {
                 .build();
     }
 
-    /** 仅追加本次实际使用的口径证据，查询 SQL 和数据仍保存在私有快照。 */
-    default ToolResultBo withMetrics(ToolResultBo preview, List<MetricInfoBo> metrics) {
-        var metadata = new LinkedHashMap<>(preview.metadata());
-        metadata.put("metrics", metrics.stream().map(this::toMetricUse).toList());
-        return new ToolResultBo(preview.text(), metadata);
-    }
-
-    default ToolResultBo toToolResult(MetricLookupBo lookup, DatasourcePo datasource) {
-        return toToolResult(
-                lookup, datasource, lookup.text(), lookup.resolvedMetric().stream().toList());
-    }
-
     default ToolResultBo toToolResult(
-            MetricLookupBo lookup,
-            DatasourcePo datasource,
-            String text,
-            List<MetricInfoBo> definitions) {
+            MetricLookupBo lookup, DatasourcePo datasource, List<MetricUse> references) {
         return new ToolResultBo(
-                text,
+                lookup.text(),
                 Map.of(
                         "metrics",
-                        definitions.stream().map(this::toMetricUse).toList(),
+                        references,
                         "lookupStatus",
                         lookup.status().name(),
                         "requiresClarification",
@@ -131,7 +135,7 @@ public interface MetricConverter {
                                 .map(this::toCandidate)
                                 .toList(),
                         "candidateCount",
-                        lookup.candidates().size(),
+                        lookup.resolutions().size(),
                         "datasourceId",
                         datasource.getId(),
                         "datasourceName",

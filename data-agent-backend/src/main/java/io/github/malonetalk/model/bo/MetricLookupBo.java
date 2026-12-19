@@ -18,18 +18,20 @@
 package io.github.malonetalk.model.bo;
 
 import java.util.List;
-import java.util.Optional;
 
 /** A search candidate is not a confirmed metric definition. */
 public record MetricLookupBo(
-        Status status, String text, List<MetricInfoBo> candidates, boolean requiresClarification) {
+        Status status,
+        String text,
+        List<MetricResolutionBo> resolutions,
+        boolean requiresClarification) {
+    public List<MetricInfoBo> candidates() {
+        return resolutions.stream().map(MetricResolutionBo::root).toList();
+    }
+
     public enum Status {
         RESOLVED,
         AMBIGUOUS,
         NOT_FOUND
-    }
-
-    public Optional<MetricInfoBo> resolvedMetric() {
-        return status == Status.RESOLVED ? candidates.stream().findFirst() : Optional.empty();
     }
 }

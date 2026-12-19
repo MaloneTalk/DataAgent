@@ -45,7 +45,19 @@ public record AnswerProvenanceVo(
             Integer returnedRows,
             Boolean truncated) {}
 
-    public record MetricUse(String key, String name, String measureExpr, String filters) {}
+    public record MetricUse(
+            String key,
+            String name,
+            String measureExpr,
+            String filters,
+            Integer datasourceId,
+            String rootKey,
+            String definitionHash,
+            String timeField,
+            String resultMultiplier,
+            String stage,
+            String comparison,
+            String callId) {}
 
     public record PythonUse(String callId, String code, String status) {}
 

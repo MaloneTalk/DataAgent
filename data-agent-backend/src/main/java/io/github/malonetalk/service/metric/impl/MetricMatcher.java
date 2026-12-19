@@ -28,8 +28,15 @@ import java.util.stream.Stream;
 final class MetricMatcher {
     private MetricMatcher() {}
 
-    static Matches match(List<MetricInfoBo> metrics, String hint) {
-        String query = MetricAliasUtils.normalize(hint);
+    /** 先收集原始命中，授权前不做整句优先、长词覆盖或歧义判断。 */
+    static List<String> matchingKeys(List<MetricInfoBo> metrics, String hint) {
+        return hits(metrics, MetricAliasUtils.normalize(hint)).stream()
+                .map(hit -> hit.metric().getMetricKey())
+                .distinct()
+                .toList();
+    }
+
+    private static List<Hit> hits(List<MetricInfoBo> metrics, String query) {
         List<Hit> hits = new ArrayList<>();
         for (MetricInfoBo metric : metrics) {
             for (String term : terms(metric)) {
@@ -46,6 +53,12 @@ final class MetricMatcher {
                 }
             }
         }
+        return hits;
+    }
+
+    static Matches match(List<MetricInfoBo> metrics, String hint) {
+        String query = MetricAliasUtils.normalize(hint);
+        var hits = hits(metrics, query);
         List<Hit> exact = hits.stream().filter(hit -> hit.length() == query.length()).toList();
         List<Hit> retained =
                 exact.isEmpty()

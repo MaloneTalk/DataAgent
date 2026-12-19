@@ -18,6 +18,8 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.agent.AgentToolService;
+import io.github.malonetalk.agent.tools.MetricToolArguments;
+import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.interceptor.AgentAuthInterceptor;
@@ -77,17 +79,29 @@ public class AgentToolController {
                         .toList());
     }
 
+    /** 指标过滤必须从原始 JSON 读取小数，避免通用 Map 绑定先舍入成 Double。 */
+    @PostMapping("/tools/" + ToolCallConstants.QUERY_METRICS)
+    public ToolResultVo queryMetrics(
+            @RequestBody(required = false) String input,
+            @RequestHeader(name = "X-Session-Id", required = false) String externalSessionId) {
+        return invoke(
+                ToolCallConstants.QUERY_METRICS,
+                MetricToolArguments.parse(input),
+                externalSessionId);
+    }
+
     @PostMapping("/tools/{name}")
     public ToolResultVo callTool(
             @PathVariable String name,
             @RequestBody(required = false) Map<String, Object> input,
             @RequestHeader(name = "X-Session-Id", required = false) String externalSessionId) {
+        return invoke(name, Optional.ofNullable(input).orElseGet(Map::of), externalSessionId);
+    }
+
+    private ToolResultVo invoke(String name, Map<String, Object> input, String externalSessionId) {
         var call =
                 tools.callTool(
-                        name,
-                        Optional.ofNullable(input).orElseGet(Map::of),
-                        users.checkAndGet(),
-                        Optional.ofNullable(externalSessionId));
+                        name, input, users.checkAndGet(), Optional.ofNullable(externalSessionId));
         return new ToolResultVo(
                 call.result().text(), call.result().metadata(), call.traceId().orElse(null));
     }

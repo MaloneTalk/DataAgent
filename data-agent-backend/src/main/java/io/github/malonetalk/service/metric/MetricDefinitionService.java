@@ -18,20 +18,18 @@
 package io.github.malonetalk.service.metric;
 
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
-import io.github.malonetalk.model.bo.MetricChoiceBo;
 import io.github.malonetalk.model.bo.MetricDependencyGraphBo;
-import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.po.MetricInfoPo;
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 
 /** 指标依赖解析、权限校验与定义有效性检查。 */
 public interface MetricDefinitionService {
 
-    /** 解析指标定义依赖闭包，并按当前用户数据权限检查来源表和字段。 */
-    MetricResolutionBo resolveAuthorized(
+    /** 精确读取并授权指标闭包，未找到返回空，重复或无权访问时拒绝。 */
+    Optional<MetricResolutionBo> findAuthorized(
             Integer datasourceId, String metricKey, UserContextBo user);
 
     /**
@@ -43,12 +41,8 @@ public interface MetricDefinitionService {
     MetricResolutionBo.Batch resolveAuthorizedBatch(
             Integer datasourceId, List<String> metricKeys, DataPermissionScopeBo scope);
 
-    /** 按目录顺序返回来源及依赖可读的指标，跳过失效口径，不生成澄清版本。 */
-    List<MetricInfoBo> readableMetrics(
-            Integer datasourceId, List<String> metricKeys, UserContextBo user);
-
-    /** 按请求顺序返回仍可访问的候选及定义版本，供澄清选择和后续版本校验使用。 */
-    Map<MetricChoiceBo, MetricInfoBo> availableChoices(
+    /** 按请求顺序返回来源及依赖可读的口径，跳过失效定义，不生成澄清版本。 */
+    List<MetricResolutionBo> readableDefinitions(
             Integer datasourceId, List<String> metricKeys, UserContextBo user);
 
     /** 校验传入用户对指标来源表列的权限，返回依赖图及该用户可见的直接使用方；指标不存在时拒绝查询。 */

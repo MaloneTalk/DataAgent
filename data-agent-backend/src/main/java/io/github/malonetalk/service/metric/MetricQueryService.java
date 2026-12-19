@@ -37,7 +37,7 @@ public interface MetricQueryService {
      */
     ToolResultBo catalog(Integer datasourceId, UserContextBo user, int page);
 
-    /** 按明确 key 或自然语言提示检索口径，按当前用户权限筛选推荐和独立候选。明确 key 未命中时不退化为模糊匹配。 */
+    /** 按明确 key 或自然语言提示检索口径，仅在可读候选中判断优先级及歧义。明确 key 未命中时不退化为模糊匹配。 */
     MetricLookupBo lookupCaliber(
             Integer datasourceId,
             Optional<String> metricKey,

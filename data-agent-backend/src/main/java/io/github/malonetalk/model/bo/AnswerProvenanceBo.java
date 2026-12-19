@@ -19,6 +19,7 @@ package io.github.malonetalk.model.bo;
 
 import java.util.List;
 import lombok.Builder;
+import lombok.With;
 
 @Builder
 public record AnswerProvenanceBo(
@@ -43,7 +44,20 @@ public record AnswerProvenanceBo(
             Integer returnedRows,
             Boolean truncated) {}
 
-    public record MetricUse(String key, String name, String measureExpr, String filters) {}
+    /** definitionHash 对应 rootKey 的完整依赖闭包，历史记录新增字段可为空。 */
+    public record MetricUse(
+            String key,
+            String name,
+            String measureExpr,
+            String filters,
+            Integer datasourceId,
+            String rootKey,
+            String definitionHash,
+            String timeField,
+            String resultMultiplier,
+            String stage,
+            String comparison,
+            @With String callId) {}
 
     public record PythonUse(String callId, String code, String status) {}
 
