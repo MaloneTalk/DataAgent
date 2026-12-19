@@ -1,0 +1,3 @@
+- insert:
+    - id: dataagent
+      name: '@malone-talk/data-agent-dsh'
