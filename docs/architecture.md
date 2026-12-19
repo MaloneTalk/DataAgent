@@ -13,6 +13,7 @@ Data Agent 用自然语言查询业务数据库，并将查询结果用于 Pytho
 | 本地结果目录 | 按会话保存 SQL/Python 快照、图表描述和导出附件 |
 | CSV 托管库 | 可选的独立 MySQL 库，用专用写连接导入，用分析连接查询 |
 | CLI / 外部 Skill | 用 PAT 调用只读 REST 工具，由外部 Agent 自行编排 |
+| DSH 插件 | DeepSeek Harness bundle，提供配置页、动态工具/Skill、语义维护审批和快照导出 |
 
 后端根包为 `io.github.malonetalk`，使用 Java 17，默认端口 `8080`。启动和部署见[快速开始](getting-started.md)。
 

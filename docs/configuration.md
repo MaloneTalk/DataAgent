@@ -54,6 +54,8 @@
 | `io.github.malonetalk.clients.min-cli-version` | `1.0.4` | 外部 CLI 最低兼容版本（环境变量 `CLI_MIN_VERSION`）；通过 `User-Agent: data-agent-cli/<version>` 校验，预发布后缀按正式版本比较 |
 | `io.github.malonetalk.clients.min-dsh-version` | `0.9.0` | DSH 插件最低兼容版本（环境变量 `DSH_MIN_VERSION`）；通过 `User-Agent: data-agent-dsh/<version> data-agent-cli/<cliVersion>` 中的 DSH 版本校验，预发布后缀按正式版本比较 |
 
+DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent` 组件配置页维护，或写入 profile 的 `cordis.patch.yml`；说明见 [外部 Agent 接入](external-agent.md#6-使用-deepseek-harnessdsh插件)。
+
 ## 4. 查询数据源
 
 「数据源管理」中配置的是 **Agent 连接并执行 SQL 数据分析的目标数据库**（你的业务库），与后端自身使用的元数据库（MySQL `data_agent`，见上文第 1 节）是两回事：元数据库由环境变量 `DB_URL` 指定，目标数据源在页面或 API 中配置。当前支持：

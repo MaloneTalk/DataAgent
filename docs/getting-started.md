@@ -208,7 +208,7 @@ npm run dev
 
 > 如果回答不准，多半是语义层/指标口径没配好，或数据源尚未接入。参见 [semantic-layer.md](semantic-layer.md) 与 [configuration.md](configuration.md)。
 
-图表的类型、数据限制与常见错误见 [charts.md](charts.md)。需要从外部 Agent 使用数据时，在「API 访问令牌」创建 PAT，再按 [外部接入指南](external-agent.md) 配置 CLI 或直接调用 REST 工具。
+图表的类型、数据限制与常见错误见 [charts.md](charts.md)。需要从外部 Agent 使用数据时，在「API 访问令牌」创建 PAT，再按 [外部接入指南](external-agent.md) 配置 CLI、DeepSeek Harness 插件或直接调用 REST 工具。
 
 分析过程中可点击输入区的「停止」，按钮显示「正在取消」。成功后消息显示「已取消，数据库任务已结束」；若显示「取消未确认」，表示后端未能确认任务已结束，可先查看执行日志。一个会话同一时间只允许一次执行，任务未结束时再次发送会被拒绝。
 

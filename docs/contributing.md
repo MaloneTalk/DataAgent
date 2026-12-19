@@ -9,6 +9,7 @@
 | 后端 | JDK 17、Maven | 在 `data-agent-backend` 执行 `mvn spring-boot:run` |
 | 前端 | Node 22（至少 22.13） | 在 `data-agent-frontend` 执行 `npm ci`、`npm run dev` |
 | CLI | Node 20+ | 在 `data-agent-cli` 执行 `npm ci`、`npm run build` |
+| DSH 插件 | Node 24+ | 在 `data-agent-dsh` 执行 `npm ci`、`npm run build` |
 
 首次启动需要初始化元数据库和管理员密码，启动后在前端「模型配置」页面维护模型接入点与模型配置，见[快速开始](getting-started.md)。后端从模块目录启动时，仓库 Skill 路径需设为 `../skills`；Python 工具需要 `python3`、pandas、numpy、scipy。
 
@@ -37,6 +38,17 @@ npm run build
 
 CLI 只在修改该模块时检查。它有独立的锁文件与发布流程，命令以 `package.json` 和 `.github/workflows/cli.yml` 为准。
 
+DSH 插件（`data-agent-dsh`）同样使用独立锁文件和发布流程，本地在 `data-agent-dsh` 执行：
+
+```bash
+npm ci
+npm run lint:check
+npm run format:check
+npm run build
+```
+
+`npm run build` 会编译 Host/Client TypeScript 并生成 `lib/client.js`；命令以 `data-agent-dsh/package.json` 和 `.github/workflows/dsh.yml`、`dsh-publish.yml` 为准。
+
 ## CI 对照
 
 | 工作流 | 环境 | 检查 |
@@ -44,6 +56,7 @@ CLI 只在修改该模块时检查。它有独立的锁文件与发布流程，�
 | `backend.yml` | JDK 17 | `mvn verify`：编译、测试、Checkstyle、Spotless |
 | `frontend.yml` | Node 22 | 安装锁定依赖、ESLint、Prettier、类型检查与构建 |
 | `cli.yml` | Node 20 | 安装锁定依赖、ESLint、Prettier、构建与测试 |
+| `dsh.yml` | Node 24 | 安装锁定依赖、ESLint、Prettier、构建与类型检查 |
 
 这些工作流在面向 `main` 的 PR 和推送时触发。本地运行同一组命令，不等于已触发 GitHub Actions。
 
@@ -58,6 +71,8 @@ Docker 镜像构建不替代 CI：后端镜像跳过测试，前端镜像直接�
 5. PR 说明具体问题、改后行为和验证结果。推送、合并或发布按用户要求进行。
 
 `data-agent-cli` 合并到主仓库 `main` 会触发 dev 包发布，非必要不修改。需要发布时按 `1.x.y` 递增版本并同步锁文件；规则见 [AGENTS.md](../AGENTS.md)。
+
+DSH 插件遵循同样的 dev/release 发布流程：`data-agent-dsh/**` 合并 main 后由 `dsh-publish.yml` 发布 dev 包，预发布版本改为干净 `X.Y.Z` 时经 `cli-release` 环境审批后发布正式版；`dsh-release-notice.yml` 会在 PR 中校验版本是否已存在，并要求正式版依赖的 `@malone-talk/data-agent-cli` 是已发布的干净版本（非 `latest` 时给出警告）。
 
 后端 `data-agent-backend/pom.xml` 和前端 `data-agent-frontend/package.json` 的版本独立管理：合并到 `main` 发布 dev 镜像，预发布版本改为干净的 `X.Y.Z` 时经 `image-release` 环境审批后发布 release 镜像并更新 `latest`。PR 中会自动评论提醒即将发布的正式版镜像；版本已存在于 ghcr.io 时检查失败。发布后需再提交下一个预发布版本。SQL 初始化镜像跟随后端版本发布。
 

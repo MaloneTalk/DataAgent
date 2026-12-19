@@ -196,6 +196,17 @@ npm run build
 npm test
 ```
 
+开发版（版本包含预发布后缀）支持 `--user-agent <value>` 覆盖请求头，用于调试服务端按客户端返回不同内容。例如模拟 DSH：
+
+```bash
+data-agent-cli tools list --json \
+  --user-agent "data-agent-dsh/0.9.0 data-agent-cli/1.0.4-dev"
+data-agent-cli skill \
+  --user-agent "data-agent-dsh/0.9.0 data-agent-cli/1.0.4-dev"
+```
+
+模拟 DSH 时 `skill` 只输出服务端返回的 DSH 指南，不拼接 CLI 本地说明；正式版本不提供该调试参数。
+
 ## 指标精确查询与澄清
 
 已知稳定 key 时调用 `get_metric_caliber`，输入例如 `{"datasource_id":1,"metric_key":"paid_sales"}`；未知时用 `hint` 搜索名称或别名。检查返回元数据 `lookupStatus`，只有 `RESOLVED` 才能使用完整口径。
