@@ -32,10 +32,6 @@ import { PLUGIN_VERSION } from './version.js';
 const TRACE_IDLE_MS = 30 * 60 * 1000;
 const MAX_TRACE_ENTRIES = 1024;
 
-interface ClientOptionsWithUserAgent extends DataAgentClientOptions {
-  readonly userAgent: string;
-}
-
 interface TraceEntry {
   readonly traceId: string;
   readonly lastUsedAt: number;
@@ -134,7 +130,7 @@ export class DataAgentService {
     });
   }
 
-  private baseClientOptions(): ClientOptionsWithUserAgent {
+  private baseClientOptions(): DataAgentClientOptions {
     const token = this.config.token;
     if (!token) {
       throw new DataAgentError(

@@ -20,10 +20,8 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools';
 import type { AgentToolVo, CliOperationVo } from '@malone-talk/data-agent-cli';
 import { DataAgentService } from './service.js';
 import {
-  ASK_USER_QUESTION_TOOL,
   EXPORT_RESULT_TOOL,
   RAW_TOOL_RESULT_OUTPUT,
-  TOOL_PREFIX,
   toAnyResultValue,
   toResultValue,
 } from './tool-output.js';
@@ -31,53 +29,36 @@ import {
 export interface DynamicToolSet {
   readonly tools: ToolDefinition[];
   readonly writeOperations: ReadonlyMap<string, string>;
-  readonly rewriteText: (text: string) => string;
+  readonly maintenanceOperations: readonly { readonly name: string; readonly readOnly: boolean }[];
 }
-
-type QueryCatalogItem = AgentToolVo & { readonly clientName?: string };
-type OperationCatalogItem = CliOperationVo & { readonly clientName?: string };
 
 export function createDynamicTools(
   service: DataAgentService,
-  queryCatalog: readonly QueryCatalogItem[],
-  maintenanceCatalog: readonly OperationCatalogItem[],
+  queryCatalog: readonly AgentToolVo[],
+  maintenanceCatalog: readonly CliOperationVo[],
 ): DynamicToolSet {
   const usedNames = new Set<string>([EXPORT_RESULT_TOOL]);
-  const replacements = new Map<string, string>([
-    ['data-agent-cli export-result', EXPORT_RESULT_TOOL],
-    ['ask_user', ASK_USER_QUESTION_TOOL],
-    ['工具参数统一通过 --input 传 JSON', '工具参数按各工具 JSON Schema 传入'],
-    ['沿用同一 --session-id', '沿用同一会话'],
-  ]);
 
   const queryEntries = [...queryCatalog]
     .sort((left, right) => left.name.localeCompare(right.name))
-    .map(remote => {
-      const name = uniqueName(
-        remote.clientName ?? `${TOOL_PREFIX}${sanitizeName(remote.name)}`,
-        usedNames,
-      );
-      replacements.set(remote.name, name);
-      return { remote, name };
-    });
+    .map(remote => ({
+      remote,
+      name: uniqueName(remote.clientName ?? remote.name, usedNames),
+    }));
 
   const maintenanceEntries = [...maintenanceCatalog]
     .sort((left, right) => left.name.localeCompare(right.name))
-    .map(operation => {
-      const name = uniqueName(
-        operation.clientName ?? `${TOOL_PREFIX}maintenance_${sanitizeName(operation.name)}`,
-        usedNames,
-      );
-      replacements.set(operation.name, name);
-      return { operation, name };
-    });
+    .map(operation => ({
+      operation,
+      name: uniqueName(operation.clientName ?? operation.name, usedNames),
+    }));
 
-  const rewriteDescription = createDescriptionRewriter(replacements);
   const tools: ToolDefinition[] = [];
   const writeOperations = new Map<string, string>();
+  const maintenanceOperations: { name: string; readOnly: boolean }[] = [];
 
   for (const { remote, name } of queryEntries) {
-    tools.push(createRemoteTool(service, name, rewriteDescription(remote.description), remote));
+    tools.push(createRemoteTool(service, name, remote));
   }
 
   for (const { operation, name } of maintenanceEntries) {
@@ -88,7 +69,7 @@ export function createDynamicTools(
     descriptionParts.push(operation.readOnly ? '只读操作。' : '写操作：执行前需要用户审批。');
     tools.push({
       name,
-      description: rewriteDescription(descriptionParts.filter(Boolean).join('\n\n')),
+      description: descriptionParts.filter(Boolean).join('\n\n'),
       parameters: operation.parameters,
       host: 'independent',
       output: RAW_TOOL_RESULT_OUTPUT,
@@ -98,23 +79,23 @@ export function createDynamicTools(
         );
       },
     });
+    maintenanceOperations.push({ name, readOnly: operation.readOnly });
     if (!operation.readOnly) {
       writeOperations.set(name, operation.name);
     }
   }
 
-  return { tools, writeOperations, rewriteText: rewriteDescription };
+  return { tools, writeOperations, maintenanceOperations };
 }
 
 function createRemoteTool(
   service: DataAgentService,
   name: string,
-  description: string,
-  remote: QueryCatalogItem,
+  remote: AgentToolVo,
 ): ToolDefinition {
   return {
     name,
-    description,
+    description: remote.description,
     parameters: remote.parameters,
     host: 'independent',
     output: RAW_TOOL_RESULT_OUTPUT,
@@ -131,11 +112,6 @@ function ensureObjectInput(args: unknown): Record<string, unknown> {
   return args;
 }
 
-function sanitizeName(name: string): string {
-  const sanitized = name.replace(/[^A-Za-z0-9_-]/g, '_').replace(/^_+|_+$/g, '');
-  return sanitized || 'tool';
-}
-
 function uniqueName(base: string, usedNames: Set<string>): string {
   if (!usedNames.has(base)) {
     usedNames.add(base);
@@ -148,25 +124,4 @@ function uniqueName(base: string, usedNames: Set<string>): string {
   const name = `${base}_${index}`;
   usedNames.add(name);
   return name;
-}
-
-function createDescriptionRewriter(
-  replacements: ReadonlyMap<string, string>,
-): (description: string) => string {
-  const patterns = [...replacements.entries()]
-    .filter(([from, to]) => from !== to)
-    .sort(([left], [right]) => right.length - left.length)
-    .map(([from, to]) => ({
-      pattern: new RegExp(`(?<![A-Za-z0-9_])${escapeRegExp(from)}(?![A-Za-z0-9_])`, 'g'),
-      replacement: to,
-    }));
-  return description =>
-    patterns.reduce(
-      (current, { pattern, replacement }) => current.replace(pattern, replacement),
-      description,
-    );
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

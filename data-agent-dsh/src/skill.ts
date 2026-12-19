@@ -20,21 +20,18 @@ import { TOOL_PREFIX } from './tool-output.js';
 
 export interface DataAgentSkillOptions {
   readonly serverGuide: string;
-  readonly rewriteText: (text: string) => string;
   readonly maintenanceOperations: readonly { readonly name: string; readonly readOnly: boolean }[];
 }
 
 export function createDataAgentSkill(options: DataAgentSkillOptions): SkillRegistration {
-  const rewritten = options
-    .rewriteText(convertCliBlocks(options.serverGuide, options.rewriteText))
-    .trim();
+  const serverGuide = options.serverGuide.trim();
   const maintenance = maintenanceSection(options);
   const content = [
     '# DataAgent 问数指南',
     '',
     `你是数据分析 Agent。使用 ${TOOL_PREFIX}* 工具完成 DataAgent 数据查询；工具调用自动沿用当前会话，无需传递 session id；参数按各工具 JSON Schema 传入。`,
     '',
-    rewritten,
+    serverGuide,
     maintenance,
   ]
     .filter(part => part.length > 0)
@@ -48,30 +45,14 @@ export function createDataAgentSkill(options: DataAgentSkillOptions): SkillRegis
   };
 }
 
-function convertCliBlocks(guide: string, rewriteText: (text: string) => string): string {
-  return guide
-    .replace(/~~~bash\s*\n([\s\S]*?)~~~/g, (_match, block: string) => {
-      const tools: string[] = [];
-      for (const match of block.matchAll(/data-agent-cli\s+tools\s+call\s+([A-Za-z0-9_.-]+)/g)) {
-        const name = rewriteText(match[1]);
-        if (!tools.includes(name)) {
-          tools.push(name);
-        }
-      }
-      return tools.map(tool => `- 工具：\`${tool}\``).join('\n');
-    })
-    .replace(/\n{3,}/g, '\n\n');
-}
-
 function maintenanceSection(options: DataAgentSkillOptions): string {
   if (options.maintenanceOperations.length === 0) {
     return '';
   }
   const lines = options.maintenanceOperations
     .map(operation => {
-      const name = options.rewriteText(operation.name);
       const mode = operation.readOnly ? '只读' : '写操作，执行前需用户确认';
-      return `- \`${name}\`（${mode}）`;
+      return `- \`${operation.name}\`（${mode}）`;
     })
     .join('\n');
   return `## 语义层维护\n\n可用维护工具：\n\n${lines}`;

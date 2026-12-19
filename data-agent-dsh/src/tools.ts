@@ -16,7 +16,7 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis';
-import { ToolArgsError, defineTool } from '@deepseek-ai/dsh-tools';
+import { ToolContextUnavailableError, defineTool } from '@deepseek-ai/dsh-tools';
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools';
 import type {} from '@deepseek-ai/dsh-fs';
 import type {} from '@deepseek-ai/dsh-working-directory';
@@ -67,7 +67,9 @@ export function createStaticTools(ctx: Context, service: DataAgentService): Tool
       async execute(args, exec) {
         const agent = exec.agent;
         if (!agent) {
-          throw new ToolArgsError(['dataagent_export_result requires an active Agent session']);
+          throw new ToolContextUnavailableError(
+            'dataagent_export_result requires an active Agent session.',
+          );
         }
         const cwd = ctx.workingDirectory.get(agent.session);
         const target = await ctx.fs.resolve(args.output_path, { cwd, signal: exec.signal });

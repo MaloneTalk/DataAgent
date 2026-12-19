@@ -39,7 +39,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     loadMaintenanceOperations(ctx, service),
     service.skill(),
   ]);
-  const { tools, writeOperations, rewriteText } = createDynamicTools(
+  const { tools, writeOperations, maintenanceOperations } = createDynamicTools(
     service,
     queryCatalog,
     maintenanceCatalog,
@@ -66,11 +66,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   ctx.skills.register(
     createDataAgentSkill({
       serverGuide,
-      rewriteText,
-      maintenanceOperations: maintenanceCatalog.map(operation => ({
-        name: operation.name,
-        readOnly: operation.readOnly,
-      })),
+      maintenanceOperations,
     }),
   );
 }

@@ -21,7 +21,6 @@ import type { ToolResultVo } from '@malone-talk/data-agent-cli';
 import { DataAgentError } from './errors.js';
 
 export const TOOL_PREFIX = 'dataagent_';
-export const ASK_USER_QUESTION_TOOL = 'ask_user_question';
 export const EXPORT_RESULT_TOOL = `${TOOL_PREFIX}export_result`;
 
 export interface ToolResultValue {
@@ -29,19 +28,6 @@ export interface ToolResultValue {
   readonly metadata: JsonValue;
   readonly traceId: string | null;
 }
-
-export const TOOL_RESULT_OUTPUT = {
-  schema: {
-    type: 'object',
-    additionalProperties: false,
-    properties: {
-      text: { type: 'string' },
-      metadata: { type: 'json' },
-      traceId: { oneOf: [{ type: 'string' }, { type: 'null' }] },
-    },
-  },
-  render: (_args: unknown, value: ToolResultValue) => [{ type: 'text' as const, text: value.text }],
-} as const;
 
 export const RAW_TOOL_RESULT_OUTPUT: ToolOutputDefinition = {
   schema: {
