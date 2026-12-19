@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.agent.tools.impls;
+package io.github.malonetalk.service.cli.impl;
 
 import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.annotation.CliTool;
