@@ -1,6 +1,6 @@
 {
   "name": "@malone-talk/data-agent-dsh",
-  "version": "0.9.0",
+  "version": "0.9.1-dev",
   "description": "DeepSeek Harness plugin for querying DataAgent datasources, semantic metadata, and preview results.",
   "type": "module",
   "main": "./dist/index.js",
