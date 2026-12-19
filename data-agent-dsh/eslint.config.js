@@ -92,7 +92,7 @@ const licenseHeaderPlugin = {
 
 export default tseslint.config(
   {
-    ignores: ['node_modules/**', 'dist/**', 'coverage/**', '*.tsbuildinfo'],
+    ignores: ['node_modules/**', 'dist/**', 'lib/**', 'coverage/**', '*.tsbuildinfo'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

@@ -25,7 +25,7 @@ import type {
 } from '@malone-talk/data-agent-cli';
 import { ToolContextUnavailableError } from '@deepseek-ai/dsh-tools';
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools';
-import type { ResolvedConfig } from './config.js';
+import { normalizeBaseUrl, resolveConfig, type Config } from './config.js';
 import { DataAgentError } from './errors.js';
 import { PLUGIN_VERSION } from './version.js';
 
@@ -40,7 +40,7 @@ interface TraceEntry {
 export class DataAgentService {
   private readonly traces = new Map<string, TraceEntry>();
 
-  constructor(private readonly config: ResolvedConfig) {}
+  constructor(private readonly config: Config) {}
 
   async listTools(signal?: AbortSignal): Promise<AgentToolVo[]> {
     try {
@@ -131,17 +131,17 @@ export class DataAgentService {
   }
 
   private baseClientOptions(): DataAgentClientOptions {
-    const token = this.config.token;
-    if (!token) {
+    const resolved = resolveConfig(this.config);
+    if (!resolved.token) {
       throw new DataAgentError(
         'DataAgent personal access token is not configured. Set the plugin config token or DATAAGENT_TOKEN.',
         'DATAAGENT_AUTH_REQUIRED',
       );
     }
     return {
-      baseUrl: this.config.baseUrl,
-      token,
-      timeoutMs: this.config.timeoutMs,
+      baseUrl: normalizeBaseUrl(resolved.baseUrl),
+      token: resolved.token,
+      timeoutMs: resolved.timeoutMs,
       version: VERSION,
       userAgent: `data-agent-dsh/${PLUGIN_VERSION} data-agent-cli/${VERSION}`,
       traceProvider: sessionKey => this.trace(sessionKey),

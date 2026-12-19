@@ -16,9 +16,10 @@
  */
 
 import { CliError, ExitCode } from '@malone-talk/data-agent-cli';
-import type { CliOperationVo } from '@malone-talk/data-agent-cli';
+import type { AgentToolVo, CliOperationVo } from '@malone-talk/data-agent-cli';
 import type { Context } from '@deepseek-ai/cordis';
-import { resolveConfig, type Config } from './config.js';
+import type {} from '@deepseek-ai/cordis-plugin-loader';
+import type { Config } from './config.js';
 import { createDynamicTools } from './dynamic-tools.js';
 import { DataAgentError } from './errors.js';
 import { DataAgentService } from './service.js';
@@ -33,42 +34,122 @@ export const name = 'data-agent';
 export const inject = ['tools', 'skills', 'fs', 'workingDirectory'];
 
 export async function apply(ctx: Context, config: Config): Promise<void> {
-  const service = new DataAgentService(resolveConfig(config));
-  const queryCatalog = await service.listTools();
-  const [maintenanceCatalog, serverGuide] = await Promise.all([
-    loadMaintenanceOperations(ctx, service),
-    service.skill(),
-  ]);
-  const { tools, writeOperations, maintenanceOperations } = createDynamicTools(
-    service,
-    queryCatalog,
-    maintenanceCatalog,
-  );
-  const staticTools = createStaticTools(ctx, service);
+  const service = new DataAgentService(config);
+  const writeOperations = new Map<string, string>();
+  let disposeDynamicCatalog: (() => void) | undefined;
 
-  for (const tool of [...staticTools, ...tools]) {
+  const clearCatalog = (): void => {
+    disposeDynamicCatalog?.();
+    disposeDynamicCatalog = undefined;
+    writeOperations.clear();
+  };
+
+  ctx.effect(() => () => clearCatalog(), 'data-agent: catalog cleanup');
+
+  ctx.on('tools/pre-execute', async (exec, next) => {
+    const operationName = writeOperations.get(exec.name);
+    if (operationName) {
+      return {
+        kind: 'ask',
+        reason: `DataAgent semantic maintenance operation "${operationName}" modifies data and requires approval.`,
+      };
+    }
+    return next();
+  });
+
+  const staticTools = createStaticTools(ctx, service);
+  for (const tool of staticTools) {
     ctx.tools.register(tool);
   }
 
-  if (writeOperations.size > 0) {
-    ctx.on('tools/pre-execute', async (exec, next) => {
-      const operationName = writeOperations.get(exec.name);
-      if (operationName) {
-        return {
-          kind: 'ask',
-          reason: `DataAgent semantic maintenance operation "${operationName}" modifies data and requires approval.`,
-        };
-      }
-      return next();
-    });
+  let refreshing = false;
+  let refreshAgain = false;
+  const refreshCatalog = async (): Promise<void> => {
+    if (refreshing) {
+      refreshAgain = true;
+      return;
+    }
+    refreshing = true;
+    try {
+      do {
+        refreshAgain = false;
+        await discoverCatalog(
+          service,
+          ctx,
+          writeOperations,
+          dispose => {
+            disposeDynamicCatalog = dispose;
+          },
+          clearCatalog,
+        );
+      } while (refreshAgain);
+    } finally {
+      refreshing = false;
+    }
+  };
+
+  ctx.on('loader/volatile-update', () => {
+    void refreshCatalog();
+  });
+
+  await refreshCatalog();
+}
+
+async function discoverCatalog(
+  service: DataAgentService,
+  ctx: Context,
+  writeOperations: Map<string, string>,
+  setDispose: (dispose: (() => void) | undefined) => void,
+  clearCatalog: () => void,
+): Promise<void> {
+  let queryCatalog: AgentToolVo[];
+  try {
+    queryCatalog = await service.listTools();
+  } catch (error) {
+    clearCatalog();
+    logUnavailable(ctx, error);
+    return;
   }
 
-  ctx.skills.register(
-    createDataAgentSkill({
-      serverGuide,
-      maintenanceOperations,
+  const [maintenanceCatalog, serverGuide] = await Promise.all([
+    loadMaintenanceOperations(ctx, service).catch(error => {
+      logUnavailable(ctx, error);
+      return [];
     }),
-  );
+    service.skill().catch(error => {
+      logUnavailable(ctx, error);
+      return '';
+    }),
+  ]);
+  const {
+    tools,
+    writeOperations: nextWriteOperations,
+    maintenanceOperations,
+  } = createDynamicTools(service, queryCatalog, maintenanceCatalog);
+
+  clearCatalog();
+  const disposers: (() => void)[] = [];
+  for (const tool of tools) {
+    disposers.push(ctx.tools.register(tool));
+  }
+  if (serverGuide) {
+    disposers.push(
+      ctx.skills.register(
+        createDataAgentSkill({
+          serverGuide,
+          maintenanceOperations,
+        }),
+      ),
+    );
+  }
+  for (const [name, operation] of nextWriteOperations) {
+    writeOperations.set(name, operation);
+  }
+  setDispose(() => {
+    for (const dispose of disposers.reverse()) {
+      dispose();
+    }
+  });
 }
 
 async function loadMaintenanceOperations(
@@ -90,4 +171,11 @@ async function loadMaintenanceOperations(
     }
     throw error;
   }
+}
+
+function logUnavailable(ctx: Context, error: unknown): void {
+  const message = error instanceof Error ? error.message : String(error);
+  ctx
+    .logger('data-agent')
+    .warn(`DataAgent plugin is not available; configure it in the plugin page: ${message}`);
 }

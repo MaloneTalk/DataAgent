@@ -12,7 +12,9 @@ dsh plugin --profile web add @malone-talk/data-agent-dsh
 
 ## 配置
 
-插件 row 的 id 为 `dataagent`。在 profile 的 `cordis.patch.yml` 中覆盖配置：
+在 DSH Web 的 **插件** 页面打开 `@malone-talk/data-agent-dsh`，在组件 `dataagent` 的配置页中填写服务地址、PAT 和超时时间并保存即可；配置会写入 profile 并热重载插件。未配置或服务暂不可用时插件保持已加载状态，配置保存后自动发现工具。
+
+也可以直接在 profile 的 `cordis.patch.yml` 中覆盖配置：
 
 ```yaml
 - id: dataagent

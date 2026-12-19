@@ -15,26 +15,30 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+import type { Volatile } from '@deepseek-ai/cordis';
 import Schema from '@deepseek-ai/schemastery';
 import { DataAgentError } from './errors.js';
 
 export interface Config {
-  baseUrl: string;
-  token?: string;
-  timeoutMs: number;
+  baseUrl: Volatile<string>;
+  token: Volatile<string | undefined>;
+  timeoutMs: Volatile<number>;
 }
 
 export const Config = Schema.object({
   baseUrl: Schema.string()
     .default('http://localhost:8080')
-    .description('DataAgent server base URL.'),
+    .description('DataAgent server base URL.')
+    .volatile(),
   token: Schema.string()
     .role('secret')
-    .description('DataAgent personal access token. Falls back to DATAAGENT_TOKEN.'),
+    .description('DataAgent personal access token. Falls back to DATAAGENT_TOKEN.')
+    .volatile(),
   timeoutMs: Schema.number()
     .min(1000)
     .default(60000)
-    .description('DataAgent request timeout in milliseconds.'),
+    .description('DataAgent request timeout in milliseconds.')
+    .volatile(),
 });
 
 export interface ResolvedConfig {
@@ -45,13 +49,13 @@ export interface ResolvedConfig {
 
 export function resolveConfig(config: Config): ResolvedConfig {
   return {
-    baseUrl: normalizeBaseUrl(config.baseUrl),
-    token: (config.token ?? process.env.DATAAGENT_TOKEN)?.trim() || undefined,
-    timeoutMs: config.timeoutMs,
+    baseUrl: config.baseUrl.get().trim(),
+    token: (config.token.get() ?? process.env.DATAAGENT_TOKEN)?.trim() || undefined,
+    timeoutMs: config.timeoutMs.get(),
   };
 }
 
-function normalizeBaseUrl(value: string): string {
+export function normalizeBaseUrl(value: string): string {
   let url: URL;
   try {
     url = new URL(value.trim());
