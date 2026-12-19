@@ -9,7 +9,7 @@ Data Agent 支持外部 Agent 通过 PAT 调用只读问数工具和语义层维
 | 个人访问令牌（PAT） | 用户自助创建、查看、吊销长期 Token；数据库只保存哈希和位掩码能力范围（1 问数、2 语义层维护） |
 | `access:pat:manage` 权限 | 控制个人设置中的 PAT 管理页面和接口 |
 | `/agent/**` REST 接口 | 校验 `User-Agent` 客户端版本并使用 PAT 鉴权，与 `/api/**` 的 JWT 会话完全隔离 |
-| `/public/agent/**` 只读接口 | 无需 PAT，提供问数/维护指南、最低 CLI 版本与能力列表 |
+| `/agent/public/**` 只读接口 | 无需 PAT，提供问数/维护指南、最低 CLI 版本与能力列表 |
 | 工具 REST 暴露 | 通过 `@CliTool` 把指定 `@Tool` 方法暴露为只读问数 REST 工具 |
 | 语义维护动态暴露 | 通过 `@CliOperation` 把 Controller 维护接口暴露到独立的 `/agent/maintenance/**` 通道 |
 | `data-agent-cli` | npm CLI，负责登录、工具发现、工具调用、session 和 trace |
@@ -52,7 +52,7 @@ confirm_metric_choice
 | `AgentToolController` | 提供 `/agent/health`、`/agent/tools`、`/agent/tools/{name}` |
 | `AgentMaintenanceController` | 提供 `/agent/maintenance/operations` 动态发现和调用维护操作 |
 | `AgentResultExportController` | 提供 `/agent/results/{resultId}/export`，按现有快照返回 CSV 流 |
-| `AgentPublicController` | 提供无需 PAT 的 `/public/agent/skill` 和 `/public/agent/meta` |
+| `AgentPublicController` | 提供无需 PAT 的 `/agent/public/skill` 和 `/agent/public/meta` |
 | `DataAgentTool.cliToolMethods()` + `@CliTool` | 声明暴露为 REST 工具的方法；可同时标注 `@Tool`，或用 `@CliTool(name = ..., description = ...)` 独立声明仅外部可见工具 |
 | `AgentToolInvoker` | 通过 Spring 代理调用工具，保留方法级权限切面，返回 `ToolResultBo` |
 | `CliOperationRegistry` | 扫描 `@CliOperation` 方法，绑定 JSON 输入并通过 Spring 代理调用 Controller，保留 `@RequirePermission` 等切面 |
@@ -171,18 +171,18 @@ curl -X POST http://localhost:8080/agent/tools/get_tables \
   -d '{"datasource_id":1,"domains":["sales"]}'
 ```
 
-公开只读接口不需要 PAT；`/public/agent/skill` 仍会校验 `User-Agent` 客户端版本，`/public/agent/meta` 不做版本校验：
+公开只读接口不需要 PAT；`/agent/public/skill` 仍会校验 `User-Agent` 客户端版本，`/agent/public/meta` 不做版本校验：
 
 ```bash
-curl -H "User-Agent: data-agent-cli/1.0.4" http://localhost:8080/public/agent/skill
-curl http://localhost:8080/public/agent/meta
+curl -H "User-Agent: data-agent-cli/1.0.4" http://localhost:8080/agent/public/skill
+curl http://localhost:8080/agent/public/meta
 ```
 
-`GET /public/agent/skill` 的 `data.content` 是后端内置的问数工具工作流与参数说明片段；`GET /public/agent/meta` 的 `data.minVersion` 是当前最低 CLI 版本，`data.minDshVersion` 是当前最低 DSH 插件版本，`data.features` 是当前服务端支持的 CLI 能力列表（例如 `resultExport`、`semanticMaintenance`）。`data-agent-cli skill` 需要本地已登录（或设置 `DATAAGENT_TOKEN`），否则提示 Agent 向用户询问 Base URL 和 PAT 并代为执行 `auth login --base-url <url> --token <pat>`；登录后会把 CLI 本地固定的认证、工具发现、session 与输出约定和该服务端片段拼接输出。服务端不可用时 CLI 仍会输出本地部分，并追加服务不可用提示及排查建议。
+`GET /agent/public/skill` 的 `data.content` 是后端内置的问数工具工作流与参数说明片段；`GET /agent/public/meta` 的 `data.minVersion` 是当前最低 CLI 版本，`data.minDshVersion` 是当前最低 DSH 插件版本，`data.features` 是当前服务端支持的 CLI 能力列表（例如 `resultExport`、`semanticMaintenance`）。`data-agent-cli skill` 需要本地已登录（或设置 `DATAAGENT_TOKEN`），否则提示 Agent 向用户询问 Base URL 和 PAT 并代为执行 `auth login --base-url <url> --token <pat>`；登录后会把 CLI 本地固定的认证、工具发现、session 与输出约定和该服务端片段拼接输出。服务端不可用时 CLI 仍会输出本地部分，并追加服务不可用提示及排查建议。
 
-客户端展示适配通过标准 `User-Agent` 的 product token 识别，不新增查询参数：包含 `data-agent-dsh/<version>` 时按 DSH 处理，`/public/agent/skill` 返回不含 CLI 命令的原生工具指南，`/agent/tools` 与 `/agent/maintenance/operations`（含 `/{name}`）按 DSH 命名约定返回 `clientName`（例如 `dataagent_preview_data`、`dataagent_confirm_metric_choice`、`dataagent_maintenance_datasource_create`）并改写描述中的工具引用；不含 DSH token 时按 CLI 处理。`name` 仍是服务端调用标识，调用 `/agent/tools/{name}` 和 `/agent/maintenance/operations/{name}` 时继续使用 `name`。以上响应的 `Vary` 头为 `User-Agent`。
+客户端展示适配通过标准 `User-Agent` 的 product token 识别，不新增查询参数：包含 `data-agent-dsh/<version>` 时按 DSH 处理，`/agent/public/skill` 返回不含 CLI 命令的原生工具指南，`/agent/tools` 与 `/agent/maintenance/operations`（含 `/{name}`）按 DSH 命名约定返回 `clientName`（例如 `dataagent_preview_data`、`dataagent_confirm_metric_choice`、`dataagent_maintenance_datasource_create`）并改写描述中的工具引用；不含 DSH token 时按 CLI 处理。`name` 仍是服务端调用标识，调用 `/agent/tools/{name}` 和 `/agent/maintenance/operations/{name}` 时继续使用 `name`。以上响应的 `Vary` 头为 `User-Agent`。
 
-DSH 请求必须同时提供 `data-agent-dsh/<pluginVersion>` 和 `data-agent-cli/<cliVersion>` 两个 product token，分别校验 DSH 插件最低版本（默认 `0.9.0`）和 CLI 协议最低版本（默认 `1.0.4`）；缺少或不可解析的版本返回 `400 CLIENT_VERSION_INVALID`，任一版本低于最低要求返回 `426 CLIENT_VERSION_UNSUPPORTED`。`/agent/**` 与 `/public/agent/skill` 都执行该版本校验。
+DSH 请求必须同时提供 `data-agent-dsh/<pluginVersion>` 和 `data-agent-cli/<cliVersion>` 两个 product token，分别校验 DSH 插件最低版本（默认 `0.9.0`）和 CLI 协议最低版本（默认 `1.0.4`）；缺少或不可解析的版本返回 `400 CLIENT_VERSION_INVALID`，任一版本低于最低要求返回 `426 CLIENT_VERSION_UNSUPPORTED`。`/agent/**` 与 `/agent/public/skill` 都执行该版本校验。
 
 导出已有快照时，直接 REST 调用为：
 
@@ -194,7 +194,7 @@ curl -H "Authorization: Bearer ${DATAAGENT_TOKEN}" \
   -o result.csv
 ```
 
-该接口只读取已有 `result_id` 快照，不接收 SQL、不重新查询数据库；要求结果属于当前用户和 `X-Session-Id`、当前来源权限仍有效、具备 `asset:export:create` 权限且 `truncated=false`。CLI 在旧服务端上遇到导出接口 404 时会结合 `/public/agent/meta` 的 `features` 判断是否支持 `resultExport`，缺失能力时提示升级服务端。
+该接口只读取已有 `result_id` 快照，不接收 SQL、不重新查询数据库；要求结果属于当前用户和 `X-Session-Id`、当前来源权限仍有效、具备 `asset:export:create` 权限且 `truncated=false`。CLI 在旧服务端上遇到导出接口 404 时会结合 `/agent/public/meta` 的 `features` 判断是否支持 `resultExport`，缺失能力时提示升级服务端。
 
 接口返回统一 JSON 外层，工具调用的 `data` 包含 `text`、`metadata` 和 `traceId`。CLI/DSH 版本校验失败、PAT 鉴权失败、请求 JSON 无法解析等进入工具服务前的错误使用对应 HTTP 状态，响应包含数字 `code`、业务 `errorCode`、失败原因 `message` 和恢复建议 `hint`，并保留 `data` 字段。`/agent/health`、`/agent/tools` 的失败也使用这一 HTTP 错误结构。
 
@@ -348,8 +348,8 @@ Base URL 的解析顺序为 `--base-url` > 配置文件 > `DATAAGENT_BASE_URL` >
 
 ## 9. 安全与边界
 
-- PAT 只能访问 `/agent/**`，不能访问 `/api/**` 用户接口；`/public/agent/**` 仅提供公开指南、最低版本与能力列表。
-- 所有 `/agent/**` 和 `/public/agent/skill` 请求必须通过 `User-Agent` 提供合法的客户端版本；客户端低于后端最低版本时会被拒绝并提示升级。
+- PAT 只能访问需要鉴权的 `/agent/**` 接口，不能访问 `/api/**` 用户接口；`/agent/public/**` 不校验 PAT，仅提供公开指南、最低版本与能力列表。
+- 所有 `/agent/**` 和 `/agent/public/skill` 请求必须通过 `User-Agent` 提供合法的客户端版本；客户端低于后端最低版本时会被拒绝并提示升级。
 - 工具内部仍会重新检查功能权限、数据源权限、表白名单和隐藏列。
 - CLI 不保存明文 Token 到日志或错误信息。
 - 配置文件以 0600 权限创建；Windows 的权限语义不同，应通过用户目录的访问控制保护本地配置。

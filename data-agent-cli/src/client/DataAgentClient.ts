@@ -113,11 +113,11 @@ export class DataAgentClient {
   }
 
   skill(signal?: AbortSignal): Promise<CliSkillVo> {
-    return this.request<CliSkillVo>('GET', '/public/agent/skill', undefined, signal);
+    return this.request<CliSkillVo>('GET', '/agent/public/skill', undefined, signal);
   }
 
   meta(signal?: AbortSignal): Promise<CliMetaVo> {
-    return this.request<CliMetaVo>('GET', '/public/agent/meta', undefined, signal);
+    return this.request<CliMetaVo>('GET', '/agent/public/meta', undefined, signal);
   }
 
   listTools(signal?: AbortSignal): Promise<AgentToolVo[]> {

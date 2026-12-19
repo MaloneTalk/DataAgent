@@ -40,7 +40,7 @@ dsh plugin --profile web add @malone-talk/data-agent-dsh
   - `dataagent_export_result`：按 `result_id` 导出当前会话未截断快照为 CSV 并写入工作区文件。
 - 服务端旧版本描述中引用的工具名仍会通过本地兜底改写为注册后的名称（如 `preview_data` → `dataagent_preview_data`、`data-agent-cli export-result` → `dataagent_export_result`、`ask_user` → `ask_user_question`）。
 
-同时注册 `data-agent-query` Skill：启动时从 `GET /public/agent/skill` 获取服务端问数指南（服务端按 `User-Agent` 返回 DSH 原生格式；旧服务端返回 CLI 格式时由本地兜底转换），并根据动态发现结果附加语义维护工具清单，不在插件内硬编码问数流程。工具调用使用当前 DSH 会话派生的 `X-Session-Id`，保证查询、指标确认、重读和导出在同一 DataAgent 会话中完成。
+同时注册 `data-agent-query` Skill：启动时从 `GET /agent/public/skill` 获取服务端问数指南（服务端按 `User-Agent` 返回 DSH 原生格式；旧服务端返回 CLI 格式时由本地兜底转换），并根据动态发现结果附加语义维护工具清单，不在插件内硬编码问数流程。工具调用使用当前 DSH 会话派生的 `X-Session-Id`，保证查询、指标确认、重读和导出在同一 DataAgent 会话中完成。
 
 ## 开发
 

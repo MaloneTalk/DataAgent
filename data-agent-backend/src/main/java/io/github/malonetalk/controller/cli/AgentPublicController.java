@@ -34,7 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** 外部 CLI 的公开只读元信息接口；不需要 PAT，也不包含用户数据。 */
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/public/agent")
+@RequestMapping("/agent/public")
 public class AgentPublicController {
     private final CliGuideService cliGuideService;
     private final ClientCompatibilityProperties compatibilityProperties;
