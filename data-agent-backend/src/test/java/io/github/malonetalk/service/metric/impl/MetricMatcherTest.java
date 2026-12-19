@@ -32,42 +32,51 @@ class MetricMatcherTest {
         List<MetricInfoBo> metrics = List.of(metric("销售额", "流水,GMV,营收"));
 
         assertEquals(
-                List.of("销售额"), names(MetricMatcher.match(metrics, "上个月的GMV是多少").candidates()));
+                List.of("销售额"),
+                names(MetricMatcher.rank(MetricMatcher.hits(metrics, "上个月的GMV是多少")).candidates()));
     }
 
     @Test
     void matchesCaseInsensitive() {
         List<MetricInfoBo> metrics = List.of(metric("销售额", "GMV"));
 
-        assertEquals(List.of("销售额"), names(MetricMatcher.match(metrics, "上个月的gmv多少").candidates()));
+        assertEquals(
+                List.of("销售额"),
+                names(MetricMatcher.rank(MetricMatcher.hits(metrics, "上个月的gmv多少")).candidates()));
     }
 
     @Test
     void ignoresSingleCharacterAliases() {
         List<MetricInfoBo> metrics = List.of(metric("销售额", "额"));
 
-        assertTrue(MetricMatcher.match(metrics, "账户余额还剩多少").candidates().isEmpty());
+        assertTrue(
+                MetricMatcher.rank(MetricMatcher.hits(metrics, "账户余额还剩多少")).candidates().isEmpty());
     }
 
     @Test
     void ranksLongerMatchFirst() {
         List<MetricInfoBo> metrics = List.of(metric("销售", null), metric("销售额", null));
 
-        assertEquals(List.of("销售额"), names(MetricMatcher.match(metrics, "查一下销售额").candidates()));
+        assertEquals(
+                List.of("销售额"),
+                names(MetricMatcher.rank(MetricMatcher.hits(metrics, "查一下销售额")).candidates()));
     }
 
     @Test
     void returnsEmptyWhenNoTermAppears() {
         List<MetricInfoBo> metrics = List.of(metric("销售额", "GMV"));
 
-        assertTrue(MetricMatcher.match(metrics, "华东区有多少家门店").candidates().isEmpty());
+        assertTrue(
+                MetricMatcher.rank(MetricMatcher.hits(metrics, "华东区有多少家门店"))
+                        .candidates()
+                        .isEmpty());
     }
 
     @Test
     void toleratesNullNameAndAliases() {
         List<MetricInfoBo> metrics = List.of(new MetricInfoBo());
 
-        assertTrue(MetricMatcher.match(metrics, "销售额").candidates().isEmpty());
+        assertTrue(MetricMatcher.rank(MetricMatcher.hits(metrics, "销售额")).candidates().isEmpty());
     }
 
     private static MetricInfoBo metric(String name, String aliases) {

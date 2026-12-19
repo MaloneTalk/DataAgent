@@ -77,10 +77,7 @@ public class GetMetricCaliberTool implements DataAgentTool {
                             description = "数据源ID；仅当本会话恰有一个可用数据源时可以省略。",
                             required = false)
                     Integer datasourceId,
-            @ToolParam(
-                            name = "hint",
-                            description = "可选的指标名称、别名或用户原问题，例如“上个月的GMV是多少”。",
-                            required = false)
+            @ToolParam(name = "hint", description = "指标名称、别名或用户原问题，最多 4096 个字符。", required = false)
                     String hint,
             @ToolParam(
                             name = "metric_key",

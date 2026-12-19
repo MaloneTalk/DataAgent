@@ -67,7 +67,7 @@ public class QueryMetricsTool implements DataAgentTool {
                                     "1 至 32 个不重复的指标 key。每个 key 都须在同一会话、同一数据源经 get_metric_caliber 取得"
                                             + " RESOLVED，口径变化后须重新读取。")
                     List<String> keys,
-            @ToolParam(name = "dimensions", description = "分组字段数组，默认不分组。", required = false)
+            @ToolParam(name = "dimensions", description = "分组字段数组，最多 32 个，默认不分组。", required = false)
                     List<String> dimensions,
             @ToolParam(
                             name = "time_range",
@@ -90,14 +90,15 @@ public class QueryMetricsTool implements DataAgentTool {
             @ToolParam(
                             name = "filters",
                             description =
-                                    "附加条件按 AND 组合。每项含 field、operator、value。IN/NOT_IN 和 BETWEEN"
+                                    "最多 64 个条件，按 AND 组合。每项最多 1000 个值，合计最多 4096 个值。每项含"
+                                        + " field、operator、value。IN/NOT_IN 和 BETWEEN"
                                         + " 用数组，IS_NULL/IS_NOT_NULL 省略值。数值、布尔值和文本须匹配字段类型，日期和日期时间用"
                                         + " ISO 字符串。",
                             required = false)
                     List<Filter> filters,
             @ToolParam(
                             name = "order_by",
-                            description = "排序数组，每项含输出字段 field 和 direction (ASC/DESC)。",
+                            description = "最多 32 个排序项，每项含输出字段 field 和 direction (ASC/DESC)。",
                             required = false)
                     List<Order> order,
             @ToolParam(

@@ -18,22 +18,15 @@
 import { readFile } from 'node:fs/promises';
 import { CliError, ExitCode } from './errors.js';
 
-export function readInput(value: string): Promise<Record<string, unknown>>;
-export function readInput(value: string, raw: true): Promise<string>;
-export async function readInput(
-  value: string,
-  raw = false,
-): Promise<Record<string, unknown> | string> {
+export async function readInput(value: string): Promise<string> {
   const text = await readInputText(value);
-  const input = parseInputText(
+  return parseInputText(
     text,
     value === '-' ? 'stdin' : value.startsWith('@') ? value.slice(1) : '--input',
   );
-  // Validate locally but preserve numeric literals and duplicate keys for server-side checks.
-  return raw ? text : input;
 }
 
-export function parseInputText(text: string, source: string): Record<string, unknown> {
+export function parseInputText(text: string, source: string): string {
   if (!text.trim()) {
     throw new CliError(ExitCode.Usage, 'EMPTY_INPUT', `Empty JSON input from ${source}.`);
   }
@@ -51,7 +44,8 @@ export function parseInputText(text: string, source: string): Record<string, unk
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new CliError(ExitCode.Usage, 'INVALID_INPUT', 'Tool input must be a JSON object.');
   }
-  return parsed as Record<string, unknown>;
+  // Preserve numeric literals and duplicate fields for server-side validation.
+  return text;
 }
 
 async function readInputText(value: string): Promise<string> {

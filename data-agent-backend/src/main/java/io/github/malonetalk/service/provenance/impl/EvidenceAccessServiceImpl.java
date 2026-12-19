@@ -1,0 +1,209 @@
+/*
+ * Copyright (C) 2026 github.com/MaloneTalk
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * limitations under the License.
+ */
+package io.github.malonetalk.service.provenance.impl;
+
+import io.github.malonetalk.enums.PermissionEnum;
+import io.github.malonetalk.exception.BusinessException;
+import io.github.malonetalk.model.bo.AccessScope;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.DataEvidenceBo;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
+import io.github.malonetalk.model.bo.QuerySnapshotBo;
+import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.converter.AnswerProvenanceConverter;
+import io.github.malonetalk.model.converter.MetricChoiceConverter;
+import io.github.malonetalk.model.po.AnswerProvenancePo;
+import io.github.malonetalk.service.asset.ResultAccessService;
+import io.github.malonetalk.service.asset.ResultSnapshotService;
+import io.github.malonetalk.service.metric.MetricDefinitionService;
+import io.github.malonetalk.service.permission.DataPermissionService;
+import io.github.malonetalk.service.permission.PermissionService;
+import io.github.malonetalk.service.provenance.EvidenceAccessService;
+import io.github.malonetalk.utils.LogValueUtils;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+/** 生成和读取证据共用来源权限检查。所有缓存均限定在一次保存或一次分页请求内。 */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class EvidenceAccessServiceImpl implements EvidenceAccessService {
+    private final ResultSnapshotService snapshots;
+    private final ResultAccessService access;
+    private final PermissionService permissions;
+    private final DataPermissionService dataPermissions;
+    private final MetricDefinitionService definitions;
+    private final MetricChoiceConverter choices;
+    private final AnswerProvenanceConverter converter;
+
+    @Override
+    public Map<String, QuerySnapshotBo> authorizedSnapshots(
+            String sessionId, int userId, Collection<String> resultIds) {
+        if (resultIds.isEmpty()) return Map.of();
+        var checks = forUser(userId);
+        Map<String, QuerySnapshotBo> authorized = new HashMap<>();
+        for (String id : resultIds)
+            checks.snapshot(sessionId, id).ifPresent(snapshot -> authorized.put(id, snapshot));
+        return authorized;
+    }
+
+    @Override
+    public List<DataEvidenceBo> visibleDetails(
+            List<AnswerProvenancePo> records, AccessScope scope) {
+        if (records.isEmpty()) return List.of();
+        // 全量审计范围仅由超级管理员入口授予；本人范围逐条重验，未核实的详情不返回。
+        var page =
+                records.stream().flatMap(record -> converter.toEvidence(record).stream()).toList();
+        if (scope.userId().isEmpty()) return page;
+        var checks = forUser(scope.userId().orElseThrow());
+        var versions = checks.visibleVersions(page);
+        return page.stream()
+                .map(
+                        record ->
+                                checks.canRead(record.sessionId(), record.evidence(), versions)
+                                        ? record
+                                        : converter.restricted(record))
+                .toList();
+    }
+
+    private Request forUser(int userId) {
+        var user = permissions.user(userId);
+        var sources = dataPermissions.accessibleDatasourceIds(user);
+        return new Request(user, sources, access.evidenceAuthorizer(user, sources));
+    }
+
+    private record Version(Integer datasourceId, String key, String hash) {}
+
+    private record Reference(String sessionId, String resultId) {}
+
+    @RequiredArgsConstructor
+    private final class Request {
+        private final UserContextBo user;
+        private final Set<Integer> sources;
+        private final Consumer<QuerySnapshotBo> authorize;
+        private final Map<Reference, Optional<QuerySnapshotBo>> checked = new HashMap<>();
+
+        Optional<QuerySnapshotBo> snapshot(String sessionId, String resultId) {
+            if (resultId == null || resultId.isBlank()) return Optional.empty();
+            return checked.computeIfAbsent(new Reference(sessionId, resultId), this::load);
+        }
+
+        private Optional<QuerySnapshotBo> load(Reference ref) {
+            try {
+                var stored =
+                        snapshots.requireAccessible(
+                                ref.sessionId(),
+                                ref.resultId(),
+                                AccessScope.ownedBy(user.userId()));
+                var snapshot = snapshots.describe(stored);
+                authorize.accept(snapshot);
+                return Optional.of(snapshot);
+            } catch (BusinessException exception) {
+                switch (exception.getErrorCode()) {
+                    case RESOURCE_NOT_FOUND,
+                            FORBIDDEN,
+                            UNAUTHORIZED,
+                            BAD_REQUEST,
+                            SQL_NOT_ALLOWED,
+                            SQL_SYNTAX_UNSUPPORTED,
+                            UNSUPPORTED_DATASOURCE_TYPE -> {
+                        log.warn(
+                                "Execution evidence unavailable: userId={}, sessionId={},"
+                                        + " resultId={}, reason={}",
+                                LogValueUtils.identifier(user.userId()),
+                                LogValueUtils.identifier(ref.sessionId()),
+                                LogValueUtils.identifier(ref.resultId()),
+                                exception.getErrorCode());
+                        return Optional.empty();
+                    }
+                    default -> throw exception;
+                }
+            }
+        }
+
+        /** 表列血缘和警告按回答合并，无法可靠拆分，任一来源不能验证时整条回答只展示状态。 */
+        boolean canRead(String sessionId, AnswerProvenanceBo evidence, Set<Version> versions) {
+            if (evidence.sqlExecutions().stream()
+                    .anyMatch(s -> !"SUCCESS".equals(s.status()) && s.sql() != null)) return false;
+            if (evidence.datasources().isEmpty()
+                    && (!evidence.tables().isEmpty()
+                            || evidence.sqlExecutions().stream()
+                                    .anyMatch(s -> "SUCCESS".equals(s.status())))) return false;
+            for (var source : evidence.datasources()) {
+                if (snapshot(sessionId, source.resultId())
+                        .filter(s -> Objects.equals(source.id(), s.source().datasourceId()))
+                        .isEmpty()) return false;
+            }
+            for (var python : evidence.pythonExecutions()) {
+                if (snapshot(sessionId, python.resultId()).isEmpty()) return false;
+            }
+            return evidence.metricReferences().stream()
+                    .allMatch(
+                            m ->
+                                    versions.contains(
+                                            new Version(
+                                                    m.datasourceId(),
+                                                    m.rootKey(),
+                                                    m.definitionHash())));
+        }
+
+        /** 同一页按数据源去重、批量授权根口径。缺少来源或版本的旧记录不能仅凭同名 key 获得授权。 */
+        Set<Version> visibleVersions(List<DataEvidenceBo> page) {
+            var groups =
+                    page.stream()
+                            .flatMap(record -> record.evidence().metricReferences().stream())
+                            .filter(
+                                    m ->
+                                            m.datasourceId() != null
+                                                    && sources.contains(m.datasourceId())
+                                                    && m.rootKey() != null)
+                            .collect(
+                                    Collectors.groupingBy(
+                                            MetricUse::datasourceId,
+                                            Collectors.mapping(
+                                                    MetricUse::rootKey, Collectors.toSet())));
+            if (groups.isEmpty() || !permissions.has(user, PermissionEnum.SEMANTIC_METRIC_READ))
+                return Set.of();
+            var versions = new HashSet<Version>();
+            groups.forEach(
+                    (id, keys) -> {
+                        var scope = dataPermissions.loadScope(user, id);
+                        for (var resolution :
+                                definitions.readableDefinitions(id, List.copyOf(keys), scope)) {
+                            versions.add(
+                                    new Version(
+                                            id,
+                                            resolution.root().getMetricKey(),
+                                            choices.definitionHash(resolution)));
+                        }
+                    });
+            return versions;
+        }
+    }
+}

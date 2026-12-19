@@ -59,13 +59,13 @@ describe('DataAgentClient', () => {
   });
 
   it('calls a tool with session and JSON body and returns the tool result', async () => {
-    const result = await client.callTool('get_domains', { datasource_id: 1 });
+    const result = await client.callTool('get_domains', '{"datasource_id":1}');
     expect(result.text).toBe('ok');
     expect(result.metadata.returnedRows).toBe(0);
   });
 
   it('maps 401 responses to auth errors', async () => {
-    const error = await client.callTool('unauthorized', {}).catch(value => value);
+    const error = await client.callTool('unauthorized', '{}').catch(value => value);
     expect(error).toBeInstanceOf(CliError);
     expect((error as CliError).exitCode).toBe(ExitCode.Auth);
     expect((error as CliError).errorCode).toBe('UNAUTHORIZED');

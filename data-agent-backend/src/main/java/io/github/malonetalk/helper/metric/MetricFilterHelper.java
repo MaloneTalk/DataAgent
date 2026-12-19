@@ -17,7 +17,7 @@
  */
 package io.github.malonetalk.helper.metric;
 
-import static io.github.malonetalk.helper.metric.MetricSqlCompiler.invalid;
+import static io.github.malonetalk.helper.metric.MetricQueryValidation.invalid;
 
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Filter;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Operator;

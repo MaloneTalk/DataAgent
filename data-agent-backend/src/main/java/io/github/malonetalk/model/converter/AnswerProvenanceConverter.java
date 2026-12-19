@@ -20,6 +20,7 @@ package io.github.malonetalk.model.converter;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.DataEvidenceBo;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.DatasourceUse;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.PythonUse;
@@ -38,6 +39,29 @@ import org.springframework.stereotype.Component;
 public class AnswerProvenanceConverter {
 
     private final ObjectMapper objectMapper;
+
+    public Optional<DataEvidenceBo> toEvidence(AnswerProvenancePo stored) {
+        return toBo(stored)
+                .map(
+                        value ->
+                                new DataEvidenceBo(
+                                        stored.getAnswerId(), stored.getSessionId(), value));
+    }
+
+    /** 只裁剪本次响应，保留原始审计记录及分页位置。 */
+    public DataEvidenceBo restricted(DataEvidenceBo record) {
+        var detail =
+                AnswerProvenanceBo.builder()
+                        .status(record.evidence().status())
+                        .datasources(List.of())
+                        .sqlExecutions(List.of())
+                        .metricReferences(List.of())
+                        .pythonExecutions(List.of())
+                        .tables(List.of())
+                        .warnings(List.of("来源权限或历史口径无法核实，已隐藏本条证据详情。"))
+                        .build();
+        return new DataEvidenceBo(record.answerId(), record.sessionId(), detail);
+    }
 
     public AnswerProvenancePo toPo(String sessionId, String answerId, AnswerProvenanceBo evidence) {
         AnswerProvenancePo provenance = new AnswerProvenancePo();

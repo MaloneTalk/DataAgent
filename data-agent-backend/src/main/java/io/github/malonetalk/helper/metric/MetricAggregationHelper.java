@@ -17,13 +17,12 @@
  */
 package io.github.malonetalk.helper.metric;
 
-import static io.github.malonetalk.helper.metric.MetricSqlCompiler.invalid;
+import static io.github.malonetalk.helper.metric.MetricQueryValidation.invalid;
 
 import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import java.math.BigDecimal;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -67,12 +66,10 @@ final class MetricAggregationHelper {
         this.row = row;
     }
 
-    /** 每个区间独立展开整棵依赖树，去重、倍率和派生公式均在对应区间内计算。 */
-    Map<String, Fragment> compile(List<String> roots, Optional<Expression> period) {
+    /** 按需展开根指标。依赖只在本区间内复用，避免跨期混用行条件。 */
+    java.util.function.Function<String, Fragment> forPeriod(Optional<Expression> period) {
         Map<String, Fragment> cache = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        Map<String, Fragment> outputs = new LinkedHashMap<>();
-        for (String key : roots) outputs.put(key, metric(key, period, cache));
-        return outputs;
+        return key -> metric(key, period, cache);
     }
 
     private Fragment metric(String key, Optional<Expression> period, Map<String, Fragment> cache) {

@@ -22,6 +22,8 @@ import io.github.malonetalk.utils.MetricAliasUtils;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /** Deterministic matching; ranking never resolves two definitions of the same term. */
@@ -50,51 +52,54 @@ public final class MetricMatcher {
         return hits;
     }
 
-    /** 在调用方已限定的指标集合中直接匹配。 */
-    public static Matches match(List<MetricInfoBo> metrics, String hint) {
-        return rank(hits(metrics, hint));
-    }
-
-    /** 只对调用方已确认可见的命中做长词覆盖与冲突判断。 */
+    /** 只对可读命中排序。等长候选保留原始目录顺序，避免改变澄清选项编号。 */
     public static Matches rank(List<Hit> hits) {
-        List<Hit> exact = hits.stream().filter(Hit::exact).toList();
-        List<Hit> retained =
-                exact.isEmpty()
-                        ? hits.stream()
-                                .filter(hit -> hits.stream().noneMatch(other -> covers(other, hit)))
-                                .toList()
-                        : exact;
-        var firstConflict =
-                retained.stream()
-                        .filter(
-                                hit ->
-                                        retained.stream()
-                                                .anyMatch(
-                                                        other ->
-                                                                !hit.metric().equals(other.metric())
-                                                                        && overlaps(hit, other)))
-                        .min(Comparator.comparingInt(Hit::start));
-        List<Hit> relevant =
-                firstConflict
-                        .map(
-                                conflict ->
-                                        retained.stream()
-                                                .filter(hit -> overlaps(hit, conflict))
-                                                .toList())
-                        .orElse(retained);
-        List<MetricInfoBo> candidates =
-                relevant.stream()
+        var exact = hits.stream().filter(Hit::exact).toList();
+        var retained = exact.isEmpty() ? outermost(hits) : exact;
+        var conflict = firstConflict(retained);
+        var keep = Set.copyOf(retained);
+        var candidates =
+                hits.stream()
+                        .filter(keep::contains)
+                        .filter(hit -> conflict.isEmpty() || overlaps(hit, conflict.get()))
                         .sorted(Comparator.comparingInt(Hit::length).reversed())
                         .map(Hit::metric)
                         .distinct()
                         .toList();
-        return new Matches(candidates, firstConflict.isPresent());
+        return new Matches(candidates, conflict.isPresent());
     }
 
-    private static boolean covers(Hit longer, Hit shorter) {
-        return longer.start() <= shorter.start()
-                && longer.end() >= shorter.end()
-                && longer.length() > shorter.length();
+    /** 起点递增、同起点长词在前。只需比较最远终点，同一区间的不同指标都要保留。 */
+    private static List<Hit> outermost(List<Hit> hits) {
+        var ordered =
+                hits.stream()
+                        .sorted(
+                                Comparator.comparingInt(Hit::start)
+                                        .thenComparing(
+                                                Comparator.comparingInt(Hit::end).reversed()))
+                        .toList();
+        List<Hit> kept = new ArrayList<>();
+        for (Hit hit : ordered) {
+            if (!kept.isEmpty()) {
+                var last = kept.get(kept.size() - 1);
+                if (hit.end() < last.end() || hit.end() == last.end() && hit.start() > last.start())
+                    continue;
+            }
+            kept.add(hit);
+        }
+        return kept;
+    }
+
+    /** 去掉被包含的区间后起点与终点均单调。倒序维护右侧最近的不同指标，找到最早的冲突。 */
+    private static Optional<Hit> firstConflict(List<Hit> ordered) {
+        int next = ordered.size();
+        int first = -1;
+        for (int i = ordered.size() - 2; i >= 0; i--) {
+            var hit = ordered.get(i);
+            if (!hit.metric().equals(ordered.get(i + 1).metric())) next = i + 1;
+            if (next < ordered.size() && overlaps(hit, ordered.get(next))) first = i;
+        }
+        return first < 0 ? Optional.empty() : Optional.of(ordered.get(first));
     }
 
     private static boolean overlaps(Hit left, Hit right) {

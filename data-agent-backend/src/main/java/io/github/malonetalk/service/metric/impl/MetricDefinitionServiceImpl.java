@@ -23,6 +23,7 @@ import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.helper.metric.MetricDefinitionResolver;
 import io.github.malonetalk.helper.metric.MetricExpressionHelper;
 import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
 import io.github.malonetalk.mapper.MetricInfoMapper;
@@ -49,6 +50,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -80,7 +82,7 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
             throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
                     .message("同一数据源存在重复的有效指标 key: " + metricKey)
                     .toException();
-        return Optional.of(resolveForRead(resolver(snapshot), metricKey, scope));
+        return Optional.of(resolveForRead(() -> resolver(snapshot).resolve(metricKey), scope));
     }
 
     @Override
@@ -88,9 +90,10 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
     public MetricResolutionBo.Batch resolveAuthorizedBatch(
             Integer datasourceId, List<String> metricKeys, DataPermissionScopeBo scope) {
         var snapshot = dependencySnapshot(datasourceId, metricKeys);
+        var resolver = resolver(snapshot);
         List<MetricResolutionBo> results = new ArrayList<>();
         for (String key : metricKeys) {
-            results.add(resolveForRead(resolver(snapshot), key, scope));
+            results.add(resolveForRead(() -> resolver.resolve(key), scope));
         }
         var columns =
                 snapshot.columns().stream()
@@ -106,9 +109,10 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
             Integer datasourceId, List<String> metricKeys, DataPermissionScopeBo scope) {
         if (metricKeys.isEmpty()) return List.of();
         var snapshot = dependencySnapshot(datasourceId, metricKeys);
+        var resolver = resolver(snapshot);
         // 发现和澄清只提供绑定来源的口径。无来源的历史定义仍可由有权用户按 key 查看。
         return metricKeys.stream()
-                .flatMap(key -> readable(key, scope, snapshot).stream())
+                .flatMap(key -> readable(key, scope, resolver).stream())
                 .filter(r -> r.tableName().isPresent())
                 .toList();
     }
@@ -124,9 +128,12 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
                                                 .message("指标不存在: " + metricId)
                                                 .toException());
         var snapshot = snapshot(metric.getDatasourceId(), Optional.empty());
-        var resolver = resolver(snapshot).collectGraph();
+        var resolver = resolver(snapshot);
+        var graph = new MetricDefinitionResolver.Graph();
         var scope = permissions.loadGrantedScope(user, metric.getDatasourceId());
-        var resolution = resolveForRead(resolver, metric.getMetricKey(), scope);
+        var resolution =
+                resolveForRead(
+                        () -> resolver.resolve(metric.getMetricKey(), Optional.of(graph)), scope);
         var directUsers =
                 references(snapshot.metrics()).getOrDefault(metric.getMetricKey(), Set.of());
         List<Node> usedBy =
@@ -134,10 +141,10 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
                         .filter(owner -> directUsers.contains(owner.getMetricKey()))
                         .filter(
                                 owner ->
-                                        readable(owner.getMetricKey(), scope, snapshot).isPresent())
+                                        readable(owner.getMetricKey(), scope, resolver).isPresent())
                         .map(converter::toDependencyNode)
                         .toList();
-        return resolver.graph(metric, usedBy, choices.definitionHash(resolution));
+        return graph.build(metric, usedBy, choices.definitionHash(resolution));
     }
 
     /** Call while holding the datasource write lock, before committing definition changes. */
@@ -156,9 +163,9 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
 
     /** 候选和反向引用跳过失效或不可读的定义，其他异常仍交给统一出口。 */
     private Optional<MetricResolutionBo> readable(
-            String key, DataPermissionScopeBo scope, Snapshot snapshot) {
+            String key, DataPermissionScopeBo scope, MetricDefinitionResolver resolver) {
         try {
-            return Optional.of(resolveForRead(resolver(snapshot), key, scope));
+            return Optional.of(resolveForRead(() -> resolver.resolve(key), scope));
         } catch (BusinessException exception) {
             if (exception.getErrorCode() != ErrorCode.BAD_REQUEST
                     && exception.getErrorCode() != ErrorCode.FORBIDDEN) throw exception;
@@ -168,9 +175,9 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
 
     /** 授权依赖解析出的列集合，解析失败前无法证明调用者可见，受限用户只能获得统一提示。 */
     private static MetricResolutionBo resolveForRead(
-            MetricDefinitionResolver resolver, String key, DataPermissionScopeBo scope) {
+            Supplier<MetricResolutionBo> resolve, DataPermissionScopeBo scope) {
         try {
-            var resolution = resolver.resolve(key);
+            var resolution = resolve.get();
             requireReadable(resolution, scope);
             return resolution;
         } catch (BusinessException exception) {
@@ -222,9 +229,10 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
                 pending.addAll(references.getOrDefault(owner, Set.of()));
             }
         }
+        var resolver = resolver(snapshot);
         snapshot.metrics().stream()
                 .filter(metric -> affected.contains(metric.getMetricKey()))
-                .forEach(metric -> resolver(snapshot).resolve(metric.getMetricKey()));
+                .forEach(metric -> resolver.resolve(metric.getMetricKey()));
     }
 
     private Map<String, Set<String>> references(List<MetricInfoPo> definitions) {

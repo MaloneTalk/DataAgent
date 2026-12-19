@@ -88,7 +88,7 @@ export function registerToolsCommands(program: Command): void {
   call.action(async (name: string) => {
     const options = call.opts<CallOptions>();
     const runtime = await createRuntime(options);
-    const input = await readInput(options.input, true);
+    const input = await readInput(options.input);
     const result = await runtime.client.callTool(name, input);
     if (isJsonMode(options.json)) {
       printJson(result);

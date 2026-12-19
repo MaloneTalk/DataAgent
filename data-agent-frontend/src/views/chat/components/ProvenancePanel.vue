@@ -162,7 +162,7 @@
           </span>
           <span v-if="metric.comparison">· {{ t(`chat.provenance.${metric.comparison}`) }}</span>
           <span v-if="metric.measureExpr">· {{ metric.measureExpr }}</span>
-          <span v-if="metric.resultMultiplier && !/^1(?:\.0+)?$/.test(metric.resultMultiplier)">
+          <span v-if="metric.resultMultiplier && metric.resultMultiplier !== '1'">
             × {{ metric.resultMultiplier }}
           </span>
           <span v-if="metric.timeField">

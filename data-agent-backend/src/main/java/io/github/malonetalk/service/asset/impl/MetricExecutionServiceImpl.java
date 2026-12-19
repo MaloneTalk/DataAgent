@@ -17,12 +17,9 @@
  */
 package io.github.malonetalk.service.asset.impl;
 
-import static io.github.malonetalk.utils.RequestAssertUtils.requireNonNull;
-import static io.github.malonetalk.utils.RequestAssertUtils.requireNotBlank;
-import static io.github.malonetalk.utils.RequestAssertUtils.requireNotEmpty;
-
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.helper.metric.MetricQueryValidation;
 import io.github.malonetalk.helper.metric.MetricSqlCompiler;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.JoinPathResultBo;
@@ -64,14 +61,7 @@ public class MetricExecutionServiceImpl implements MetricExecutionService {
             DatasourcePo datasource, MetricExecutionRequestBo request, ToolCallContext context) {
         // 显式传 key 也不能跳过用户尚未确认的口径。
         clarification.requireResolved(context);
-        requireNotEmpty(request.metricKeys(), "metric_keys 不能为空");
-        var keys = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
-        for (String key : request.metricKeys()) {
-            if (!keys.add(requireNotBlank(key, "指标 key 不能为空")) || keys.size() > 32)
-                throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
-                        .message("一次最多查询 32 个不重复的指标")
-                        .toException();
-        }
+        MetricQueryValidation.validate(request);
         var user = permissions.user(context.userId());
         // 编译定义、路径和附加字段共享同一权限范围，执行时仍由 SQL 入口重新授权。
         var scope = dataPermissions.loadScope(user, datasource.getId());
@@ -114,12 +104,10 @@ public class MetricExecutionServiceImpl implements MetricExecutionService {
     private List<String> targetTables(String base, MetricExecutionRequestBo request) {
         var fields = new ArrayList<>(request.dimensions());
         for (var filter : request.filters()) {
-            requireNonNull(filter, "过滤条件不能为空");
             fields.add(filter.field());
         }
         var targets = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
         for (String field : fields) {
-            requireNotBlank(field, "字段不能为空");
             int dot = field.indexOf('.');
             if (dot > 0 && !field.substring(0, dot).equalsIgnoreCase(base))
                 targets.add(field.substring(0, dot));

@@ -22,6 +22,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
+import io.github.malonetalk.model.po.MetricClarificationPo;
 import io.github.malonetalk.utils.JsonUtils;
 import io.github.malonetalk.utils.Sha256Utils;
 import java.nio.charset.StandardCharsets;
@@ -65,7 +66,15 @@ public class MetricChoiceConverter {
     }
 
     /** 候选列表和已读版本表使用同一套会话 JSON 编解码规则。 */
-    public String write(Object state) {
+    public void setCandidates(MetricClarificationPo target, List<MetricChoiceBo> candidates) {
+        target.setCandidatesJson(write(candidates));
+    }
+
+    public void setVersions(MetricClarificationPo target, Map<String, MetricChoiceBo> versions) {
+        target.setResolvedMetricsJson(write(versions));
+    }
+
+    private String write(Object state) {
         try {
             return objectMapper.writeValueAsString(state);
         } catch (JsonProcessingException exception) {

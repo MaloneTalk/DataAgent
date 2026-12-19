@@ -17,13 +17,12 @@
  */
 package io.github.malonetalk.helper.metric;
 
+import static io.github.malonetalk.helper.metric.MetricQueryValidation.invalid;
+import static io.github.malonetalk.helper.metric.MetricQueryValidation.requireLength;
 import static io.github.malonetalk.utils.RequestAssertUtils.requireNonNull;
 
 import io.github.malonetalk.enums.MetricCalculationType;
 import io.github.malonetalk.enums.MetricDefinitionType;
-import io.github.malonetalk.exception.BusinessErrorBuilder;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
 import io.github.malonetalk.helper.sql.SqlExpressionHelper;
 import io.github.malonetalk.model.bo.JoinPathResultBo.JoinStep;
@@ -65,8 +64,6 @@ import org.springframework.util.StringUtils;
 
 /** 一次请求生成一条聚合 SELECT。只有已解析的物理列、口径及结构化参数可进入 SQL。 */
 public final class MetricSqlCompiler {
-    private static final int MAX_SQL_LENGTH = 256 * 1024;
-
     private final String base;
     private final String dialect;
     private final String quote;
@@ -152,32 +149,27 @@ public final class MetricSqlCompiler {
             Map<String, Expression> outputs) {
         var aggregation =
                 new MetricAggregationHelper(metrics, conditions.perMetric(), this::rowExpression);
-        var current = aggregation.compile(roots, conditions.comparison().map(Periods::current));
+        var current = aggregation.forPeriod(conditions.comparison().map(Periods::current));
         var previous =
-                conditions
-                        .comparison()
-                        .map(p -> aggregation.compile(roots, Optional.of(p.previous())));
+                conditions.comparison().map(p -> aggregation.forPeriod(Optional.of(p.previous())));
         // 增长率再次引用两期完整公式。先限制投影展开，再校验含 JOIN、过滤等在内的最终 SQL。
         int length = 0;
         for (String key : roots) {
-            var value = current.get(key);
+            var value = current.apply(key);
+            length += previous.isPresent() ? 2 * value.length() : value.length();
+            requireLength(length);
             output(outputs, key, value.expression());
-            length += value.length();
             if (previous.isPresent()) {
-                var prior = previous.get().get(key);
-                length += value.length() + 2 * prior.length();
+                var prior = previous.get().apply(key);
+                length += 2 * prior.length();
+                requireLength(length);
                 output(outputs, key + "_previous", prior.expression());
                 output(
                         outputs,
                         key + "_growth",
                         MetricAggregationHelper.growth(value.expression(), prior.expression()));
             }
-            requireLength(length);
         }
-    }
-
-    private static void requireLength(int length) {
-        if (length > MAX_SQL_LENGTH) throw invalid("指标查询过长，请减少指标或过滤条件");
     }
 
     private PlainSelect from() {
@@ -274,7 +266,14 @@ public final class MetricSqlCompiler {
         // 所有指标都有条件才可以下推并集。仅用规范化表达式文本判重，参与查询的始终是 AST 节点。
         if (predicates.size() == baseCount) {
             Map<String, Expression> distinct = new LinkedHashMap<>();
-            predicates.values().forEach(p -> distinct.putIfAbsent(p.toString(), p));
+            long length = 0;
+            for (var predicate : predicates.values()) {
+                String text = predicate.toString();
+                if (distinct.putIfAbsent(text, predicate) == null) {
+                    length += text.length();
+                    requireLength(length);
+                }
+            }
             distinct.values().stream()
                     .reduce(OrExpression::new)
                     .ifPresent(union -> where.add(new ParenthesedExpressionList<>(union)));
@@ -380,9 +379,5 @@ public final class MetricSqlCompiler {
 
     private String quote(String identifier) {
         return quote + identifier.replace(quote, quote + quote) + quote;
-    }
-
-    static BusinessException invalid(String message) {
-        return BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST).message(message).toException();
     }
 }

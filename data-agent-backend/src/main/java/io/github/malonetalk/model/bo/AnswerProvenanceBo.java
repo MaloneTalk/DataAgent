@@ -33,7 +33,8 @@ public record AnswerProvenanceBo(
 
     public record DataEvidenceBo(String answerId, String sessionId, AnswerProvenanceBo evidence) {}
 
-    public record DatasourceUse(Integer id, String name, String databaseName) {}
+    /** resultId 只在内部证据中保存，供历史详情按当前授权重新检查。 */
+    public record DatasourceUse(Integer id, String name, String databaseName, String resultId) {}
 
     @Builder
     public record SqlUse(
@@ -59,7 +60,7 @@ public record AnswerProvenanceBo(
             String comparison,
             @With String callId) {}
 
-    public record PythonUse(String callId, String code, String status) {}
+    public record PythonUse(String callId, String code, String status, String resultId) {}
 
     public record TableUse(
             String name,
