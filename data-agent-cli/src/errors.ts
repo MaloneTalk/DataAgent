@@ -26,12 +26,14 @@ export enum ExitCode {
 export class CliError extends Error {
   readonly exitCode: ExitCode;
   readonly errorCode: string;
+  readonly hint?: string;
 
-  constructor(exitCode: ExitCode, errorCode: string, message: string) {
+  constructor(exitCode: ExitCode, errorCode: string, message: string, hint?: string) {
     super(message);
     this.name = 'CliError';
     this.exitCode = exitCode;
     this.errorCode = errorCode;
+    this.hint = hint;
   }
 }
 

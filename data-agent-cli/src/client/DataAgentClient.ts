@@ -77,6 +77,7 @@ interface ApiEnvelope<T> {
   code: number;
   errorCode?: string | null;
   message?: string;
+  hint?: string | null;
   data?: T;
 }
 
@@ -101,52 +102,69 @@ export class DataAgentClient {
     this.traceProvider = options.traceProvider;
   }
 
-  health(): Promise<UserPatVo> {
-    return this.request<UserPatVo>('GET', '/agent/health');
+  health(signal?: AbortSignal): Promise<UserPatVo> {
+    return this.request<UserPatVo>('GET', '/agent/health', undefined, signal);
   }
 
-  skill(): Promise<CliSkillVo> {
-    return this.request<CliSkillVo>('GET', '/public/agent/skill');
+  skill(signal?: AbortSignal): Promise<CliSkillVo> {
+    return this.request<CliSkillVo>('GET', '/public/agent/skill', undefined, signal);
   }
 
-  meta(): Promise<CliMetaVo> {
-    return this.request<CliMetaVo>('GET', '/public/agent/meta');
+  meta(signal?: AbortSignal): Promise<CliMetaVo> {
+    return this.request<CliMetaVo>('GET', '/public/agent/meta', undefined, signal);
   }
 
-  listTools(): Promise<AgentToolVo[]> {
-    return this.request<AgentToolVo[]>('GET', '/agent/tools');
+  listTools(signal?: AbortSignal): Promise<AgentToolVo[]> {
+    return this.request<AgentToolVo[]>('GET', '/agent/tools', undefined, signal);
   }
 
-  async callTool(name: string, input: Record<string, unknown>): Promise<ToolResultVo> {
+  async callTool(
+    name: string,
+    input: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<ToolResultVo> {
     const result = await this.request<ToolResultVo>(
       'POST',
       `/agent/tools/${encodeURIComponent(name)}`,
       input,
+      signal,
     );
     return { ...result, metadata: result.metadata ?? {} };
   }
 
-  listMaintenanceOperations(): Promise<CliOperationVo[]> {
-    return this.request<CliOperationVo[]>('GET', '/agent/maintenance/operations');
-  }
-
-  describeMaintenanceOperation(name: string): Promise<CliOperationVo> {
-    return this.request<CliOperationVo>(
+  listMaintenanceOperations(signal?: AbortSignal): Promise<CliOperationVo[]> {
+    return this.request<CliOperationVo[]>(
       'GET',
-      `/agent/maintenance/operations/${encodeURIComponent(name)}`,
+      '/agent/maintenance/operations',
+      undefined,
+      signal,
     );
   }
 
-  callMaintenanceOperation(name: string, input: Record<string, unknown>): Promise<unknown> {
+  describeMaintenanceOperation(name: string, signal?: AbortSignal): Promise<CliOperationVo> {
+    return this.request<CliOperationVo>(
+      'GET',
+      `/agent/maintenance/operations/${encodeURIComponent(name)}`,
+      undefined,
+      signal,
+    );
+  }
+
+  callMaintenanceOperation(
+    name: string,
+    input: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
     return this.request<unknown>(
       'POST',
       `/agent/maintenance/operations/${encodeURIComponent(name)}`,
       input,
+      signal,
     );
   }
 
-  confirmMetricChoice(metricKey: string): Promise<{ value: boolean }> {
-    return this.request('POST', '/agent/metric-choice', { metricKey });
+  confirmMetricChoice(metricKey: string, signal?: AbortSignal): Promise<{ value: boolean }> {
+    return this.request('POST', '/agent/metric-choice', { metricKey }, signal);
   }
 
   async exportResult(
@@ -183,7 +201,7 @@ export class DataAgentClient {
           envelope = undefined;
         }
         if (response.status === 404) {
-          const supported = await this.supportsFeature('resultExport');
+          const supported = await this.supportsFeature('resultExport', signal);
           if (supported === false) {
             throw new CliError(
               ExitCode.Server,
@@ -237,9 +255,12 @@ export class DataAgentClient {
     }
   }
 
-  private async supportsFeature(feature: string): Promise<boolean | undefined> {
+  private async supportsFeature(
+    feature: string,
+    signal?: AbortSignal,
+  ): Promise<boolean | undefined> {
     try {
-      const meta = await this.meta();
+      const meta = await this.meta(signal);
       return Array.isArray(meta.features) ? meta.features.includes(feature) : false;
     } catch (error) {
       if (
@@ -273,9 +294,22 @@ export class DataAgentClient {
     return headers;
   }
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async request<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    signal?: AbortSignal,
+  ): Promise<T> {
     const headers = await this.buildHeaders('application/json', body !== undefined);
     const controller = new AbortController();
+    const forwardAbort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) {
+        controller.abort();
+      } else {
+        signal.addEventListener('abort', forwardAbort, { once: true });
+      }
+    }
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     this.log(`${method} ${path}`);
     try {
@@ -303,6 +337,9 @@ export class DataAgentClient {
         throw error;
       }
       if (isAbortError(error)) {
+        if (signal?.aborted) {
+          throw new CliError(ExitCode.Network, 'ABORTED', 'Request was cancelled.');
+        }
         throw new CliError(
           ExitCode.Network,
           'TIMEOUT',
@@ -313,6 +350,7 @@ export class DataAgentClient {
       throw new CliError(ExitCode.Network, 'NETWORK_ERROR', `Request failed: ${message}`);
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', forwardAbort);
     }
   }
 
@@ -345,7 +383,7 @@ function httpError<T>(status: number, envelope: ApiEnvelope<T> | undefined): Cli
     errorCode,
     envelope?.message || `Request failed with HTTP ${status}.`,
   );
-  return new CliError(statusExitCode(status), errorCode, message);
+  return new CliError(statusExitCode(status), errorCode, message, envelope?.hint ?? undefined);
 }
 
 function envelopeError<T>(envelope: ApiEnvelope<T>): CliError {
@@ -355,6 +393,7 @@ function envelopeError<T>(envelope: ApiEnvelope<T>): CliError {
     statusExitCode(status),
     errorCode,
     withCliUpgradeHint(errorCode, envelope.message || 'Request failed.'),
+    envelope.hint ?? undefined,
   );
 }
 
