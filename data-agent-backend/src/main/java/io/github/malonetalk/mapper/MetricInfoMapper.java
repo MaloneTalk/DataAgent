@@ -46,12 +46,4 @@ public interface MetricInfoMapper extends AuditableMapper<MetricInfoPo> {
                         .eq(MetricInfoPo::getDatasourceId, datasourceId)
                         .orderByAsc(MetricInfoPo::getName, MetricInfoPo::getId));
     }
-
-    default List<MetricInfoPo> suggest(Integer datasourceId) {
-        return selectList(
-                Wrappers.<MetricInfoPo>lambdaQuery()
-                        .eq(MetricInfoPo::getDatasourceId, datasourceId)
-                        .orderByAsc(MetricInfoPo::getName, MetricInfoPo::getId)
-                        .last("LIMIT 5"));
-    }
 }

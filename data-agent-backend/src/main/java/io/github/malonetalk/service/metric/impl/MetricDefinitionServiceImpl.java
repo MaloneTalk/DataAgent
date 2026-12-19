@@ -72,7 +72,8 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
     @Override
     public MetricResolutionBo resolveAuthorized(
             Integer datasourceId, String metricKey, UserContextBo user) {
-        var resolution = resolver(snapshot(datasourceId, Optional.empty())).resolve(metricKey);
+        var resolution =
+                resolver(dependencySnapshot(datasourceId, List.of(metricKey))).resolve(metricKey);
         requireReadable(resolution, permissions.loadScope(user, datasourceId));
         return resolution;
     }
@@ -121,19 +122,18 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
     @Override
     public Map<MetricChoiceBo, MetricInfoBo> availableChoices(
             Integer datasourceId, List<String> metricKeys, UserContextBo user) {
-        var snapshot = snapshot(datasourceId, Optional.empty());
+        var snapshot = dependencySnapshot(datasourceId, metricKeys);
         var scope = permissions.loadScope(user, datasourceId);
         Map<MetricChoiceBo, MetricInfoBo> choices = new LinkedHashMap<>();
         for (String metricKey : metricKeys) {
             try {
-                var resolution = resolver(snapshot).resolve(metricKey);
-                if (resolution.tableName().isPresent()) requireReadable(resolution, scope);
+                var resolver = resolver(snapshot);
+                var resolution = resolver.resolve(metricKey);
+                requireReadable(resolution, scope);
                 var root = resolution.metrics().get(0);
                 choices.put(
                         new MetricChoiceBo(
-                                root.getId(),
-                                root.getMetricKey(),
-                                resolution.graph().definitionHash()),
+                                root.getId(), root.getMetricKey(), resolver.definitionHash()),
                         root);
             } catch (BusinessException exception) {
                 // Keep unavailable candidates out without rolling back the pending-choice update.
@@ -155,10 +155,10 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
                                                 .message("指标不存在: " + metricId)
                                                 .toException());
         var snapshot = snapshot(metric.getDatasourceId(), Optional.empty());
-        var resolution = resolver(snapshot).resolve(metric.getMetricKey());
+        var resolver = resolver(snapshot, true);
+        var resolution = resolver.resolve(metric.getMetricKey());
         var scope = permissions.loadGrantedScope(user, metric.getDatasourceId());
         requireReadable(resolution, scope);
-        var graph = resolution.graph();
         var directUsers =
                 references(snapshot.metrics()).getOrDefault(metric.getMetricKey(), Set.of());
         List<Node> usedBy =
@@ -167,7 +167,7 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
                         .filter(owner -> readable(owner, scope, snapshot))
                         .map(converter::toDependencyNode)
                         .toList();
-        return graph.toBuilder().usedBy(usedBy).build();
+        return resolver.graph(metric, usedBy);
     }
 
     /** Call while holding the datasource write lock, before committing definition changes. */
@@ -321,8 +321,17 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
     }
 
     private MetricDefinitionResolver resolver(Snapshot snapshot) {
+        return resolver(snapshot, false);
+    }
+
+    private MetricDefinitionResolver resolver(Snapshot snapshot, boolean collectGraph) {
         return new MetricDefinitionResolver(
-                snapshot.metrics(), snapshot.tables(), snapshot.columns(), converter, json);
+                snapshot.metrics(),
+                snapshot.tables(),
+                snapshot.columns(),
+                converter,
+                json,
+                collectGraph);
     }
 
     private record Snapshot(

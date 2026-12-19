@@ -262,6 +262,9 @@ public final class MetricSqlCompiler {
                         },
                         all -> {
                             throw invalid("此处不允许通配符");
+                        },
+                        () -> {
+                            throw invalid("聚合参数和固定过滤条件中不允许使用聚合函数");
                         })
                 .inspect(expression);
         return expression.toString();

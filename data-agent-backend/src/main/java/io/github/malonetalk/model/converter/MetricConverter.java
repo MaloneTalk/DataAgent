@@ -41,6 +41,7 @@ import org.mapstruct.BeanMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
+import org.mapstruct.Named;
 import org.mapstruct.NullValuePropertyMappingStrategy;
 import org.mapstruct.ReportingPolicy;
 
@@ -66,7 +67,16 @@ public interface MetricConverter {
 
     MetricInfoVo toVo(MetricInfoBo bo);
 
+    @Mapping(target = "description", qualifiedByName = "summaryDescription")
     MetricSummaryBo toSummary(MetricInfoBo metric);
+
+    /** 目录正文和元数据使用同一份短说明，精确读取保留完整口径。 */
+    @Named("summaryDescription")
+    default String summaryDescription(String description) {
+        if (description == null || description.codePointCount(0, description.length()) <= 80)
+            return description;
+        return description.substring(0, description.offsetByCodePoints(0, 79)) + "…";
+    }
 
     MetricCandidateBo toCandidate(MetricInfoBo bo);
 

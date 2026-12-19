@@ -17,8 +17,12 @@
  */
 package io.github.malonetalk.agent.tools;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.cfg.CoercionAction;
+import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
+import com.fasterxml.jackson.databind.type.LogicalType;
 import io.agentscope.core.memory.Memory;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.tool.AgentTool;
@@ -63,12 +67,28 @@ public class AgentToolInvoker {
 
     private final List<DataAgentTool> tools;
     private final ObjectMapper objectMapper;
+    private ObjectMapper metricMapper;
     private final ToolRiskService toolRiskService;
     private final Map<String, ExposedTool> exposed = new LinkedHashMap<>();
     private volatile List<AgentToolDefinitionBo> definitions = List.of();
 
     @PostConstruct
     void init() {
+        // 仅指标查询严格区分 JSON 类型，避免枚举序号、截断小数或字符串转换改变统计口径。
+        metricMapper =
+                objectMapper
+                        .copy()
+                        .enable(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
+                        .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT);
+        metricMapper
+                .coercionConfigFor(LogicalType.Integer)
+                .setCoercion(CoercionInputShape.String, CoercionAction.Fail)
+                .setCoercion(CoercionInputShape.EmptyString, CoercionAction.Fail);
+        metricMapper
+                .coercionConfigFor(LogicalType.Textual)
+                .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
+                .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
+                .setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail);
         for (DataAgentTool bean : tools) {
             bean.restToolMethods().forEach(method -> register(bean, method));
         }
@@ -100,7 +120,8 @@ public class AgentToolInvoker {
     private Object[] arguments(
             ExposedTool tool, Map<String, Object> input, ToolExecutionContext context) {
         // 指标查询漏掉筛选或时间范围会改变统计口径。仅对该工具严格匹配公开参数，保持其他工具兼容。
-        if (ToolCallConstants.QUERY_METRICS.equals(tool.name()) && input != null) {
+        boolean metricQuery = ToolCallConstants.QUERY_METRICS.equals(tool.name());
+        if (metricQuery && input != null) {
             for (String key : input.keySet()) {
                 if (key == null
                         || tool.parameters().stream().noneMatch(p -> key.equals(p.name()))) {
@@ -128,7 +149,9 @@ public class AgentToolInvoker {
                 arguments[parameter.index()] = null;
                 continue;
             }
-            arguments[parameter.index()] = convertParameterValue(parameter, value);
+            arguments[parameter.index()] =
+                    convertParameterValue(
+                            parameter, value, metricQuery ? metricMapper : objectMapper);
         }
 
         return arguments;
@@ -225,10 +248,11 @@ public class AgentToolInvoker {
     }
 
     /** 参数转换失败只反馈字段名和修正方式，原始输入及 Jackson 内部错误保留在 cause 中。 */
-    private Object convertParameterValue(BoundParameter parameter, Object value) {
-        JavaType javaType = objectMapper.getTypeFactory().constructType(parameter.type());
+    private Object convertParameterValue(
+            BoundParameter parameter, Object value, ObjectMapper mapper) {
+        JavaType javaType = mapper.getTypeFactory().constructType(parameter.type());
         try {
-            return objectMapper.convertValue(value, javaType);
+            return mapper.convertValue(value, javaType);
         } catch (IllegalArgumentException exception) {
             throw BusinessErrorBuilder.forType(ErrorType.TOOL_PARAMETER_INVALID)
                     .format(parameter.name())

@@ -137,7 +137,6 @@ public class MetricPromptConverter {
             case SNAPSHOT -> sb.append("快照不可跨时间直接相加；快照时点及缺失处理须按表达式与说明确认，未明确时先澄清。\n");
             case EXPRESSION -> {}
         }
-        sb.append("已配置的指标请使用 query_metrics 查询。\n");
     }
 
     public String formatNotFound(String hint, List<MetricInfoBo> suggestions) {
@@ -150,7 +149,7 @@ public class MetricPromptConverter {
                             .map(m -> m.getName() + "(" + m.getMetricKey() + ")")
                             .collect(Collectors.joining(", ")));
         } else {
-            sb.append("当前尚未定义任何指标口径。");
+            sb.append("暂无可推荐的指标口径。");
         }
         return sb.toString();
     }

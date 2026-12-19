@@ -58,33 +58,41 @@ public class MetricQueryServiceImpl implements MetricQueryService {
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                     .message("page 必须为正整数")
                     .toException();
-        // 分页仅取候选 key；同一事务内只解析本页及其依赖，不把不可访问的定义或总数返回给调用者。
-        var candidates =
-                metricInfoMapper.selectPage(
-                        new Page<>(page, 20),
-                        Wrappers.<MetricInfoPo>lambdaQuery()
-                                .select(MetricInfoPo::getMetricKey)
-                                .eq(MetricInfoPo::getDatasourceId, datasourceId)
-                                .and(
-                                        w ->
-                                                w.isNotNull(MetricInfoPo::getSourceTableId)
-                                                        .or()
-                                                        .eq(
-                                                                MetricInfoPo::getDefinitionType,
-                                                                MetricDefinitionType.FORMULA))
-                                .orderByAsc(MetricInfoPo::getName, MetricInfoPo::getId));
-        var keys = candidates.getRecords().stream().map(MetricInfoPo::getMetricKey).toList();
+        var candidates = new Page<MetricInfoPo>(page, 20);
         var summaries =
-                definitions.readableMetrics(datasourceId, keys, user).stream()
+                readablePage(datasourceId, candidates, user).stream()
                         .map(metricConverter::toSummary)
                         .toList();
         return metricPromptConverter.catalog(summaries, page, candidates.hasNext());
     }
 
+    /** 目录和未命中推荐仅取候选 key，返回前按当前权限检查来源和依赖。 */
+    private List<MetricInfoBo> readablePage(
+            Integer datasourceId, Page<MetricInfoPo> page, UserContextBo user) {
+        metricInfoMapper.selectPage(
+                page,
+                Wrappers.<MetricInfoPo>lambdaQuery()
+                        .select(MetricInfoPo::getMetricKey)
+                        .eq(MetricInfoPo::getDatasourceId, datasourceId)
+                        .and(
+                                w ->
+                                        w.isNotNull(MetricInfoPo::getSourceTableId)
+                                                .or()
+                                                .eq(
+                                                        MetricInfoPo::getDefinitionType,
+                                                        MetricDefinitionType.FORMULA))
+                        .orderByAsc(MetricInfoPo::getName, MetricInfoPo::getId));
+        var keys = page.getRecords().stream().map(MetricInfoPo::getMetricKey).toList();
+        return definitions.readableMetrics(datasourceId, keys, user);
+    }
+
     /** An explicit key never falls back to fuzzy matching; duplicates remain a data conflict. */
     @Override
     public MetricLookupBo lookupCaliber(
-            Integer datasourceId, Optional<String> metricKey, Optional<String> hint) {
+            Integer datasourceId,
+            Optional<String> metricKey,
+            Optional<String> hint,
+            UserContextBo user) {
         var key = metricKey.map(String::strip).filter(value -> !value.isEmpty());
         if (key.isPresent()) {
             List<MetricInfoBo> exact =
@@ -95,7 +103,7 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                         .toException();
             }
             return exact.isEmpty()
-                    ? notFound(datasourceId, key.get())
+                    ? notFound(datasourceId, key.get(), user)
                     : metricPromptConverter.toResolvedLookup(exact.get(0));
         }
         String query =
@@ -109,17 +117,27 @@ public class MetricQueryServiceImpl implements MetricQueryService {
         var matched =
                 MetricMatcher.match(
                         toBoList(metricInfoMapper.selectByDatasource(datasourceId)), query);
-        if (matched.candidates().isEmpty()) return notFound(datasourceId, query);
+        if (matched.candidates().isEmpty()) return notFound(datasourceId, query, user);
         if (matched.candidates().size() == 1)
             return metricPromptConverter.toResolvedLookup(matched.candidates().get(0));
-        return metricPromptConverter.toCandidateLookup(matched.candidates(), matched.conflicting());
+        // 冲突候选由澄清服务统一校验权限并记录版本，独立候选直接展示前须先过滤。
+        if (matched.conflicting())
+            return metricPromptConverter.toCandidateLookup(matched.candidates(), true);
+        var keys = matched.candidates().stream().map(MetricInfoBo::getMetricKey).toList();
+        var visible = definitions.readableMetrics(datasourceId, keys, user);
+        return visible.isEmpty()
+                ? notFound(query, List.of())
+                : metricPromptConverter.toCandidateLookup(visible, false);
     }
 
-    private MetricLookupBo notFound(Integer datasourceId, String query) {
+    private MetricLookupBo notFound(Integer datasourceId, String query, UserContextBo user) {
+        return notFound(query, readablePage(datasourceId, new Page<>(1, 5, false), user));
+    }
+
+    private MetricLookupBo notFound(String query, List<MetricInfoBo> suggestions) {
         return new MetricLookupBo(
                 MetricLookupBo.Status.NOT_FOUND,
-                metricPromptConverter.formatNotFound(
-                        query, toBoList(metricInfoMapper.suggest(datasourceId))),
+                metricPromptConverter.formatNotFound(query, suggestions),
                 List.of(),
                 false);
     }

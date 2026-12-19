@@ -37,9 +37,12 @@ public interface MetricQueryService {
      */
     ToolResultBo catalog(Integer datasourceId, UserContextBo user, int page);
 
-    /** 按明确 key 或自然语言提示检索指标口径；明确 key 未命中时不退化为模糊匹配。 */
+    /** 按明确 key 或自然语言提示检索口径，按当前用户权限筛选推荐和独立候选。明确 key 未命中时不退化为模糊匹配。 */
     MetricLookupBo lookupCaliber(
-            Integer datasourceId, Optional<String> metricKey, Optional<String> hint);
+            Integer datasourceId,
+            Optional<String> metricKey,
+            Optional<String> hint,
+            UserContextBo user);
 
     /** 读取指定指标的业务定义，不存在时报告错误。 */
     MetricInfoBo getById(Integer id);

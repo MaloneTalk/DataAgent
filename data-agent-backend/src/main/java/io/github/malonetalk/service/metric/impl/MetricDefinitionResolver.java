@@ -65,6 +65,7 @@ final class MetricDefinitionResolver {
     private final List<ColumnInfo> columns;
     private final MetricConverter converter;
     private final JsonUtils json;
+    private final boolean collectGraph;
     private final Map<String, MetricInfoBo> metrics = new LinkedHashMap<>();
     private final Map<String, Node> nodes = new LinkedHashMap<>();
     private final Set<Edge> edges = new LinkedHashSet<>();
@@ -89,21 +90,22 @@ final class MetricDefinitionResolver {
     }
 
     MetricResolutionBo resolve(String key) {
-        MetricInfoPo root = resolveRoot(key);
-        var source = sources.stream().findFirst();
-        var graph =
-                MetricDependencyGraphBo.builder()
-                        .rootId(metricId(root))
-                        .nodes(List.copyOf(nodes.values()))
-                        .edges(List.copyOf(edges))
-                        .usedBy(List.of())
-                        .definitionHash(definitionHash(source))
-                        .build();
+        resolveRoot(key);
         return MetricResolutionBo.builder()
                 .metrics(List.copyOf(metrics.values()))
-                .tableName(source.map(TableInfo::getTableName))
+                .tableName(sources.stream().findFirst().map(TableInfo::getTableName))
                 .referencedColumns(Set.copyOf(referencedColumns))
-                .graph(graph)
+                .build();
+    }
+
+    /** 仅依赖拆解收集节点和边，调用方完成来源授权后再生成图。 */
+    MetricDependencyGraphBo graph(MetricInfoPo root, List<Node> usedBy) {
+        return MetricDependencyGraphBo.builder()
+                .rootId(metricId(root))
+                .nodes(List.copyOf(nodes.values()))
+                .edges(List.copyOf(edges))
+                .usedBy(usedBy)
+                .definitionHash(definitionHash())
                 .build();
     }
 
@@ -125,11 +127,12 @@ final class MetricDefinitionResolver {
                     .toException();
     }
 
-    private String definitionHash(Optional<TableInfo> source) {
+    /** 只有澄清和依赖拆解需要闭包版本。 */
+    String definitionHash() {
         return hash(
                 Arrays.asList(
                         metrics.values().stream().map(converter::toDefinitionSnapshot).toList(),
-                        source.map(TableInfo::getTableName).orElse(null)));
+                        sources.stream().findFirst().map(TableInfo::getTableName).orElse(null)));
     }
 
     private void metric(MetricInfoPo metric) {
@@ -145,7 +148,7 @@ final class MetricDefinitionResolver {
                     .toException();
         visiting.add(key);
         metrics.put(key, converter.toBo(metric));
-        nodes.put(metricId(metric), converter.toDependencyNode(metric));
+        if (collectGraph) nodes.put(metricId(metric), converter.toDependencyNode(metric));
         if (metric.getDefinitionType() == MetricDefinitionType.FORMULA) formula(metric);
         else sql(metric);
         visiting.remove(key);
@@ -164,7 +167,7 @@ final class MetricDefinitionResolver {
                 parent.getMeasureExpr(),
                 column -> {
                     MetricInfoPo dependency = findMetric(column.getUnquotedColumnName());
-                    edges.add(new Edge(metricId(parent), metricId(dependency)));
+                    if (collectGraph) edges.add(new Edge(metricId(parent), metricId(dependency)));
                     metric(dependency);
                     if (dependency.getDefinitionType() != MetricDefinitionType.FORMULA
                             && dependency.getSourceTableId() == null)
@@ -184,7 +187,7 @@ final class MetricDefinitionResolver {
         TableInfo table = table(metric.getSourceTableId());
         var inspector =
                 new SqlExpressionHelper(
-                        column -> physicalColumn(metricId(metric), table, column),
+                        column -> physicalColumn(metric, table, column),
                         select -> {
                             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                                     .message("指标表达式不支持子查询")
@@ -218,10 +221,10 @@ final class MetricDefinitionResolver {
                     .message("时间字段必须是来源表的物理列")
                     .toException();
         }
-        physicalColumn(metricId(metric), table, column);
+        physicalColumn(metric, table, column);
     }
 
-    private void physicalColumn(String owner, TableInfo table, Column column) {
+    private void physicalColumn(MetricInfoPo owner, TableInfo table, Column column) {
         if (column.getTable() != null) {
             if (hasDatabaseQualifier(column.getTable()))
                 throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
@@ -250,9 +253,11 @@ final class MetricDefinitionResolver {
                                         BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                                                 .message("物理字段不存在: " + column)
                                                 .toException());
-        var node = converter.toDependencyNode(table, physical);
-        nodes.put(node.id(), node);
-        edges.add(new Edge(owner, node.id()));
+        if (collectGraph) {
+            var node = converter.toDependencyNode(table, physical);
+            nodes.put(node.id(), node);
+            edges.add(new Edge(metricId(owner), node.id()));
+        }
         referencedColumns.add(physical.getColumnName());
     }
 

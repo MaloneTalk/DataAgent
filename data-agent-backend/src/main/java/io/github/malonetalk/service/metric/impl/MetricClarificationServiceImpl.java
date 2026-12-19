@@ -20,7 +20,6 @@ package io.github.malonetalk.service.metric.impl;
 import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_DISPLAY_LIMIT;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
@@ -86,14 +85,13 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
             Optional<String> hint) {
         var lookup = lookup(context, datasource.getId(), user, metricKey, hint);
         var metric = lookup.resolvedMetric();
-        if (metric.isEmpty()
-                || metric.get().getSourceTableId().isEmpty()
-                        && metric.get().getDefinitionType() != MetricDefinitionType.FORMULA) {
-            return metricConverter.toToolResult(lookup, datasource);
-        }
+        if (metric.isEmpty()) return metricConverter.toToolResult(lookup, datasource);
+        // 未绑定来源的历史口径也必须检查权限，只有不受表列限制的用户可读取。
         var resolution =
                 definitions.resolveAuthorized(
                         datasource.getId(), metric.get().getMetricKey(), user);
+        if (resolution.tableName().isEmpty())
+            return metricConverter.toToolResult(lookup, datasource);
         return metricConverter.toToolResult(
                 lookup, datasource, prompts.formatDefinition(resolution), resolution.metrics());
     }
@@ -114,7 +112,7 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
         if (!converter.read(state.getCandidatesJson()).isEmpty()) {
             return resolvePending(state, datasourceId, user, metricKey);
         }
-        var lookup = metrics.lookupCaliber(datasourceId, metricKey, hint);
+        var lookup = metrics.lookupCaliber(datasourceId, metricKey, hint, user);
         return lookup.requiresClarification()
                 ? registerCandidates(state, datasourceId, user, lookup)
                 : lookup;

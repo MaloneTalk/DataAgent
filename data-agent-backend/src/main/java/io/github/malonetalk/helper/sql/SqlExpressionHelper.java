@@ -125,14 +125,35 @@ public final class SqlExpressionHelper {
                     MinorThanEquals.class,
                     LikeExpression.class,
                     RegExpMatchOperator.class);
-    private static final Set<String> FUNCTIONS =
+    private static final Set<String> AGGREGATES =
             Set.of(
-                    ("count,sum,avg,min,max,round,abs,ceil,ceiling,floor,coalesce,ifnull,nullif,if,concat,concat_ws,substring,substr,left,right,length,char_length,lower,upper,trim,replace,date,date_format,date_add,date_sub"
-                         + ",datediff,timestampdiff,year,month,day,dayofmonth,dayofweek,week,quarter,hour,now,curdate,current_date,current_timestamp,str_to_date,cast,convert,group_concat,greatest,least,mod,power,sqrt,stddev,stddev_pop,stddev_samp,variance,var_pop,var_samp,extract,unix_timestamp,from_unixtime,find_in_set,locate,instr,json_extract,json_unquote,json_length,json_contains,format,sign,log,log10,exp")
+                    "count",
+                    "sum",
+                    "avg",
+                    "min",
+                    "max",
+                    "group_concat",
+                    "stddev",
+                    "stddev_pop",
+                    "stddev_samp",
+                    "variance",
+                    "var_pop",
+                    "var_samp");
+    private static final Set<String> SCALAR_FUNCTIONS =
+            Set.of(
+                    ("round,abs,ceil,ceiling,floor,coalesce,ifnull,nullif,if,concat,concat_ws,substring,substr,left,right,length,char_length,lower,upper,trim,replace,date,date_format,date_add,date_sub"
+                         + ",datediff,timestampdiff,year,month,day,dayofmonth,dayofweek,week,quarter,hour,now,curdate,current_date,current_timestamp,str_to_date,cast,convert,greatest,least,mod,power,sqrt,extract,unix_timestamp,from_unixtime,find_in_set,locate,instr,json_extract,json_unquote,json_length,json_contains,format,sign,log,log10,exp")
                             .split(","));
     private final Consumer<Column> columns;
     private final Consumer<Select> selects;
     private final Consumer<AllColumns> allColumns;
+    private final Runnable onAggregate;
+
+    /** 普通 SQL 允许聚合，行级表达式可通过聚合回调拒绝任意深度的聚合。 */
+    public SqlExpressionHelper(
+            Consumer<Column> columns, Consumer<Select> selects, Consumer<AllColumns> allColumns) {
+        this(columns, selects, allColumns, () -> {});
+    }
 
     /** 创建列引用和子查询的检查器；此重载忽略通配符，需检查通配符时使用三参数构造。 */
     public SqlExpressionHelper(Consumer<Column> columns, Consumer<Select> selects) {
@@ -167,6 +188,7 @@ public final class SqlExpressionHelper {
             inspect(trim.getExpression());
             inspect(trim.getFromExpression());
         } else if (expression instanceof MySQLGroupConcat concat) {
+            onAggregate.run();
             inspect(concat.getExpressionList());
             if (concat.getOrderByElements() != null)
                 concat.getOrderByElements().forEach(order -> inspect(order.getExpression()));
@@ -190,8 +212,10 @@ public final class SqlExpressionHelper {
     }
 
     private void inspectFunction(Function function) {
-        if (!FUNCTIONS.contains(function.getName().toLowerCase(Locale.ROOT))
-                || function.getKeep() != null
+        String name = function.getName().toLowerCase(Locale.ROOT);
+        if (AGGREGATES.contains(name)) onAggregate.run();
+        else if (!SCALAR_FUNCTIONS.contains(name)) throw denied();
+        if (function.getKeep() != null
                 || function.getAttribute() != null
                 || function.getHavingClause() != null
                 || function.getLimit() != null) throw denied();

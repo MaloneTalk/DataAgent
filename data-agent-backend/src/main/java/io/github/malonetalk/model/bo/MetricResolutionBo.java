@@ -25,10 +25,7 @@ import lombok.Builder;
 
 @Builder
 public record MetricResolutionBo(
-        List<MetricInfoBo> metrics,
-        Optional<String> tableName,
-        Set<String> referencedColumns,
-        MetricDependencyGraphBo graph) {
+        List<MetricInfoBo> metrics, Optional<String> tableName, Set<String> referencedColumns) {
     /** 批量解析与编译共享本次请求已获授权的来源列，不写入会话。 */
     public record Batch(List<MetricResolutionBo> resolutions, List<ColumnInfo> columns) {}
 }
