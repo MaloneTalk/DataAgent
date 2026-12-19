@@ -29,7 +29,7 @@ public final class CliVersionUtils {
     private CliVersionUtils() {}
 
     /**
-     * 解析版本号并忽略预发布/构建后缀，例如 1.0.3-dev.xxx.1 视为 1.0.3。
+     * 解析版本号并忽略预发布/构建后缀，例如 1.0.4-dev.xxx.1 视为 1.0.4。
      *
      * @param value 请求头或配置中的版本字符串，允许首尾空白
      * @return 合法版本的三段数字；缺失或格式非法时返回 empty

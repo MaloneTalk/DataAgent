@@ -61,12 +61,13 @@ public final class ErrorMessages {
     /** 应用数据库结构落后于当前服务版本。 */
     public static final String SCHEMA_UPGRADE_REQUIRED = "The service database schema is outdated.";
 
-    /** CLI 版本请求头缺失或格式非法。 */
-    public static final String CLI_VERSION_INVALID = "A valid X-CLI-Version header is required.";
+    /** 客户端 User-Agent 版本缺失或格式非法。 */
+    public static final String CLIENT_VERSION_INVALID =
+            "A valid data-agent-cli/<version> or data-agent-dsh/<version> User-Agent is required.";
 
-    /** CLI 版本低于服务端最低要求。 */
-    public static final String CLI_VERSION_UNSUPPORTED =
-            "The CLI version is below the minimum required version.";
+    /** 客户端版本低于服务端最低要求。 */
+    public static final String CLIENT_VERSION_UNSUPPORTED =
+            "The client version is below the minimum required version.";
 
     /** 取消已请求，但数据库任务终止尚未确认。 */
     public static final String SQL_TERMINATION_UNCONFIRMED =

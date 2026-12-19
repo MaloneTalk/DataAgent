@@ -136,7 +136,7 @@ Agent 查询前按需调用语义工具：
 
 严格澄清状态持久化到 `metric_clarification`，按用户与会话隔离。出现冲突后，SQL、Python、图表、报告和导出工具统一拒绝执行，返回 `METRIC_CLARIFICATION_REQUIRED`。模型自行改传候选 key 或查询另一个指标不能解除阻塞。聊天通过现有 `ask_user` 展示服务端生成、顺序固定的候选，只有回复该次提问的编号或完整 key 才能确认；普通聊天输入及其他提问的回复不能确认指标。确认后还必须用所选 `metric_key` 重新取得 `RESOLVED`。状态仅保存候选 ID、key、口径版本和提问 ID。确认及重读都会检查当前指标和权限；口径变化会保存新候选并要求重新确认；删除的候选会移除，全部删除时清空阻塞状态。删除聊天也会清空待选内容。
 
-外部 REST 客户端在取得用户明确选择后，使用相同 `X-Session-Id` 调用 `POST /agent/metric-choice`，请求体为 `{ "metricKey": "paid_sales" }`，再以 `metric_key` 查询。候选在确认前发生变化时接口返回 `{ "value": false }`，此时应重新查询并请用户再次选择；成功返回 `{ "value": true }`。确认接口不作为模型工具暴露。CLI 对应 `data-agent-cli tools confirm-metric paid_sales --session-id <session>`。外部应用负责向实际用户展示选择，不能把模型推测当成用户确认。
+外部 Agent 在取得用户明确选择后，使用相同 `X-Session-Id` 调用 `confirm_metric_choice` 工具（参数 `{"metric_key":"paid_sales"}`），再以 `metric_key` 查询。候选在确认前发生变化时 `metadata.confirmed=false`，此时应重新查询并请用户再次选择；`metadata.confirmed=true` 后再按所选 key 读取完整口径。CLI 可通过 `data-agent-cli tools call confirm_metric_choice --input '{"metric_key":"paid_sales"}'` 或便捷命令 `data-agent-cli tools confirm-metric paid_sales` 调用。外部应用负责向实际用户展示选择，不能把模型推测当成用户确认。
 
 未命中时最多列出5个已有指标作为建议，不能自动套用建议口径。
 

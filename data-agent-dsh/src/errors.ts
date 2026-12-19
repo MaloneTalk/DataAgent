@@ -6,23 +6,19 @@
  * published by the Free Software Foundation, either version 3 of the
  * License, or any later version.
  *
- * This program is distributed in the hope that it will be useful,
+ * This program is distributed in the hope that it will be useful
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU Affero General Public License for more details.
  *
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
- * limitations under the License.
  */
-package io.github.malonetalk.model.converter;
 
-import io.github.malonetalk.model.bo.CliOperationDefinitionBo;
-import io.github.malonetalk.model.vo.CliOperationVo;
-import org.mapstruct.Mapper;
-import org.mapstruct.ReportingPolicy;
+import { HarnessError } from '@deepseek-ai/dsh-error';
 
-@Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.IGNORE)
-public interface CliOperationConverter {
-    CliOperationVo toVo(CliOperationDefinitionBo bo);
+export class DataAgentError extends HarnessError {
+  constructor(message: string, code: string, options?: ErrorOptions) {
+    super(message, code, options);
+  }
 }

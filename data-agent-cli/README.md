@@ -26,7 +26,7 @@ data-agent-cli auth login
 data-agent-cli auth login --token pat_xxx
 ```
 
-交互式终端会显示当前 Base URL 和脱敏 PAT 前缀，可直接修改或回车保留。`auth login` 会调用 `GET /agent/health` 校验 Token，成功后把 Token 和 Base URL 保存到本地配置。CLI 请求会携带 `X-CLI-Version`，低于服务端最低版本时会被拒绝并提示升级。
+交互式终端会显示当前 Base URL 和脱敏 PAT 前缀，可直接修改或回车保留。`auth login` 会调用 `GET /agent/health` 校验 Token，成功后把 Token 和 Base URL 保存到本地配置。CLI 请求通过 `User-Agent: data-agent-cli/<version>` 携带版本，低于服务端最低版本时会被拒绝并提示升级。
 
 ```bash
 data-agent-cli auth status
@@ -166,7 +166,7 @@ Token 优先级：`--token` > 配置文件 > `DATAAGENT_TOKEN`。
 - `--json` 模式下错误也以 JSON 输出到 stdout
 - 日志、进度、警告和 `--verbose` 详情输出到 stderr
 - 工具内部失败也可能收到 HTTP 200；CLI 检查结果中的 `metadata.errorCode`，并以退出码 `5` 结束
-- CLI 会在可用时检查 npm 上的最新版本并在 stderr 提示升级；设置 `DATAAGENT_NO_UPDATE_CHECK=1` 可关闭检查。服务端拒绝当前 CLI 版本时会返回 `CLI_VERSION_UNSUPPORTED` 并附带升级命令
+- CLI 会在可用时检查 npm 上的最新版本并在 stderr 提示升级；设置 `DATAAGENT_NO_UPDATE_CHECK=1` 可关闭检查。服务端拒绝当前 CLI 版本时会返回 `CLIENT_VERSION_UNSUPPORTED` 并附带升级命令
 
 ### 主动检查版本与兼容性
 
@@ -207,4 +207,4 @@ data-agent-cli tools confirm-metric paid_sales --session-id analysis-1
 data-agent-cli tools call get_metric_caliber --session-id analysis-1 --input '{"datasource_id":1,"metric_key":"paid_sales"}'
 ```
 
-REST 确认入口为 `POST /agent/metric-choice`，请求体 `{"metricKey":"paid_sales"}`，必须沿用同一 `X-Session-Id`。返回 `{"value":false}` 表示候选已变化或删除，需重新查询并请用户再次选择；返回 `{"value":true}` 后再按所选 key 读取完整口径。确认不是模型工具；不能把模型自行选择视为用户确认。`requiresClarification=false` 表示多个独立指标，应拆分查找，不要求用户二选一。`NOT_FOUND` 时请用户补充名称或 key，不能自动采用建议项。
+确认通过外部工具 `confirm_metric_choice` 完成（CLI 也提供 `data-agent-cli tools confirm-metric paid_sales` 便捷命令），必须沿用同一 `X-Session-Id`。返回 `metadata.confirmed=false` 表示候选已变化或删除，需重新查询并请用户再次选择；`metadata.confirmed=true` 后再按所选 key 读取完整口径。外部应用负责记录用户明确选择，不能把模型自行选择视为用户确认。`requiresClarification=false` 表示多个独立指标，应拆分查找，不要求用户二选一。`NOT_FOUND` 时请用户补充名称或 key，不能自动采用建议项。

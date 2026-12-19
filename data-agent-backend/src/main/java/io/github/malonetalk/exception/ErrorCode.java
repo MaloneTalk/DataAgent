@@ -58,11 +58,11 @@ public enum ErrorCode {
     /** 应用数据库结构落后于当前服务版本，需要执行迁移。 */
     SCHEMA_UPGRADE_REQUIRED,
 
-    /** CLI 版本请求头缺失或格式非法。 */
-    CLI_VERSION_INVALID,
+    /** 客户端 User-Agent 版本缺失或格式非法。 */
+    CLIENT_VERSION_INVALID,
 
-    /** CLI 版本低于服务端最低要求。 */
-    CLI_VERSION_UNSUPPORTED,
+    /** 客户端版本低于服务端最低要求。 */
+    CLIENT_VERSION_UNSUPPORTED,
 
     /** 取消已请求，但数据库任务终止尚未确认。 */
     SQL_TERMINATION_UNCONFIRMED,

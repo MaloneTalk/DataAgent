@@ -6,18 +6,24 @@
  * published by the Free Software Foundation, either version 3 of the
  * License, or any later version.
  *
- * This program is distributed in the hope that it will be useful,
+ * This program is distributed in the hope that it will be useful
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU Affero General Public License for more details.
  *
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
- * limitations under the License.
  */
-package io.github.malonetalk.model.dto;
 
-import jakarta.validation.constraints.NotBlank;
+import { readFileSync } from 'node:fs';
 
-/** Submitted by the client after the user has explicitly chosen a candidate key. */
-public record MetricChoiceDto(@NotBlank String metricKey) {}
+interface PackageMetadata {
+  version?: unknown;
+}
+
+const packageJson = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+) as PackageMetadata;
+
+export const PLUGIN_VERSION =
+  typeof packageJson.version === 'string' ? packageJson.version : '0.0.0';

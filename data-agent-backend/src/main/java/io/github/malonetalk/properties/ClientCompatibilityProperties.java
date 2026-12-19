@@ -24,11 +24,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 import org.springframework.validation.annotation.Validated;
 
-/** CLI 兼容性配置；当前只维护最低允许版本，供版本校验与公开元信息接口共用。 */
+/** 外部客户端兼容性配置；维护 CLI 与 DSH 插件各自的最低允许版本。 */
 @Data
 @Validated
 @Component
-@ConfigurationProperties(prefix = Constants.PROPERTIES_PREFIX + ".cli")
-public class CliCompatibilityProperties {
-    @NotBlank private String minVersion = "1.0.3";
+@ConfigurationProperties(prefix = Constants.PROPERTIES_PREFIX + ".clients")
+public class ClientCompatibilityProperties {
+    @NotBlank private String minCliVersion = "1.0.4";
+    @NotBlank private String minDshVersion = "0.9.0";
 }

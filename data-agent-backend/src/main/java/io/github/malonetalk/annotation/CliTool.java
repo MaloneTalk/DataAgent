@@ -22,10 +22,13 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** 标记某个 {@code @Tool} 方法同时暴露为 CLI 工具。 */
+/** 标记方法暴露为外部 CLI/Agent 工具；可独立使用，也可与 {@code @Tool} 同时标注。 */
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface CliTool {
-    /** 可选 CLI 专用描述；非空时覆盖 @Tool 描述，避免暴露内部 Agent 才有能力。 */
+    /** 可选外部工具名；非空时覆盖 @Tool 名称。无 @Tool 时必须提供。 */
+    String name() default "";
+
+    /** 可选外部专用描述；非空时覆盖 @Tool 描述。无 @Tool 时必须提供。 */
     String description() default "";
 }

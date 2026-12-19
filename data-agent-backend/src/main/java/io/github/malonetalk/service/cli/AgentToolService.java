@@ -35,8 +35,4 @@ public interface AgentToolService {
             Map<String, Object> input,
             UserContextBo user,
             Optional<String> externalSessionId);
-
-    /** 记录外部会话中用户明确选择的指标，后续查询按该 key 重新解析口径。 */
-    boolean confirmMetricChoice(
-            String metricKey, UserContextBo user, Optional<String> externalSessionId);
 }

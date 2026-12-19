@@ -17,7 +17,12 @@
  */
 package io.github.malonetalk.model.vo;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.Map;
 
-public record AgentToolVo(String name, String description, Map<String, Object> parameters)
+public record AgentToolVo(
+        String name,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String clientName,
+        String description,
+        Map<String, Object> parameters)
         implements BaseVo {}

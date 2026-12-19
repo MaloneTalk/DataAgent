@@ -31,12 +31,14 @@ export interface UserPatVo {
 
 export interface AgentToolVo {
   name: string;
+  clientName?: string;
   description: string;
   parameters: Record<string, unknown>;
 }
 
 export interface CliOperationVo {
   name: string;
+  clientName?: string;
   description: string;
   readOnly: boolean;
   constraints?: string[];
@@ -68,6 +70,7 @@ export interface DataAgentClientOptions {
   timeoutMs: number;
   version: string;
   sessionId?: string;
+  userAgent?: string;
   verbose?: boolean;
   logger?: (message: string) => void;
   traceProvider: TraceProvider;
@@ -87,6 +90,7 @@ export class DataAgentClient {
   private readonly timeoutMs: number;
   private readonly version: string;
   private readonly sessionId?: string;
+  private readonly userAgent: string;
   private readonly verbose: boolean;
   private readonly logger?: (message: string) => void;
   private readonly traceProvider: TraceProvider;
@@ -97,6 +101,7 @@ export class DataAgentClient {
     this.timeoutMs = options.timeoutMs;
     this.version = options.version;
     this.sessionId = options.sessionId;
+    this.userAgent = options.userAgent ?? `data-agent-cli/${options.version}`;
     this.verbose = Boolean(options.verbose);
     this.logger = options.logger;
     this.traceProvider = options.traceProvider;
@@ -107,11 +112,11 @@ export class DataAgentClient {
   }
 
   skill(signal?: AbortSignal): Promise<CliSkillVo> {
-    return this.request<CliSkillVo>('GET', '/public/agent/skill', undefined, signal);
+    return this.request<CliSkillVo>('GET', '/agent/public/skill', undefined, signal);
   }
 
   meta(signal?: AbortSignal): Promise<CliMetaVo> {
-    return this.request<CliMetaVo>('GET', '/public/agent/meta', undefined, signal);
+    return this.request<CliMetaVo>('GET', '/agent/public/meta', undefined, signal);
   }
 
   listTools(signal?: AbortSignal): Promise<AgentToolVo[]> {
@@ -163,8 +168,9 @@ export class DataAgentClient {
     );
   }
 
-  confirmMetricChoice(metricKey: string, signal?: AbortSignal): Promise<{ value: boolean }> {
-    return this.request('POST', '/agent/metric-choice', { metricKey }, signal);
+  async confirmMetricChoice(metricKey: string, signal?: AbortSignal): Promise<{ value: boolean }> {
+    const result = await this.callTool('confirm_metric_choice', { metric_key: metricKey }, signal);
+    return { value: result.metadata.confirmed === true };
   }
 
   async exportResult(
@@ -278,8 +284,7 @@ export class DataAgentClient {
     const trace = await this.traceProvider(sessionKey);
     const headers: Record<string, string> = {
       Accept: accept,
-      'User-Agent': `data-agent-cli/${this.version}`,
-      'X-CLI-Version': this.version,
+      'User-Agent': this.userAgent,
       traceparent: trace.traceparent,
     };
     if (this.token) {
@@ -398,7 +403,7 @@ function envelopeError<T>(envelope: ApiEnvelope<T>): CliError {
 }
 
 function withCliUpgradeHint(errorCode: string, message: string): string {
-  if (errorCode !== 'CLI_VERSION_UNSUPPORTED') {
+  if (errorCode !== 'CLIENT_VERSION_UNSUPPORTED') {
     return message;
   }
   return (

@@ -21,18 +21,23 @@ import { ExitCode, exitCodeOf, toErrorPayload } from '../errors.js';
 import type { CommonOptions } from '../options.js';
 import { CLI_SKILL_PREFIX, CLI_SKILL_SUFFIX } from '../skill/guide.js';
 import { AGENT_SKILL_TEMPLATE } from '../skill/template.js';
-import { createPublicClient } from './common.js';
+import { addDebugOptions, createPublicClient } from './common.js';
 
 export function registerSkillCommand(program: Command): void {
-  const skill = program
-    .command('skill')
-    .description('Print the agent guide for data query workflows')
-    .option('--base-url <url>', 'DataAgent base URL')
-    .option('--timeout <seconds>', 'request timeout in seconds')
-    .option('--verbose', 'print request details to stderr');
+  const skill = addDebugOptions(
+    program
+      .command('skill')
+      .description('Print the agent guide for data query workflows')
+      .option('--base-url <url>', 'DataAgent base URL')
+      .option('--timeout <seconds>', 'request timeout in seconds')
+      .option('--verbose', 'print request details to stderr'),
+  );
   skill.action(async () => {
     const options = skill.opts<CommonOptions>();
-    writeSection(CLI_SKILL_PREFIX);
+    const mockDsh = options.userAgent?.includes('data-agent-dsh/') ?? false;
+    if (!mockDsh) {
+      writeSection(CLI_SKILL_PREFIX);
+    }
     try {
       const config = await loadConfig();
       if (!config.token && !process.env.DATAAGENT_TOKEN?.trim()) {
@@ -47,7 +52,9 @@ export function registerSkillCommand(program: Command): void {
       const client = await createPublicClient(options, config);
       const result = await client.skill();
       writeSection(result.content);
-      writeSection(CLI_SKILL_SUFFIX);
+      if (!mockDsh) {
+        writeSection(CLI_SKILL_SUFFIX);
+      }
     } catch (error) {
       const payload = toErrorPayload(error);
       writeSection(

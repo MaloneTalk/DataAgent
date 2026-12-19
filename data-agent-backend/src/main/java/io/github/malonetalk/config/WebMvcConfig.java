@@ -24,7 +24,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/** 注册鉴权拦截器：/api/** 放行登录、版本接口与 Spring 错误页，/agent/** 校验 CLI 版本与 PAT，/public/agent/** 公开只读。 */
+/** 注册鉴权拦截器：/api/** 放行登录、版本接口与 Spring 错误页，/agent/** 校验客户端版本与 PAT，/agent/public/** 公开只读。 */
 @Configuration
 @AllArgsConstructor
 public class WebMvcConfig implements WebMvcConfigurer {
@@ -37,6 +37,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
         registry.addInterceptor(authInterceptor)
                 .addPathPatterns("/api/**")
                 .excludePathPatterns("/api/auth/login", "/api/version", "/error");
-        registry.addInterceptor(agentAuthInterceptor).addPathPatterns("/agent/**");
+        registry.addInterceptor(agentAuthInterceptor)
+                .addPathPatterns("/agent/**")
+                .excludePathPatterns("/agent/public/**");
     }
 }
