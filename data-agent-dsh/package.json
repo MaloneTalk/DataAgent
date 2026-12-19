@@ -38,7 +38,7 @@
   "dependencies": {
     "@deepseek-ai/dsh-util-values": "0.3.0-rc.4",
     "@deepseek-ai/schemastery": "~3.20.1",
-    "@malone-talk/data-agent-cli": "1.0.4-dev.local20261219.2"
+    "@malone-talk/data-agent-cli": "1.0.4-dev.local20261219.3"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "~4.2.1",
