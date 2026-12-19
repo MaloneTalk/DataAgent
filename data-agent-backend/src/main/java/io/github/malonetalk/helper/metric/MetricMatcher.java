@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.service.metric.impl;
+package io.github.malonetalk.helper.metric;
 
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.utils.MetricAliasUtils;
@@ -25,30 +25,24 @@ import java.util.List;
 import java.util.stream.Stream;
 
 /** Deterministic matching; ranking never resolves two definitions of the same term. */
-final class MetricMatcher {
+public final class MetricMatcher {
     private MetricMatcher() {}
 
-    /** 先收集原始命中，授权前不做整句优先、长词覆盖或歧义判断。 */
-    static List<String> matchingKeys(List<MetricInfoBo> metrics, String hint) {
-        return hits(metrics, MetricAliasUtils.normalize(hint)).stream()
-                .map(hit -> hit.metric().getMetricKey())
-                .distinct()
-                .toList();
-    }
-
-    private static List<Hit> hits(List<MetricInfoBo> metrics, String query) {
+    /** 单次扫描保留位置，授权后再决定整句优先、长词覆盖和歧义。 */
+    public static List<Hit> hits(List<MetricInfoBo> metrics, String hint) {
+        String query = MetricAliasUtils.normalize(hint);
         List<Hit> hits = new ArrayList<>();
         for (MetricInfoBo metric : metrics) {
             for (String term : terms(metric)) {
                 if (term.equals(query)) {
-                    hits.add(new Hit(metric, 0, query.length()));
+                    hits.add(new Hit(metric, 0, query.length(), true));
                 } else if (term.length() >= 2) {
                     for (int start = query.indexOf(term);
                             start >= 0;
                             start = query.indexOf(term, start + 1)) {
                         int end = start + term.length();
                         if (hasBoundaries(query, term, start, end))
-                            hits.add(new Hit(metric, start, end));
+                            hits.add(new Hit(metric, start, end, false));
                     }
                 }
             }
@@ -56,10 +50,14 @@ final class MetricMatcher {
         return hits;
     }
 
-    static Matches match(List<MetricInfoBo> metrics, String hint) {
-        String query = MetricAliasUtils.normalize(hint);
-        var hits = hits(metrics, query);
-        List<Hit> exact = hits.stream().filter(hit -> hit.length() == query.length()).toList();
+    /** 在调用方已限定的指标集合中直接匹配。 */
+    public static Matches match(List<MetricInfoBo> metrics, String hint) {
+        return rank(hits(metrics, hint));
+    }
+
+    /** 只对调用方已确认可见的命中做长词覆盖与冲突判断。 */
+    public static Matches rank(List<Hit> hits) {
+        List<Hit> exact = hits.stream().filter(Hit::exact).toList();
         List<Hit> retained =
                 exact.isEmpty()
                         ? hits.stream()
@@ -103,7 +101,7 @@ final class MetricMatcher {
         return left.start() < right.end() && right.start() < left.end();
     }
 
-    static List<String> terms(MetricInfoBo metric) {
+    private static List<String> terms(MetricInfoBo metric) {
         return Stream.concat(
                         Stream.of(metric.getName()),
                         MetricAliasUtils.aliases(metric.getAliases()).stream())
@@ -126,9 +124,9 @@ final class MetricMatcher {
         return value >= 'a' && value <= 'z' || value >= '0' && value <= '9' || value == '_';
     }
 
-    record Matches(List<MetricInfoBo> candidates, boolean conflicting) {}
+    public record Matches(List<MetricInfoBo> candidates, boolean conflicting) {}
 
-    private record Hit(MetricInfoBo metric, int start, int end) {
+    public record Hit(MetricInfoBo metric, int start, int end, boolean exact) {
         int length() {
             return end - start;
         }

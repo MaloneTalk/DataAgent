@@ -65,6 +65,8 @@ import org.springframework.util.StringUtils;
 
 /** 一次请求生成一条聚合 SELECT。只有已解析的物理列、口径及结构化参数可进入 SQL。 */
 public final class MetricSqlCompiler {
+    private static final int MAX_SQL_LENGTH = 256 * 1024;
+
     private final String base;
     private final String dialect;
     private final String quote;
@@ -119,26 +121,7 @@ public final class MetricSqlCompiler {
                             select.addGroupByColumnReference(expression);
                             output(outputs, "time_bucket", expression);
                         });
-        var aggregation =
-                new MetricAggregationHelper(metrics, conditions.perMetric(), this::rowExpression);
-        var current = aggregation.compile(roots, conditions.comparison().map(Periods::current));
-        var previous =
-                conditions
-                        .comparison()
-                        .map(p -> aggregation.compile(roots, Optional.of(p.previous())));
-        current.forEach(
-                (key, value) -> {
-                    output(outputs, key, value);
-                    previous.ifPresent(
-                            values -> {
-                                var prior = values.get(key);
-                                output(outputs, key + "_previous", prior);
-                                output(
-                                        outputs,
-                                        key + "_growth",
-                                        MetricAggregationHelper.growth(value, prior));
-                            });
-                });
+        addMetrics(roots, metrics, conditions, outputs);
         outputs.forEach((name, expr) -> select.addSelectItem(expr, new Alias(quote(name))));
         where.stream().reduce(AndExpression::new).ifPresent(select::setWhere);
         for (var order : request.orderBy()) {
@@ -157,7 +140,44 @@ public final class MetricSqlCompiler {
                                 throw invalid("limit 必须为正数且同时指定 order_by");
                             select.setLimit(new Limit().withRowCount(new LongValue(n)));
                         });
-        return select.toString();
+        var sql = select.toString();
+        requireLength(sql.length());
+        return sql;
+    }
+
+    private void addMetrics(
+            List<String> roots,
+            List<MetricInfoBo> metrics,
+            Conditions conditions,
+            Map<String, Expression> outputs) {
+        var aggregation =
+                new MetricAggregationHelper(metrics, conditions.perMetric(), this::rowExpression);
+        var current = aggregation.compile(roots, conditions.comparison().map(Periods::current));
+        var previous =
+                conditions
+                        .comparison()
+                        .map(p -> aggregation.compile(roots, Optional.of(p.previous())));
+        // 增长率再次引用两期完整公式。先限制投影展开，再校验含 JOIN、过滤等在内的最终 SQL。
+        int length = 0;
+        for (String key : roots) {
+            var value = current.get(key);
+            output(outputs, key, value.expression());
+            length += value.length();
+            if (previous.isPresent()) {
+                var prior = previous.get().get(key);
+                length += value.length() + 2 * prior.length();
+                output(outputs, key + "_previous", prior.expression());
+                output(
+                        outputs,
+                        key + "_growth",
+                        MetricAggregationHelper.growth(value.expression(), prior.expression()));
+            }
+            requireLength(length);
+        }
+    }
+
+    private static void requireLength(int length) {
+        if (length > MAX_SQL_LENGTH) throw invalid("指标查询过长，请减少指标或过滤条件");
     }
 
     private PlainSelect from() {

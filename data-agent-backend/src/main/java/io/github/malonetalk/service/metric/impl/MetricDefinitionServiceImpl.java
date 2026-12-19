@@ -68,7 +68,7 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Override
     public Optional<MetricResolutionBo> findAuthorized(
-            Integer datasourceId, String metricKey, UserContextBo user) {
+            Integer datasourceId, String metricKey, DataPermissionScopeBo scope) {
         // 首批依赖查询已读取根指标，在同一快照内区分未命中和重复 key。
         var snapshot = dependencySnapshot(datasourceId, List.of(metricKey));
         long count =
@@ -80,9 +80,7 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
             throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
                     .message("同一数据源存在重复的有效指标 key: " + metricKey)
                     .toException();
-        return Optional.of(
-                resolveForRead(
-                        resolver(snapshot), metricKey, permissions.loadScope(user, datasourceId)));
+        return Optional.of(resolveForRead(resolver(snapshot), metricKey, scope));
     }
 
     @Override
@@ -105,11 +103,14 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<MetricResolutionBo> readableDefinitions(
-            Integer datasourceId, List<String> metricKeys, UserContextBo user) {
+            Integer datasourceId, List<String> metricKeys, DataPermissionScopeBo scope) {
         if (metricKeys.isEmpty()) return List.of();
-        var scope = permissions.loadScope(user, datasourceId);
         var snapshot = dependencySnapshot(datasourceId, metricKeys);
-        return metricKeys.stream().flatMap(key -> readable(key, scope, snapshot).stream()).toList();
+        // 发现和澄清只提供绑定来源的口径。无来源的历史定义仍可由有权用户按 key 查看。
+        return metricKeys.stream()
+                .flatMap(key -> readable(key, scope, snapshot).stream())
+                .filter(r -> r.tableName().isPresent())
+                .toList();
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

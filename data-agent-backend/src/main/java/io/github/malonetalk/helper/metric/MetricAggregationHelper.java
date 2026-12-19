@@ -49,6 +49,9 @@ import net.sf.jsqlparser.statement.select.AllColumns;
 /** 在聚合参数内应用各自的行条件，派生公式只引用已换算的标准值。 */
 final class MetricAggregationHelper {
     private static final Set<String> AGGREGATES = Set.of("SUM", "COUNT", "AVG", "MIN", "MAX");
+    // 用两个单字符占位值计算除法保护的固定开销，避免在计长逻辑中再维护一份 SQL 模板。
+    private static final int RATIO_OVERHEAD =
+            ratio(new LongValue(1), new LongValue(1)).toString().length() - 2;
     private final Map<String, MetricInfoBo> definitions;
     private final Map<String, Expression> conditions;
     private final java.util.function.UnaryOperator<Expression> row;
@@ -65,15 +68,14 @@ final class MetricAggregationHelper {
     }
 
     /** 每个区间独立展开整棵依赖树，去重、倍率和派生公式均在对应区间内计算。 */
-    Map<String, Expression> compile(List<String> roots, Optional<Expression> period) {
-        Map<String, Expression> cache = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        Map<String, Expression> outputs = new LinkedHashMap<>();
+    Map<String, Fragment> compile(List<String> roots, Optional<Expression> period) {
+        Map<String, Fragment> cache = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        Map<String, Fragment> outputs = new LinkedHashMap<>();
         for (String key : roots) outputs.put(key, metric(key, period, cache));
         return outputs;
     }
 
-    private Expression metric(
-            String key, Optional<Expression> period, Map<String, Expression> cache) {
+    private Fragment metric(String key, Optional<Expression> period, Map<String, Fragment> cache) {
         if (cache.containsKey(key)) return cache.get(key);
         var metric = definitions.get(key);
         var fixed = Optional.ofNullable(conditions.get(metric.getMetricKey()));
@@ -88,11 +90,16 @@ final class MetricAggregationHelper {
                         cache);
         if (!result.aggregated()) throw invalid("基础指标必须包含聚合函数");
         var multiplier = Optional.ofNullable(metric.getResultMultiplier()).orElse(BigDecimal.ONE);
-        Expression value = result.expression();
-        if (multiplier.compareTo(BigDecimal.ONE) != 0)
-            value = group(new Multiplication(value, new DoubleValue(multiplier.toPlainString())));
-        cache.put(key, value);
-        return value;
+        if (multiplier.compareTo(BigDecimal.ONE) != 0) {
+            var factor = new DoubleValue(multiplier.toPlainString());
+            result =
+                    new Fragment(
+                            group(new Multiplication(result.expression(), factor)),
+                            true,
+                            result.length() + factor.toString().length() + 5);
+        }
+        cache.put(key, result);
+        return result;
     }
 
     static Expression growth(Expression current, Expression previous) {
@@ -111,10 +118,14 @@ final class MetricAggregationHelper {
         return new ParenthesedExpressionList<>(expression);
     }
 
-    private record Fragment(Expression expression, boolean aggregated) {
+    /** 叶节点仅计长一次。父节点累加展开长度，重复引用计入每次出现的成本，不再序列化子树。 */
+    record Fragment(Expression expression, boolean aggregated, int length) {
+        Fragment(Expression leaf, boolean aggregated) {
+            this(leaf, aggregated, leaf.toString().length());
+        }
+
         Fragment {
-            // 依赖即使无环，重复引用仍可能指数展开。逐层限制，避免最终序列化时失控。
-            if (expression.toString().length() > 65536) throw invalid("指标展开过长，请简化口径");
+            if (length > 65_536) throw invalid("指标展开过长，请简化口径");
         }
     }
 
@@ -122,31 +133,36 @@ final class MetricAggregationHelper {
             Expression node,
             boolean formula,
             Optional<Expression> condition,
-            Map<String, Expression> cache) {
+            Map<String, Fragment> cache) {
         if (formula && node instanceof Column c)
-            return new Fragment(metric(c.getUnquotedColumnName(), condition, cache), true);
+            return metric(c.getUnquotedColumnName(), condition, cache);
         if (node instanceof LongValue || node instanceof DoubleValue)
             return new Fragment(node, false);
         if (node instanceof ParenthesedExpressionList<?> list && list.size() == 1) {
             var inner = render(list.get(0), formula, condition, cache);
-            return new Fragment(group(inner.expression()), inner.aggregated());
+            return new Fragment(group(inner.expression()), inner.aggregated(), inner.length() + 2);
         }
         if (node instanceof SignedExpression s && (s.getSign() == '+' || s.getSign() == '-')) {
             var inner = render(s.getExpression(), formula, condition, cache);
             return new Fragment(
                     group(new SignedExpression(s.getSign(), group(inner.expression()))),
-                    inner.aggregated());
+                    inner.aggregated(),
+                    inner.length() + 5);
         }
         if (node instanceof BinaryExpression binary
                 && Set.of("+", "-", "*", "/").contains(binary.getStringExpression())) {
             var left = render(binary.getLeftExpression(), formula, condition, cache);
             var right = render(binary.getRightExpression(), formula, condition, cache);
             boolean aggregated = left.aggregated() || right.aggregated();
+            int length = left.length() + right.length();
             if (formula && binary instanceof Division)
-                return new Fragment(ratio(left.expression(), right.expression()), aggregated);
+                return new Fragment(
+                        ratio(left.expression(), right.expression()),
+                        aggregated,
+                        length + RATIO_OVERHEAD);
             binary.setLeftExpression(left.expression());
             binary.setRightExpression(right.expression());
-            return new Fragment(group(binary), aggregated);
+            return new Fragment(group(binary), aggregated, length + 5);
         }
         if (!formula
                 && node instanceof Function f
@@ -170,7 +186,11 @@ final class MetricAggregationHelper {
                         new Function(
                                 name,
                                 args.stream().map(Fragment::expression).toArray(Expression[]::new)),
-                        args.stream().anyMatch(Fragment::aggregated));
+                        args.stream().anyMatch(Fragment::aggregated),
+                        name.length()
+                                + 2
+                                + Math.max(0, args.size() - 1) * 2
+                                + args.stream().mapToInt(Fragment::length).sum());
             }
         }
         throw invalid("指标包含暂不支持的聚合表达式");

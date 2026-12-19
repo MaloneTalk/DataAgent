@@ -28,9 +28,9 @@ import java.util.Optional;
 /** 指标依赖解析、权限校验与定义有效性检查。 */
 public interface MetricDefinitionService {
 
-    /** 精确读取并授权指标闭包，未找到返回空，重复或无权访问时拒绝。 */
+    /** 使用当前数据源的权限范围精确读取指标闭包，未找到返回空，重复或无权访问时拒绝。 */
     Optional<MetricResolutionBo> findAuthorized(
-            Integer datasourceId, String metricKey, UserContextBo user);
+            Integer datasourceId, String metricKey, DataPermissionScopeBo scope);
 
     /**
      * 在同一份定义快照中按顺序解析全部指标，任一失败则拒绝整批执行。
@@ -41,9 +41,12 @@ public interface MetricDefinitionService {
     MetricResolutionBo.Batch resolveAuthorizedBatch(
             Integer datasourceId, List<String> metricKeys, DataPermissionScopeBo scope);
 
-    /** 按请求顺序返回来源及依赖可读的口径，跳过失效定义，不生成澄清版本。 */
+    /**
+     * 按请求顺序返回已绑定来源且所有依赖可读的口径，跳过失效定义。
+     * @param scope 当前用户在该数据源的权限范围，同一次查询的候选批次共用
+     */
     List<MetricResolutionBo> readableDefinitions(
-            Integer datasourceId, List<String> metricKeys, UserContextBo user);
+            Integer datasourceId, List<String> metricKeys, DataPermissionScopeBo scope);
 
     /** 校验传入用户对指标来源表列的权限，返回依赖图及该用户可见的直接使用方；指标不存在时拒绝查询。 */
     MetricDependencyGraphBo graph(Integer metricId, UserContextBo user);

@@ -105,7 +105,7 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
             var old = versions.put(versionKey(datasourceId, version), version);
             // 持有会话行锁合并多次查询，已确认重读同时清除待选状态。
             if (pending || !version.equals(old)) {
-                state.setResolvedMetricsJson(converter.writeVersions(versions));
+                state.setResolvedMetricsJson(converter.write(versions));
                 save(state);
             }
             return metricConverter.toToolResult(
@@ -118,7 +118,7 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
             // 新歧义使同组候选的旧确认失效，不能凭先前读取过的另一个 key 跳过本次选择。
             var versions = converter.readVersions(state.getResolvedMetricsJson());
             candidates.forEach(c -> versions.remove(versionKey(datasourceId, c)));
-            state.setResolvedMetricsJson(converter.writeVersions(versions));
+            state.setResolvedMetricsJson(converter.write(versions));
             state.setDatasourceId(datasourceId);
             state.setCandidatesJson(converter.write(candidates));
             state.setConfirmedMetricKey("");
@@ -301,7 +301,7 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
                         .readableDefinitions(
                                 state.getDatasourceId(),
                                 stored.stream().map(MetricChoiceBo::metricKey).toList(),
-                                user)
+                                dataPermissions.loadScope(user, state.getDatasourceId()))
                         .stream()
                         .filter(
                                 r ->

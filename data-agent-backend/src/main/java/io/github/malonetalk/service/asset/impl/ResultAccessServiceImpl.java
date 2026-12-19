@@ -26,6 +26,7 @@ import io.github.malonetalk.service.asset.ResultAccessService;
 import io.github.malonetalk.service.permission.DataPermissionService;
 import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.sql.SqlExecutionService;
+import java.util.Collection;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -48,27 +49,38 @@ public class ResultAccessServiceImpl implements ResultAccessService {
     }
 
     @Override
+    public void requireEvidenceAccess(QuerySnapshotBo snapshot, int userId) {
+        var user = permissions.user(userId);
+        requireSource(snapshot, user, dataPermissions.accessibleDatasourceIds(user));
+    }
+
+    @Override
     public QuerySnapshotBo authorize(QuerySnapshotBo snapshot, ToolCallContext context) {
-        var source = snapshot.source();
-        var datasource =
-                dataPermissions.requireActiveDatasource(
-                        permissions.user(context.userId()),
-                        source.datasourceId(),
-                        context.datasourceIds());
-        sqlExecution.authorizeSelect(
-                datasource,
-                snapshot.originalSql(),
-                context.userId(),
-                Optional.ofNullable(source.authorizedColumns())
-                        .orElseThrow(
-                                () ->
-                                        BusinessErrorBuilder.forType(ErrorType.FORBIDDEN)
-                                                .toException()));
+        requireSource(snapshot, permissions.user(context.userId()), context.datasourceIds());
         if (snapshot.result().truncated()) {
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                     .message("Query result is truncated. Aggregate or filter the SQL first.")
                     .toException();
         }
         return snapshot;
+    }
+
+    /** 执行证据和数据复用共享来源检查，缺失历史授权信息时拒绝使用快照。 */
+    private void requireSource(
+            QuerySnapshotBo snapshot, UserContextBo user, Collection<Integer> datasourceIds) {
+        var source = snapshot.source();
+        if (source == null || source.datasourceId() == null || snapshot.originalSql() == null)
+            throw BusinessErrorBuilder.forType(ErrorType.FORBIDDEN).toException();
+        var datasource =
+                dataPermissions.requireActiveDatasource(user, source.datasourceId(), datasourceIds);
+        sqlExecution.authorizeSelect(
+                datasource,
+                snapshot.originalSql(),
+                user.userId(),
+                Optional.ofNullable(source.authorizedColumns())
+                        .orElseThrow(
+                                () ->
+                                        BusinessErrorBuilder.forType(ErrorType.FORBIDDEN)
+                                                .toException()));
     }
 }

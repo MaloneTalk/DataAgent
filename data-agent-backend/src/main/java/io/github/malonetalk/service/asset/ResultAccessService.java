@@ -30,6 +30,13 @@ public interface ResultAccessService {
     ToolCallContext context(String sessionId, UserContextBo user);
 
     /**
+     * 为已校验归属的执行证据重验当前来源权限和 JOIN 规则。截断只限制结果复用，不影响执行事实。
+     * @param snapshot 不含数据行的私有快照描述
+     * @param userId 快照所属用户
+     */
+    void requireEvidenceAccess(QuerySnapshotBo snapshot, int userId);
+
+    /**
      * 重验来源数据源仍启用且在上下文范围内，并按当前表列权限、历史授权列和 JOIN 规则检查原 SQL。
      * 拒绝缺失授权列信息、权限已撤销或结果截断的快照；成功返回原快照，不执行 SQL 或读取数据行。
      * 会话归属和快照有效期由调用方先行检查。

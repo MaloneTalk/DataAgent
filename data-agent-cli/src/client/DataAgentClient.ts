@@ -108,7 +108,7 @@ export class DataAgentClient {
     return this.request<AgentToolVo[]>('GET', '/agent/tools');
   }
 
-  async callTool(name: string, input: Record<string, unknown>): Promise<ToolResultVo> {
+  async callTool(name: string, input: Record<string, unknown> | string): Promise<ToolResultVo> {
     const result = await this.request<ToolResultVo>(
       'POST',
       `/agent/tools/${encodeURIComponent(name)}`,
@@ -245,7 +245,11 @@ export class DataAgentClient {
     return headers;
   }
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async request<T>(
+    method: string,
+    path: string,
+    body?: Record<string, unknown> | string,
+  ): Promise<T> {
     const headers = await this.buildHeaders('application/json', body !== undefined);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -254,7 +258,7 @@ export class DataAgentClient {
       const response = await fetch(`${this.baseUrl}${path}`, {
         method,
         headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: typeof body === 'string' ? body : JSON.stringify(body),
         signal: controller.signal,
       });
       this.log(`${method} ${path} -> ${response.status}`);

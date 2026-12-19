@@ -17,7 +17,6 @@
  */
 package io.github.malonetalk.agent.tools;
 
-import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.agentscope.core.memory.Memory;
 import io.agentscope.core.message.ToolResultBlock;
@@ -28,7 +27,6 @@ import io.agentscope.core.tool.ToolExecutionContext;
 import io.agentscope.core.tool.ToolParam;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.core.util.JsonSchemaUtils;
-import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.AgentToolDefinitionBo;
@@ -98,12 +96,7 @@ public class AgentToolInvoker {
     /** 参数来自模型输入或受信任的执行上下文；上下文身份及记忆不暴露给模型填写。 */
     private Object[] arguments(
             ExposedTool tool, Map<String, Object> input, ToolExecutionContext context) {
-        var mapper =
-                ToolCallConstants.QUERY_METRICS.equals(tool.name())
-                        ? MetricToolArguments.checkedMapper(
-                                input,
-                                tool.parameters().stream().map(BoundParameter::name).toList())
-                        : objectMapper;
+        tool.binding().validateFields(input);
         Object[] arguments = new Object[tool.method().getParameterCount()];
         for (BoundParameter parameter : tool.parameters()) {
             if (parameter.name() == null) {
@@ -121,7 +114,8 @@ public class AgentToolInvoker {
                 arguments[parameter.index()] = null;
                 continue;
             }
-            arguments[parameter.index()] = convertParameterValue(parameter, value, mapper);
+            arguments[parameter.index()] =
+                    tool.binding().convert(parameter.name(), parameter.type(), value);
         }
 
         return arguments;
@@ -160,7 +154,7 @@ public class AgentToolInvoker {
                     continue;
                 }
                 method.setAccessible(true);
-                var tool = new ExposedTool(bean, method, annotation, "", bindParameters(method));
+                var tool = expose(bean, method, annotation, "");
                 if (!names.add(tool.name())) {
                     throw new IllegalStateException("Duplicate SDK tool name: " + tool.name());
                 }
@@ -207,7 +201,8 @@ public class AgentToolInvoker {
                                                                 tool,
                                                                 arguments(
                                                                         tool,
-                                                                        sdkInput(tool, param),
+                                                                        tool.binding()
+                                                                                .sdkInput(param),
                                                                         param.getContext()))))
                         .map(
                                 result ->
@@ -217,26 +212,6 @@ public class AgentToolInvoker {
         };
     }
 
-    private Map<String, Object> sdkInput(ExposedTool tool, ToolCallParam param) {
-        return ToolCallConstants.QUERY_METRICS.equals(tool.name())
-                ? MetricToolArguments.sdkInput(param)
-                : param.getInput();
-    }
-
-    /** 参数转换失败只反馈字段名和修正方式，原始输入及 Jackson 内部错误保留在 cause 中。 */
-    private Object convertParameterValue(
-            BoundParameter parameter, Object value, ObjectMapper mapper) {
-        JavaType javaType = mapper.getTypeFactory().constructType(parameter.type());
-        try {
-            return mapper.convertValue(value, javaType);
-        } catch (IllegalArgumentException exception) {
-            throw BusinessErrorBuilder.forType(ErrorType.TOOL_PARAMETER_INVALID)
-                    .format(parameter.name())
-                    .cause(exception)
-                    .toException();
-        }
-    }
-
     private void register(DataAgentTool bean, Method method) {
         Tool tool = method.getAnnotation(Tool.class);
         if (tool == null) {
@@ -244,19 +219,20 @@ public class AgentToolInvoker {
         }
         method.setAccessible(true);
         RestTool restTool = method.getAnnotation(RestTool.class);
-        String name = tool.name().isBlank() ? method.getName() : tool.name();
-        ExposedTool existing =
-                exposed.putIfAbsent(
-                        name,
-                        new ExposedTool(
-                                bean,
-                                method,
-                                tool,
-                                restTool == null ? "" : restTool.description(),
-                                bindParameters(method)));
-        if (existing != null) {
-            throw new IllegalStateException("Duplicate REST tool name: " + name);
+        var exposedTool =
+                expose(bean, method, tool, restTool == null ? "" : restTool.description());
+        if (exposed.putIfAbsent(exposedTool.name(), exposedTool) != null) {
+            throw new IllegalStateException("Duplicate REST tool name: " + exposedTool.name());
         }
+    }
+
+    private ExposedTool expose(DataAgentTool bean, Method method, Tool tool, String description) {
+        String name = tool.name().isBlank() ? method.getName() : tool.name();
+        var parameters = bindParameters(method);
+        var binding =
+                new ToolArgumentBinding(
+                        name, objectMapper, parameters.stream().map(BoundParameter::name));
+        return new ExposedTool(bean, method, tool, name, description, parameters, binding);
     }
 
     private List<BoundParameter> bindParameters(Method method) {
@@ -320,8 +296,7 @@ public class AgentToolInvoker {
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("type", "object");
         parameters.put("properties", properties);
-        if (ToolCallConstants.QUERY_METRICS.equals(tool.name()))
-            parameters.put("additionalProperties", false);
+        tool.binding().applySchema(parameters);
         if (!definitions.isEmpty()) {
             parameters.put("$defs", definitions);
         }
@@ -341,10 +316,8 @@ public class AgentToolInvoker {
             DataAgentTool bean,
             Method method,
             Tool tool,
+            String name,
             String restDescription,
-            List<BoundParameter> parameters) {
-        String name() {
-            return tool.name().isBlank() ? method.getName() : tool.name();
-        }
-    }
+            List<BoundParameter> parameters,
+            ToolArgumentBinding binding) {}
 }

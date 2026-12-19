@@ -64,15 +64,8 @@ public class MetricChoiceConverter {
         }
     }
 
-    public String writeVersions(Map<String, MetricChoiceBo> versions) {
-        return writeState(versions);
-    }
-
-    public String write(List<MetricChoiceBo> candidates) {
-        return writeState(candidates);
-    }
-
-    private String writeState(Object state) {
+    /** 候选列表和已读版本表使用同一套会话 JSON 编解码规则。 */
+    public String write(Object state) {
         try {
             return objectMapper.writeValueAsString(state);
         } catch (JsonProcessingException exception) {

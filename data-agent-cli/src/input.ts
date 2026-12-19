@@ -18,12 +18,19 @@
 import { readFile } from 'node:fs/promises';
 import { CliError, ExitCode } from './errors.js';
 
-export async function readInput(value: string): Promise<Record<string, unknown>> {
+export function readInput(value: string): Promise<Record<string, unknown>>;
+export function readInput(value: string, raw: true): Promise<string>;
+export async function readInput(
+  value: string,
+  raw = false,
+): Promise<Record<string, unknown> | string> {
   const text = await readInputText(value);
-  return parseInputText(
+  const input = parseInputText(
     text,
     value === '-' ? 'stdin' : value.startsWith('@') ? value.slice(1) : '--input',
   );
+  // Validate locally but preserve numeric literals and duplicate keys for server-side checks.
+  return raw ? text : input;
 }
 
 export function parseInputText(text: string, source: string): Record<string, unknown> {
