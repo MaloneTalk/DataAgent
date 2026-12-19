@@ -6,7 +6,7 @@
  * published by the Free Software Foundation, either version 3 of the
  * License, or any later version.
  *
- * This program is distributed in the hope that it will be useful
+ * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU Affero General Public License for more details.
@@ -18,7 +18,6 @@
 package io.github.malonetalk.model.converter;
 
 import io.github.malonetalk.enums.AgentClient;
-import io.github.malonetalk.helper.tool.ClientToolPresentation;
 import io.github.malonetalk.model.bo.AgentToolDefinitionBo;
 import io.github.malonetalk.model.bo.CliOperationDefinitionBo;
 import io.github.malonetalk.model.vo.AgentToolVo;
@@ -38,8 +37,9 @@ public final class ExternalCatalogConverter {
                         tool ->
                                 new AgentToolVo(
                                         tool.name(),
-                                        ClientToolPresentation.toolClientName(client, tool.name()),
-                                        ClientToolPresentation.adaptDescription(
+                                        ClientToolPresentationConverter.toolClientName(
+                                                client, tool.name()),
+                                        ClientToolPresentationConverter.adaptDescription(
                                                 client, tool.description(), toolNames, List.of()),
                                         tool.parameters()))
                 .toList();
@@ -69,8 +69,8 @@ public final class ExternalCatalogConverter {
             CliOperationDefinitionBo operation, AgentClient client, List<String> operationNames) {
         return new CliOperationVo(
                 operation.name(),
-                ClientToolPresentation.operationClientName(client, operation.name()),
-                ClientToolPresentation.adaptDescription(
+                ClientToolPresentationConverter.operationClientName(client, operation.name()),
+                ClientToolPresentationConverter.adaptDescription(
                         client, operation.description(), List.of(), operationNames),
                 operation.readOnly(),
                 operation.constraints(),

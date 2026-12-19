@@ -6,7 +6,7 @@
  * published by the Free Software Foundation, either version 3 of the
  * License, or any later version.
  *
- * This program is distributed in the hope that it will be useful
+ * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU Affero General Public License for more details.
@@ -18,7 +18,7 @@
 package io.github.malonetalk.service.agent.impl;
 
 import io.github.malonetalk.enums.AgentClient;
-import io.github.malonetalk.helper.tool.ClientToolPresentation;
+import io.github.malonetalk.model.converter.ClientToolPresentationConverter;
 import io.github.malonetalk.properties.CliCompatibilityProperties;
 import io.github.malonetalk.service.agent.CliGuideService;
 import java.util.List;
@@ -157,7 +157,7 @@ data-agent-cli tools call preview_data \\
 - 获得用户选择后调用 `%s` 记录选择，沿用同一会话；返回 false 时重新查询并请用户再次选择，true 后再用 metric_key 读取完整口径。
 - requiresClarification=false 的多指标请求按名称分别查找，不让用户二选一。NOT_FOUND 不得自动套用建议指标。
 """
-            .formatted(ClientToolPresentation.CONFIRM_METRIC_TOOL);
+                    .formatted(ClientToolPresentationConverter.CONFIRM_METRIC_TOOL);
 
     private final CliCompatibilityProperties cliProperties;
 

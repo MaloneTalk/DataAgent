@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.controller;
+package io.github.malonetalk.controller.cli;
 
 import io.github.malonetalk.annotation.RequirePatScope;
 import io.github.malonetalk.enums.AgentClient;

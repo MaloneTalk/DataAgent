@@ -6,7 +6,7 @@
  * published by the Free Software Foundation, either version 3 of the
  * License, or any later version.
  *
- * This program is distributed in the hope that it will be useful
+ * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
  * GNU Affero General Public License for more details.
@@ -15,7 +15,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  * limitations under the License.
  */
-package io.github.malonetalk.controller;
+package io.github.malonetalk.controller.cli;
 
 import io.github.malonetalk.annotation.CliOperation;
 import io.github.malonetalk.annotation.RequirePatScope;
@@ -72,9 +72,7 @@ public class AgentMaintenanceController {
         response.setHeader(HttpHeaders.VARY, HttpHeaders.USER_AGENT);
         List<CliOperationDefinitionBo> allOperations = operations.list();
         return ExternalCatalogConverter.toOperationVo(
-                operations.describe(name),
-                AgentClient.fromUserAgent(userAgent),
-                allOperations);
+                operations.describe(name), AgentClient.fromUserAgent(userAgent), allOperations);
     }
 
     @PostMapping("/{name}")
