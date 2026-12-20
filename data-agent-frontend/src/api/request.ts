@@ -135,7 +135,7 @@ service.interceptors.response.use(
 );
 
 interface ApiErrorOptions {
-  /** 登录凭据校验失败不是会话过期，保留后端返回的具体原因。 */
+  /** 登录凭据校验失败不是会话过期，由登录页自行展示次数与锁定倒计时。 */
   credentialRequest?: boolean;
 }
 
@@ -164,7 +164,7 @@ export function handleApiError(
   });
   if (responseStatus === 401 && !credentialFailure) {
     handleUnauthorized(error.message);
-  } else {
+  } else if (!options.credentialRequest) {
     if (responseStatus === 403) authHooks.onForbidden();
     showApiError(error);
   }

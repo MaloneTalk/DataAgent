@@ -45,35 +45,44 @@ public class LoginAttemptLimiter {
 
     /** 返回当前锁定剩余秒数；未锁定返回 0。 */
     public long retryAfterSeconds(String key) {
-        AttemptState state = attempts.get(key);
+        return remainingLockSeconds(attempts.get(key), System.nanoTime());
+    }
+
+    /** 原子累计失败次数并返回本次失败后的剩余次数或锁定时间。 */
+    public FailureOutcome recordFailure(String key) {
+        long now = System.nanoTime();
+        AttemptState updated =
+                attempts.compute(
+                        key,
+                        (ignored, existing) -> {
+                            AttemptState state = existing;
+                            if (state == null || windowExpired(state, now)) {
+                                state = new AttemptState(0, now, 0);
+                            }
+                            int failures = state.failures() + 1;
+                            long lockedUntil = state.lockedUntilNanos();
+                            if (failures >= MAX_FAILURES && lockedUntil <= now) {
+                                lockedUntil = now + LOCK_NANOS;
+                            }
+                            return new AttemptState(
+                                    failures, state.windowStartNanos(), lockedUntil);
+                        });
+        if (writes.incrementAndGet() % CLEANUP_INTERVAL == 0) {
+            cleanup(now);
+        }
+        int remainingAttempts = Math.max(0, MAX_FAILURES - updated.failures());
+        return new FailureOutcome(remainingAttempts, remainingLockSeconds(updated, now));
+    }
+
+    private long remainingLockSeconds(AttemptState state, long now) {
         if (state == null || state.lockedUntilNanos() <= 0) {
             return 0;
         }
-        long remaining = state.lockedUntilNanos() - System.nanoTime();
+        long remaining = state.lockedUntilNanos() - now;
         if (remaining <= 0) {
             return 0;
         }
         return (remaining + TimeUnit.SECONDS.toNanos(1) - 1) / TimeUnit.SECONDS.toNanos(1);
-    }
-
-    /** 原子累计失败次数；超过窗口后重新统计，达到阈值时写入锁定截止时间。 */
-    public void recordFailure(String key) {
-        long now = System.nanoTime();
-        attempts.compute(
-                key,
-                (ignored, existing) -> {
-                    AttemptState state = existing;
-                    if (state == null || windowExpired(state, now)) {
-                        state = new AttemptState(0, now, 0);
-                    }
-                    int failures = state.failures() + 1;
-                    long lockedUntil =
-                            failures >= MAX_FAILURES ? now + LOCK_NANOS : state.lockedUntilNanos();
-                    return new AttemptState(failures, state.windowStartNanos(), lockedUntil);
-                });
-        if (writes.incrementAndGet() % CLEANUP_INTERVAL == 0) {
-            cleanup(now);
-        }
     }
 
     /** 登录成功后清除该键的失败计数与锁定状态。 */
@@ -88,6 +97,9 @@ public class LoginAttemptLimiter {
     private void cleanup(long now) {
         attempts.entrySet().removeIf(entry -> windowExpired(entry.getValue(), now));
     }
+
+    /** 本次失败后的限流结果；locked 时 retryAfterSeconds 为正数。 */
+    public record FailureOutcome(int remainingAttempts, long retryAfterSeconds) {}
 
     private record AttemptState(int failures, long windowStartNanos, long lockedUntilNanos) {}
 }

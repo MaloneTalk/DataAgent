@@ -19,6 +19,7 @@ package io.github.malonetalk.service.permission.impl;
 
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.exception.LoginAttemptException;
 import io.github.malonetalk.model.bo.InviteCodeBo;
 import io.github.malonetalk.model.bo.LoginBo;
 import io.github.malonetalk.model.bo.SysUserBo;
@@ -34,7 +35,6 @@ import io.github.malonetalk.service.permission.SysUserService;
 import io.github.malonetalk.utils.JwtUtils;
 import io.github.malonetalk.utils.LogValueUtils;
 import io.github.malonetalk.utils.PasswordUtils;
-import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -60,36 +60,18 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         String attemptKey = loginAttemptLimiter.key(username, clientIp);
         long retryAfterSeconds = loginAttemptLimiter.retryAfterSeconds(attemptKey);
         if (retryAfterSeconds > 0) {
-            throw BusinessErrorBuilder.forType(ErrorType.LOGIN_RATE_LIMITED)
-                    .message("登录失败次数过多，请 " + retryAfterSeconds + " 秒后再试")
-                    .toException();
+            throw loginFailure(ErrorType.LOGIN_RATE_LIMITED, 0, retryAfterSeconds);
         }
-        SysUserBo user;
-        try {
-            user =
-                    Optional.ofNullable(users.findByUsername(username))
-                            .filter(
-                                    value ->
-                                            Optional.ofNullable(value.getPasswordHash())
-                                                    .filter(
-                                                            hash ->
-                                                                    PasswordUtils.verify(
-                                                                            password, hash))
-                                                    .isPresent())
-                            .orElseThrow(
-                                    () ->
-                                            BusinessErrorBuilder.forType(
-                                                            ErrorType.INVALID_CREDENTIALS)
-                                                    .message("用户名或密码错误")
-                                                    .toException());
-            if (!Integer.valueOf(1).equals(user.getStatus())) {
-                throw BusinessErrorBuilder.forType(ErrorType.ACCOUNT_DISABLED)
-                        .message("账号已禁用，请联系管理员")
-                        .toException();
-            }
-        } catch (RuntimeException exception) {
-            loginAttemptLimiter.recordFailure(attemptKey);
-            throw exception;
+        SysUserBo user = users.findByUsername(username);
+        boolean credentialsValid =
+                user != null
+                        && user.getPasswordHash() != null
+                        && PasswordUtils.verify(password, user.getPasswordHash());
+        if (!credentialsValid) {
+            throw loginFailure(attemptKey, ErrorType.INVALID_CREDENTIALS);
+        }
+        if (!Integer.valueOf(1).equals(user.getStatus())) {
+            throw loginFailure(attemptKey, ErrorType.ACCOUNT_DISABLED);
         }
         loginAttemptLimiter.reset(attemptKey);
         int tokenVersion = user.getTokenVersion() == null ? 0 : user.getTokenVersion();
@@ -100,6 +82,23 @@ public class AuthenticationServiceImpl implements AuthenticationService {
                 LogValueUtils.identifier(clientIp),
                 LogValueUtils.identifier(userAgent));
         return new LoginBo(token, userInfo(converter.toContextBoFromBo(user)));
+    }
+
+    /** 记录一次登录失败，达到阈值后以限流错误返回锁定倒计时。 */
+    private LoginAttemptException loginFailure(String attemptKey, ErrorType failureType) {
+        LoginAttemptLimiter.FailureOutcome outcome = loginAttemptLimiter.recordFailure(attemptKey);
+        if (outcome.retryAfterSeconds() > 0) {
+            return loginFailure(ErrorType.LOGIN_RATE_LIMITED, 0, outcome.retryAfterSeconds());
+        }
+        return loginFailure(failureType, outcome.remainingAttempts(), 0);
+    }
+
+    private LoginAttemptException loginFailure(
+            ErrorType errorType, int remainingAttempts, long retryAfterSeconds) {
+        return new LoginAttemptException(
+                BusinessErrorBuilder.forType(errorType).build(),
+                remainingAttempts,
+                retryAfterSeconds);
     }
 
     /** 首次初始化使用进程内互斥锁覆盖事务提交；已有用户时在锁外和锁内各快速拒绝一次。 */

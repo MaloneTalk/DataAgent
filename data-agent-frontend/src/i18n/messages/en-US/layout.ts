@@ -92,6 +92,8 @@ const layout = {
     passwordRequired: 'Please enter your password',
     success: 'Signed in',
     failed: 'Sign in failed',
+    attemptsRemaining: 'Incorrect username or password. {count} attempts remaining.',
+    lockedCountdown: 'Too many failed attempts. Try again in {seconds} seconds.',
     registerLink: 'Register with an invite code',
   },
   setup: {

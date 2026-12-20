@@ -92,6 +92,8 @@ const layout = {
     passwordRequired: '请输入密码',
     success: '登录成功',
     failed: '登录失败',
+    attemptsRemaining: '用户名或密码错误，还可尝试 {count} 次',
+    lockedCountdown: '登录失败次数过多，请 {seconds} 秒后再试',
     registerLink: '使用邀请码注册',
   },
   setup: {

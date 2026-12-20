@@ -21,9 +21,11 @@ import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorResponse;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.exception.ExceptionResponseMapper;
+import io.github.malonetalk.exception.LoginAttemptException;
 import io.github.malonetalk.model.bo.FieldValidationError;
 import io.github.malonetalk.model.vo.BaseVo;
 import io.github.malonetalk.model.vo.ListVo;
+import io.github.malonetalk.model.vo.LoginAttemptVo;
 import io.github.malonetalk.model.vo.ResultVo;
 import jakarta.validation.ConstraintViolationException;
 import java.util.List;
@@ -98,6 +100,20 @@ public class GlobalExceptionHandler {
                                                 violation.getMessage()))
                         .toList();
         return validationResponse(exception, errors);
+    }
+
+    /** 登录失败保留剩余尝试次数或锁定秒数，供登录页显示提示和倒计时。 */
+    @ExceptionHandler(LoginAttemptException.class)
+    public ResponseEntity<ResultVo<BaseVo>> handleLoginAttempt(LoginAttemptException exception) {
+        ErrorResponse errorResponse = exception.getErrorResponse();
+        exceptionResponseMapper.logMapped(log, exception, errorResponse, "operation=http.request");
+        return ResponseEntity.status(errorResponse.code())
+                .body(
+                        ResultVo.<BaseVo>error(
+                                errorResponse,
+                                new LoginAttemptVo(
+                                        exception.getRemainingAttempts(),
+                                        exception.getRetryAfterSeconds())));
     }
 
     @ExceptionHandler(Exception.class)

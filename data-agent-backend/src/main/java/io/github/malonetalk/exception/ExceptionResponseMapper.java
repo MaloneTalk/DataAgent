@@ -87,6 +87,9 @@ public class ExceptionResponseMapper {
         if (current instanceof BusinessException businessException) {
             return businessException.getErrorResponse();
         }
+        if (current instanceof LoginAttemptException loginAttemptException) {
+            return loginAttemptException.getErrorResponse();
+        }
         if (current instanceof AuthenticationException) {
             return BusinessErrorBuilder.forType(ErrorType.MODEL_AUTHENTICATION_FAILED).build();
         }
