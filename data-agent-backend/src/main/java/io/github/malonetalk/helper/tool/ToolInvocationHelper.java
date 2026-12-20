@@ -20,9 +20,11 @@ package io.github.malonetalk.helper.tool;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.agentscope.core.memory.Memory;
+import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.ToolExecutionContext;
 import io.agentscope.core.tool.ToolParam;
 import io.agentscope.core.util.JsonSchemaUtils;
+import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.AgentToolDefinitionBo;
@@ -73,13 +75,27 @@ public class ToolInvocationHelper {
         return bound;
     }
 
+    /** SDK 可能已将过滤小数转换成浮点数，指标查询先从原文恢复，再与 REST 共用参数校验。 */
+    public Object[] arguments(String name, List<BoundParameter> parameters, ToolCallParam param) {
+        var input =
+                ToolCallConstants.QUERY_METRICS.equals(name)
+                        ? MetricToolInput.sdkInput(param)
+                        : param.getInput();
+        return arguments(name, parameters, input, param.getContext());
+    }
+
     /** 按绑定定义转换模型输入并注入运行时上下文。 */
     public Object[] arguments(
+            String name,
             List<BoundParameter> parameters,
             Map<String, Object> input,
             ToolExecutionContext context) {
-        int size = parameters.stream().mapToInt(BoundParameter::index).max().orElse(-1) + 1;
-        Object[] arguments = new Object[size];
+        ObjectMapper mapper = objectMapper;
+        if (ToolCallConstants.QUERY_METRICS.equals(name)) {
+            MetricToolInput.validateFields(parameters, input);
+            mapper = MetricToolInput.MAPPER;
+        }
+        Object[] arguments = new Object[parameters.size()];
         for (BoundParameter parameter : parameters) {
             if (parameter.name() == null) {
                 arguments[parameter.index()] =
@@ -96,7 +112,7 @@ public class ToolInvocationHelper {
                 arguments[parameter.index()] = null;
                 continue;
             }
-            arguments[parameter.index()] = convertParameterValue(parameter, value);
+            arguments[parameter.index()] = convertParameterValue(mapper, parameter, value);
         }
         return arguments;
     }
@@ -149,6 +165,7 @@ public class ToolInvocationHelper {
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
         schema.put("properties", properties);
+        if (ToolCallConstants.QUERY_METRICS.equals(name)) schema.put("additionalProperties", false);
         if (!definitions.isEmpty()) {
             schema.put("$defs", definitions);
         }
@@ -160,10 +177,11 @@ public class ToolInvocationHelper {
     }
 
     /** 参数转换失败只反馈字段名和修正方式，原始输入及 Jackson 内部错误保留在 cause 中。 */
-    private Object convertParameterValue(BoundParameter parameter, Object value) {
-        JavaType javaType = objectMapper.getTypeFactory().constructType(parameter.type());
+    private Object convertParameterValue(
+            ObjectMapper mapper, BoundParameter parameter, Object value) {
+        JavaType javaType = mapper.getTypeFactory().constructType(parameter.type());
         try {
-            return objectMapper.convertValue(value, javaType);
+            return mapper.convertValue(value, javaType);
         } catch (IllegalArgumentException exception) {
             throw BusinessErrorBuilder.forType(ErrorType.TOOL_PARAMETER_INVALID)
                     .format(parameter.name())

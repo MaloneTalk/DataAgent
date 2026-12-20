@@ -9,19 +9,22 @@ description: 查询业务数据时核对指标口径、选择多表关联方案�
 
 1. 数据源未确定时用 `get_datasources` 查看可选范围。存在多个数据源时，按来源分别传 `datasource_id`，同一条 SQL 只使用一个数据源。
 2. 按需用 `get_domains` 和 `get_tables` 查找相关表，核对每行代表的业务对象。日期、星期、节假日、调休和日期差优先用 `get_date_info` 确认。
-3. 涉及指标时先用 `get_metric_caliber` 查口径。已知 `metric_key` 时优先按它查询，否则用 `hint` 提供名称、别名或原问题。
-4. 返回 `AMBIGUOUS` 且 `requiresClarification=true` 时，用 `ask_user` 列出候选编号、key 和口径差异。等待用户选择，再用选定的 `metric_key` 查到 `RESOLVED` 后继续。多个独立指标应分别查询。
+3. 涉及指标时先用 `get_metric_caliber` 查口径。浏览目录时省略 `metric_key` 和 `hint`，有下一页时将 `nextCursor` 传入 `cursor`，省略 `page`。已知 `metric_key` 时优先按它查询，否则用 `hint` 提供名称、别名或原问题。
+4. 返回 `AMBIGUOUS` 且 `requiresClarification=true` 时，用 `ask_user` 列出候选编号、key 和口径差异。等待用户选择，再用选定的 `metric_key` 查到 `RESOLVED` 后继续。多个独立指标应分别确认口径。
 
-## 编写只读 SELECT
+## 执行已定义指标
+
+同一会话、同一数据源下逐个读取要输出的指标并取得 `RESOLVED` 后，用 `query_metrics` 传 `metric_keys`。版本变化时重新读取口径。完整自然月区间同比用 `comparison=YOY`，单个自然月环比用 `comparison=MOM`，均要求相同时间字段，不能同时分桶。`_previous` 是比较期值，`_growth` 是增长率比值。需要分组或过滤时先用 `get_table_schema` 核对字段，再传 `dimensions` 和 `filters`。时间范围 `time_range` 含起始日期、不含结束日期。同一来源的指标可以一起查询。结果已应用倍率，不重复换算，不把 NULL 当作零。口径无法执行时说明原因，不用手写 SQL 替代。
+
+## 编写普通只读 SELECT
 
 - 按指标口径和数据粒度选主表，用 `get_table_schema` 核实字段。多表查询以主表为 `table_name`，用 `target_tables` 获取候选关联方案。
 - 只选 `joinPolicyStatus=ALLOWED` 且业务含义匹配的方案。结合表描述和关系备注判断，仍有歧义就用 `ask_user` 澄清。找不到路径或路径搜索被截断时，不猜测未声明的关联。
 - 逐表核对字段，包括中间表。按方案顺序使用全部配对键，根据是否保留未匹配的主表记录选择 LEFT 或 INNER JOIN。一对多、多对多或基数未知时先检查重复计数风险，不能用 `SUM(DISTINCT 金额)` 去重。
-- 按基础指标和派生公式展开依赖，分别应用过滤条件、时间字段和倍率。按目标区间重新计算比率，不能平均每日比率。NULL 可能表示零分母或缺失值，不应当作零。
 
 ## 核实结果并交付
 
-用 `preview_data` 执行查询。结果为空时检查筛选条件。预览省略行或缩短单元格不代表快照截断。若查询返回 `truncated=true`，先聚合或缩小范围再查。即使未截断，结果也只覆盖 SQL 指定的范围。
+普通 SELECT 用 `preview_data` 执行。结果为空时检查筛选条件。预览省略行或缩短单元格不代表快照截断。若查询返回 `truncated=true`，先聚合或缩小范围再查。即使未截断，结果也只覆盖 SQL 指定的范围。
 
 - **统计分析**优先在 SQL 中聚合，或用 `execute_python` 处理完整快照。读取 `data` 和 `columns`，把计算行赋给 `result`，后续改用返回的新 Result ID。小结果完整告知用户，大结果提供工具返回的下载链接。
 - **绘图**前完成聚合和排序，再将真实字段映射到 `generate_chart`。只改展示方式时复用原数据的 `result_id`。图表或报告表格超限时先聚合或筛选，并明确说明范围。

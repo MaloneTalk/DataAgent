@@ -73,6 +73,7 @@ public class AgentToolInvoker {
                                                 .toException());
         Object[] arguments =
                 invocationHelper.arguments(
+                        name,
                         tool.parameters(),
                         input,
                         ToolExecutionContext.builder().register(context).build());

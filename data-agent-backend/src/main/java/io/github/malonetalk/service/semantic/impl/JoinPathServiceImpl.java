@@ -38,6 +38,7 @@ import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
 import io.github.malonetalk.utils.RequestAssertUtils;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -64,6 +65,69 @@ public class JoinPathServiceImpl implements JoinPathService {
             String baseTable,
             List<String> targetTables,
             DataPermissionScopeBo scope) {
+        var search = prepare(datasource, baseTable, targetTables, scope, List.of());
+        return converter.toResult(
+                JoinPathPresentationBo.builder()
+                        .base(search.base())
+                        .targets(search.targets())
+                        .tables(search.tables())
+                        .problems(search.problems())
+                        .result(search.plans(true))
+                        .maxHops(MAX_HOPS)
+                        .build());
+    }
+
+    @Override
+    public JoinPathResultBo.Resolved resolveUnique(
+            DatasourcePo datasource,
+            String baseTable,
+            List<String> targetTables,
+            DataPermissionScopeBo scope,
+            List<ColumnInfo> baseColumns) {
+        var search = prepare(datasource, baseTable, targetTables, scope, baseColumns);
+        var result = search.plans(false);
+        // 截断的候选不能证明路径唯一，避免自动选错业务关系。
+        if (result.truncated() || result.plans().size() != 1)
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("无法确定唯一可用的关联路径，请检查维度和表关系")
+                    .toException();
+        var joins = result.plans().get(0);
+        var joinedIds = joins.stream().map(JoinStep::toTableId).collect(Collectors.toSet());
+        var columns = new ArrayList<>(baseColumns);
+        search.columns().stream()
+                .filter(c -> joinedIds.contains(c.getTableId()))
+                .filter(SemanticAvailabilityHelper::isColumnAvailable)
+                .filter(c -> scope.canColumn(c.getTableName(), c.getColumnName()))
+                .forEach(columns::add);
+        return new JoinPathResultBo.Resolved(joins, List.copyOf(columns));
+    }
+
+    private record Search(
+            TableInfo base,
+            Set<Integer> targets,
+            Map<Integer, TableInfo> tables,
+            List<ColumnInfo> columns,
+            Map<JoinStep, List<String>> problems) {
+        JoinPathResultBo.SearchResult plans(boolean includeBlocked) {
+            Map<Integer, List<JoinStep>> graph = new HashMap<>();
+            Set<JoinStep> allowed = new HashSet<>();
+            for (var entry : problems.entrySet()) {
+                var step = entry.getKey();
+                // 展示时保留阻断原因，自动选路时不让不可用的边占用搜索预算。
+                if (entry.getValue().isEmpty()) allowed.add(step);
+                else if (!includeBlocked) continue;
+                graph.computeIfAbsent(step.fromTableId(), id -> new ArrayList<>()).add(step);
+            }
+            return JoinPathSearch.search(base.getId(), targets, graph, allowed);
+        }
+    }
+
+    private Search prepare(
+            DatasourcePo datasource,
+            String baseTable,
+            List<String> targetTables,
+            DataPermissionScopeBo scope,
+            List<ColumnInfo> baseColumns) {
         String baseName = authorizeName(baseTable, scope);
         var targetNames = authorizeTargets(targetTables, scope);
         var available = availableTables(datasource, scope);
@@ -75,30 +139,18 @@ public class JoinPathServiceImpl implements JoinPathService {
                                         table -> table));
         TableInfo base = requireAvailable(baseName, byName);
         Set<Integer> targets = requireTargets(base, targetNames, byName);
-        var metadata = semanticMetadata.columns(datasource.getId());
-        var visibleColumns = visibleColumns(metadata, available, scope);
-        var graph = buildGraph(datasource.getId(), available, visibleColumns);
-        Map<JoinStep, List<String>> problems =
-                graph.values().stream()
-                        .flatMap(List::stream)
-                        .distinct()
-                        .collect(
-                                Collectors.toMap(
-                                        step -> step, step -> policy.problems(step, metadata)));
-        Set<JoinStep> allowed =
-                graph.values().stream()
-                        .flatMap(List::stream)
-                        .filter(step -> problems.get(step).isEmpty())
-                        .collect(Collectors.toSet());
-        return converter.toResult(
-                JoinPathPresentationBo.builder()
-                        .base(base)
-                        .targets(targets)
-                        .tables(available)
-                        .problems(problems)
-                        .result(JoinPathSearch.search(base.getId(), targets, graph, allowed))
-                        .maxHops(MAX_HOPS)
-                        .build());
+        List<ColumnInfo> metadata;
+        if (baseColumns.isEmpty()) {
+            metadata = semanticMetadata.columns(datasource.getId());
+        } else {
+            // 起点不会再作为目标表。其余表的完整主键必须在权限裁剪前检查。
+            var remaining = new LinkedHashSet<>(available.keySet());
+            remaining.remove(base.getId());
+            metadata = new ArrayList<>(baseColumns);
+            metadata.addAll(semanticMetadata.columnsByTableIds(datasource.getId(), remaining));
+        }
+        var problems = relationProblems(datasource.getId(), available, metadata, scope);
+        return new Search(base, targets, available, metadata, problems);
     }
 
     private List<String> authorizeTargets(List<String> targetTables, DataPermissionScopeBo scope) {
@@ -139,11 +191,18 @@ public class JoinPathServiceImpl implements JoinPathService {
                 .collect(Collectors.toMap(TableInfo::getId, table -> table));
     }
 
-    private Map<Integer, List<JoinStep>> buildGraph(
+    private Map<JoinStep, List<String>> relationProblems(
             Integer datasourceId,
             Map<Integer, TableInfo> available,
-            Map<Integer, Set<String>> visibleColumns) {
-        Map<Integer, List<JoinStep>> graph = new HashMap<>();
+            List<ColumnInfo> metadata,
+            DataPermissionScopeBo scope) {
+        var visibleColumns = visibleColumns(metadata, available, scope);
+        // 主键完整性必须使用权限裁剪前的元数据，避免隐藏的复合主键列被漏掉。
+        var primaryKeys =
+                metadata.stream()
+                        .filter(c -> Boolean.TRUE.equals(c.getPrimaryKey()))
+                        .collect(Collectors.groupingBy(ColumnInfo::getTableId));
+        Map<JoinStep, List<String>> problems = new HashMap<>();
         for (var relation : relations.selectByDatasourceId(datasourceId)) {
             if (!available.containsKey(relation.getSourceTableId())
                     || !available.containsKey(relation.getTargetTableId())
@@ -153,12 +212,15 @@ public class JoinPathServiceImpl implements JoinPathService {
                         .filter(step -> visibleKeys(step, visibleColumns))
                         .ifPresent(
                                 step ->
-                                        graph.computeIfAbsent(
-                                                        step.fromTableId(), id -> new ArrayList<>())
-                                                .add(step));
+                                        problems.put(
+                                                step,
+                                                policy.problems(
+                                                        step,
+                                                        primaryKeys.getOrDefault(
+                                                                step.toTableId(), List.of()))));
             }
         }
-        return graph;
+        return problems;
     }
 
     private String authorizeName(String name, DataPermissionScopeBo scope) {

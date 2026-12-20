@@ -18,10 +18,12 @@
 package io.github.malonetalk.controller.cli;
 
 import io.github.malonetalk.annotation.RequirePatScope;
+import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.enums.AgentClient;
 import io.github.malonetalk.enums.PatScope;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.helper.tool.MetricToolInput;
 import io.github.malonetalk.interceptor.AgentAuthInterceptor;
 import io.github.malonetalk.model.bo.UserPatBo;
 import io.github.malonetalk.model.converter.ExternalCatalogConverter;
@@ -80,18 +82,29 @@ public class AgentToolController {
                         tools.listTools(), AgentClient.fromUserAgent(userAgent)));
     }
 
+    /** 指标过滤必须从原始 JSON 读取小数，避免通用 Map 绑定先舍入成 Double。 */
+    @PostMapping("/tools/" + ToolCallConstants.QUERY_METRICS)
+    @RequirePatScope(PatScope.QUERY)
+    public ToolResultVo queryMetrics(
+            @RequestBody(required = false) String input,
+            @RequestHeader(name = "X-Session-Id", required = false) String externalSessionId) {
+        return invoke(
+                ToolCallConstants.QUERY_METRICS, MetricToolInput.parse(input), externalSessionId);
+    }
+
     @PostMapping("/tools/{name}")
     @RequirePatScope(PatScope.QUERY)
     public ToolResultVo callTool(
             @PathVariable String name,
             @RequestBody(required = false) Map<String, Object> input,
             @RequestHeader(name = "X-Session-Id", required = false) String externalSessionId) {
+        return invoke(name, Optional.ofNullable(input).orElseGet(Map::of), externalSessionId);
+    }
+
+    private ToolResultVo invoke(String name, Map<String, Object> input, String externalSessionId) {
         var call =
                 tools.callTool(
-                        name,
-                        Optional.ofNullable(input).orElseGet(Map::of),
-                        users.checkAndGet(),
-                        Optional.ofNullable(externalSessionId));
+                        name, input, users.checkAndGet(), Optional.ofNullable(externalSessionId));
         return new ToolResultVo(
                 call.result().text(), call.result().metadata(), call.traceId().orElse(null));
     }

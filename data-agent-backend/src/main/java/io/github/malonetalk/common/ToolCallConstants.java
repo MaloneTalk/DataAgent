@@ -28,6 +28,8 @@ public final class ToolCallConstants {
     public static final String GET_DATASOURCES = "get_datasources";
 
     /** 查询真实数据的预览工具；模型和 REST 入口统一使用此名称。 */
+    public static final String QUERY_METRICS = "query_metrics";
+
     public static final String PREVIEW_DATA = "preview_data";
 
     /** 仅用于读取旧会话的查询结果和证据，不再注册为可调用工具。 */
@@ -40,13 +42,12 @@ public final class ToolCallConstants {
     /**
      * 追加在 get_tables / get_table_schema 的返回结果末尾。模型写 SQL 前基本必看表结构,
      * 在那个时机提醒「先确认指标口径」比在 system prompt 里说更准——此时它正准备动笔。
-     * 数据源没定义任何指标时,get_metric_caliber 会回「未定义」,模型自然跳过。
      */
     public static final String METRIC_CALIBER_REMINDER =
             """
 
             If the question involves a business metric, call get_metric_caliber to confirm its \
-            caliber before writing SQL.\
+            caliber and use query_metrics to execute configured metrics.\
             """;
 
     public static final String SEPARATOR = ": ";

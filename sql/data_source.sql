@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS `report` (
     `id` INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `content` LONGTEXT NOT NULL COMMENT '报告正文',
     `title` VARCHAR(500) NOT NULL COMMENT '报告标题',
-    `session_id` VARCHAR(255) NOT NULL COMMENT '会话ID',
+    `session_id` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '会话ID',
     `is_deleted` TINYINT(1) DEFAULT 0 COMMENT '是否删除',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
@@ -117,7 +117,7 @@ CREATE TABLE IF NOT EXISTS `table_export` (
     `id` VARCHAR(36) NOT NULL COMMENT 'export id',
     `title` VARCHAR(255) NOT NULL COMMENT 'export title',
     `row_count` INT NOT NULL DEFAULT 0 COMMENT 'exported row count',
-    `session_id` VARCHAR(255) NOT NULL COMMENT 'session id',
+    `session_id` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT 'session id',
     `csv_content` LONGBLOB NOT NULL COMMENT 'csv file content',
     `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT 'create time',
     PRIMARY KEY (`id`),
@@ -126,7 +126,7 @@ CREATE TABLE IF NOT EXISTS `table_export` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='table export';
 
 CREATE TABLE IF NOT EXISTS  `agentscope_sessions` (
-  `session_id` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `session_id` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `state_key` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `item_index` int(11) NOT NULL DEFAULT '0',
   `state_data` longtext COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -137,7 +137,7 @@ CREATE TABLE IF NOT EXISTS  `agentscope_sessions` (
 
 CREATE TABLE IF NOT EXISTS `session_datasource` (
     `id`            BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    `session_id`    VARCHAR(255) NOT NULL COMMENT '会话ID',
+    `session_id`    VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '会话ID',
     `datasource_id` INT          NOT NULL COMMENT '本会话允许/选择的数据源ID',
     `creator_id`    BIGINT       DEFAULT NULL COMMENT '创建人ID',
     `create_time`   DATETIME     DEFAULT NULL COMMENT '创建时间',
@@ -151,7 +151,7 @@ CREATE TABLE IF NOT EXISTS `session_datasource` (
 
 CREATE TABLE IF NOT EXISTS `answer_provenance` (
     `answer_id` VARCHAR(255) NOT NULL COMMENT '初始用户消息ID',
-    `session_id` VARCHAR(255) NOT NULL COMMENT '会话ID',
+    `session_id` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '会话ID',
     `status` VARCHAR(16) NOT NULL COMMENT '记录状态：COMPLETE/PARTIAL',
     `datasources_json` JSON NOT NULL COMMENT '使用的数据源',
     `sql_executions_json` JSON NOT NULL COMMENT '执行的SQL',
@@ -276,7 +276,7 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
 
 CREATE TABLE IF NOT EXISTS `user_session` (
     `user_id`    INT          NOT NULL COMMENT '用户ID，关联 sys_user.id',
-    `session_id` VARCHAR(255) NOT NULL COMMENT '会话ID（对应 agentscope_sessions.session_id）',
+    `session_id` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '会话ID（对应 agentscope_sessions.session_id）',
     `title`      VARCHAR(30) DEFAULT NULL COMMENT '首条用户消息摘要',
     `model_config_id` INT DEFAULT NULL COMMENT '会话绑定模型配置ID；创建后不可切换',
     `create_time` DATETIME    DEFAULT CURRENT_TIMESTAMP,
@@ -434,9 +434,10 @@ CREATE TABLE IF NOT EXISTS `user_pat` (
 CREATE TABLE IF NOT EXISTS `metric_clarification` (
     `id` BIGINT NOT NULL AUTO_INCREMENT,
     `user_id` INT NOT NULL,
-    `session_id` VARCHAR(255) NOT NULL,
+    `session_id` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
     `datasource_id` INT NOT NULL DEFAULT 0,
     `candidates_json` JSON NOT NULL,
+    `resolved_metrics_json` JSON NULL COMMENT '当前会话按数据源记录的已读取指标版本',
     `confirmed_metric_key` VARCHAR(255) NOT NULL DEFAULT '',
     `question_tool_call_id` VARCHAR(255) NOT NULL DEFAULT '',
     `creator_id` BIGINT DEFAULT NULL,

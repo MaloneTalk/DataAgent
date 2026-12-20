@@ -33,25 +33,10 @@ public interface MetricInfoMapper extends AuditableMapper<MetricInfoPo> {
                         .apply("LOWER(metric_key) = LOWER({0})", metricKey));
     }
 
-    default List<MetricInfoPo> selectAllByKey(Integer datasourceId, String metricKey) {
-        return selectList(
-                Wrappers.<MetricInfoPo>lambdaQuery()
-                        .eq(MetricInfoPo::getDatasourceId, datasourceId)
-                        .apply("LOWER(metric_key) = LOWER({0})", metricKey));
-    }
-
     default List<MetricInfoPo> selectByDatasource(Integer datasourceId) {
         return selectList(
                 Wrappers.<MetricInfoPo>lambdaQuery()
                         .eq(MetricInfoPo::getDatasourceId, datasourceId)
                         .orderByAsc(MetricInfoPo::getName, MetricInfoPo::getId));
-    }
-
-    default List<MetricInfoPo> suggest(Integer datasourceId) {
-        return selectList(
-                Wrappers.<MetricInfoPo>lambdaQuery()
-                        .eq(MetricInfoPo::getDatasourceId, datasourceId)
-                        .orderByAsc(MetricInfoPo::getName, MetricInfoPo::getId)
-                        .last("LIMIT 5"));
     }
 }

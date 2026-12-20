@@ -17,13 +17,12 @@
  */
 package io.github.malonetalk.helper.metric;
 
+import static io.github.malonetalk.helper.metric.MetricQueryValidation.invalid;
 import static io.github.malonetalk.helper.sql.SqlExpressionHelper.hasDatabaseQualifier;
 import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 
-import io.github.malonetalk.exception.BusinessErrorBuilder;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorType;
-import java.util.function.Consumer;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import net.sf.jsqlparser.expression.BinaryExpression;
 import net.sf.jsqlparser.expression.DoubleValue;
 import net.sf.jsqlparser.expression.Expression;
@@ -41,9 +40,11 @@ import net.sf.jsqlparser.schema.Column;
 public final class MetricExpressionHelper {
     private MetricExpressionHelper() {}
 
-    /** 校验派生公式只含 metric.key、数字和四则运算，并逐项回调引用的指标。 */
-    public static void formula(String text, Consumer<Column> references) {
-        formula(parse(text), references);
+    /** 校验完整公式，按首次出现的顺序返回引用的指标，保持依赖快照顺序稳定。 */
+    public static Set<String> dependencies(String text) {
+        Set<String> keys = new LinkedHashSet<>();
+        collectDependencies(parse(text), keys);
+        return keys;
     }
 
     /** 解析不超过 4000 字符的指标表达式；空内容或语法错误转换为参数错误。 */
@@ -58,7 +59,7 @@ public final class MetricExpressionHelper {
         }
     }
 
-    private static void formula(Expression expression, Consumer<Column> references) {
+    private static void collectDependencies(Expression expression, Set<String> keys) {
         if (expression instanceof LongValue || expression instanceof DoubleValue) return;
         if (expression instanceof Column column) {
             var table = column.getTable();
@@ -67,25 +68,21 @@ public final class MetricExpressionHelper {
                     || hasDatabaseQualifier(table)) {
                 throw invalid("派生公式请使用 metric.key 引用指标，不允许跨库引用");
             }
-            references.accept(column);
+            keys.add(column.getUnquotedColumnName());
         } else if (expression instanceof ParenthesedExpressionList<?> list && list.size() == 1) {
-            formula(list.get(0), references);
+            collectDependencies(list.get(0), keys);
         } else if (expression instanceof SignedExpression signed
                 && (signed.getSign() == '+' || signed.getSign() == '-')) {
-            formula(signed.getExpression(), references);
+            collectDependencies(signed.getExpression(), keys);
         } else if (expression instanceof BinaryExpression binary
                 && (binary instanceof Addition
                         || binary instanceof Subtraction
                         || binary instanceof Multiplication
                         || binary instanceof Division)) {
-            formula(binary.getLeftExpression(), references);
-            formula(binary.getRightExpression(), references);
+            collectDependencies(binary.getLeftExpression(), keys);
+            collectDependencies(binary.getRightExpression(), keys);
         } else {
             throw invalid("派生公式只支持 metric.key、数字、四则运算与括号");
         }
-    }
-
-    private static BusinessException invalid(String message) {
-        return BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST).message(message).toException();
     }
 }

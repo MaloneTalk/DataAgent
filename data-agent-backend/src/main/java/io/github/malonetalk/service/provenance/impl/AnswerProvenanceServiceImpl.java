@@ -28,13 +28,16 @@ import io.github.malonetalk.model.bo.ChatStreamEvent;
 import io.github.malonetalk.model.converter.AnswerProvenanceConverter;
 import io.github.malonetalk.model.dto.DataEvidencePageQuery;
 import io.github.malonetalk.model.po.AnswerProvenancePo;
+import io.github.malonetalk.service.provenance.AnswerProvenanceBuilderService;
 import io.github.malonetalk.service.provenance.AnswerProvenanceService;
+import io.github.malonetalk.service.provenance.EvidenceAccessService;
 import io.github.malonetalk.utils.PageQueryUtils;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 回答证据的持久化与按访问范围查询；对外响应模型由 Controller 边界转换。 */
@@ -44,16 +47,18 @@ public class AnswerProvenanceServiceImpl implements AnswerProvenanceService {
 
     private final AnswerProvenanceMapper provenanceMapper;
     private final AnswerProvenanceConverter provenanceConverter;
-    private final AnswerProvenanceHelper evidenceBuilder;
+    private final AnswerProvenanceBuilderService evidenceBuilder;
     private final UserSessionMapper userSessionMapper;
+    private final EvidenceAccessService access;
 
     @Override
     public void deleteSession(String sessionId) {
         provenanceMapper.deleteBySessionId(sessionId);
     }
 
-    /** 先限制可见会话，再分页；本人没有会话时直接返回空页，不能退化成无条件查询。 */
+    /** 先限制可见会话，再分页。整页共用同一权限视图和 MyBatis 会话，避免逐条重复查询相同授权。 */
     @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public IPage<DataEvidenceBo> getPage(DataEvidencePageQuery query, AccessScope scope) {
         int pageNumber = PageQueryUtils.resolvePage(query.page());
         int pageSize = PageQueryUtils.resolvePageSize(query.pageSize());
@@ -71,20 +76,7 @@ public class AnswerProvenanceServiceImpl implements AnswerProvenanceService {
                         sessionId,
                         SemanticUtils.trimToNull(query.answerId()),
                         sessionId == null ? sessionIds : null);
-        List<DataEvidenceBo> evidence =
-                page.getRecords().stream()
-                        .flatMap(
-                                stored ->
-                                        provenanceConverter
-                                                .toBo(stored)
-                                                .map(
-                                                        value ->
-                                                                new DataEvidenceBo(
-                                                                        stored.getAnswerId(),
-                                                                        stored.getSessionId(),
-                                                                        value))
-                                                .stream())
-                        .toList();
+        var evidence = access.visibleDetails(page.getRecords(), scope);
         return new Page<DataEvidenceBo>(pageNumber, pageSize, page.getTotal()).setRecords(evidence);
     }
 

@@ -21,6 +21,7 @@ import io.agentscope.core.tool.ToolSuspendException;
 import io.github.malonetalk.exception.ErrorResponse;
 import io.github.malonetalk.exception.ExceptionResponseMapper;
 import io.github.malonetalk.model.bo.AgentErrorBo;
+import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.utils.LogValueUtils;
@@ -62,9 +63,15 @@ public class ToolExceptionMapper {
         try {
             ToolResultBo result = action.run();
             if (!Boolean.FALSE.equals(result.metadata().get("success"))) {
+                var reference = result.metadata().get(QuerySnapshotBo.METADATA_KEY);
+                String resource =
+                        reference instanceof Map<?, ?> snapshot
+                                ? " resultId=" + LogValueUtils.identifier(snapshot.get("resultId"))
+                                : "";
                 log.info(
-                        "{} outcome=completed durationMs={}",
+                        "{}{} outcome=completed durationMs={}",
                         operation,
+                        resource,
                         (System.nanoTime() - startedAt) / 1_000_000);
             }
             return result;

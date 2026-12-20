@@ -25,8 +25,12 @@ import io.github.malonetalk.enums.MetricValueType;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
+import io.github.malonetalk.model.bo.MetricSummaryBo;
+import io.github.malonetalk.model.bo.ToolResultBo;
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -35,27 +39,60 @@ import org.springframework.stereotype.Component;
 @Component
 public class MetricPromptConverter {
     /** 将调用方已确定的单个指标组装为已解析结果，保证口径文本与候选字段指向同一定义。 */
-    public MetricLookupBo toResolvedLookup(MetricInfoBo metric) {
-        return new MetricLookupBo(
-                MetricLookupBo.Status.RESOLVED, convert(metric), List.of(metric), false);
+    public MetricLookupBo toResolvedLookup(MetricResolutionBo resolution) {
+        var root = resolution.root();
+        String text =
+                resolution.tableName().isPresent() ? formatDefinition(resolution) : convert(root);
+        return new MetricLookupBo(MetricLookupBo.Status.RESOLVED, text, List.of(resolution), false);
     }
 
     /** 组装候选列表及说明文本；是否需要用户澄清由调用方决定，不在转换时重新匹配或选择指标。 */
     public MetricLookupBo toCandidateLookup(
-            List<MetricInfoBo> candidates, boolean requiresClarification) {
+            List<MetricResolutionBo> candidates, boolean requiresClarification) {
         return new MetricLookupBo(
                 MetricLookupBo.Status.AMBIGUOUS,
-                formatCandidates(candidates, requiresClarification),
+                formatCandidates(
+                        candidates.stream().map(MetricResolutionBo::root).toList(),
+                        requiresClarification),
                 candidates,
                 requiresClarification);
     }
 
-    public String formatDefinition(MetricResolutionBo resolution) {
+    /** 目录仅提供发现指标所需的摘要，避免被当成已执行的指标证据。 */
+    public ToolResultBo catalog(
+            List<MetricSummaryBo> items, Optional<Integer> page, boolean hasMore) {
+        String text =
+                items.stream()
+                        .map(
+                                m ->
+                                        m.metricKey()
+                                                + " "
+                                                + m.name()
+                                                + " "
+                                                + Objects.toString(m.unit(), "")
+                                                + " "
+                                                + Objects.toString(m.description(), ""))
+                        .collect(Collectors.joining("\n"));
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("items", items);
+        metadata.put("hasMore", hasMore);
+        page.ifPresent(number -> metadata.put("page", number));
+        String heading = page.map(p -> "指标目录第 " + p + " 页").orElse("指标目录续页");
+        String next = "已到末页";
+        if (hasMore) {
+            String cursor = items.get(items.size() - 1).metricKey();
+            metadata.put("nextCursor", cursor);
+            next = "下一页请传 cursor=" + cursor;
+        }
+        return new ToolResultBo(heading + "，" + next + "\n" + text, metadata);
+    }
+
+    private String formatDefinition(MetricResolutionBo resolution) {
         return resolution.metrics().stream().map(this::convert).collect(Collectors.joining("\n"))
                 + "\n来源表: "
                 + resolution.tableName().orElse("未配置")
                 + "\n以上为指标定义，尚未执行计算。metric.key 引用指标标准结果。"
-                + "请展开依赖定义，通过 preview_data 执行所需 SQL；可在 SQL 中聚合，或用 execute_python 分析完整未截断快照。"
+                + "请将已确认的 metric_key 交给 query_metrics 执行，保留配置口径。"
                 + "预览文本最多展示前100行，不代表快照只有100行；不能把定义当作查询结果，也不能汇总展示内容冒充总体。"
                 + "truncated=true 时须先调整查询范围或聚合粒度；文本省略不等于快照截断。\n";
     }
@@ -69,7 +106,7 @@ public class MetricPromptConverter {
         if (metric.getMeasureExpr() != null) {
             boolean formula = metric.getDefinitionType() == MetricDefinitionType.FORMULA;
             sb.append(String.format("%s: %s%n", formula ? "派生公式" : "度量", metric.getMeasureExpr()));
-            if (formula) sb.append("引用依赖指标的标准结果；生成 SQL 时仅应用一次各指标的结果倍率。\n");
+            if (formula) sb.append("引用依赖指标的标准结果；执行时已应用各指标的结果倍率。\n");
         }
         if (metric.getFilters() != null) {
             sb.append(String.format("过滤: %s%n", metric.getFilters()));
@@ -115,7 +152,6 @@ public class MetricPromptConverter {
             case SNAPSHOT -> sb.append("快照不可跨时间直接相加；快照时点及缺失处理须按表达式与说明确认，未明确时先澄清。\n");
             case EXPRESSION -> {}
         }
-        sb.append("计算方式为口径元数据，请结合表结构和度量表达式生成SQL。\n");
     }
 
     public String formatNotFound(String hint, List<MetricInfoBo> suggestions) {
@@ -128,7 +164,7 @@ public class MetricPromptConverter {
                             .map(m -> m.getName() + "(" + m.getMetricKey() + ")")
                             .collect(Collectors.joining(", ")));
         } else {
-            sb.append("当前尚未定义任何指标口径。");
+            sb.append("暂无可推荐的指标口径。");
         }
         return sb.toString();
     }
@@ -137,8 +173,7 @@ public class MetricPromptConverter {
         StringBuilder text =
                 new StringBuilder(
                         requiresClarification
-                                ? "存在同名或别名冲突的指标。必须先调用 ask_user，请用户选择编号或"
-                                        + " metricKey；确认前不能执行查询、分析、图表、报告或导出。\n"
+                                ? "存在同名或别名冲突的指标。请先让用户选择编号或" + " metricKey；确认前不能执行查询、分析、图表、报告或导出。\n"
                                 : "问题涉及多个独立指标，请按每个指标名称分别调用本工具，不要要求用户二选一。\n");
         appendCandidates(text, candidates);
         text.append("确认后使用 metric_key 精确读取完整口径。不要根据候选顺序选择第一名。\n");

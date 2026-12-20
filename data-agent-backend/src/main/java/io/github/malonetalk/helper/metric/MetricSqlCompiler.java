@@ -1,0 +1,289 @@
+/*
+ * Copyright (C) 2026 github.com/MaloneTalk
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * limitations under the License.
+ */
+package io.github.malonetalk.helper.metric;
+
+import static io.github.malonetalk.helper.metric.MetricQueryValidation.invalid;
+import static io.github.malonetalk.helper.metric.MetricQueryValidation.requireLength;
+
+import io.github.malonetalk.enums.MetricCalculationType;
+import io.github.malonetalk.enums.MetricDefinitionType;
+import io.github.malonetalk.helper.metric.MetricTimeHelper.Periods;
+import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
+import io.github.malonetalk.helper.sql.SqlExpressionHelper;
+import io.github.malonetalk.model.bo.JoinPathResultBo.JoinStep;
+import io.github.malonetalk.model.bo.MetricExecutionRequestBo;
+import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Direction;
+import io.github.malonetalk.model.bo.MetricInfoBo;
+import io.github.malonetalk.model.po.ColumnInfo;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import net.sf.jsqlparser.expression.Alias;
+import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.LongValue;
+import net.sf.jsqlparser.expression.operators.conditional.AndExpression;
+import net.sf.jsqlparser.expression.operators.conditional.OrExpression;
+import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
+import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
+import net.sf.jsqlparser.schema.Column;
+import net.sf.jsqlparser.schema.Table;
+import net.sf.jsqlparser.statement.select.Join;
+import net.sf.jsqlparser.statement.select.Limit;
+import net.sf.jsqlparser.statement.select.OrderByElement;
+import net.sf.jsqlparser.statement.select.PlainSelect;
+import org.springframework.util.LinkedCaseInsensitiveMap;
+import org.springframework.util.StringUtils;
+
+/** 一次请求生成一条聚合 SELECT。只有已解析的物理列、口径及结构化参数可进入 SQL。 */
+public final class MetricSqlCompiler {
+    private final String base;
+    private final String dialect;
+    private final String quote;
+    private final List<JoinStep> joins;
+    private final Map<String, String> aliases = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+    private final Map<String, ColumnInfo> columns = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+
+    public MetricSqlCompiler(
+            String dialect, String base, List<ColumnInfo> columns, List<JoinStep> joins) {
+        this.dialect = dialect.toLowerCase(Locale.ROOT);
+        this.base = base;
+        this.joins = joins;
+        quote =
+                switch (this.dialect) {
+                    case "mysql", "oceanbase", "clickhouse" -> "`";
+                    default -> "\"";
+                };
+        aliases.put(base, "t0");
+        for (var join : joins) aliases.put(join.toTable(), "t" + aliases.size());
+        for (var c : columns) {
+            if (this.columns.put(c.getTableName() + "." + c.getColumnName(), c) != null)
+                throw invalid("字段名存在歧义");
+        }
+    }
+
+    public String compile(
+            MetricExecutionRequestBo request, List<String> roots, List<MetricInfoBo> metrics) {
+        var select = from();
+        List<Expression> where = new ArrayList<>();
+        Map<String, Expression> outputs = new LinkedCaseInsensitiveMap<>(Locale.ROOT);
+        for (String dimension : request.dimensions()) {
+            var column = field(dimension);
+            var expression = reference(column);
+            select.addGroupByColumnReference(expression);
+            output(outputs, column.getColumnName(), expression);
+        }
+        for (var filter : request.filters()) {
+            var column = field(filter.field());
+            where.add(
+                    MetricFilterHelper.condition(
+                            reference(column), column.getTypeName(), dialect, filter));
+        }
+        var conditions = conditions(request, metrics, where);
+        conditions
+                .bucket()
+                .ifPresent(
+                        expression -> {
+                            select.addGroupByColumnReference(expression);
+                            output(outputs, "time_bucket", expression);
+                        });
+        addMetrics(roots, metrics, conditions, outputs);
+        outputs.forEach((name, expr) -> select.addSelectItem(expr, new Alias(quote(name))));
+        where.stream().reduce(AndExpression::new).ifPresent(select::setWhere);
+        // 去重忽略大小写，排序仍须精确引用真实输出名，兼容区分大小写的带引号别名。
+        var names = Set.copyOf(outputs.keySet());
+        for (var order : request.orderBy()) {
+            if (order == null || !names.contains(order.field()) || order.direction() == null)
+                throw invalid("排序必须指定输出列名和 ASC 或 DESC");
+            select.addOrderByElements(
+                    new OrderByElement()
+                            .withExpression(new Column(quote(order.field())))
+                            .withAsc(order.direction() == Direction.ASC)
+                            .withAscDescPresent(true));
+        }
+        request.limit()
+                .ifPresent(
+                        n -> {
+                            if (n < 1 || request.orderBy().isEmpty())
+                                throw invalid("limit 必须为正数且同时指定 order_by");
+                            select.setLimit(new Limit().withRowCount(new LongValue(n)));
+                        });
+        var sql = select.toString();
+        requireLength(sql.length());
+        return sql;
+    }
+
+    private void addMetrics(
+            List<String> roots,
+            List<MetricInfoBo> metrics,
+            Conditions conditions,
+            Map<String, Expression> outputs) {
+        var aggregation =
+                new MetricAggregationHelper(metrics, conditions.perMetric(), this::rowExpression);
+        var current = aggregation.forPeriod(conditions.comparison().map(Periods::current));
+        var previous =
+                conditions.comparison().map(p -> aggregation.forPeriod(Optional.of(p.previous())));
+        // 增长率再次引用两期完整公式。先限制投影展开，再校验含 JOIN、过滤等在内的最终 SQL。
+        int length = 0;
+        for (String key : roots) {
+            var value = current.apply(key);
+            length += previous.isPresent() ? 2 * value.length() : value.length();
+            requireLength(length);
+            output(outputs, key, value.expression());
+            if (previous.isPresent()) {
+                var prior = previous.get().apply(key);
+                length += 2 * prior.length();
+                requireLength(length);
+                output(outputs, key + "_previous", prior.expression());
+                output(
+                        outputs,
+                        key + "_growth",
+                        MetricAggregationHelper.growth(value.expression(), prior.expression()));
+            }
+        }
+    }
+
+    private PlainSelect from() {
+        var select = new PlainSelect().withFromItem(table(base));
+        for (var join : joins) {
+            var left = new Table(aliases.get(join.fromTable()));
+            var right = new Table(aliases.get(join.toTable()));
+            var on =
+                    join.columnPairs().stream()
+                            .<Expression>map(
+                                    pair ->
+                                            new EqualsTo(
+                                                    new Column(left, quote(pair.from())),
+                                                    new Column(right, quote(pair.to()))))
+                            .reduce(AndExpression::new)
+                            .orElseThrow(() -> invalid("缺少关联键"));
+            select.addJoins(
+                    new Join()
+                            .withLeft(true)
+                            .withRightItem(table(join.toTable()))
+                            .addOnExpression(on));
+        }
+        return select;
+    }
+
+    private Table table(String name) {
+        return new Table(quote(name)).withAlias(new Alias(aliases.get(name), false));
+    }
+
+    private record Conditions(
+            Map<String, Expression> perMetric,
+            Optional<Expression> bucket,
+            Optional<Periods> comparison) {}
+
+    private Conditions conditions(
+            MetricExecutionRequestBo request, List<MetricInfoBo> metrics, List<Expression> where) {
+        Map<String, Expression> predicates = new LinkedHashMap<>();
+        Map<String, ColumnInfo> timeFields = new LinkedHashMap<>();
+        int baseCount = 0;
+        for (var metric : metrics) {
+            if (metric.getCalculationType() == MetricCalculationType.SNAPSHOT)
+                throw invalid("暂不支持自动执行快照指标");
+            if (metric.getDefinitionType() == MetricDefinitionType.FORMULA) continue;
+            baseCount++;
+            String key = metric.getMetricKey();
+            if (StringUtils.hasText(metric.getFilters())) {
+                var filter = rowExpression(MetricExpressionHelper.parse(metric.getFilters()));
+                predicates.put(key, new ParenthesedExpressionList<>(filter));
+            }
+            if (request.timeRange().isPresent() || request.timeGrain().isPresent()) {
+                if (!StringUtils.hasText(metric.getTimeField())) throw invalid("指标未配置时间字段");
+                if (!(MetricExpressionHelper.parse(metric.getTimeField()) instanceof Column time))
+                    throw invalid("时间字段必须是来源表的物理列");
+                var column = sourceColumn(time);
+                MetricFilterHelper.requireTimeType(column.getTypeName(), dialect);
+                timeFields.put(key, column);
+            }
+        }
+        var time =
+                MetricTimeHelper.apply(
+                        request, dialect, timeFields, this::reference, predicates, where);
+        // 所有指标都有条件才可以下推并集。仅用规范化表达式文本判重，参与查询的始终是 AST 节点。
+        if (predicates.size() == baseCount) {
+            Map<String, Expression> distinct = new LinkedHashMap<>();
+            long length = 0;
+            for (var predicate : predicates.values()) {
+                String text = predicate.toString();
+                if (distinct.putIfAbsent(text, predicate) == null) {
+                    length += text.length();
+                    requireLength(length);
+                }
+            }
+            distinct.values().stream()
+                    .reduce(OrExpression::new)
+                    .ifPresent(union -> where.add(new ParenthesedExpressionList<>(union)));
+            if (distinct.size() == 1) predicates.clear();
+        }
+        return new Conditions(predicates, time.bucket(), time.comparison());
+    }
+
+    private ColumnInfo field(String name) {
+        var column = columns.get(name.contains(".") ? name : base + "." + name);
+        if (column == null || !SemanticAvailabilityHelper.isColumnAvailable(column))
+            throw invalid("维度或过滤字段不可用，请确认字段名和权限");
+        return column;
+    }
+
+    private ColumnInfo sourceColumn(Column c) {
+        var column = columns.get(base + "." + c.getUnquotedColumnName());
+        if (column == null) throw invalid("指标字段不可用");
+        return column;
+    }
+
+    private Column reference(ColumnInfo c) {
+        return new Column(new Table(aliases.get(c.getTableName())), quote(c.getColumnName()));
+    }
+
+    /** 度量、固定条件和时间字段均绑定事实表，避免增加 JOIN 后未限定列产生歧义。 */
+    private Expression rowExpression(Expression expression) {
+        new SqlExpressionHelper(
+                        c -> {
+                            var column = sourceColumn(c);
+                            c.setTable(new Table("t0"));
+                            c.setColumnName(quote(column.getColumnName()));
+                        },
+                        nested -> {
+                            throw invalid("指标不允许子查询");
+                        },
+                        all -> {
+                            throw invalid("此处不允许通配符");
+                        },
+                        () -> {
+                            throw invalid("聚合参数和固定过滤条件中不允许使用聚合函数");
+                        })
+                .inspect(expression);
+        return expression;
+    }
+
+    private void output(Map<String, Expression> outputs, String name, Expression expression) {
+        if (outputs.containsKey(name)) throw invalid("输出列名重复");
+        outputs.put(name, expression);
+    }
+
+    private String quote(String identifier) {
+        return quote + identifier.replace(quote, quote + quote) + quote;
+    }
+}

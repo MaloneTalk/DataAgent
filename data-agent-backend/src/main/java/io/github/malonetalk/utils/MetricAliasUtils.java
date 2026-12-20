@@ -18,19 +18,28 @@
 package io.github.malonetalk.utils;
 
 import java.text.Normalizer;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /** 统一指标别名在保存、匹配和澄清确认时的文本归一化与去重规则。 */
 public final class MetricAliasUtils {
+    private static final Pattern SEPARATORS = Pattern.compile("[,、;/|\\r\\n]+");
+    private static final Pattern SPACES = Pattern.compile("(?U)\\s+");
+    private static final Pattern DISPLAY_SPACES = Pattern.compile("[\\t\\x0B\\f ]+");
+
     private MetricAliasUtils() {}
 
     /** 生成匹配键：null 视为空串，执行 NFKC 归一化、裁剪边界并合并空白，再转为小写。 */
     public static String normalize(String value) {
-        return display(value).replaceAll("(?U)\\s+", " ").toLowerCase(Locale.ROOT);
+        return fold(display(value));
+    }
+
+    private static String fold(String text) {
+        return SPACES.matcher(text).replaceAll(" ").toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -39,10 +48,7 @@ public final class MetricAliasUtils {
      */
     public static List<String> aliases(String value) {
         var distinct = new LinkedHashMap<String, String>();
-        Arrays.stream(display(value).split("[,、;/|\\r\\n]+"))
-                .map(MetricAliasUtils::display)
-                .filter(alias -> !alias.isEmpty())
-                .forEach(alias -> distinct.putIfAbsent(normalize(alias), alias));
+        splitAliases(value).forEach(alias -> distinct.putIfAbsent(fold(alias), alias));
         return List.copyOf(distinct.values());
     }
 
@@ -51,9 +57,27 @@ public final class MetricAliasUtils {
         return String.join(", ", aliases(value));
     }
 
+    /** 指标目录匹配只需规范化的检索词，复用别名分隔规则并避免重复转换。 */
+    public static List<String> searchTerms(String name, String aliases) {
+        return Stream.concat(Stream.of(display(name)), splitAliases(aliases))
+                .map(MetricAliasUtils::fold)
+                .filter(term -> !term.isEmpty())
+                .distinct()
+                .toList();
+    }
+
+    private static Stream<String> splitAliases(String value) {
+        if (value == null || value.isBlank()) return Stream.empty();
+        return SEPARATORS
+                .splitAsStream(display(value))
+                .map(String::strip)
+                .filter(alias -> !alias.isEmpty());
+    }
+
     private static String display(String value) {
-        return Normalizer.normalize(Optional.ofNullable(value).orElse(""), Normalizer.Form.NFKC)
-                .strip()
-                .replaceAll("[\\t\\x0B\\f ]+", " ");
+        String normalized =
+                Normalizer.normalize(Optional.ofNullable(value).orElse(""), Normalizer.Form.NFKC)
+                        .strip();
+        return DISPLAY_SPACES.matcher(normalized).replaceAll(" ");
     }
 }

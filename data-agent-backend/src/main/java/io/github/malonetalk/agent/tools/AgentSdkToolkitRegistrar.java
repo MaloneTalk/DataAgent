@@ -115,9 +115,9 @@ public class AgentSdkToolkitRegistrar {
                                                                 bean,
                                                                 method,
                                                                 invocationHelper.arguments(
+                                                                        definition.name(),
                                                                         parameters,
-                                                                        param.getInput(),
-                                                                        param.getContext()))))
+                                                                        param))))
                         .map(result -> converter.convert(result, method.getGenericReturnType()));
             }
         };

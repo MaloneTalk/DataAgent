@@ -22,11 +22,16 @@ import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.asset.ResultAccessService;
 import io.github.malonetalk.service.permission.DataPermissionService;
 import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.sql.SqlExecutionService;
+import java.util.HashMap;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -48,27 +53,65 @@ public class ResultAccessServiceImpl implements ResultAccessService {
     }
 
     @Override
+    public Consumer<QuerySnapshotBo> evidenceAuthorizer(
+            UserContextBo user, Set<Integer> datasourceIds) {
+        var active = new HashMap<Integer, DatasourcePo>();
+        Function<Integer, DatasourcePo> activeSource =
+                id ->
+                        active.computeIfAbsent(
+                                id,
+                                key ->
+                                        dataPermissions.requireActiveDatasource(
+                                                user, key, datasourceIds));
+        return snapshot -> requireSource(snapshot, user.userId(), activeSource, true);
+    }
+
+    @Override
     public QuerySnapshotBo authorize(QuerySnapshotBo snapshot, ToolCallContext context) {
-        var source = snapshot.source();
-        var datasource =
-                dataPermissions.requireActiveDatasource(
-                        permissions.user(context.userId()),
-                        source.datasourceId(),
-                        context.datasourceIds());
-        sqlExecution.authorizeSelect(
-                datasource,
-                snapshot.originalSql(),
+        requireSource(
+                snapshot,
                 context.userId(),
-                Optional.ofNullable(source.authorizedColumns())
-                        .orElseThrow(
-                                () ->
-                                        BusinessErrorBuilder.forType(ErrorType.FORBIDDEN)
-                                                .toException()));
+                id ->
+                        dataPermissions.requireActiveDatasource(
+                                permissions.user(context.userId()), id, context.datasourceIds()),
+                false);
         if (snapshot.result().truncated()) {
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                     .message("Query result is truncated. Aggregate or filter the SQL first.")
                     .toException();
         }
         return snapshot;
+    }
+
+    /** 执行证据和数据复用共享来源检查，缺失历史授权信息时拒绝使用快照。 */
+    private void requireSource(
+            QuerySnapshotBo snapshot,
+            int userId,
+            Function<Integer, DatasourcePo> resolve,
+            boolean evidence) {
+        var source = snapshot.source();
+        if (source == null || source.datasourceId() == null || snapshot.originalSql() == null)
+            throw BusinessErrorBuilder.forType(ErrorType.FORBIDDEN).toException();
+        var previous =
+                Optional.ofNullable(source.authorizedColumns())
+                        .orElseThrow(
+                                () ->
+                                        BusinessErrorBuilder.forType(ErrorType.FORBIDDEN)
+                                                .toException());
+        var current =
+                sqlExecution.authorizeSelect(
+                        resolve.apply(source.datasourceId()),
+                        snapshot.originalSql(),
+                        userId,
+                        previous);
+        // 证据含执行时的完整投影，即使原查询没有显式引用后来隐藏的列，也不能展示这些列名。
+        if (evidence
+                && previous.entrySet().stream()
+                        .anyMatch(
+                                entry ->
+                                        !current.authorizedColumns()
+                                                .getOrDefault(entry.getKey(), Set.of())
+                                                .containsAll(entry.getValue())))
+            throw BusinessErrorBuilder.forType(ErrorType.FORBIDDEN).toException();
     }
 }

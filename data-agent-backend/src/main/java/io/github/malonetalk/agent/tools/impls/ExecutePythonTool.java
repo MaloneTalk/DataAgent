@@ -41,7 +41,7 @@ public class ExecutePythonTool implements DataAgentTool {
             description =
                     """
                     对本会话已有且未截断的 result_id 执行 Python 计算，支持 pandas、numpy、scipy。
-                    输入只能来自 preview_data 或 execute_python 成功返回的 result_id。服务端注入 data（字典行列表）和 columns（列名）。
+                    服务端注入 data（字典行列表）和 columns（列名）。
                     data 包含快照所有行，包括预览省略的行。计算须遵守原 SQL 的过滤、LIMIT 或采样范围。
                     本工具不能额外查询数据库或补齐未保存的数据，禁止重抄或编造输入数据。
                     将计算结果赋给 result：各行字符串键一致、值为 JSON 可序列化标量的字典列表；DataFrame 可用 df.to_dict(orient='records')。
@@ -54,9 +54,7 @@ public class ExecutePythonTool implements DataAgentTool {
     public ToolResultBo executePython(
             @ToolParam(
                             name = "result_id",
-                            description =
-                                    "本会话 preview_data 或 execute_python 返回的未截断 Result"
-                                            + " ID；export_table 复用该 ID，不生成新结果。")
+                            description = "本会话查询或计算得到的未截断 Result ID；export_table 复用该 ID，不生成新结果。")
                     String resultId,
             @ToolParam(
                             name = "code",

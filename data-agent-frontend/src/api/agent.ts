@@ -98,6 +98,14 @@ export interface AnswerProvenance {
     name: string;
     measureExpr: string | null;
     filters: string | null;
+    datasourceId?: number | null;
+    rootKey?: string | null;
+    definitionHash?: string | null;
+    timeField?: string | null;
+    resultMultiplier?: string | null;
+    stage?: 'RESOLVED' | 'EXECUTED' | 'REUSED' | null;
+    comparison?: 'YOY' | 'MOM' | null;
+    callId?: string | null;
   }[];
   pythonExecutions: {
     callId: string;

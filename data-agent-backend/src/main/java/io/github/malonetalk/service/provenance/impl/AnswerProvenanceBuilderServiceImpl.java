@@ -21,12 +21,10 @@ import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.malonetalk.common.ToolCallConstants;
-import io.github.malonetalk.exception.BusinessException;
-import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.helper.provenance.SqlLineageHelper;
-import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.DatasourceUse;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricStage;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.PythonUse;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.SqlUse;
@@ -40,7 +38,8 @@ import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.SqlToolMetadataBo;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.TableInfo;
-import io.github.malonetalk.service.asset.ResultSnapshotService;
+import io.github.malonetalk.service.provenance.AnswerProvenanceBuilderService;
+import io.github.malonetalk.service.provenance.EvidenceAccessService;
 import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -51,25 +50,27 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
 /** 从工具事件构建并合并回答证据；持久化和会话授权由调用服务负责。 */
-@Component
+@Service
 @RequiredArgsConstructor
-public class AnswerProvenanceHelper {
+public class AnswerProvenanceBuilderServiceImpl implements AnswerProvenanceBuilderService {
     private final SemanticMetadataQueryService semanticMetadata;
     private static final Set<String> TOOLS =
             Set.of(
                     ToolCallConstants.PREVIEW_DATA,
+                    ToolCallConstants.QUERY_METRICS,
                     ToolCallConstants.LEGACY_EXECUTE_SQL,
                     "export_table",
                     "get_metric_caliber",
                     "execute_python");
     private final ObjectMapper objectMapper;
     private final SqlLineageHelper lineageExtractor;
-    private final ResultSnapshotService snapshots;
+    private final EvidenceAccessService access;
 
     /** 按调用 ID 关联工具输入与结果并合并已有证据；没有数据工具调用且无旧证据时返回 empty。 */
+    @Override
     public Optional<AnswerProvenanceBo> build(
             String sessionId,
             int userId,
@@ -88,21 +89,52 @@ public class AnswerProvenanceHelper {
             return Optional.empty();
         }
         var evidence = new Evidence();
+        // 仅加载已完成的执行结果和成功复用的输入快照；同一结果只授权一次。
+        var ids =
+                calls.values().stream()
+                        .filter(call -> TOOLS.contains(call.name()))
+                        .flatMap(
+                                call ->
+                                        sourceResultId(
+                                                call, Optional.ofNullable(results.get(call.id())))
+                                                .stream())
+                        .distinct()
+                        .toList();
+        var snapshots = access.authorizedSnapshots(sessionId, userId, ids);
         for (ToolCallInfo call : calls.values()) {
             var result = Optional.ofNullable(results.get(call.id()));
+            if ("get_metric_caliber".equals(call.name())) {
+                metadata(result, MetricToolMetadataBo.class)
+                        .map(MetricToolMetadataBo::metrics)
+                        .ifPresent(
+                                uses ->
+                                        uses.forEach(
+                                                use ->
+                                                        evidence.metrics.add(
+                                                                use.withCallId(call.id()))));
+            }
             switch (call.name()) {
-                case ToolCallConstants.PREVIEW_DATA, ToolCallConstants.LEGACY_EXECUTE_SQL ->
+                case ToolCallConstants.PREVIEW_DATA,
+                        ToolCallConstants.QUERY_METRICS,
+                        ToolCallConstants.LEGACY_EXECUTE_SQL ->
                         evidence.addSql(
-                                call, sqlMetadata(result, sessionId, userId, evidence.warnings));
+                                call,
+                                sqlMetadata(call.name(), result, snapshots, evidence.warnings));
                 case "export_table" ->
                         evidence.addExport(
-                                call, sqlMetadata(result, sessionId, userId, evidence.warnings));
-                case "get_metric_caliber" ->
-                        metadata(result, MetricToolMetadataBo.class)
-                                .map(MetricToolMetadataBo::metrics)
-                                .ifPresent(evidence.metrics::addAll);
+                                call,
+                                sqlMetadata(call.name(), result, snapshots, evidence.warnings));
+
                 case "execute_python" -> {
-                    evidence.pythonExecutions.add(pythonExecution(call, result));
+                    var python = pythonExecution(call, result);
+                    evidence.pythonExecutions.add(python);
+                    // Python 输出是新快照，复用关系指向已授权的输入快照。
+                    if ("SUCCESS".equals(python.status())) {
+                        evidence.addMetricUses(
+                                call,
+                                Optional.ofNullable(python.resultId()).map(snapshots::get),
+                                MetricStage.REUSED);
+                    }
                     result.map(ToolResultInfo::metadata)
                             .filter(
                                     value ->
@@ -118,40 +150,48 @@ public class AnswerProvenanceHelper {
         return Optional.of(previous.map(old -> merge(old, current)).orElse(current));
     }
 
-    /**
-     * 新结果只从同会话、同用户的私有描述还原 SQL 和执行时列授权，不把它们回填工具事件。
-     * 中断后仍可保存已发布证据，因此不继承本轮取消信号；缺失或不可访问的引用降级为未确认。
-     */
-    private Optional<SqlToolMetadataBo> sqlMetadata(
-            Optional<ToolResultInfo> result, String sessionId, int userId, List<String> warnings) {
-        var completed =
-                result.filter(value -> !value.suspended())
-                        .filter(value -> !Boolean.FALSE.equals(value.metadata().get("success")));
-        var resultId =
-                completed
-                        .map(ToolResultInfo::metadata)
-                        .map(
-                                value ->
-                                        value.get(QuerySnapshotBo.METADATA_KEY)
-                                                        instanceof Map<?, ?> reference
-                                                ? reference.get("resultId")
-                                                : value.get("resultId"))
-                        .filter(String.class::isInstance)
-                        .map(String.class::cast)
-                        .filter(value -> !value.isBlank());
+    private Optional<String> sourceResultId(ToolCallInfo call, Optional<ToolResultInfo> result) {
+        if (!"execute_python".equals(call.name())) return resultId(result);
+        return completed(result)
+                .filter(value -> Boolean.TRUE.equals(value.metadata().get("success")))
+                .flatMap(ignored -> input(call, "result_id"));
+    }
+
+    private Optional<String> resultId(Optional<ToolResultInfo> result) {
+        return completed(result)
+                .map(ToolResultInfo::metadata)
+                .map(
+                        value ->
+                                value.get(QuerySnapshotBo.METADATA_KEY)
+                                                instanceof Map<?, ?> reference
+                                        ? reference.get("resultId")
+                                        : value.get("resultId"))
+                .filter(String.class::isInstance)
+                .map(String.class::cast)
+                .filter(value -> !value.isBlank());
+    }
+
+    private Optional<ToolResultInfo> completed(Optional<ToolResultInfo> result) {
+        return result.filter(value -> !value.suspended())
+                .filter(value -> !Boolean.FALSE.equals(value.metadata().get("success")));
+    }
+
+    private Optional<QuerySnapshotBo> sqlMetadata(
+            String toolName,
+            Optional<ToolResultInfo> result,
+            Map<String, QuerySnapshotBo> snapshots,
+            List<String> warnings) {
+        var resultId = resultId(result);
         // 无结果引用的历史事件沿用旧协议；已有引用读取失败时绝不回退到事件携带的 SQL。
-        if (resultId.isEmpty()) return metadata(completed, SqlToolMetadataBo.class);
-        try {
-            var stored =
-                    snapshots.requireAccessible(
-                            sessionId, resultId.orElseThrow(), AccessScope.ownedBy(userId));
-            return Optional.ofNullable(snapshots.describe(stored).source());
-        } catch (BusinessException exception) {
-            if (exception.getErrorCode() != ErrorCode.RESOURCE_NOT_FOUND
-                    && exception.getErrorCode() != ErrorCode.FORBIDDEN) throw exception;
-            warnings.add("查询结果快照不可访问，未确认执行证据");
-            return Optional.empty();
+        if (resultId.isEmpty()) {
+            // 指标执行自引入起就使用外部快照，不接受工具事件自报的执行结果。
+            if (ToolCallConstants.QUERY_METRICS.equals(toolName)) return Optional.empty();
+            return metadata(completed(result), SqlToolMetadataBo.class)
+                    .map(source -> QuerySnapshotBo.builder().source(source).build());
         }
+        var snapshot = resultId.map(snapshots::get);
+        if (snapshot.isEmpty()) warnings.add("查询结果快照不可访问，未确认执行证据");
+        return snapshot;
     }
 
     private <T> Optional<T> metadata(Optional<ToolResultInfo> result, Class<T> type) {
@@ -166,14 +206,18 @@ public class AnswerProvenanceHelper {
 
     private PythonUse pythonExecution(ToolCallInfo call, Optional<ToolResultInfo> result) {
         String status = "UNCONFIRMED";
-        if (result.isPresent()) {
+        if (result.filter(value -> !value.suspended()).isPresent()) {
             boolean success =
                     metadata(result, PythonToolMetadataBo.class)
                             .map(PythonToolMetadataBo::success)
                             .orElse(false);
             status = success ? "SUCCESS" : "FAILED";
         }
-        return new PythonUse(call.id(), input(call, "code").orElse(null), status);
+        return new PythonUse(
+                call.id(),
+                input(call, "code").orElse(null),
+                status,
+                input(call, "result_id").orElse(null));
     }
 
     private class Evidence {
@@ -186,41 +230,67 @@ public class AnswerProvenanceHelper {
         private final Map<Integer, List<TableInfo>> tableCache = new LinkedHashMap<>();
         private final Map<Integer, List<ColumnInfo>> columnCache = new LinkedHashMap<>();
 
+        private void addMetricUses(
+                ToolCallInfo call, Optional<QuerySnapshotBo> source, MetricStage stage) {
+            source.stream()
+                    .flatMap(snapshot -> snapshot.metricReferences().stream())
+                    .map(use -> use.withStage(stage).withCallId(call.id()))
+                    .forEach(metrics::add);
+        }
+
         /** 按结果引用导出仅复用来源血缘，不计为新 SQL 查询；旧版 SQL 导出保留历史语义。 */
-        private void addExport(ToolCallInfo call, Optional<SqlToolMetadataBo> metadata) {
+        private void addExport(ToolCallInfo call, Optional<QuerySnapshotBo> metadata) {
             if (input(call, "result_id").isEmpty()) {
                 addSql(call, metadata);
                 return;
             }
-            metadata.filter(value -> value.executedSql() != null)
-                    .ifPresent(value -> addLineage(value.executedSql(), value));
+            addMetricUses(call, metadata, MetricStage.REUSED);
+            metadata.map(QuerySnapshotBo::source)
+                    .filter(value -> value.executedSql() != null)
+                    .ifPresent(
+                            value ->
+                                    addLineage(
+                                            value.executedSql(),
+                                            value,
+                                            metadata.orElseThrow().resultId()));
         }
 
-        private void addSql(ToolCallInfo call, Optional<SqlToolMetadataBo> metadata) {
-            var sql = input(call, "sql");
-            var execution = metadata.filter(value -> value.executedSql() != null);
+        private void addSql(ToolCallInfo call, Optional<QuerySnapshotBo> metadata) {
+            var entry = SqlUse.builder().callId(call.id());
+            var execution =
+                    metadata.map(QuerySnapshotBo::source).filter(s -> s.executedSql() != null);
+            if (execution.isEmpty()) {
+                sqlExecutions.add(entry.status("UNCONFIRMED").build());
+                return;
+            }
+            // 只有成功发布且当前可访问的快照能证明口径被执行，不从工具入参推断。
+            if (ToolCallConstants.QUERY_METRICS.equals(call.name())) {
+                addMetricUses(call, metadata, MetricStage.EXECUTED);
+            }
+            var snapshot = metadata.orElseThrow();
+            var source = execution.get();
+            // 快照同时提供原始和执行 SQL，只有缺少快照引用的旧协议才从工具输入补充原文。
+            var sql =
+                    snapshot.resultId() == null
+                            ? input(call, "sql")
+                            : Optional.ofNullable(snapshot.originalSql());
             sqlExecutions.add(
-                    SqlUse.builder()
-                            .callId(call.id())
-                            .sql(sql.orElse(null))
-                            .executedSql(execution.map(SqlToolMetadataBo::executedSql).orElse(null))
-                            .status(execution.isPresent() ? "SUCCESS" : "UNCONFIRMED")
-                            .returnedRows(
-                                    execution.map(SqlToolMetadataBo::returnedRows).orElse(null))
-                            .truncated(
-                                    execution
-                                            .map(value -> Boolean.TRUE.equals(value.truncated()))
-                                            .orElse(null))
+                    entry.sql(sql.orElse(null))
+                            .executedSql(source.executedSql())
+                            .status("SUCCESS")
+                            .returnedRows(source.returnedRows())
+                            .truncated(Boolean.TRUE.equals(source.truncated()))
                             .build());
-            execution.ifPresent(value -> addLineage(sql.orElse(""), value));
+            addLineage(sql.orElse(""), source, snapshot.resultId());
         }
 
-        private void addLineage(String sql, SqlToolMetadataBo metadata) {
+        private void addLineage(String sql, SqlToolMetadataBo metadata, String resultId) {
             datasources.add(
                     new DatasourceUse(
                             metadata.datasourceId(),
                             metadata.datasourceName(),
-                            metadata.databaseName()));
+                            metadata.databaseName(),
+                            resultId));
             var datasourceId = Optional.ofNullable(metadata.datasourceId());
             if (datasourceId.isEmpty()) return;
             var snapshot = Optional.ofNullable(metadata.authorizedColumns());

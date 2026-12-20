@@ -19,6 +19,7 @@ package io.github.malonetalk.model.bo;
 
 import java.util.List;
 import lombok.Builder;
+import lombok.With;
 
 @Builder
 public record AnswerProvenanceBo(
@@ -32,7 +33,8 @@ public record AnswerProvenanceBo(
 
     public record DataEvidenceBo(String answerId, String sessionId, AnswerProvenanceBo evidence) {}
 
-    public record DatasourceUse(Integer id, String name, String databaseName) {}
+    /** resultId 只在内部证据中保存，供历史详情按当前授权重新检查。 */
+    public record DatasourceUse(Integer id, String name, String databaseName, String resultId) {}
 
     @Builder
     public record SqlUse(
@@ -43,9 +45,28 @@ public record AnswerProvenanceBo(
             Integer returnedRows,
             Boolean truncated) {}
 
-    public record MetricUse(String key, String name, String measureExpr, String filters) {}
+    public enum MetricStage {
+        RESOLVED,
+        EXECUTED,
+        REUSED
+    }
 
-    public record PythonUse(String callId, String code, String status) {}
+    /** definitionHash 对应 rootKey 的完整依赖闭包，历史记录新增字段可为空。 */
+    public record MetricUse(
+            String key,
+            String name,
+            String measureExpr,
+            String filters,
+            Integer datasourceId,
+            String rootKey,
+            String definitionHash,
+            String timeField,
+            String resultMultiplier,
+            @With MetricStage stage,
+            String comparison,
+            @With String callId) {}
+
+    public record PythonUse(String callId, String code, String status, String resultId) {}
 
     public record TableUse(
             String name,

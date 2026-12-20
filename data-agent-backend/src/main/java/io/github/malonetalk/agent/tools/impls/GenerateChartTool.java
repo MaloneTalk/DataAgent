@@ -49,10 +49,10 @@ public class GenerateChartTool implements DataAgentTool {
             converter = ToolResultBoConverter.class,
             description =
                     """
-                    将本会话 preview_data 或 execute_python 的已有真实结果映射为交互图表，图表直接展示在聊天中。
+                    将本会话已有的查询或计算结果映射为交互图表，图表直接展示在聊天中。
                     必须提供未截断、非空的 Result ID；只填写图表类型和字段映射，不传入数据或代码。
                     此工具直接读取已有快照，不查库、不补齐未保存的数据，也不重新计算指标；需要统计或排序时先用 SQL 或 execute_python 完成。
-                    preview_data 文本最多展示前100行，图表使用其 Result ID 对应的完整快照；不能把展示行数当作快照行数或总体规模。
+                    查询预览文本最多展示前100行，图表使用其 Result ID 对应的完整快照；不能把展示行数当作快照行数或总体规模。
                     图表最多2000行；超限或存在重复维度时，应先按正确口径聚合或调整结果结构。
                     支持 bar、line、pie、scatter、combo、stacked_bar、horizontal_bar、heatmap、waterfall，最多20个“分组×指标”系列。
                     bar/line/stacked_bar/horizontal_bar 支持多个指标和可选分组；stacked_bar 将整图所有系列堆入同一组，horizontal_bar 使用横向数值轴。
@@ -67,9 +67,7 @@ public class GenerateChartTool implements DataAgentTool {
                     成功返回图表 Result ID，可在报告中用 {{chart:Result ID}} 引用。
                     """)
     public ToolResultBo generateChart(
-            @ToolParam(
-                            name = "result_id",
-                            description = "本会话 preview_data 或 execute_python 返回的未截断、非空 Result ID。")
+            @ToolParam(name = "result_id", description = "本会话查询或计算得到的未截断、非空 Result ID。")
                     String resultId,
             @ToolParam(
                             name = "chart_type",

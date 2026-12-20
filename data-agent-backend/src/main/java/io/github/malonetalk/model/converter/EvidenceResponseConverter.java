@@ -18,10 +18,20 @@
 package io.github.malonetalk.model.converter;
 
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.DataEvidenceBo;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.DatasourceUse;
+import io.github.malonetalk.model.vo.AnswerProvenanceVo;
 import io.github.malonetalk.model.vo.AnswerProvenanceVo.DataEvidenceVo;
+import java.util.List;
 import org.mapstruct.Mapper;
 
 @Mapper(componentModel = "spring")
 public interface EvidenceResponseConverter {
     DataEvidenceVo toVo(DataEvidenceBo evidence);
+
+    /** 每个快照独立验权，响应只展示去重后的数据源，不公开内部快照引用。 */
+    default List<AnswerProvenanceVo.DatasourceUse> datasources(List<DatasourceUse> sources) {
+        return sources.stream().map(this::toSource).distinct().toList();
+    }
+
+    AnswerProvenanceVo.DatasourceUse toSource(DatasourceUse source);
 }

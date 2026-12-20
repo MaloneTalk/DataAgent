@@ -18,6 +18,7 @@
 package io.github.malonetalk.model.bo;
 
 import io.github.malonetalk.enums.LogicalTableRelationType;
+import io.github.malonetalk.model.po.ColumnInfo;
 import java.util.List;
 import lombok.Builder;
 
@@ -69,6 +70,9 @@ public record JoinPathResultBo(
             String description) {}
 
     public record ColumnPair(String from, String to) {}
+
+    /** 编译使用的唯一连接方案，列仅来自当前可访问的主表和选中路径。 */
+    public record Resolved(List<JoinStep> joins, List<ColumnInfo> columns) {}
 
     public record SearchResult(List<List<JoinStep>> plans, boolean truncated) {}
 }

@@ -10,27 +10,15 @@ Data Agent 支持外部 Agent 通过 PAT 调用只读问数工具和语义层维
 | `access:pat:manage` 权限 | 控制个人设置中的 PAT 管理页面和接口 |
 | `/agent/**` REST 接口 | 校验 `User-Agent` 客户端版本并使用 PAT 鉴权，与 `/api/**` 的 JWT 会话完全隔离 |
 | `/agent/public/**` 只读接口 | 无需 PAT，提供问数/维护指南、最低 CLI 版本与能力列表 |
-| 工具 REST 暴露 | 通过 `@CliTool` 把指定 `@Tool` 方法暴露为只读问数 REST 工具 |
+| 问数工具 | 通过 `/agent/tools` 发现可用工具和参数，支持只读查询和指标选择确认 |
 | 语义维护动态暴露 | 通过 `@CliOperation` 把 Controller 维护接口暴露到独立的 `/agent/maintenance/**` 通道 |
 | `data-agent-cli` | npm CLI，负责登录、工具发现、工具调用、session 和 trace |
 | `data-agent-cli skill-template` | 输出可保存到外部 Agent Skill 目录的 `SKILL.md` 内容 |
 | `@malone-talk/data-agent-dsh` | DeepSeek Harness 官方插件，提供配置页、动态工具、Skill 和导出能力 |
 
-当前暴露的外部工具（除 `confirm_metric_choice` 外均为只读）：
+通过 `data-agent-cli tools list` 查看当前可用工具，用 `data-agent-cli tools describe <name>` 查看参数。遇到指标歧义时，取得用户明确选择后调用 `confirm_metric_choice`，再按选定的 key 重读口径。已配置的指标使用 `query_metrics`，普通只读 SELECT 使用 `preview_data`。查询超时为 30 秒。两者都返回 `result_id` 和最多 100 行、16000 字符的预览。预览省略后续行时，快照仍可能完整。
 
-```text
-get_datasources
-get_domains
-get_tables
-get_table_schema
-get_metric_caliber
-preview_data
-confirm_metric_choice
-```
-
-`preview_data` 只允许 SELECT，超时 30 秒，展示最多 100 行、16000 字符的预览并返回 `result_id`。服务端保存完整有界结果，`analysis-results.max-rows` 默认 10000 行、硬上限 50000 行；预览省略后续行不等于快照被截断。
-
-检查结果的 `truncated`：为 `true` 时快照不完整，应调整 SQL 范围或聚合后重新查询。快照绑定本次调用的用户与会话，不能跨会话复用。未截断快照可通过相同会话导出为 CSV：CLI 使用 `data-agent-cli export-result <result-id> --output result.csv`，或直接调用 `GET /agent/results/{resultId}/export`；导出不重新执行 SQL，导出后可在本地使用 Python 脚本分析。
+检查结果的 `truncated`：为 `true` 时快照不完整，应缩小查询范围或调整聚合粒度后重新查询。快照绑定本次调用的用户与会话，不能跨会话复用。未截断快照可通过相同会话导出为 CSV：CLI 使用 `data-agent-cli export-result <result-id> --output result.csv`，或直接调用 `GET /agent/results/{resultId}/export`；导出不重新执行 SQL，导出后可在本地使用 Python 脚本分析。
 
 ## 2. 接入架构
 
@@ -233,7 +221,9 @@ curl -H "Authorization: Bearer ${DATAAGENT_TOKEN}" \
 
 ### 查询指标口径与关联路径
 
-使用 `tools call` 命令，在 JSON 中传入指标 key、名称提示或目标表：
+一次分析中请复用同一 `--session-id`，大小写须一致。浏览目录时省略 `metric_key` 和 `hint`。若 `metadata.hasMore` 为真，将 `metadata.nextCursor` 原样传给下一次请求的 `cursor`，省略 `page`。游标失效时从首页重新浏览。目录只提供摘要。
+
+已知指标 key 时直接读取口径，也可以先按名称查找。以下命令分别演示名称检索、精确读取和表结构查询。
 
 ```bash
 data-agent-cli tools call get_metric_caliber --session-id analysis-1 --json \
@@ -264,7 +254,16 @@ data-agent-cli tools call get_metric_caliber --session-id analysis-1 --json \
 
 `confirm_metric_choice` 是普通外部工具，可在 `tools list` 中看到，CLI 也保留便捷命令 `data-agent-cli tools confirm-metric average_order_value --session-id analysis-1`。返回的 `metadata.confirmed=false` 表示候选或其依赖定义已变化，需重新查询并请用户再次选择；`metadata.confirmed=true` 后仍须按所选 key 重读到 `RESOLVED`，才能继续执行 SQL。外部应用负责记录实际用户选择，不能把模型推测当成用户确认。
 
-根据完整定义，按各基础指标自己的过滤、时间字段、目标区间和分组重新聚合；各子指标倍率只应用一次，再组合公式并通过 `preview_data` 计算。定义不等于查询结果，去重计数、比率和快照不能直接累加每日值；零分母与缺失值按口径处理。百分比以比值计算，展示时再乘 100。
+在同一会话、同一数据源下，逐个读取要输出的指标并取得 `RESOLVED` 后，调用 `query_metrics`。例如查询 2026 年 3 月的客单价，结束日不包含在区间内。
+
+```bash
+data-agent-cli tools call query_metrics --session-id analysis-1 --json \
+  --input '{"datasource_id":1,"metric_keys":["average_order_value"],"time_range":{"start":"2026-03-01","end":"2026-04-01"}}'
+```
+
+CLI 会先解析 `--input` 中的 JSON。超出 JavaScript 安全整数范围的 ID 或高精度小数可能被舍入，重复字段只保留最后一个值。需要保留数字原文或检查重复字段时，请直接向 `POST /agent/tools/query_metrics` 发送原始 JSON，并沿用读取口径时的 `X-Session-Id`。
+
+口径发生变化时重新读取。指标结果已应用倍率，百分比以比值返回，仅展示时乘以 100。若口径无法执行，向用户说明原因。跨表维度和筛选字段写成 `表名.字段名`，执行指标时必须能确定唯一可用的关联方案。
 
 多表查询以指标来源表为 `table_name`，表和普通视图均可。省略 `target_tables` 或传空数组只返回结构；指定目标时，JOIN 候选 JSON 嵌在结果 `text` 的 `JOIN plans:` 后，包含中间表、完整字段配对、基数和阻断原因。最多传 5 个目标，每目标最多 3 跳，最终最多返回 3 个候选。仅采用 `joinPolicyStatus=ALLOWED` 的方案，继续读取中间表及其他参与表结构，结合业务口径选择路径。`truncated=true` 或 `NOT_FOUND_WITHIN_LIMITS` 不代表全局没有其他关联；实际 SQL 仍会重新授权和校验。详细规则见 [语义层文档](semantic-layer.md#4-agent-使用方式)。
 
@@ -272,7 +271,7 @@ data-agent-cli tools call get_metric_caliber --session-id analysis-1 --json \
 
 可使用 `data-agent-cli check-update` 主动检查 npm 最新 CLI 版本以及当前服务端的 `minVersion`/`features`；服务端已不支持当前 CLI 时命令返回非零退出码并提示升级。CLI 自动更新检查可通过 `DATAAGENT_NO_UPDATE_CHECK=1` 关闭。
 
-需要获取 `preview_data` 返回的完整有界快照时，使用相同 session 执行：
+需要获取 `query_metrics` 或 `preview_data` 返回的完整有界快照时，使用相同 session 执行：
 
 ```bash
 data-agent-cli export-result <result-id> --output result.csv

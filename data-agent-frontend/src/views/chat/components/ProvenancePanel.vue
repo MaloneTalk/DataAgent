@@ -137,11 +137,39 @@
       <section>
         <h4>{{ t('chat.provenance.sectionMetrics') }}</h4>
         <p v-if="!provenance.metricReferences.length">{{ t('common.none') }}</p>
-        <p v-for="metric in provenance.metricReferences" :key="metric.key">
+        <p
+          v-for="metric in provenance.metricReferences"
+          :key="JSON.stringify([metric.callId, metric.rootKey, metric.key])"
+        >
+          <strong v-if="metric.stage">
+            {{ t('chat.provenance.' + metric.stage) }}
+          </strong>
           {{ metric.name }}（{{ metric.key }}）
+          <span v-if="metric.rootKey && metric.rootKey !== metric.key">
+            {{ t('chat.provenance.dependencyOf', { key: metric.rootKey }) }}
+          </span>
+          <span v-if="metric.datasourceId">
+            {{ t('chat.provenance.metricSource', { id: metric.datasourceId }) }}
+          </span>
+          <span v-if="metric.definitionHash" :title="metric.definitionHash">
+            {{ t('chat.provenance.metricVersion', { hash: metric.definitionHash.slice(0, 12) }) }}
+          </span>
+          <span v-if="metric.comparison">· {{ t(`chat.provenance.${metric.comparison}`) }}</span>
           <span v-if="metric.measureExpr">· {{ metric.measureExpr }}</span>
+          <span v-if="metric.resultMultiplier && metric.resultMultiplier !== '1'">
+            × {{ metric.resultMultiplier }}
+          </span>
+          <span v-if="metric.timeField">
+            {{ t('chat.provenance.metricTime', { field: metric.timeField }) }}
+          </span>
           <span v-if="metric.filters">
             {{ t('chat.provenance.filters', { filters: metric.filters }) }}
+          </span>
+          <span
+            v-if="metric.stage && metric.stage !== 'RESOLVED' && metric.callId"
+            class="provenance-panel__muted"
+          >
+            · {{ metric.callId }}
           </span>
         </p>
       </section>

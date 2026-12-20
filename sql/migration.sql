@@ -610,7 +610,7 @@ DEALLOCATE PREPARE migration_statement;
 -- 回答数据证据快照
 CREATE TABLE IF NOT EXISTS `answer_provenance` (
     `answer_id` VARCHAR(255) NOT NULL COMMENT '初始用户消息ID',
-    `session_id` VARCHAR(255) NOT NULL COMMENT '会话ID',
+    `session_id` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '会话ID',
     `status` VARCHAR(16) NOT NULL COMMENT '记录状态：COMPLETE/PARTIAL',
     `datasources_json` JSON NOT NULL COMMENT '使用的数据源',
     `sql_executions_json` JSON NOT NULL COMMENT '执行的SQL',
@@ -629,21 +629,6 @@ CREATE TABLE IF NOT EXISTS sys_role_permission (
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (role_id, permission_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='角色功能权限';
-
--- Resolve duplicate owners before adding the constraint; never choose an owner automatically.
--- SELECT session_id, COUNT(*) FROM user_session GROUP BY session_id HAVING COUNT(*) > 1;
-SET @migration_sql = IF(
-    EXISTS(
-        SELECT 1 FROM information_schema.STATISTICS
-        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_session'
-          AND INDEX_NAME = 'uk_session_id' AND NON_UNIQUE = 0
-    ),
-    'SELECT 1',
-    'ALTER TABLE `user_session` ADD UNIQUE KEY `uk_session_id` (`session_id`)'
-);
-PREPARE migration_statement FROM @migration_sql;
-EXECUTE migration_statement;
-DEALLOCATE PREPARE migration_statement;
 
 -- Datasource audit fields and logical deletion; existing rows remain visible.
 SET @migration_sql = IF(
@@ -737,7 +722,7 @@ UPDATE csv_import SET submitted_by = creator_id WHERE submitted_by IS NULL;
 -- 会话数据源范围使用逻辑删除和 MP 审计字段；id 作为单列主键，业务列只保留普通索引。
 CREATE TABLE IF NOT EXISTS `session_datasource` (
     `id`            BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键ID',
-    `session_id`    VARCHAR(255) NOT NULL COMMENT '会话ID',
+    `session_id`    VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT '会话ID',
     `datasource_id` INT          NOT NULL COMMENT '本会话允许/选择的数据源ID',
     `creator_id`    BIGINT       DEFAULT NULL COMMENT '创建人ID',
     `create_time`   DATETIME     DEFAULT NULL COMMENT '创建时间',
@@ -906,7 +891,7 @@ CREATE TABLE IF NOT EXISTS `user_pat` (
 CREATE TABLE IF NOT EXISTS `metric_clarification` (
     `id` BIGINT NOT NULL AUTO_INCREMENT,
     `user_id` INT NOT NULL,
-    `session_id` VARCHAR(255) NOT NULL,
+    `session_id` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
     `datasource_id` INT NOT NULL DEFAULT 0,
     `candidates_json` JSON NOT NULL,
     `confirmed_metric_key` VARCHAR(255) NOT NULL DEFAULT '',
@@ -919,6 +904,19 @@ CREATE TABLE IF NOT EXISTS `metric_clarification` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_metric_choice_user_session` (`user_id`, `session_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Pending metric choices';
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'metric_clarification'
+          AND COLUMN_NAME = 'resolved_metrics_json'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `metric_clarification` ADD COLUMN `resolved_metrics_json` JSON NULL COMMENT ''当前会话按数据源记录的已读取指标版本'''
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
 
 -- Metric dependency definitions; existing SQL definitions are preserved.
 
@@ -943,6 +941,78 @@ SET @migration_sql = IF(
     ),
     'SELECT 1',
     'ALTER TABLE `metric_info` ADD COLUMN `source_table_id` INT DEFAULT NULL'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- 会话键与快照目录一致，区分大小写。关联表使用相同排序规则，避免跨表比较冲突。
+SET @migration_sql = IF(EXISTS(
+    SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'report' AND COLUMN_NAME = 'session_id' AND COLLATION_NAME <> 'utf8mb4_bin'
+), 'ALTER TABLE `report` MODIFY COLUMN `session_id` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT ''会话ID''', 'SELECT 1');
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(EXISTS(
+    SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'table_export' AND COLUMN_NAME = 'session_id' AND COLLATION_NAME <> 'utf8mb4_bin'
+), 'ALTER TABLE `table_export` MODIFY COLUMN `session_id` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT ''session id''', 'SELECT 1');
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(EXISTS(
+    SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'agentscope_sessions' AND COLUMN_NAME = 'session_id' AND COLLATION_NAME <> 'utf8mb4_bin'
+), 'ALTER TABLE `agentscope_sessions` MODIFY COLUMN `session_id` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL', 'SELECT 1');
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(EXISTS(
+    SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'session_datasource' AND COLUMN_NAME = 'session_id' AND COLLATION_NAME <> 'utf8mb4_bin'
+), 'ALTER TABLE `session_datasource` MODIFY COLUMN `session_id`    VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT ''会话ID''', 'SELECT 1');
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(EXISTS(
+    SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'answer_provenance' AND COLUMN_NAME = 'session_id' AND COLLATION_NAME <> 'utf8mb4_bin'
+), 'ALTER TABLE `answer_provenance` MODIFY COLUMN `session_id` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT ''会话ID''', 'SELECT 1');
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(EXISTS(
+    SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'user_session' AND COLUMN_NAME = 'session_id' AND COLLATION_NAME <> 'utf8mb4_bin'
+), 'ALTER TABLE `user_session` MODIFY COLUMN `session_id` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL COMMENT ''会话ID（对应 agentscope_sessions.session_id）''', 'SELECT 1');
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(EXISTS(
+    SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'metric_clarification' AND COLUMN_NAME = 'session_id' AND COLLATION_NAME <> 'utf8mb4_bin'
+), 'ALTER TABLE `metric_clarification` MODIFY COLUMN `session_id` VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL', 'SELECT 1');
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- Resolve duplicate owners before adding the constraint; never choose an owner automatically.
+-- SELECT session_id, COUNT(*) FROM user_session GROUP BY session_id HAVING COUNT(*) > 1;
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_session'
+          AND INDEX_NAME = 'uk_session_id' AND NON_UNIQUE = 0
+    ),
+    'SELECT 1',
+    'ALTER TABLE `user_session` ADD UNIQUE KEY `uk_session_id` (`session_id`)'
 );
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
