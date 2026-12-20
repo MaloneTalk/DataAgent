@@ -34,6 +34,7 @@ import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeoutException;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.ibatis.exceptions.PersistenceException;
 import org.slf4j.Logger;
 import org.slf4j.event.Level;
 import org.springframework.dao.DataAccessException;
@@ -97,9 +98,8 @@ public class ExceptionResponseMapper {
                     .build();
         }
         // 只识别 MyBatis/Spring 管理库的结构漂移；用户数据源 SQL 已由 SqlExecutor 包装为 BusinessException。
-        if (current instanceof BadSqlGrammarException badSqlGrammarException
-                && !containsBusinessException(badSqlGrammarException)
-                && isSchemaDrift(badSqlGrammarException.getMostSpecificCause())) {
+        // MyBatis-Plus 部分默认方法绕过 Spring 异常转换，直接抛出包含 SQLException 的 PersistenceException。
+        if (isSchemaDriftException(current) && !containsBusinessException(current)) {
             return BusinessErrorBuilder.forType(ErrorType.SCHEMA_UPGRADE_REQUIRED).build();
         }
         if (current instanceof QueryTimeoutException)
@@ -159,6 +159,22 @@ public class ExceptionResponseMapper {
     private static boolean containsBusinessException(Throwable exception) {
         for (Throwable current = exception; current != null; current = current.getCause()) {
             if (current instanceof BusinessException) return true;
+        }
+        return false;
+    }
+
+    private static boolean isSchemaDriftException(Throwable exception) {
+        if (exception instanceof BadSqlGrammarException badSqlGrammarException) {
+            return isSchemaDrift(badSqlGrammarException.getMostSpecificCause());
+        }
+        if (exception instanceof PersistenceException persistenceException) {
+            for (Throwable cause = persistenceException.getCause();
+                    cause != null;
+                    cause = cause.getCause()) {
+                if (cause instanceof SQLException sqlException) {
+                    return isSchemaDrift(sqlException);
+                }
+            }
         }
         return false;
     }
