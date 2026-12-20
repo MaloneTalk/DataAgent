@@ -274,7 +274,7 @@
     <el-dialog
       v-model="createVisible"
       :title="t('system.invite.create')"
-      width="460px"
+      width="600px"
       :close-on-click-modal="false"
       :close-on-press-escape="!createSaving"
       :show-close="!createSaving"
@@ -301,7 +301,7 @@
           <span class="hint">{{ t('system.invite.maxUsesHint') }}</span>
         </el-form-item>
         <el-form-item :label="t('system.invite.expiry')" prop="expiryDays">
-          <el-radio-group v-model="createForm.expiryDays">
+          <el-radio-group v-model="createForm.expiryDays" class="expiry-radio">
             <el-radio-button v-for="item in expiryOptions" :key="item.value" :value="item.value">
               {{ item.label }}
             </el-radio-button>
@@ -332,5 +332,9 @@
     margin-left: 8px;
     font-size: 12px;
     color: var(--app-text-secondary);
+  }
+
+  .expiry-radio {
+    flex-wrap: nowrap;
   }
 </style>
