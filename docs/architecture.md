@@ -132,13 +132,13 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 
 ### 错误定义与组装
 
-错误包含数字 `code`、业务 `errorCode`、原因 `message` 和处理建议 `hint`。`ErrorType` 定义场景模板，`BusinessErrorBuilder` 组装，`BusinessException` 携带错误描述和原始 cause。HTTP、SSE 和工具出口通过 `ExceptionResponseMapper` 统一映射。
+错误包含数字 `code`、业务 `errorCode`、原因 `message` 和处理建议 `hint`。`ErrorType` 定义场景模板，`BusinessErrorBuilder` 组装，`BusinessException` 携带错误描述和原始 cause。HTTP、SSE 和工具出口通过 `ExceptionResponseMapper` 统一映射。错误响应的 `data` 通常为空；字段校验失败携带字段错误列表，登录失败携带剩余尝试次数与锁定秒数。
 
 业务代码抛出明确错误，不先记录再向上抛出。最终处理出口只记录一次异常；操作摘要和日志级别见[日志说明](observability.md)。
 
 ### 方法级功能授权
 
-`AuthInterceptor` / `AgentAuthInterceptor` 解析 JWT/PAT、建立身份并清理入口上下文。`@RequirePermission` 由方法切面检查固定权限，先于业务事务执行；非 Controller 方法必须从可信参数显式取得用户 ID。
+`AuthInterceptor` / `AgentAuthInterceptor` 解析 JWT/PAT、建立身份并清理入口上下文。`AuthInterceptor` 还会校验 JWT 会话版本、账号状态和强制改密标记，仅放行标注 `allowWhenPasswordChangeRequired` 的登录接口豁免项。`@RequirePermission` 由方法切面检查固定权限，先于业务事务执行；非 Controller 方法必须从可信参数显式取得用户 ID。
 
 表列权限、SQL 改写、会话与快照归属、条件性导出权限留在对应 Service。CSV Worker 通过独立的 `CsvImportExecutionService` Bean 执行业务，工具注册保留 Spring 代理，确保调用经过权限切面。
 
@@ -162,7 +162,7 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 
 | 接口 | 用途 |
 | --- | --- |
-| `/api/auth/*` | JWT 登录、公开邀请码注册、本人资料及 PAT 管理 |
+| `/api/auth/*` | JWT 登录与限流、首次初始化超级管理员、公开邀请码注册、本人资料/改密及 PAT 管理 |
 | `/api/agent/session*` | 会话创建、历史、取消与删除 |
 | `/api/model-config*`、`/api/model-endpoint*` | 模型配置、接入点和可用模型查询 |
 | `/api/version` | 后端运行版本 |

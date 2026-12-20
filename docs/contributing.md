@@ -11,7 +11,7 @@
 | CLI | Node 20+ | 在 `data-agent-cli` 执行 `npm ci`、`npm run build` |
 | DSH 插件 | Node 24+ | 在 `data-agent-dsh` 执行 `npm ci`、`npm run build` |
 
-首次启动需要初始化元数据库和管理员密码，启动后在前端「模型配置」页面维护模型接入点与模型配置，见[快速开始](getting-started.md)。后端从模块目录启动时，仓库 Skill 路径需设为 `../skills`；Python 工具需要 `python3`、pandas、numpy、scipy。
+首次启动需要初始化元数据库，随后在前端引导下创建第一个超级管理员；启动后在前端「模型配置」页面维护模型接入点与模型配置，见[快速开始](getting-started.md)。后端从模块目录启动时，仓库 Skill 路径需设为 `../skills`；Python 工具需要 `python3`、pandas、numpy、scipy。
 
 ## 本地检查
 

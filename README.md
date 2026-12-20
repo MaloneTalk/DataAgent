@@ -29,7 +29,7 @@
 curl -fsSLO https://raw.githubusercontent.com/MaloneTalk/DataAgent/main/docker/docker-compose.yml
 ```
 
-在同目录创建 `.env`；生产环境建议设置 `JWT_SECRET` 和管理员密码。模型在服务启动后通过前端「模型配置」页面维护，无需重启。完整配置项见 [`docker/.env.example`](docker/.env.example)，也可以直接下载示例后重命名为 `.env` 再编辑：
+在同目录创建 `.env`；生产环境建议设置 `JWT_SECRET`。首次启动后打开前端，按页面引导创建第一个超级管理员账号。模型在服务启动后通过前端「模型配置」页面维护，无需重启。完整配置项见 [`docker/.env.example`](docker/.env.example)，也可以直接下载示例后重命名为 `.env` 再编辑：
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/MaloneTalk/DataAgent/main/docker/.env.example
@@ -96,6 +96,7 @@ DeepSeek Harness 用户无需手动安装 CLI 或 Skill：在 DSH 的「插件�
 - **交互图表**：根据 SQL 或 Python 结果生成柱状、折线、饼图、散点、双轴组合、堆叠柱状、横向柱状、热力和瀑布图，支持参考线、数据缩放与历史回放；聊天和报告统一使用 ECharts 6.1.0，见 [图表使用指南](docs/charts.md)。
 - **会话式分析**：SSE 流式回答，会话历史可追溯、可调试。
 - **角色与数据权限**：按功能权限点授权，表白名单与隐藏列黑名单同时作用于语义工具、SQL 查询和导出；会话与资产按归属隔离。
+- **账号安全与初始化**：空库首次访问通过页面引导创建超级管理员；登录失败按“用户名 + IP”限流并显示剩余次数/锁定倒计时；管理员创建或重置密码的用户首次登录必须改密；改密或重置密码通过 JWT 会话版本使旧 token 立即失效。
 - **资产与数据证据**：内置报表、CSV 导出与数据证据视图，记录回答涉及的 SQL、指标、Python 执行及表列来源。
 - **Skill 系统**：从文件系统 / Git / Nacos 多源加载可复用的查询流程（"已验证查询模式"）。
 - **MCP 配置管理（开发中）**：提供外部 MCP Server 的配置增删改查与启停状态管理；当前尚未将外部 MCP 工具接入 Agent 工具箱。
