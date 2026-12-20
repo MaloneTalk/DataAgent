@@ -20,7 +20,7 @@ package io.github.malonetalk;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.malonetalk.model.bo.SysUserBo;
 import io.github.malonetalk.model.bo.UserContextBo;
-import io.github.malonetalk.model.dto.BaseBatchQueryDto;
+import io.github.malonetalk.model.dto.UserPageQuery;
 import io.github.malonetalk.service.permission.SysUserService;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -99,10 +99,8 @@ public class SysUserPasswordMigration {
         List<SysUserBo> all = new ArrayList<>();
         int current = 1;
         while (true) {
-            BaseBatchQueryDto dto = new BaseBatchQueryDto();
-            dto.setPage(current);
-            dto.setPageSize(PAGE_SIZE);
-            IPage<SysUserBo> page = sysUserService.page(dto);
+            IPage<SysUserBo> page =
+                    sysUserService.page(new UserPageQuery(current, PAGE_SIZE, null, null));
             all.addAll(page.getRecords());
             if (current >= page.getPages()) {
                 return all;

@@ -169,6 +169,79 @@ class SysUserServiceImplTest {
     }
 
     @Test
+    void batchUpdateStatusUpdatesOnlyUsersNotAlreadyAtTargetStatus() {
+        SysUserPo enabled = user(1, 1, false);
+        SysUserPo disabled = user(2, 0, false);
+        when(userMapper.selectByIds(List.of(1, 2))).thenReturn(List.of(enabled, disabled));
+        when(userMapper.update(any())).thenReturn(1);
+
+        int updated = service.batchUpdateStatus(actor, List.of(1, 2, 2), 1);
+
+        assertEquals(1, updated);
+        verify(userMapper).selectByIds(List.of(1, 2));
+        verify(userMapper).update(any());
+    }
+
+    @Test
+    void batchUpdateStatusSkipsUpdateWhenAllUsersAlreadyAtTargetStatus() {
+        SysUserPo enabled = user(1, 1, false);
+        when(userMapper.selectByIds(List.of(1))).thenReturn(List.of(enabled));
+
+        int updated = service.batchUpdateStatus(actor, List.of(1), 1);
+
+        assertEquals(0, updated);
+        verify(userMapper, never()).update(any());
+    }
+
+    @Test
+    void batchUpdateStatusProtectsSuperAdminAndRejectsInvalidInput() {
+        SysUserPo superAdmin = user(9, 0, true);
+        when(userMapper.selectByIds(List.of(9))).thenReturn(List.of(superAdmin));
+
+        assertEquals(
+                ErrorCode.FORBIDDEN,
+                assertThrows(
+                                BusinessException.class,
+                                () -> service.batchUpdateStatus(actor, List.of(9), 1))
+                        .getErrorCode());
+        verify(userMapper, never()).update(any());
+
+        assertEquals(
+                ErrorCode.BAD_REQUEST,
+                assertThrows(
+                                BusinessException.class,
+                                () -> service.batchUpdateStatus(actor, List.of(), 1))
+                        .getErrorCode());
+        assertEquals(
+                ErrorCode.BAD_REQUEST,
+                assertThrows(
+                                BusinessException.class,
+                                () -> service.batchUpdateStatus(actor, List.of(9), 2))
+                        .getErrorCode());
+    }
+
+    @Test
+    void batchUpdateStatusRejectsMissingUser() {
+        when(userMapper.selectByIds(List.of(1, 2))).thenReturn(List.of(user(1, 1, false)));
+
+        assertEquals(
+                ErrorCode.RESOURCE_NOT_FOUND,
+                assertThrows(
+                                BusinessException.class,
+                                () -> service.batchUpdateStatus(actor, List.of(1, 2), 0))
+                        .getErrorCode());
+        verify(userMapper, never()).update(any());
+    }
+
+    private SysUserPo user(int id, int status, boolean superAdmin) {
+        SysUserPo user = new SysUserPo();
+        user.setId(id);
+        user.setStatus(status);
+        user.setSuperAdmin(superAdmin);
+        return user;
+    }
+
+    @Test
     void createRegisteredUserInsertsEnabledLocalUser() {
         when(roleMapper.lockById(2)).thenReturn(2);
         when(userMapper.selectOne(any())).thenReturn(null);

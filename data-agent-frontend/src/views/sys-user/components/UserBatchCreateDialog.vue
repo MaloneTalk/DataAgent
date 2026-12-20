@@ -26,6 +26,7 @@
     BatchUsernameMode,
   } from '@/api/sysUser';
   import type { RoleResponse } from '@/api/sysRole';
+  import { downloadCsv } from '@/utils/csv';
   import { useI18n } from 'vue-i18n';
 
   defineProps<{ roleOptions: RoleResponse[] }>();
@@ -166,6 +167,17 @@
     }
   }
 
+  function exportCsv() {
+    const now = new Date();
+    const pad = (value: number) => String(value).padStart(2, '0');
+    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    downloadCsv(
+      `batch-users-${stamp}.csv`,
+      [t('system.user.username'), t('system.user.displayName'), t('system.user.initialPassword')],
+      results.value.map(item => [item.username, item.displayName, item.initialPassword]),
+    );
+  }
+
   defineExpose({ openCreate });
 </script>
 
@@ -287,6 +299,7 @@
         </el-button>
       </template>
       <template v-else>
+        <el-button @click="exportCsv">{{ t('system.user.exportCsv') }}</el-button>
         <el-button @click="copyAll">{{ t('system.user.copyAll') }}</el-button>
         <el-button type="primary" @click="visible = false">{{ t('common.close') }}</el-button>
       </template>

@@ -67,11 +67,12 @@ export interface BatchCreatedUserResponse {
   initialPassword: string;
 }
 
-/** 对应后端 BaseBatchQueryDto。 */
+/** 对应用户列表分页查询参数。 */
 export interface UserQueryParams {
   page?: number;
   pageSize?: number;
   sortOrder?: 'asc' | 'desc';
+  status?: number;
 }
 
 export function listUsers(params?: UserQueryParams) {
@@ -107,6 +108,12 @@ export function updateStatus(id: number, status: number) {
     .put<ApiResponse<BooleanVo>>(`/sys/user/${id}/status`, null, {
       params: { status },
     })
+    .then(res => res.data.data);
+}
+
+export function batchUpdateStatus(ids: number[], status: number) {
+  return request
+    .put<ApiResponse<number>>('/sys/user/batch-status', { ids, status })
     .then(res => res.data.data);
 }
 

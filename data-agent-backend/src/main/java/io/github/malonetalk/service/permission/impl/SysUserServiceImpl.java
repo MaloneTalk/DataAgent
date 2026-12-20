@@ -34,13 +34,14 @@ import io.github.malonetalk.model.bo.SysUserBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.BatchUserConverter;
 import io.github.malonetalk.model.converter.UserConverter;
-import io.github.malonetalk.model.dto.BaseBatchQueryDto;
 import io.github.malonetalk.model.dto.BatchCreateUserDto;
 import io.github.malonetalk.model.dto.UserCreateDto;
+import io.github.malonetalk.model.dto.UserPageQuery;
 import io.github.malonetalk.model.dto.UserUpdateDto;
 import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.permission.SysUserService;
+import io.github.malonetalk.utils.PageQueryUtils;
 import io.github.malonetalk.utils.PasswordUtils;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -86,14 +87,16 @@ public class SysUserServiceImpl implements SysUserService {
     }
 
     @Override
-    public IPage<SysUserBo> page(BaseBatchQueryDto dto) {
-        long current = dto.getPage() == null ? 1L : dto.getPage();
-        long size = dto.getPageSize() == null ? 20L : dto.getPageSize();
-        boolean asc = "asc".equalsIgnoreCase(dto.getSortOrder());
+    public IPage<SysUserBo> page(UserPageQuery query) {
+        int current = PageQueryUtils.resolvePage(query.page());
+        int size = PageQueryUtils.resolvePageSize(query.pageSize());
+        boolean asc = "asc".equalsIgnoreCase(query.sortOrder());
         Page<SysUserPo> page =
                 sysUserMapper.selectPage(
                         new Page<>(current, size),
-                        Wrappers.<SysUserPo>lambdaQuery().orderBy(true, asc, SysUserPo::getId));
+                        Wrappers.<SysUserPo>lambdaQuery()
+                                .eq(query.status() != null, SysUserPo::getStatus, query.status())
+                                .orderBy(true, asc, SysUserPo::getId));
         return page.convert(userConverter::toBo);
     }
 
@@ -210,6 +213,48 @@ public class SysUserServiceImpl implements SysUserService {
         patch.setId(id);
         patch.setStatus(status);
         sysUserMapper.updateById(patch);
+    }
+
+    @Transactional
+    @Override
+    @RequirePermission(value = PermissionEnum.SYS_USER_SET_STATUS, userId = "#actor.userId()")
+    @OperationLog(value = "user.status.batch.update", userId = "#actor.userId()")
+    public int batchUpdateStatus(UserContextBo actor, List<Integer> ids, Integer status) {
+        if (ids == null || ids.isEmpty()) {
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("ids 不能为空")
+                    .toException();
+        }
+        if (status == null || (status != 0 && status != 1)) {
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("status 只能为 0 或 1")
+                    .toException();
+        }
+        List<Integer> distinctIds = ids.stream().distinct().toList();
+        if (distinctIds.size() > 100) {
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("一次最多处理 100 个用户")
+                    .toException();
+        }
+        List<SysUserPo> targets = sysUserMapper.selectByIds(distinctIds);
+        if (targets.size() != distinctIds.size()) {
+            throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
+                    .message("用户不存在")
+                    .toException();
+        }
+        targets.forEach(target -> protectAdmin(actor, target));
+        List<Integer> toUpdate =
+                targets.stream()
+                        .filter(user -> !Integer.valueOf(status).equals(user.getStatus()))
+                        .map(SysUserPo::getId)
+                        .toList();
+        if (toUpdate.isEmpty()) {
+            return 0;
+        }
+        return sysUserMapper.update(
+                Wrappers.<SysUserPo>lambdaUpdate()
+                        .in(SysUserPo::getId, toUpdate)
+                        .set(SysUserPo::getStatus, status));
     }
 
     private void updatePassword(Integer id, String newPassword) {

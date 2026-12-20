@@ -17,7 +17,7 @@
  -->
 
 <script setup lang="ts">
-  import { ref, onMounted } from 'vue';
+  import { computed, onMounted, reactive, ref } from 'vue';
   import { toRefs } from 'vue';
   import { usePagedList } from '@/composables/usePagedList';
   import { ElMessage, ElMessageBox } from 'element-plus';
@@ -36,6 +36,14 @@
   const userStore = useUserStore();
 
   const roleOptions = ref<RoleResponse[]>([]);
+  const filters = reactive<{ status: number | null | undefined }>({ status: null });
+  const selectedRows = ref<UserResponse[]>([]);
+  const batchUpdating = ref(false);
+  const tableRef = ref<{ clearSelection: () => void }>();
+
+  const selectedToEnable = computed(() => selectedRows.value.filter(user => user.status !== 1));
+  const selectedToDisable = computed(() => selectedRows.value.filter(user => user.status !== 0));
+
   function roleName(roleId: number) {
     if (roleId === 0) return t('system.user.unassigned');
     return roleOptions.value.find(r => r.id === roleId)?.name || String(roleId);
@@ -48,13 +56,61 @@
     loadPage: reload,
     handlePageChange,
     handleSizeChange,
-  } = usePagedList<UserResponse>(pagination => sysUserApi.listUsers({ ...pagination }));
+  } = usePagedList<UserResponse>(pagination =>
+    sysUserApi.listUsers({
+      ...pagination,
+      status: typeof filters.status === 'number' ? filters.status : undefined,
+    }),
+  );
   const { page, pageSize, total } = toRefs(pagination);
 
   const formDialogRef = ref<InstanceType<typeof UserFormDialog>>();
   const roleDialogRef = ref<InstanceType<typeof UserRoleDialog>>();
   const passwordDialogRef = ref<InstanceType<typeof UserPasswordDialog>>();
   const batchDialogRef = ref<InstanceType<typeof UserBatchCreateDialog>>();
+
+  async function onStatusFilterChange() {
+    page.value = 1;
+    tableRef.value?.clearSelection();
+    selectedRows.value = [];
+    await reload();
+  }
+
+  function onSelectionChange(rows: UserResponse[]) {
+    selectedRows.value = rows;
+  }
+
+  async function onBatchStatus(status: 0 | 1) {
+    const target = status === 1 ? selectedToEnable.value : selectedToDisable.value;
+    if (!target.length || batchUpdating.value) return;
+    const ids = target.map(user => user.id);
+    const action = status === 1 ? t('common.enabled') : t('common.disabled');
+    try {
+      await ElMessageBox.confirm(
+        t('system.user.batchStatusConfirm', { action, count: ids.length }),
+        t('system.user.actionConfirm'),
+        {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning',
+        },
+      );
+    } catch {
+      return;
+    }
+    batchUpdating.value = true;
+    try {
+      const updated = await sysUserApi.batchUpdateStatus(ids, status);
+      ElMessage.success(t('system.user.batchStatusSuccess', { action, count: updated }));
+      tableRef.value?.clearSelection();
+      selectedRows.value = [];
+      await reload();
+    } catch {
+      // 请求层已 toast
+    } finally {
+      batchUpdating.value = false;
+    }
+  }
 
   // ── Status toggle ──
   async function onToggleStatus(user: UserResponse) {
@@ -96,6 +152,30 @@
     </div>
 
     <div class="table-actions">
+      <el-select
+        v-model="filters.status"
+        clearable
+        :placeholder="t('system.user.filterStatus')"
+        style="width: 140px"
+        @change="onStatusFilterChange"
+      >
+        <el-option :value="1" :label="t('common.enabled')" />
+        <el-option :value="0" :label="t('common.disabled')" />
+      </el-select>
+      <el-button
+        v-permission="'sys:user:set-status'"
+        :disabled="!selectedToEnable.length || batchUpdating"
+        @click="onBatchStatus(1)"
+      >
+        {{ t('system.user.batchEnable') }}
+      </el-button>
+      <el-button
+        v-permission="'sys:user:set-status'"
+        :disabled="!selectedToDisable.length || batchUpdating"
+        @click="onBatchStatus(0)"
+      >
+        {{ t('system.user.batchDisable') }}
+      </el-button>
       <el-button
         v-permission="'sys:user:create'"
         type="primary"
@@ -108,7 +188,16 @@
       </el-button>
     </div>
 
-    <el-table v-loading="loading" :data="users" border stripe style="width: 100%">
+    <el-table
+      ref="tableRef"
+      v-loading="loading"
+      :data="users"
+      border
+      stripe
+      style="width: 100%"
+      @selection-change="onSelectionChange"
+    >
+      <el-table-column type="selection" width="48" align="center" />
       <el-table-column prop="id" label="ID" width="70" align="center" />
       <el-table-column prop="username" :label="t('system.user.username')" min-width="120" />
       <el-table-column prop="displayName" :label="t('system.user.displayName')" min-width="120" />
