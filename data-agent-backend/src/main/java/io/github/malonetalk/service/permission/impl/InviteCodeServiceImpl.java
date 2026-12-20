@@ -206,7 +206,7 @@ public class InviteCodeServiceImpl implements InviteCodeService {
     }
 
     private RuntimeException inviteInvalid() {
-        return BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+        return BusinessErrorBuilder.forType(ErrorType.INVITE_CODE_INVALID)
                 .message("邀请码无效或已过期")
                 .toException();
     }

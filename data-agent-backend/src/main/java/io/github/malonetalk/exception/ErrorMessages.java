@@ -96,6 +96,10 @@ public final class ErrorMessages {
     public static final String DATA_CONFLICT =
             "The operation conflicts with the current data state.";
 
+    /** 邀请码无效、已禁用、已过期或使用次数已耗尽。 */
+    public static final String INVITE_CODE_INVALID =
+            "The invite code is invalid, disabled, expired, or exhausted.";
+
     /** 邀请码使用次数在并发注册中被其他请求占用。 */
     public static final String INVITE_CODE_USAGE_CONFLICT =
             "The invite code is being used by another registration. Please try again.";

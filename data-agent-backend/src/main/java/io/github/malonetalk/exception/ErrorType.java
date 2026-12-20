@@ -162,6 +162,12 @@ public enum ErrorType {
             ErrorMessages.DATA_CONFLICT,
             ErrorHints.REFRESH_OPERATION_STATE),
 
+    INVITE_CODE_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.INVITE_CODE_INVALID,
+            ErrorMessages.INVITE_CODE_INVALID,
+            ErrorHints.INVITE_CODE_INVALID),
+
     INVITE_CODE_USAGE_CONFLICT(
             ErrorStatusCodes.CONFLICT,
             ErrorCode.INVITE_CODE_USAGE_CONFLICT,

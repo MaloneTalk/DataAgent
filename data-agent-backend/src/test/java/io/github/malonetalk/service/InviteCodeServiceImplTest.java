@@ -157,7 +157,7 @@ class InviteCodeServiceImplTest {
             BusinessException exception =
                     assertThrows(
                             BusinessException.class, () -> service.consumeByCode(invite.getCode()));
-            assertEquals(ErrorCode.BAD_REQUEST, exception.getErrorCode());
+            assertEquals(ErrorCode.INVITE_CODE_INVALID, exception.getErrorCode());
         }
         verifyNoInteractions(roleMapper);
         verify(inviteMapper, never()).update(any());
@@ -167,7 +167,7 @@ class InviteCodeServiceImplTest {
     void consumeByCodeRejectsUnknownCodeAndMissingRole() {
         when(inviteMapper.selectOne(any())).thenReturn(null);
         assertEquals(
-                ErrorCode.BAD_REQUEST,
+                ErrorCode.INVITE_CODE_INVALID,
                 assertThrows(BusinessException.class, () -> service.consumeByCode("missing"))
                         .getErrorCode());
 
@@ -175,7 +175,7 @@ class InviteCodeServiceImplTest {
         when(inviteMapper.selectOne(any())).thenReturn(invite);
         when(roleMapper.lockById(2)).thenReturn(null);
         assertEquals(
-                ErrorCode.BAD_REQUEST,
+                ErrorCode.INVITE_CODE_INVALID,
                 assertThrows(BusinessException.class, () -> service.consumeByCode("code-1"))
                         .getErrorCode());
         verify(inviteMapper, never()).update(any());

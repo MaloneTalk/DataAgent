@@ -36,6 +36,9 @@ public final class ErrorHints {
     /** 刷新资源列表并选择有权访问的有效标识。 */
     public static final String REFRESH_AVAILABLE_RESOURCES = "请刷新可用资源列表，并使用已存在且有权访问的资源标识。";
 
+    /** 邀请码无效、已禁用、已过期或使用次数已耗尽时重新确认邀请码。 */
+    public static final String INVITE_CODE_INVALID = "请确认邀请码是否有效、已启用且未过期；如需帮助请联系管理员。";
+
     /** 邀请码并发注册冲突时重新提交请求。 */
     public static final String INVITE_CODE_USAGE_CONFLICT = "请稍后重新提交注册请求。";
 
