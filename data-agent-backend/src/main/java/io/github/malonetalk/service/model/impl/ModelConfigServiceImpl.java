@@ -306,7 +306,8 @@ public class ModelConfigServiceImpl implements ModelConfigService {
                 .filter(existing -> currentId.filter(existing.getId()::equals).isEmpty())
                 .ifPresent(
                         existing -> {
-                            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+                            throw BusinessErrorBuilder.forType(
+                                            ErrorType.MODEL_CONFIG_NAME_ALREADY_EXISTS)
                                     .message("Model configuration name already exists.")
                                     .toException();
                         });

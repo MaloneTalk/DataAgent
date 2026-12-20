@@ -112,7 +112,7 @@ public class ModelEndpointServiceImpl implements ModelEndpointService {
     public void deleteById(Integer id) {
         requireById(id);
         if (configMapper.countByEndpointId(id) > 0) {
-            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+            throw BusinessErrorBuilder.forType(ErrorType.MODEL_ENDPOINT_REFERENCED)
                     .message("Model endpoint is referenced by model configurations.")
                     .toException();
         }
@@ -165,7 +165,8 @@ public class ModelEndpointServiceImpl implements ModelEndpointService {
                 .filter(existing -> currentId.filter(existing.getId()::equals).isEmpty())
                 .ifPresent(
                         existing -> {
-                            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+                            throw BusinessErrorBuilder.forType(
+                                            ErrorType.MODEL_ENDPOINT_NAME_ALREADY_EXISTS)
                                     .message("Model endpoint name already exists.")
                                     .toException();
                         });

@@ -102,6 +102,36 @@ public final class ErrorHints {
     /** 刷新资源或任务状态后判断操作是否仍有必要。 */
     public static final String REFRESH_OPERATION_STATE = "请刷新当前资源或任务状态，再判断是否仍需执行此操作。";
 
+    /** 名称已被占用时更换名称后重试。 */
+    public static final String CHOOSE_ANOTHER_NAME = "请更换其他名称后重新提交。";
+
+    /** 同一数据源存在重复指标 key 时先清理重复定义。 */
+    public static final String METRIC_KEY_DUPLICATE = "请联系管理员清理重复的有效指标定义后再重试。";
+
+    /** 模型端点被引用时先解除配置引用。 */
+    public static final String MODEL_ENDPOINT_REFERENCED = "请先删除或修改引用该端点的模型配置，再删除端点。";
+
+    /** 活跃个人访问令牌达到上限时先吊销旧令牌。 */
+    public static final String USER_PAT_LIMIT_EXCEEDED = "请先吊销不再使用的个人访问令牌，再创建新的令牌。";
+
+    /** 角色仍被用户使用时先调整用户角色。 */
+    public static final String ROLE_REFERENCED_BY_USERS = "请先将使用该角色的用户调整到其他角色，再删除该角色。";
+
+    /** 角色存在启用中的邀请码时先禁用或确认一并禁用。 */
+    public static final String ROLE_HAS_ACTIVE_INVITE_CODES = "请先禁用该角色下启用中的邀请码，或在删除时确认一并禁用。";
+
+    /** 逻辑关系重复时编辑已有关系。 */
+    public static final String RELATION_ALREADY_EXISTS = "请编辑已有关系并确认基数，不要重复创建相同连接字段的关系。";
+
+    /** 逻辑关系引用的元数据不可用时先同步表结构。 */
+    public static final String RELATION_METADATA_INVALID = "请先同步表结构并确保关联表及字段可用，再保存关系。";
+
+    /** 默认业务域受保护时不要重命名或删除。 */
+    public static final String DOMAIN_DEFAULT_PROTECTED = "默认域名称不可重命名，且默认域不可删除。";
+
+    /** 业务域仍被表引用时先迁移表。 */
+    public static final String DOMAIN_IN_USE = "请先将该域下的表迁移到其他域，再删除该域。";
+
     /** 请用户选择并确认指标后再查询或导出。 */
     public static final String CONFIRM_METRIC_SELECTION = "请让用户选择并确认目标指标，再查询或导出数据。";
 

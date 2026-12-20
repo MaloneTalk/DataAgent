@@ -51,6 +51,25 @@ const errors = {
     JDBC_DRIVER_NOT_FOUND: 'The JDBC driver for this database is not bundled in the backend',
     INVALID_RELATION_TYPE: 'Invalid relation type',
     DATA_CONFLICT: 'Please try again later.',
+    METRIC_KEY_DUPLICATE:
+      'Multiple active metrics share the same key in this data source. Contact an administrator.',
+    MCP_SERVER_NAME_ALREADY_EXISTS: 'The MCP server name already exists. Choose another name.',
+    MODEL_CONFIG_NAME_ALREADY_EXISTS:
+      'The model configuration name already exists. Choose another name.',
+    MODEL_ENDPOINT_NAME_ALREADY_EXISTS:
+      'The model endpoint name already exists. Choose another name.',
+    MODEL_ENDPOINT_REFERENCED:
+      'The model endpoint is referenced by model configurations and cannot be deleted.',
+    USER_PAT_LIMIT_EXCEEDED: 'The active personal access token limit has been reached.',
+    ROLE_NAME_ALREADY_EXISTS: 'The role name already exists. Choose another name.',
+    ROLE_REFERENCED_BY_USERS: 'The role is still assigned to users and cannot be deleted.',
+    ROLE_HAS_ACTIVE_INVITE_CODES:
+      'The role still has active invite codes. Confirm whether to disable them together.',
+    RELATION_ALREADY_EXISTS: 'A relation with the same tables and join columns already exists.',
+    RELATION_METADATA_INVALID: 'The relation references unavailable table or column metadata.',
+    DOMAIN_NAME_ALREADY_EXISTS: 'The domain name already exists. Choose another name.',
+    DOMAIN_DEFAULT_PROTECTED: 'The default domain cannot be renamed or deleted.',
+    DOMAIN_IN_USE: 'The domain is still referenced by tables and cannot be deleted.',
     USERNAME_ALREADY_EXISTS: 'The username is already taken. Please choose another one.',
     INVITE_CODE_INVALID: 'The invite code is invalid or expired. Please check and try again.',
     INVITE_CODE_USAGE_CONFLICT: 'The invite code is being used. Please try again later.',

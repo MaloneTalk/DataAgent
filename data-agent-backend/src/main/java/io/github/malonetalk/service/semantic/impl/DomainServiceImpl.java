@@ -82,7 +82,7 @@ public class DomainServiceImpl implements DomainService {
                         request.name(), "Missing domain name for domain creation.");
         DomainInfo existing = domainInfoMapper.selectByName(normalizedName);
         if (existing != null) {
-            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+            throw BusinessErrorBuilder.forType(ErrorType.DOMAIN_NAME_ALREADY_EXISTS)
                     .message("Domain name already exists: " + normalizedName)
                     .toException();
         }
@@ -113,13 +113,13 @@ public class DomainServiceImpl implements DomainService {
         if (!normalizedName.equalsIgnoreCase(previousName)
                 && (SemanticConstants.DEFAULT_DOMAIN.equalsIgnoreCase(previousName)
                         || SemanticConstants.DEFAULT_DOMAIN.equals(normalizedName))) {
-            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+            throw BusinessErrorBuilder.forType(ErrorType.DOMAIN_DEFAULT_PROTECTED)
                     .message("The default domain name is reserved and cannot be renamed.")
                     .toException();
         }
         DomainInfo nameConflict = domainInfoMapper.selectByName(normalizedName);
         if (nameConflict != null && !nameConflict.getId().equals(id)) {
-            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+            throw BusinessErrorBuilder.forType(ErrorType.DOMAIN_NAME_ALREADY_EXISTS)
                     .message("Domain name already exists: " + normalizedName)
                     .toException();
         }
@@ -138,13 +138,13 @@ public class DomainServiceImpl implements DomainService {
         RequestAssertUtils.requireNonNull(id, "id must not be null.");
         DomainInfo existing = requireById(id);
         if (SemanticConstants.DEFAULT_DOMAIN.equalsIgnoreCase(existing.getName())) {
-            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+            throw BusinessErrorBuilder.forType(ErrorType.DOMAIN_DEFAULT_PROTECTED)
                     .message("The default domain cannot be deleted: " + existing.getName())
                     .toException();
         }
         int referenceCount = tableInfoMapper.countByDomain(existing.getName());
         if (referenceCount > 0) {
-            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+            throw BusinessErrorBuilder.forType(ErrorType.DOMAIN_IN_USE)
                     .message("Domain is currently in use: " + existing.getName())
                     .toException();
         }

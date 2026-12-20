@@ -79,7 +79,7 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
                         .count();
         if (count == 0) return Optional.empty();
         if (count > 1)
-            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+            throw BusinessErrorBuilder.forType(ErrorType.METRIC_KEY_DUPLICATE)
                     .message("同一数据源存在重复的有效指标 key: " + metricKey)
                     .toException();
         return Optional.of(resolveForRead(() -> resolver(snapshot).resolve(metricKey), scope));

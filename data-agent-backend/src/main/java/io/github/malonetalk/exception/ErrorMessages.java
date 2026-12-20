@@ -96,6 +96,58 @@ public final class ErrorMessages {
     public static final String DATA_CONFLICT =
             "The operation conflicts with the current data state.";
 
+    /** 同一数据源存在多个有效指标使用相同 key。 */
+    public static final String METRIC_KEY_DUPLICATE =
+            "Multiple active metrics share the same key in this datasource.";
+
+    /** MCP 服务名称已被占用。 */
+    public static final String MCP_SERVER_NAME_ALREADY_EXISTS =
+            "The MCP server name already exists.";
+
+    /** 模型配置名称已被占用。 */
+    public static final String MODEL_CONFIG_NAME_ALREADY_EXISTS =
+            "The model configuration name already exists.";
+
+    /** 模型端点名称已被占用。 */
+    public static final String MODEL_ENDPOINT_NAME_ALREADY_EXISTS =
+            "The model endpoint name already exists.";
+
+    /** 模型端点仍被模型配置引用。 */
+    public static final String MODEL_ENDPOINT_REFERENCED =
+            "The model endpoint is referenced by model configurations.";
+
+    /** 活跃的个人访问令牌数量达到上限。 */
+    public static final String USER_PAT_LIMIT_EXCEEDED =
+            "The active personal access token limit has been reached.";
+
+    /** 角色名称已被占用。 */
+    public static final String ROLE_NAME_ALREADY_EXISTS = "The role name already exists.";
+
+    /** 角色仍被用户使用。 */
+    public static final String ROLE_REFERENCED_BY_USERS = "The role is still assigned to users.";
+
+    /** 角色存在启用中的邀请码，删除需要确认。 */
+    public static final String ROLE_HAS_ACTIVE_INVITE_CODES =
+            "The role still has active invite codes.";
+
+    /** 相同连接字段的逻辑关系已存在。 */
+    public static final String RELATION_ALREADY_EXISTS =
+            "A relation with the same tables and join columns already exists.";
+
+    /** 逻辑关系引用的表或字段元数据不可用。 */
+    public static final String RELATION_METADATA_INVALID =
+            "The relation references unavailable table or column metadata.";
+
+    /** 业务域名称已被占用。 */
+    public static final String DOMAIN_NAME_ALREADY_EXISTS = "The domain name already exists.";
+
+    /** 默认业务域名称受保护，不能重命名或删除。 */
+    public static final String DOMAIN_DEFAULT_PROTECTED =
+            "The default domain is protected and cannot be renamed or deleted.";
+
+    /** 业务域仍被表引用。 */
+    public static final String DOMAIN_IN_USE = "The domain is still referenced by tables.";
+
     /** 本地账号用户名已被占用。 */
     public static final String USERNAME_ALREADY_EXISTS = "The username already exists.";
 

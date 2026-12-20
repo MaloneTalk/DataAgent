@@ -162,6 +162,90 @@ public enum ErrorType {
             ErrorMessages.DATA_CONFLICT,
             ErrorHints.REFRESH_OPERATION_STATE),
 
+    METRIC_KEY_DUPLICATE(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.METRIC_KEY_DUPLICATE,
+            ErrorMessages.METRIC_KEY_DUPLICATE,
+            ErrorHints.METRIC_KEY_DUPLICATE),
+
+    MCP_SERVER_NAME_ALREADY_EXISTS(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.MCP_SERVER_NAME_ALREADY_EXISTS,
+            ErrorMessages.MCP_SERVER_NAME_ALREADY_EXISTS,
+            ErrorHints.CHOOSE_ANOTHER_NAME),
+
+    MODEL_CONFIG_NAME_ALREADY_EXISTS(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.MODEL_CONFIG_NAME_ALREADY_EXISTS,
+            ErrorMessages.MODEL_CONFIG_NAME_ALREADY_EXISTS,
+            ErrorHints.CHOOSE_ANOTHER_NAME),
+
+    MODEL_ENDPOINT_NAME_ALREADY_EXISTS(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.MODEL_ENDPOINT_NAME_ALREADY_EXISTS,
+            ErrorMessages.MODEL_ENDPOINT_NAME_ALREADY_EXISTS,
+            ErrorHints.CHOOSE_ANOTHER_NAME),
+
+    MODEL_ENDPOINT_REFERENCED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.MODEL_ENDPOINT_REFERENCED,
+            ErrorMessages.MODEL_ENDPOINT_REFERENCED,
+            ErrorHints.MODEL_ENDPOINT_REFERENCED),
+
+    USER_PAT_LIMIT_EXCEEDED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.USER_PAT_LIMIT_EXCEEDED,
+            ErrorMessages.USER_PAT_LIMIT_EXCEEDED,
+            ErrorHints.USER_PAT_LIMIT_EXCEEDED),
+
+    ROLE_NAME_ALREADY_EXISTS(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.ROLE_NAME_ALREADY_EXISTS,
+            ErrorMessages.ROLE_NAME_ALREADY_EXISTS,
+            ErrorHints.CHOOSE_ANOTHER_NAME),
+
+    ROLE_REFERENCED_BY_USERS(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.ROLE_REFERENCED_BY_USERS,
+            ErrorMessages.ROLE_REFERENCED_BY_USERS,
+            ErrorHints.ROLE_REFERENCED_BY_USERS),
+
+    ROLE_HAS_ACTIVE_INVITE_CODES(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.ROLE_HAS_ACTIVE_INVITE_CODES,
+            ErrorMessages.ROLE_HAS_ACTIVE_INVITE_CODES,
+            ErrorHints.ROLE_HAS_ACTIVE_INVITE_CODES),
+
+    RELATION_ALREADY_EXISTS(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.RELATION_ALREADY_EXISTS,
+            ErrorMessages.RELATION_ALREADY_EXISTS,
+            ErrorHints.RELATION_ALREADY_EXISTS),
+
+    RELATION_METADATA_INVALID(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.RELATION_METADATA_INVALID,
+            ErrorMessages.RELATION_METADATA_INVALID,
+            ErrorHints.RELATION_METADATA_INVALID),
+
+    DOMAIN_NAME_ALREADY_EXISTS(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.DOMAIN_NAME_ALREADY_EXISTS,
+            ErrorMessages.DOMAIN_NAME_ALREADY_EXISTS,
+            ErrorHints.CHOOSE_ANOTHER_NAME),
+
+    DOMAIN_DEFAULT_PROTECTED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.DOMAIN_DEFAULT_PROTECTED,
+            ErrorMessages.DOMAIN_DEFAULT_PROTECTED,
+            ErrorHints.DOMAIN_DEFAULT_PROTECTED),
+
+    DOMAIN_IN_USE(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.DOMAIN_IN_USE,
+            ErrorMessages.DOMAIN_IN_USE,
+            ErrorHints.DOMAIN_IN_USE),
+
     USERNAME_ALREADY_EXISTS(
             ErrorStatusCodes.CONFLICT,
             ErrorCode.USERNAME_ALREADY_EXISTS,

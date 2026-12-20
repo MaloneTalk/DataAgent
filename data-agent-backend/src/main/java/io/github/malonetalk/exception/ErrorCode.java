@@ -88,6 +88,48 @@ public enum ErrorCode {
     /** 当前数据状态与请求操作冲突。 */
     DATA_CONFLICT,
 
+    /** 同一数据源存在多个有效指标使用相同 key。 */
+    METRIC_KEY_DUPLICATE,
+
+    /** MCP 服务名称已被占用。 */
+    MCP_SERVER_NAME_ALREADY_EXISTS,
+
+    /** 模型配置名称已被占用。 */
+    MODEL_CONFIG_NAME_ALREADY_EXISTS,
+
+    /** 模型端点名称已被占用。 */
+    MODEL_ENDPOINT_NAME_ALREADY_EXISTS,
+
+    /** 模型端点仍被模型配置引用。 */
+    MODEL_ENDPOINT_REFERENCED,
+
+    /** 活跃的个人访问令牌数量达到上限。 */
+    USER_PAT_LIMIT_EXCEEDED,
+
+    /** 角色名称已被占用。 */
+    ROLE_NAME_ALREADY_EXISTS,
+
+    /** 角色仍被用户使用。 */
+    ROLE_REFERENCED_BY_USERS,
+
+    /** 角色存在启用中的邀请码，删除需要确认。 */
+    ROLE_HAS_ACTIVE_INVITE_CODES,
+
+    /** 相同连接字段的逻辑关系已存在。 */
+    RELATION_ALREADY_EXISTS,
+
+    /** 逻辑关系引用的表或字段元数据不可用。 */
+    RELATION_METADATA_INVALID,
+
+    /** 业务域名称已被占用。 */
+    DOMAIN_NAME_ALREADY_EXISTS,
+
+    /** 默认业务域名称受保护，不能重命名或删除。 */
+    DOMAIN_DEFAULT_PROTECTED,
+
+    /** 业务域仍被表引用。 */
+    DOMAIN_IN_USE,
+
     /** 本地账号用户名已被占用。 */
     USERNAME_ALREADY_EXISTS,
 
