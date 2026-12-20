@@ -173,8 +173,7 @@ public class MetricPromptConverter {
         StringBuilder text =
                 new StringBuilder(
                         requiresClarification
-                                ? "存在同名或别名冲突的指标。必须先调用 ask_user，请用户选择编号或"
-                                        + " metricKey；确认前不能执行查询、分析、图表、报告或导出。\n"
+                                ? "存在同名或别名冲突的指标。请先让用户选择编号或" + " metricKey；确认前不能执行查询、分析、图表、报告或导出。\n"
                                 : "问题涉及多个独立指标，请按每个指标名称分别调用本工具，不要要求用户二选一。\n");
         appendCandidates(text, candidates);
         text.append("确认后使用 metric_key 精确读取完整口径。不要根据候选顺序选择第一名。\n");

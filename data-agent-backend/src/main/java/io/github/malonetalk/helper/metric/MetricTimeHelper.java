@@ -26,7 +26,9 @@ import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Grain;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.TimeRange;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.utils.DateTimeUtils;
+import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
@@ -60,7 +62,7 @@ final class MetricTimeHelper {
         var times = timeFields.values().stream().distinct().toList();
         Optional<ColumnInfo> common =
                 times.size() == 1 ? Optional.of(times.get(0)) : Optional.empty();
-        var range = request.timeRange().map(DateRange::parse);
+        var range = request.timeRange().map(value -> DateRange.parse(value, dialect));
         var comparison =
                 request.comparison()
                         .map(
@@ -107,19 +109,46 @@ final class MetricTimeHelper {
         return new Plan(bucket, comparison);
     }
 
-    private record DateRange(LocalDate start, LocalDate end) {
+    static StringValue filterLiteral(String text, boolean dateTime, String dialect) {
+        try {
+            if (!dateTime || text.length() == 10) {
+                var date = DateTimeUtils.parseDate(text);
+                requireDate(date, dialect);
+                return new StringValue(date.toString());
+            }
+            var time = DateTimeUtils.parseDateTime(text);
+            requireDate(time.toLocalDate(), dialect);
+            // MySQL 最多保留微秒。截断非零纳秒会改变等值或区间边界命中的行。
+            if ("mysql".equals(dialect) && time.getNano() % 1000 != 0)
+                throw invalid("MySQL 日期时间过滤值最多支持微秒精度");
+            return new StringValue(
+                    time.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME).replace('T', ' '));
+        } catch (DateTimeException exception) {
+            throw invalid("日期或日期时间过滤值无效");
+        }
+    }
+
+    /** 显式范围、推导出的比较期和单列过滤都要校验，避免数据库将越界日期隐式转换。 */
+    private static void requireDate(LocalDate date, String dialect) {
+        int year = date.getYear();
+        if (year < 1 || year > 9999) throw invalid("日期须使用四位公元年份");
+        if ("mysql".equals(dialect) && year < 1000) throw invalid("MySQL 日期年份须在 1000 至 9999 之间");
+    }
+
+    private record DateRange(LocalDate start, LocalDate end, String dialect) {
         DateRange {
-            if (start.getYear() < 1 || end.getYear() > 9999) throw invalid("日期须使用四位公元年份");
+            requireDate(start, dialect);
+            requireDate(end, dialect);
         }
 
-        static DateRange parse(TimeRange range) {
+        static DateRange parse(TimeRange range, String dialect) {
             requireNonNull(range.start(), "缺少 start");
             requireNonNull(range.end(), "缺少 end");
             try {
                 var start = DateTimeUtils.parseDate(range.start());
                 var end = DateTimeUtils.parseDate(range.end());
                 if (!start.isBefore(end)) throw invalid("时间范围 end 必须晚于 start");
-                return new DateRange(start, end);
+                return new DateRange(start, end, dialect);
             } catch (DateTimeParseException exception) {
                 throw invalid("日期格式须为 YYYY-MM-DD");
             }
@@ -131,7 +160,8 @@ final class MetricTimeHelper {
             if (mode == Comparison.MOM && !start.plusMonths(1).equals(end))
                 throw invalid("月环比仅支持单个完整自然月");
             int months = mode == Comparison.YOY ? 12 : 1;
-            var previous = new DateRange(start.minusMonths(months), end.minusMonths(months));
+            var previous =
+                    new DateRange(start.minusMonths(months), end.minusMonths(months), dialect);
             return new Periods(condition(time), previous.condition(time));
         }
 

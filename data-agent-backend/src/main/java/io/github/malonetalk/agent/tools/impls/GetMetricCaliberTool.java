@@ -94,6 +94,10 @@ public class GetMetricCaliberTool implements DataAgentTool {
                             required = false)
                     String cursor,
             ToolCallContext ctx) {
+        if ((metricKey != null || hint != null) && (page != null || cursor != null))
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("page 和 cursor 仅用于浏览指标目录")
+                    .toException();
         var user = permissions.user(ctx.userId());
         var datasource = datasourceResolver.resolve(ctx, datasourceId);
         if (metricKey == null && hint == null) {
@@ -103,10 +107,6 @@ public class GetMetricCaliberTool implements DataAgentTool {
                     Optional.ofNullable(page),
                     Optional.ofNullable(cursor));
         }
-        if (cursor != null)
-            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
-                    .message("cursor 仅用于浏览指标目录")
-                    .toException();
         return clarification.lookup(
                 ctx, datasource, user, Optional.ofNullable(metricKey), Optional.ofNullable(hint));
     }

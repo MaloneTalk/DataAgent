@@ -21,10 +21,7 @@ import static io.github.malonetalk.helper.metric.MetricQueryValidation.invalid;
 
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Filter;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Operator;
-import io.github.malonetalk.utils.DateTimeUtils;
 import java.math.BigDecimal;
-import java.time.DateTimeException;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -107,7 +104,7 @@ final class MetricFilterHelper {
         if (op == Operator.IN || op == Operator.NOT_IN || op == Operator.BETWEEN) {
             if (!(value instanceof List<?> values) || values.isEmpty()) throw invalid("过滤条件需要非空数组");
             if (op == Operator.BETWEEN && values.size() != 2) throw invalid("BETWEEN 需要两个边界值");
-            var items = values.stream().map(v -> literal(kind, v)).toList();
+            var items = values.stream().map(v -> literal(kind, v, dialect)).toList();
             if (op == Operator.BETWEEN)
                 return new Between()
                         .withLeftExpression(field)
@@ -116,7 +113,7 @@ final class MetricFilterHelper {
             return new InExpression(field, new ParenthesedExpressionList<>(items))
                     .withNot(op == Operator.NOT_IN);
         }
-        var item = literal(kind, value);
+        var item = literal(kind, value, dialect);
         return switch (op) {
             case EQ -> new EqualsTo(field, item);
             case NE -> new NotEqualsTo(field, item);
@@ -129,7 +126,7 @@ final class MetricFilterHelper {
     }
 
     /** 数组逐项应用相同规则，防止布尔或数值与文本比较时触发数据库隐式转换。 */
-    private static Expression literal(Kind kind, Object value) {
+    private static Expression literal(Kind kind, Object value, String dialect) {
         if (kind == Kind.BOOLEAN && value instanceof Boolean flag) return new BooleanValue(flag);
         if ((kind == Kind.INTEGER || kind == Kind.DECIMAL) && value instanceof Number number) {
             // 仅剩浮点值时已无法恢复原始 JSON 小数，禁止用舍入后的值执行查询。
@@ -151,26 +148,16 @@ final class MetricFilterHelper {
             }
         }
         if (!(value instanceof String text)) throw invalid("过滤值与字段类型不匹配");
-        try {
-            return switch (kind) {
-                case DATE -> new StringValue(DateTimeUtils.parseDate(text).toString());
-                case DATETIME -> {
-                    if (text.length() == 10)
-                        yield new StringValue(DateTimeUtils.parseDate(text).toString());
-                    var time = DateTimeUtils.parseDateTime(text);
-                    yield new StringValue(
-                            time.format(DateTimeFormatter.ISO_LOCAL_DATE_TIME).replace('T', ' '));
-                }
-                case TEXT -> {
-                    // 拒绝存在方言转义歧义的反斜杠，单引号只按标准 SQL 字面量转义。
-                    if (text.contains("\\") || text.chars().anyMatch(Character::isISOControl))
-                        throw invalid("过滤值不支持反斜杠及控制字符");
-                    yield new StringValue().withValue(text.replace("'", "''"));
-                }
-                default -> throw invalid("过滤值与字段类型不匹配，请使用对应的数字或布尔值");
-            };
-        } catch (DateTimeException exception) {
-            throw invalid("日期或日期时间过滤值无效");
-        }
+        return switch (kind) {
+            case DATE, DATETIME ->
+                    MetricTimeHelper.filterLiteral(text, kind == Kind.DATETIME, dialect);
+            case TEXT -> {
+                // 拒绝存在方言转义歧义的反斜杠，单引号只按标准 SQL 字面量转义。
+                if (text.contains("\\") || text.chars().anyMatch(Character::isISOControl))
+                    throw invalid("过滤值不支持反斜杠及控制字符");
+                yield new StringValue().withValue(text.replace("'", "''"));
+            }
+            default -> throw invalid("过滤值与字段类型不匹配，请使用对应的数字或布尔值");
+        };
     }
 }
