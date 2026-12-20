@@ -26,28 +26,18 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 
-/** 批量创建用户：用户名支持前缀生成或显式账号列表，密码支持统一指定或前缀加随机后缀。 */
+/** 批量创建用户请求：模式字段保持原始字符串，由转换器解析为业务枚举并拒绝非法值。 */
 public record BatchCreateUserDto(
         @NotNull @PositiveOrZero(message = "roleId 不能为负") Integer roleId,
-        @NotNull(message = "usernameMode 不能为空") UsernameMode usernameMode,
+        @NotBlank(message = "usernameMode 不能为空") String usernameMode,
         @Size(max = 64, message = "usernamePrefix 不能超过 64 字") String usernamePrefix,
         @Min(value = 1, message = "count 至少为 1") @Max(value = 100, message = "count 不能超过 100")
                 Integer count,
         @Size(max = 64, message = "displayNamePrefix 不能超过 64 字") String displayNamePrefix,
         @Valid List<@Valid Account> accounts,
-        @NotNull(message = "passwordMode 不能为空") PasswordMode passwordMode,
+        @NotBlank(message = "passwordMode 不能为空") String passwordMode,
         String password,
         @Size(max = 64, message = "passwordPrefix 不能超过 64 字") String passwordPrefix) {
-
-    public enum UsernameMode {
-        GENERATED,
-        LIST
-    }
-
-    public enum PasswordMode {
-        UNIFORM,
-        PREFIX
-    }
 
     /** 显式账号项；displayName 为空时使用 username。 */
     public record Account(

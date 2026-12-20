@@ -19,8 +19,8 @@ package io.github.malonetalk.helper.permission;
 
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.model.bo.BatchCreateUserBo;
 import io.github.malonetalk.model.bo.BatchCreatedUserBo;
-import io.github.malonetalk.model.dto.BatchCreateUserDto;
 import io.github.malonetalk.utils.RandomCodeUtils;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/** 将批量创建请求归一化为账号计划，校验模式字段、用户名和最终密码，不访问持久层。 */
+/** 将已解析模式的批量创建业务请求归一化为账号计划，校验字段长度和最终密码，不访问持久层。 */
 public final class BatchAccountHelper {
 
     private static final int MAX_BATCH_SIZE = 100;
@@ -41,7 +41,7 @@ public final class BatchAccountHelper {
     private BatchAccountHelper() {}
 
     /** 按用户名模式和密码模式生成账号计划，重复用户名、非法长度或缺失模式字段时抛出业务错误。 */
-    public static List<BatchCreatedUserBo> resolve(BatchCreateUserDto dto) {
+    public static List<BatchCreatedUserBo> resolve(BatchCreateUserBo dto) {
         if (dto == null || dto.roleId() == null) {
             throw badRequest("批量创建请求不能为空");
         }
@@ -53,7 +53,7 @@ public final class BatchAccountHelper {
         }
         List<AccountPlan> accounts = resolveAccounts(dto);
         String uniformPassword =
-                dto.passwordMode() == BatchCreateUserDto.PasswordMode.UNIFORM
+                dto.passwordMode() == BatchCreateUserBo.PasswordMode.UNIFORM
                         ? requireValidPassword(dto.password())
                         : null;
         Set<String> normalizedUsernames = new HashSet<>();
@@ -71,14 +71,14 @@ public final class BatchAccountHelper {
         return result;
     }
 
-    private static List<AccountPlan> resolveAccounts(BatchCreateUserDto dto) {
+    private static List<AccountPlan> resolveAccounts(BatchCreateUserBo dto) {
         return switch (dto.usernameMode()) {
             case GENERATED -> resolveGeneratedAccounts(dto);
             case LIST -> resolveListedAccounts(dto);
         };
     }
 
-    private static List<AccountPlan> resolveGeneratedAccounts(BatchCreateUserDto dto) {
+    private static List<AccountPlan> resolveGeneratedAccounts(BatchCreateUserBo dto) {
         if (dto.count() == null || dto.count() < 1 || dto.count() > MAX_BATCH_SIZE) {
             throw badRequest("count 必须在 1 到 " + MAX_BATCH_SIZE + " 之间");
         }
@@ -110,14 +110,14 @@ public final class BatchAccountHelper {
         return accounts;
     }
 
-    private static List<AccountPlan> resolveListedAccounts(BatchCreateUserDto dto) {
+    private static List<AccountPlan> resolveListedAccounts(BatchCreateUserBo dto) {
         if (dto.accounts() == null
                 || dto.accounts().isEmpty()
                 || dto.accounts().size() > MAX_BATCH_SIZE) {
             throw badRequest("accounts 数量必须在 1 到 " + MAX_BATCH_SIZE + " 之间");
         }
         List<AccountPlan> accounts = new ArrayList<>(dto.accounts().size());
-        for (BatchCreateUserDto.Account item : dto.accounts()) {
+        for (BatchCreateUserBo.Account item : dto.accounts()) {
             if (item == null) {
                 throw badRequest("accounts 不能包含空项");
             }

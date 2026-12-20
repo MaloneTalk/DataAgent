@@ -28,9 +28,11 @@ import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.permission.BatchAccountHelper;
 import io.github.malonetalk.mapper.SysRoleMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
+import io.github.malonetalk.model.bo.BatchCreateUserBo;
 import io.github.malonetalk.model.bo.BatchCreatedUserBo;
 import io.github.malonetalk.model.bo.SysUserBo;
 import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.converter.BatchUserConverter;
 import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.dto.BaseBatchQueryDto;
 import io.github.malonetalk.model.dto.BatchCreateUserDto;
@@ -52,6 +54,7 @@ public class SysUserServiceImpl implements SysUserService {
     private final SysUserMapper sysUserMapper;
     private final SysRoleMapper sysRoleMapper;
     private final UserConverter userConverter;
+    private final BatchUserConverter batchUserConverter;
     private final PermissionService permissions;
 
     @Override
@@ -110,9 +113,10 @@ public class SysUserServiceImpl implements SysUserService {
     @RequirePermission(value = PermissionEnum.SYS_USER_CREATE, userId = "#actor.userId()")
     @OperationLog(value = "user.batch.create", userId = "#actor.userId()", roleId = "#dto.roleId()")
     public List<BatchCreatedUserBo> batchCreate(UserContextBo actor, BatchCreateUserDto dto) {
-        if (dto.roleId() != 0) requireRoleAssignment(actor);
-        lockRoleIfAssigned(dto.roleId());
-        List<BatchCreatedUserBo> plans = BatchAccountHelper.resolve(dto);
+        BatchCreateUserBo request = batchUserConverter.toBo(dto);
+        if (request.roleId() != 0) requireRoleAssignment(actor);
+        lockRoleIfAssigned(request.roleId());
+        List<BatchCreatedUserBo> plans = BatchAccountHelper.resolve(request);
         ensureLocalUsernamesAvailable(plans.stream().map(BatchCreatedUserBo::username).toList());
         List<SysUserPo> users =
                 plans.stream()
@@ -122,7 +126,7 @@ public class SysUserServiceImpl implements SysUserService {
                                                 plan.username(),
                                                 plan.initialPassword(),
                                                 plan.displayName(),
-                                                dto.roleId()))
+                                                request.roleId()))
                         .toList();
         sysUserMapper.insert(users);
         return plans;

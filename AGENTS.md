@@ -45,6 +45,7 @@
 ## 模型、数据库与分页
 
 - PO / DTO / VO / BO 放在 `model.po` / `model.dto` / `model.vo` / `model.bo`。
+- 传输 DTO 只承载协议裸数据：字段使用字符串、数字、布尔、数组/对象等可稳定序列化的中性类型，不直接声明业务枚举、领域对象或内部值类型；需要枚举、值对象等内部类型时放到 BO，并在 `model.converter` 中统一解析转换，非法格式返回业务错误（如 `BAD_REQUEST`），避免交给框架反序列化抛出默认异常。
 - PO 继承 `BasePo`；JSON 响应 VO 实现 `BaseVo`，Controller 直接返回 VO，由 `BaseVoResponseAdvice` 统一包装。文件下载和 SSE 使用各自协议。
 - 实体 Mapper 继承 `AuditableMapper<T>`，优先 MyBatis-Plus；确需复杂查询时才使用 XML。每个 Mapper 方法只完成一个持久化目的，业务校验、决策、跨 Mapper 协调和事务都放在 Service 的 Impl，不能移进 Mapper 的 default 方法或 XML。
 - `AuditableMapper` 覆写 `delete(Wrapper)` 是为了兼容既有 wrapper 删除调用并保证逻辑删除触发审计填充，允许先查询主键再调用 `deleteByIds`；不要按 Mapper 原子性规则删除或改回默认实现，移除前必须评估所有 `mapper.delete(...)` 调用方并同步回归保护测试。

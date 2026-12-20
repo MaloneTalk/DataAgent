@@ -24,10 +24,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
-import io.github.malonetalk.model.dto.BatchCreateUserDto;
-import io.github.malonetalk.model.dto.BatchCreateUserDto.Account;
-import io.github.malonetalk.model.dto.BatchCreateUserDto.PasswordMode;
-import io.github.malonetalk.model.dto.BatchCreateUserDto.UsernameMode;
+import io.github.malonetalk.model.bo.BatchCreateUserBo;
+import io.github.malonetalk.model.bo.BatchCreateUserBo.Account;
+import io.github.malonetalk.model.bo.BatchCreateUserBo.PasswordMode;
+import io.github.malonetalk.model.bo.BatchCreateUserBo.UsernameMode;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -36,7 +36,7 @@ class BatchAccountHelperTest {
     @Test
     void generatedModeBuildsSequentialUsernamesAndDisplayNames() {
         var dto =
-                new BatchCreateUserDto(
+                new BatchCreateUserBo(
                         2,
                         UsernameMode.GENERATED,
                         "analyst_",
@@ -60,7 +60,7 @@ class BatchAccountHelperTest {
     @Test
     void prefixPasswordModeGeneratesDistinctPasswordsWithFixedSuffixLength() {
         var dto =
-                new BatchCreateUserDto(
+                new BatchCreateUserBo(
                         2,
                         UsernameMode.GENERATED,
                         "user_",
@@ -85,7 +85,7 @@ class BatchAccountHelperTest {
     @Test
     void listModeDefaultsDisplayNameAndRejectsCaseInsensitiveDuplicates() {
         var dto =
-                new BatchCreateUserDto(
+                new BatchCreateUserBo(
                         0,
                         UsernameMode.LIST,
                         null,
@@ -104,7 +104,7 @@ class BatchAccountHelperTest {
     @Test
     void listModeUsesUsernameWhenDisplayNameIsMissing() {
         var dto =
-                new BatchCreateUserDto(
+                new BatchCreateUserBo(
                         0,
                         UsernameMode.LIST,
                         null,
@@ -124,7 +124,7 @@ class BatchAccountHelperTest {
     @Test
     void invalidPasswordLengthOrBytesIsRejected() {
         var shortPassword =
-                new BatchCreateUserDto(
+                new BatchCreateUserBo(
                         0,
                         UsernameMode.GENERATED,
                         "u_",
@@ -135,7 +135,7 @@ class BatchAccountHelperTest {
                         "12345",
                         null);
         var tooManyBytes =
-                new BatchCreateUserDto(
+                new BatchCreateUserBo(
                         0,
                         UsernameMode.GENERATED,
                         "u_",
@@ -163,7 +163,7 @@ class BatchAccountHelperTest {
     @Test
     void invalidModeFieldsAreRejected() {
         var invalidCount =
-                new BatchCreateUserDto(
+                new BatchCreateUserBo(
                         0,
                         UsernameMode.GENERATED,
                         "u_",
@@ -174,7 +174,7 @@ class BatchAccountHelperTest {
                         "Init@2026",
                         null);
         var missingAccounts =
-                new BatchCreateUserDto(
+                new BatchCreateUserBo(
                         0,
                         UsernameMode.LIST,
                         null,
@@ -185,7 +185,7 @@ class BatchAccountHelperTest {
                         "Init@2026",
                         null);
         var missingPassword =
-                new BatchCreateUserDto(
+                new BatchCreateUserBo(
                         0,
                         UsernameMode.GENERATED,
                         "u_",

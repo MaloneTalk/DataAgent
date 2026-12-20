@@ -39,10 +39,9 @@ import io.github.malonetalk.mapper.SysRoleMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.model.bo.BatchCreatedUserBo;
 import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.converter.BatchUserConverter;
 import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.dto.BatchCreateUserDto;
-import io.github.malonetalk.model.dto.BatchCreateUserDto.PasswordMode;
-import io.github.malonetalk.model.dto.BatchCreateUserDto.UsernameMode;
 import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.permission.impl.SysUserServiceImpl;
@@ -62,7 +61,8 @@ class SysUserServiceImplTest {
     private final PermissionService permissions = mock(PermissionService.class);
     private final UserConverter converter = Mappers.getMapper(UserConverter.class);
     private final SysUserServiceImpl service =
-            new SysUserServiceImpl(userMapper, roleMapper, converter, permissions);
+            new SysUserServiceImpl(
+                    userMapper, roleMapper, converter, new BatchUserConverter(), permissions);
     private final UserContextBo actor = UserContextBo.builder().userId(1).superAdmin(false).build();
 
     @BeforeEach
@@ -88,12 +88,12 @@ class SysUserServiceImplTest {
                         actor,
                         new BatchCreateUserDto(
                                 2,
-                                UsernameMode.GENERATED,
+                                "GENERATED",
                                 "analyst_",
                                 2,
                                 "分析员",
                                 null,
-                                PasswordMode.PREFIX,
+                                "PREFIX",
                                 null,
                                 "Init@2026_"));
 
@@ -126,12 +126,12 @@ class SysUserServiceImplTest {
                         actor,
                         new BatchCreateUserDto(
                                 0,
-                                UsernameMode.LIST,
+                                "LIST",
                                 null,
                                 null,
                                 null,
                                 List.of(new BatchCreateUserDto.Account("alice", null)),
-                                PasswordMode.UNIFORM,
+                                "UNIFORM",
                                 "Init@2026",
                                 null));
 
@@ -155,12 +155,12 @@ class SysUserServiceImplTest {
                                         actor,
                                         new BatchCreateUserDto(
                                                 2,
-                                                UsernameMode.GENERATED,
+                                                "GENERATED",
                                                 "analyst_",
                                                 1,
                                                 null,
                                                 null,
-                                                PasswordMode.UNIFORM,
+                                                "UNIFORM",
                                                 "Init@2026",
                                                 null)));
 
