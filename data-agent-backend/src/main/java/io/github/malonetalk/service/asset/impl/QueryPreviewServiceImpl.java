@@ -64,7 +64,7 @@ public class QueryPreviewServiceImpl implements QueryPreviewService {
         var snapshot =
                 converter.querySnapshot(sql, execution.result()).toBuilder()
                         .source(metadata)
-                        .metricReferences(List.copyOf(metricReferences))
+                        .metricReferences(metricReferences)
                         .build();
         var resultMetadata = converter.toPublicMetadata(metadata);
         resultMetadata.put(QuerySnapshotBo.METADATA_KEY, snapshots.save(snapshot, context));

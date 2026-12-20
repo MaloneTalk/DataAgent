@@ -22,8 +22,8 @@ import io.agentscope.core.tool.ToolExecutionContext;
 import io.github.malonetalk.annotation.CliTool;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
-import io.github.malonetalk.helper.tool.ToolArgumentBinding;
 import io.github.malonetalk.helper.tool.ToolInvocationHelper;
+import io.github.malonetalk.helper.tool.ToolInvocationHelper.BoundParameter;
 import io.github.malonetalk.model.bo.AgentToolDefinitionBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
@@ -73,7 +73,8 @@ public class AgentToolInvoker {
                                                 .toException());
         Object[] arguments =
                 invocationHelper.arguments(
-                        tool.binding(),
+                        name,
+                        tool.parameters(),
                         input,
                         ToolExecutionContext.builder().register(context).build());
         return invocationHelper.invoke(tool.bean(), tool.method(), arguments);
@@ -88,15 +89,15 @@ public class AgentToolInvoker {
         String name = resolveToolName(method, tool, cliTool);
         String description = resolveDescription(method, tool, cliTool);
         method.setAccessible(true);
-        var binding = invocationHelper.bindParameters(name, method);
+        List<BoundParameter> parameters = invocationHelper.bindParameters(method);
         ExposedTool existing =
                 exposed.putIfAbsent(
                         name,
                         new ExposedTool(
                                 bean,
                                 method,
-                                binding,
-                                invocationHelper.definition(name, description, binding)));
+                                parameters,
+                                invocationHelper.definition(name, description, parameters)));
         if (existing != null) {
             throw new IllegalStateException("Duplicate CLI tool name: " + name);
         }
@@ -127,6 +128,6 @@ public class AgentToolInvoker {
     private record ExposedTool(
             DataAgentTool bean,
             Method method,
-            ToolArgumentBinding binding,
+            List<BoundParameter> parameters,
             AgentToolDefinitionBo definition) {}
 }

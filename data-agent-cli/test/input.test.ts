@@ -36,7 +36,7 @@ afterEach(async () => {
 
 describe('input parsing', () => {
   it('parses inline JSON objects', () => {
-    expect(parseInputText('{"datasource_id":1}', '--input')).toBe('{"datasource_id":1}');
+    expect(parseInputText('{"datasource_id":1}', '--input')).toEqual({ datasource_id: 1 });
   });
 
   it('rejects arrays, null and invalid JSON', () => {
@@ -49,6 +49,6 @@ describe('input parsing', () => {
     const dir = await tempDir();
     const file = join(dir, 'input.json');
     await writeFile(file, '{"datasource_id":2}', 'utf8');
-    await expect(readInput(`@${file}`)).resolves.toBe('{"datasource_id":2}');
+    await expect(readInput(`@${file}`)).resolves.toEqual({ datasource_id: 2 });
   });
 });

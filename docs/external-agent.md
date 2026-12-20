@@ -261,6 +261,8 @@ data-agent-cli tools call query_metrics --session-id analysis-1 --json \
   --input '{"datasource_id":1,"metric_keys":["average_order_value"],"time_range":{"start":"2026-03-01","end":"2026-04-01"}}'
 ```
 
+CLI 会先解析 `--input` 中的 JSON。超出 JavaScript 安全整数范围的 ID 或高精度小数可能被舍入，重复字段只保留最后一个值。需要保留数字原文或检查重复字段时，请直接向 `POST /agent/tools/query_metrics` 发送原始 JSON，并沿用读取口径时的 `X-Session-Id`。
+
 口径发生变化时重新读取。指标结果已应用倍率，百分比以比值返回，仅展示时乘以 100。若口径无法执行，向用户说明原因。跨表维度和筛选字段写成 `表名.字段名`，执行指标时必须能确定唯一可用的关联方案。
 
 多表查询以指标来源表为 `table_name`，表和普通视图均可。省略 `target_tables` 或传空数组只返回结构；指定目标时，JOIN 候选 JSON 嵌在结果 `text` 的 `JOIN plans:` 后，包含中间表、完整字段配对、基数和阻断原因。最多传 5 个目标，每目标最多 3 跳，最终最多返回 3 个候选。仅采用 `joinPolicyStatus=ALLOWED` 的方案，继续读取中间表及其他参与表结构，结合业务口径选择路径。`truncated=true` 或 `NOT_FOUND_WITHIN_LIMITS` 不代表全局没有其他关联；实际 SQL 仍会重新授权和校验。详细规则见 [语义层文档](semantic-layer.md#4-agent-使用方式)。

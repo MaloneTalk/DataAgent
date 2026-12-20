@@ -84,8 +84,6 @@ interface ApiEnvelope<T> {
   data?: T;
 }
 
-type JsonInput = string | Record<string, unknown>;
-
 export class DataAgentClient {
   private readonly baseUrl: string;
   private readonly token?: string;
@@ -125,7 +123,11 @@ export class DataAgentClient {
     return this.request<AgentToolVo[]>('GET', '/agent/tools', undefined, signal);
   }
 
-  async callTool(name: string, input: JsonInput, signal?: AbortSignal): Promise<ToolResultVo> {
+  async callTool(
+    name: string,
+    input: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<ToolResultVo> {
     const result = await this.request<ToolResultVo>(
       'POST',
       `/agent/tools/${encodeURIComponent(name)}`,
@@ -153,7 +155,11 @@ export class DataAgentClient {
     );
   }
 
-  callMaintenanceOperation(name: string, input: JsonInput, signal?: AbortSignal): Promise<unknown> {
+  callMaintenanceOperation(
+    name: string,
+    input: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
     return this.request<unknown>(
       'POST',
       `/agent/maintenance/operations/${encodeURIComponent(name)}`,
@@ -296,7 +302,7 @@ export class DataAgentClient {
   private async request<T>(
     method: string,
     path: string,
-    body?: JsonInput,
+    body?: unknown,
     signal?: AbortSignal,
   ): Promise<T> {
     const headers = await this.buildHeaders('application/json', body !== undefined);
@@ -315,8 +321,7 @@ export class DataAgentClient {
       const response = await fetch(`${this.baseUrl}${path}`, {
         method,
         headers,
-        // Forward validated CLI text unchanged to preserve decimal literals and duplicate keys.
-        body: typeof body === 'string' ? body : JSON.stringify(body),
+        body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal,
       });
       this.log(`${method} ${path} -> ${response.status}`);

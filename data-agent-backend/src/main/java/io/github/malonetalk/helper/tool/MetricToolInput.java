@@ -28,7 +28,10 @@ import com.fasterxml.jackson.databind.type.LogicalType;
 import io.agentscope.core.tool.ToolCallParam;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.helper.tool.ToolInvocationHelper.BoundParameter;
+import io.github.malonetalk.utils.LogValueUtils;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -77,6 +80,19 @@ public final class MetricToolInput {
                     .message("指标查询参数必须是 JSON 对象，同一层级不能出现重复字段")
                     .cause(exception)
                     .toException();
+        }
+    }
+
+    /** 直接使用工具声明的入参名，运行时注入的上下文没有参数名，不能由请求提供。 */
+    static void validateFields(List<BoundParameter> parameters, Map<String, Object> input) {
+        if (input == null) return;
+        for (String key : input.keySet()) {
+            if (key == null || parameters.stream().noneMatch(p -> key.equals(p.name()))) {
+                throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                        .message("未知的指标查询参数：" + LogValueUtils.identifier(key))
+                        .hint("请按 query_metrics 的参数定义检查字段名。")
+                        .toException();
+            }
         }
     }
 

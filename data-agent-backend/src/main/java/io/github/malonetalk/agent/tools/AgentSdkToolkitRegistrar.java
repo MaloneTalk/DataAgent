@@ -22,7 +22,6 @@ import io.agentscope.core.tool.AgentTool;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
-import io.github.malonetalk.helper.tool.ToolArgumentBinding;
 import io.github.malonetalk.helper.tool.ToolExceptionMapper;
 import io.github.malonetalk.helper.tool.ToolInvocationHelper;
 import io.github.malonetalk.model.bo.AgentToolDefinitionBo;
@@ -61,15 +60,15 @@ public class AgentSdkToolkitRegistrar {
                     continue;
                 }
                 method.setAccessible(true);
+                var parameters = invocationHelper.bindParameters(method);
                 String name = annotation.name().isBlank() ? method.getName() : annotation.name();
                 if (!names.add(name)) {
                     throw new IllegalStateException("Duplicate SDK tool name: " + name);
                 }
-                var binding = invocationHelper.bindParameters(name, method);
                 var definition =
-                        invocationHelper.definition(name, annotation.description(), binding);
+                        invocationHelper.definition(name, annotation.description(), parameters);
                 toolkit.registerAgentTool(
-                        sdkTool(bean, method, annotation, binding, definition, exceptions));
+                        sdkTool(bean, method, annotation, parameters, definition, exceptions));
             }
         }
     }
@@ -78,7 +77,7 @@ public class AgentSdkToolkitRegistrar {
             DataAgentTool bean,
             Method method,
             Tool annotation,
-            ToolArgumentBinding binding,
+            List<ToolInvocationHelper.BoundParameter> parameters,
             AgentToolDefinitionBo definition,
             ToolExceptionMapper exceptions) {
         var converter = BeanUtils.instantiateClass(annotation.converter());
@@ -116,9 +115,9 @@ public class AgentSdkToolkitRegistrar {
                                                                 bean,
                                                                 method,
                                                                 invocationHelper.arguments(
-                                                                        binding,
-                                                                        binding.sdkInput(param),
-                                                                        param.getContext()))))
+                                                                        definition.name(),
+                                                                        parameters,
+                                                                        param))))
                         .map(result -> converter.convert(result, method.getGenericReturnType()));
             }
         };

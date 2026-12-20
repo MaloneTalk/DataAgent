@@ -18,7 +18,7 @@
 import { readFile } from 'node:fs/promises';
 import { CliError, ExitCode } from './errors.js';
 
-export async function readInput(value: string): Promise<string> {
+export async function readInput(value: string): Promise<Record<string, unknown>> {
   const text = await readInputText(value);
   return parseInputText(
     text,
@@ -26,7 +26,7 @@ export async function readInput(value: string): Promise<string> {
   );
 }
 
-export function parseInputText(text: string, source: string): string {
+export function parseInputText(text: string, source: string): Record<string, unknown> {
   if (!text.trim()) {
     throw new CliError(ExitCode.Usage, 'EMPTY_INPUT', `Empty JSON input from ${source}.`);
   }
@@ -44,8 +44,7 @@ export function parseInputText(text: string, source: string): string {
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new CliError(ExitCode.Usage, 'INVALID_INPUT', 'Tool input must be a JSON object.');
   }
-  // Preserve numeric literals and duplicate fields for server-side validation.
-  return text;
+  return parsed as Record<string, unknown>;
 }
 
 async function readInputText(value: string): Promise<string> {

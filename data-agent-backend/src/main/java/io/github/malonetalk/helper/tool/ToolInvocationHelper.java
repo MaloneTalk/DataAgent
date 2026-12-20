@@ -17,20 +17,23 @@
  */
 package io.github.malonetalk.helper.tool;
 
+import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.agentscope.core.memory.Memory;
+import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.ToolExecutionContext;
 import io.agentscope.core.tool.ToolParam;
 import io.agentscope.core.util.JsonSchemaUtils;
+import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
-import io.github.malonetalk.helper.tool.ToolArgumentBinding.BoundParameter;
 import io.github.malonetalk.model.bo.AgentToolDefinitionBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
+import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,7 +49,7 @@ public class ToolInvocationHelper {
     private final ObjectMapper objectMapper;
 
     /** 解析方法参数，区分模型输入的 @ToolParam 与运行时注入上下文。 */
-    public ToolArgumentBinding bindParameters(String name, Method method) {
+    public List<BoundParameter> bindParameters(Method method) {
         Parameter[] parameters = method.getParameters();
         List<BoundParameter> bound = new ArrayList<>(parameters.length);
         for (int index = 0; index < parameters.length; index++) {
@@ -69,15 +72,31 @@ public class ToolInvocationHelper {
                             index,
                             toolParam.description()));
         }
-        return new ToolArgumentBinding(name, objectMapper, bound);
+        return bound;
+    }
+
+    /** SDK 可能已将过滤小数转换成浮点数，指标查询先从原文恢复，再与 REST 共用参数校验。 */
+    public Object[] arguments(String name, List<BoundParameter> parameters, ToolCallParam param) {
+        var input =
+                ToolCallConstants.QUERY_METRICS.equals(name)
+                        ? MetricToolInput.sdkInput(param)
+                        : param.getInput();
+        return arguments(name, parameters, input, param.getContext());
     }
 
     /** 按绑定定义转换模型输入并注入运行时上下文。 */
     public Object[] arguments(
-            ToolArgumentBinding binding, Map<String, Object> input, ToolExecutionContext context) {
-        binding.validateFields(input);
-        Object[] arguments = new Object[binding.parameters().size()];
-        for (BoundParameter parameter : binding.parameters()) {
+            String name,
+            List<BoundParameter> parameters,
+            Map<String, Object> input,
+            ToolExecutionContext context) {
+        ObjectMapper mapper = objectMapper;
+        if (ToolCallConstants.QUERY_METRICS.equals(name)) {
+            MetricToolInput.validateFields(parameters, input);
+            mapper = MetricToolInput.MAPPER;
+        }
+        Object[] arguments = new Object[parameters.size()];
+        for (BoundParameter parameter : parameters) {
             if (parameter.name() == null) {
                 arguments[parameter.index()] =
                         context == null ? null : context.get((Class<?>) parameter.type());
@@ -93,8 +112,7 @@ public class ToolInvocationHelper {
                 arguments[parameter.index()] = null;
                 continue;
             }
-            arguments[parameter.index()] =
-                    binding.convert(parameter.name(), parameter.type(), value);
+            arguments[parameter.index()] = convertParameterValue(mapper, parameter, value);
         }
         return arguments;
     }
@@ -120,11 +138,11 @@ public class ToolInvocationHelper {
 
     /** 根据参数定义生成工具元信息。 */
     public AgentToolDefinitionBo definition(
-            String name, String description, ToolArgumentBinding binding) {
+            String name, String description, List<BoundParameter> parameters) {
         Map<String, Object> properties = new LinkedHashMap<>();
         List<String> required = new ArrayList<>();
         Map<String, Object> definitions = new LinkedHashMap<>();
-        for (BoundParameter parameter : binding.parameters()) {
+        for (BoundParameter parameter : parameters) {
             if (parameter.name() == null) {
                 continue;
             }
@@ -147,14 +165,32 @@ public class ToolInvocationHelper {
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
         schema.put("properties", properties);
+        if (ToolCallConstants.QUERY_METRICS.equals(name)) schema.put("additionalProperties", false);
         if (!definitions.isEmpty()) {
             schema.put("$defs", definitions);
         }
         if (!required.isEmpty()) {
             schema.put("required", required);
         }
-        binding.applySchema(schema);
         String resolvedDescription = description.isBlank() ? "Tool: " + name : description;
         return new AgentToolDefinitionBo(name, resolvedDescription, schema);
     }
+
+    /** 参数转换失败只反馈字段名和修正方式，原始输入及 Jackson 内部错误保留在 cause 中。 */
+    private Object convertParameterValue(
+            ObjectMapper mapper, BoundParameter parameter, Object value) {
+        JavaType javaType = mapper.getTypeFactory().constructType(parameter.type());
+        try {
+            return mapper.convertValue(value, javaType);
+        } catch (IllegalArgumentException exception) {
+            throw BusinessErrorBuilder.forType(ErrorType.TOOL_PARAMETER_INVALID)
+                    .format(parameter.name())
+                    .cause(exception)
+                    .toException();
+        }
+    }
+
+    /** 工具方法中模型可填写参数的绑定定义。 */
+    public record BoundParameter(
+            String name, boolean required, Type type, int index, String description) {}
 }
