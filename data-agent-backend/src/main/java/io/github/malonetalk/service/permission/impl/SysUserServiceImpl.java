@@ -59,24 +59,22 @@ public class SysUserServiceImpl implements SysUserService {
     private final PermissionService permissions;
 
     @Override
-    public SysUserBo bootstrapInitialAdmin(String initialPassword) {
-        if (sysUserMapper.selectCount(null) > 0) {
-            return null;
+    public boolean initialized() {
+        return sysUserMapper.selectCount(null) > 0;
+    }
+
+    /** 仅在没有任何用户时创建第一个超级管理员；调用方的互斥锁必须覆盖本事务方法返回前的提交过程。 */
+    @Transactional
+    @Override
+    public SysUserBo createInitialSuperAdmin(String username, String password, String displayName) {
+        if (initialized()) {
+            throw BusinessErrorBuilder.forType(ErrorType.SYSTEM_ALREADY_INITIALIZED)
+                    .message("系统已完成初始化")
+                    .toException();
         }
-        if (initialPassword == null || initialPassword.isBlank()) {
-            throw new IllegalStateException(
-                    "No user exists and admin.init-password (env ADMIN_INIT_PASSWORD) is not set. "
-                            + "Configure it before first startup to bootstrap the admin account.");
-        }
-        SysUserPo admin = new SysUserPo();
-        admin.setUsername("admin");
-        admin.setPasswordHash(PasswordUtils.hash(initialPassword));
-        admin.setDisplayName("超级管理员");
-        admin.setRoleId(0);
+        ensureLocalUsernameAvailable(username);
+        SysUserPo admin = localUser(username, password, displayName, 0, false);
         admin.setSuperAdmin(true);
-        admin.setIdpType("LOCAL");
-        admin.setIdpUserId(null);
-        admin.setStatus(1);
         sysUserMapper.insert(admin);
         return userConverter.toBo(admin);
     }
@@ -106,7 +104,8 @@ public class SysUserServiceImpl implements SysUserService {
         ensureLocalUsernameAvailable(dto.username());
         if (dto.roleId() != 0) requireRoleAssignment(actor);
         lockRoleIfAssigned(dto.roleId());
-        SysUserPo user = localUser(dto.username(), dto.password(), dto.displayName(), dto.roleId());
+        SysUserPo user =
+                localUser(dto.username(), dto.password(), dto.displayName(), dto.roleId(), true);
         sysUserMapper.insert(user);
         return userConverter.toBo(user);
     }
@@ -129,7 +128,8 @@ public class SysUserServiceImpl implements SysUserService {
                                                 plan.username(),
                                                 plan.initialPassword(),
                                                 plan.displayName(),
-                                                request.roleId()))
+                                                request.roleId(),
+                                                true))
                         .toList();
         sysUserMapper.insert(users);
         return plans;
@@ -146,7 +146,7 @@ public class SysUserServiceImpl implements SysUserService {
         }
         lockRoleIfAssigned(roleId);
         ensureLocalUsernameAvailable(username);
-        SysUserPo user = localUser(username, password, displayName, roleId);
+        SysUserPo user = localUser(username, password, displayName, roleId, false);
         sysUserMapper.insert(user);
         return userConverter.toBo(user);
     }
@@ -191,7 +191,7 @@ public class SysUserServiceImpl implements SysUserService {
                     .message("旧密码不正确")
                     .toException();
         }
-        updatePassword(userId, newPassword);
+        updatePassword(user, newPassword, false);
     }
 
     @Override
@@ -203,7 +203,7 @@ public class SysUserServiceImpl implements SysUserService {
                     .message("外部身份源用户无法重置密码")
                     .toException();
         }
-        updatePassword(id, newPassword);
+        updatePassword(user, newPassword, true);
     }
 
     @Override
@@ -257,21 +257,31 @@ public class SysUserServiceImpl implements SysUserService {
                         .set(SysUserPo::getStatus, status));
     }
 
-    private void updatePassword(Integer id, String newPassword) {
+    /** 更新密码并递增 JWT 会话版本，使改密或重置前的所有登录 token 立即失效。 */
+    private void updatePassword(SysUserPo user, String newPassword, boolean mustChangePassword) {
+        int currentVersion = user.getTokenVersion() == null ? 0 : user.getTokenVersion();
         SysUserPo patch = new SysUserPo();
-        patch.setId(id);
+        patch.setId(user.getId());
         patch.setPasswordHash(PasswordUtils.hash(newPassword));
+        patch.setMustChangePassword(mustChangePassword);
+        patch.setTokenVersion(currentVersion + 1);
         sysUserMapper.updateById(patch);
     }
 
     private SysUserPo localUser(
-            String username, String password, String displayName, Integer roleId) {
+            String username,
+            String password,
+            String displayName,
+            Integer roleId,
+            boolean mustChangePassword) {
         SysUserPo user = new SysUserPo();
         user.setUsername(username);
         user.setPasswordHash(PasswordUtils.hash(password));
         user.setDisplayName(displayName);
         user.setRoleId(roleId);
         user.setSuperAdmin(false);
+        user.setMustChangePassword(mustChangePassword);
+        user.setTokenVersion(0);
         user.setIdpType("LOCAL");
         user.setStatus(1);
         return user;

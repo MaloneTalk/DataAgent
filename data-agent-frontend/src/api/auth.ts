@@ -26,6 +26,7 @@ export interface UserInfoResponse {
   displayName: string;
   roleId: number;
   superAdmin: boolean;
+  mustChangePassword: boolean;
   permissions: string[];
 }
 
@@ -61,6 +62,16 @@ export interface RegisterResponse {
   createTime: string;
 }
 
+export interface SetupStatusResponse {
+  initialized: boolean;
+}
+
+export interface SetupAdminRequest {
+  username: string;
+  password: string;
+  displayName: string;
+}
+
 export function login(payload: LoginRequest) {
   return request
     .post<ApiResponse<LoginResponse>>('/auth/login', payload)
@@ -75,6 +86,18 @@ export function register(payload: RegisterRequest) {
 
 export function fetchMe() {
   return request.get<ApiResponse<UserInfoResponse>>('/auth/me').then(res => res.data.data);
+}
+
+export function fetchSetupStatus() {
+  return request
+    .get<ApiResponse<SetupStatusResponse>>('/auth/setup-status')
+    .then(res => res.data.data);
+}
+
+export function setupInitialAdmin(payload: SetupAdminRequest) {
+  return request
+    .post<ApiResponse<RegisterResponse>>('/auth/setup', payload)
+    .then(res => res.data.data);
 }
 
 export function changePassword(payload: ChangePasswordRequest) {

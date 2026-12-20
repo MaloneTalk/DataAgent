@@ -22,13 +22,16 @@ import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.dto.ChangePasswordDto;
 import io.github.malonetalk.model.dto.LoginDto;
 import io.github.malonetalk.model.dto.RegisterDto;
+import io.github.malonetalk.model.dto.SetupAdminDto;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.vo.BooleanVo;
 import io.github.malonetalk.model.vo.LoginVo;
+import io.github.malonetalk.model.vo.SetupStatusVo;
 import io.github.malonetalk.model.vo.UserInfoVo;
 import io.github.malonetalk.model.vo.UserVo;
 import io.github.malonetalk.service.permission.AuthenticationService;
 import io.github.malonetalk.service.permission.SysUserService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,11 +59,28 @@ public class AuthController {
     private final UserConverter userConverter;
 
     @PostMapping("/login")
-    public LoginVo login(@Valid @RequestBody LoginDto dto) {
-        var login = authentication.login(dto.username(), dto.password());
+    public LoginVo login(@Valid @RequestBody LoginDto dto, HttpServletRequest request) {
+        var login =
+                authentication.login(
+                        dto.username(),
+                        dto.password(),
+                        request.getRemoteAddr(),
+                        request.getHeader("User-Agent"));
         return new LoginVo(
                 login.token(),
                 userConverter.toInfoVo(login.user().user(), login.user().permissions()));
+    }
+
+    /** 查询系统是否需要首次初始化超级管理员；公开接口，由前端引导进入初始化页。 */
+    @GetMapping("/setup-status")
+    public SetupStatusVo setupStatus() {
+        return new SetupStatusVo(sysUserService.initialized());
+    }
+
+    /** 仅在系统没有任何用户时创建第一个超级管理员；完成后由用户自行登录。 */
+    @PostMapping("/setup")
+    public UserVo setup(@Valid @RequestBody SetupAdminDto dto) {
+        return userConverter.toVo(authentication.setupInitialAdmin(dto));
     }
 
     /** 公开邀请码注册；成功后不签发 token，由用户自行登录验证初始密码。 */

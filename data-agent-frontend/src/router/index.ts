@@ -47,6 +47,18 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'layout.routes.register' },
   },
   {
+    path: '/setup',
+    name: 'Setup',
+    component: () => import('@/views/setup/SetupView.vue'),
+    meta: { titleKey: 'layout.routes.setup' },
+  },
+  {
+    path: '/change-password',
+    name: 'ChangePassword',
+    component: () => import('@/views/change-password/ChangePasswordView.vue'),
+    meta: { titleKey: 'layout.routes.changePassword' },
+  },
+  {
     path: '/',
     redirect: '/chat',
   },
@@ -191,7 +203,7 @@ const router = createRouter({
 router.beforeEach(async to => {
   document.title = to.meta.titleKey ? translate(to.meta.titleKey) : 'Data Agent';
   const userStore = useUserStore();
-  const isGuestOnly = to.path === '/login' || to.path === '/register';
+  const isGuestOnly = to.path === '/login' || to.path === '/register' || to.path === '/setup';
   if (!userStore.isLoggedIn && !isGuestOnly) {
     return '/login';
   }
@@ -203,6 +215,9 @@ router.beforeEach(async to => {
       userStore.logout();
       return '/login';
     }
+  }
+  if (userStore.userInfo?.mustChangePassword && to.path !== '/change-password') {
+    return '/change-password';
   }
   const permission = to.meta.permission;
   if (isGuestOnly || (permission && !userStore.hasPermission(permission))) {

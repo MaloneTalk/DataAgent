@@ -300,4 +300,13 @@ public final class ErrorHints {
     /** 使用当前 schema 内的直接表引用，不使用派生表作为 JOIN 来源。 */
     public static final String SQL_USE_CURRENT_SCHEMA_TABLES =
             "请直接引用当前 schema 中的表；不支持将派生表作为 JOIN 来源。";
+
+    /** 登录失败过多时等待锁定时间结束再重试。 */
+    public static final String LOGIN_RATE_LIMITED = "请等待一段时间后再尝试登录，或联系管理员协助处理。";
+
+    /** 强制改密时先完成密码修改并重新登录。 */
+    public static final String PASSWORD_CHANGE_REQUIRED = "请先修改密码，然后重新登录后再继续操作。";
+
+    /** 系统已初始化时使用已有账号登录，不能再次创建超级管理员。 */
+    public static final String SYSTEM_ALREADY_INITIALIZED = "请使用已创建的管理员账号登录。";
 }

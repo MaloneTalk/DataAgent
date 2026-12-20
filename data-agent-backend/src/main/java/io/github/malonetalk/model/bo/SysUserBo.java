@@ -37,5 +37,7 @@ public class SysUserBo {
     private String idpType;
     private String idpUserId;
     private Integer status;
+    private Boolean mustChangePassword;
+    private Integer tokenVersion;
     private LocalDateTime createTime;
 }

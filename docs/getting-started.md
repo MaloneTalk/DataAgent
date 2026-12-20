@@ -30,8 +30,6 @@ DB_PASSWORD=
 # JWT 密钥（默认：空，生产环境必须设置且 >= 32 字节）
 JWT_SECRET=
 
-# 管理员初始密码（默认：admin）
-ADMIN_INIT_PASSWORD=
 ```
 
 模型配置通过前端「模型配置」页面维护：使用管理员账号登录后配置接入点和全局模型配置，普通用户也可以添加自己的私有模型。未配置并启用可用模型时 AI 问数不可用。
@@ -68,7 +66,7 @@ docker compose -f docker/docker-compose.yml -f docker/docker-compose.build.yml u
 
 - **前端**: http://localhost:3000
 - **后端**: http://localhost:8080
-- **管理员账号**: `admin` / `admin`（或你设置的 `ADMIN_INIT_PASSWORD`）
+- **首次初始化**: 打开前端后按页面引导创建第一个超级管理员账号
 
 后端镜像已安装 Python 运行时及 pandas、numpy、scipy、openpyxl，可直接使用 `execute_python`。
 
@@ -105,7 +103,7 @@ Grafana：http://localhost:3001（`admin` / `admin`），在 Explore 中分别�
 | MySQL | 5.7 或 8.x | 元数据库；SQL 脚本兼容 5.7，Docker 示例使用 8.0 |
 | Python | 3，命令为 `python3` | 仅 Python 分析工具需要，另安装 pandas、numpy、scipy |
 
-手动启动示例使用 Bash 的 `export`。Windows PowerShell 请使用 `$env:变量名 = "值"`，例如 `$env:ADMIN_INIT_PASSWORD = "你的管理员密码"`；SQL 导入可在 MySQL 客户端执行 `source sql/data_source.sql`（从仓库根目录打开客户端）。
+手动启动示例使用 Bash 的 `export`。Windows PowerShell 请使用 `$env:变量名 = "值"`，例如 `$env:JWT_SECRET = "至少32字节的随机字符串"`；SQL 导入可在 MySQL 客户端执行 `source sql/data_source.sql`（从仓库根目录打开客户端）。
 
 ### 2. 准备元数据库
 
@@ -163,13 +161,11 @@ export JWT_SECRET="至少32字节的随机字符串"
 # JWT 过期时间（小时），默认 24
 export JWT_EXPIRATION_HOURS="24"
 
-# 管理员初始密码，sys_user 表为空时自动创建 admin 账号；不设则启动失败
-export ADMIN_INIT_PASSWORD="你的管理员密码"
 ```
 
-> **空用户库首次启动时必须设置 `ADMIN_INIT_PASSWORD`**（fail-closed），已有用户后不会再用它创建账号或重置密码。`JWT_SECRET` 留空会导致重启后所有 JWT 失效，生产环境必须设置稳定密钥。
+> 空用户库首次启动不会再自动创建 `admin`，请打开前端按页面引导创建第一个超级管理员账号；系统已有用户后初始化接口会拒绝再次创建。`JWT_SECRET` 留空会导致重启后所有 JWT 失效，生产环境必须设置稳定密钥。
 
-> 各配置键的完整说明见 [configuration.md](configuration.md#7-认证配置jwt--管理员)。Docker Compose 默认注入 `ADMIN_INIT_PASSWORD=admin`，手动启动没有该默认值。CSV 导入为可选功能；手动运行且不使用时可显式设置 `CSV_DATASOURCE_ID=0`，启用时按 [CSV 指南](csv-import.md) 配置独立托管库、读写账号和持久目录。
+> 各配置键的完整说明见 [configuration.md](configuration.md#7-认证配置jwt--管理员)。CSV 导入为可选功能；手动运行且不使用时可显式设置 `CSV_DATASOURCE_ID=0`，启用时按 [CSV 指南](csv-import.md) 配置独立托管库、读写账号和持久目录。
 
 ### 3.4 启动
 

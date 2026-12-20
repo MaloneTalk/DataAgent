@@ -41,7 +41,6 @@ mv .env.example .env
 ```bash
 cat > .env <<'EOF'
 JWT_SECRET=至少32字节的随机字符串
-ADMIN_INIT_PASSWORD=你的管理员初始密码
 EOF
 ```
 
@@ -57,7 +56,7 @@ docker compose up -d
 
 - 前端：http://localhost:3000
 - 后端：http://localhost:8080
-- 管理员账号：`admin` / `ADMIN_INIT_PASSWORD`（未设置时为 `admin`）
+- 首次访问前端时按页面引导创建第一个超级管理员账号，之后使用该账号登录
 
 登录后先在「模型配置」中维护模型接入点和模型配置并测试连接，再在「数据源管理」接入并激活业务库（新建数据源默认禁用），在「语义管理」同步表或普通视图并维护指标口径，然后在聊天页选择模型和数据源并提问。例如：*"上个月各区域销售额是多少？请用柱状图展示。"* 权限配置见[权限说明](docs/permissions.md)，模型、数据源与语义配置见[配置文档](docs/configuration.md)与[语义层指南](docs/semantic-layer.md)。
 

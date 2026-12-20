@@ -28,11 +28,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * 使用 HMAC 密钥签发和校验 JWT，仅承载 userId；权限由请求处理流程实时查询，不写入 token。
+ * 使用 HMAC 密钥签发和校验 JWT，承载 userId 与会话版本；权限由请求处理流程实时查询，不写入 token。
  *
  * <p>密钥来源环境变量 {@code JWT_SECRET}（须 ≥ 32 字节）；未配置或过短时启动期生成随机密钥并告警——
  * 此时重启会让所有已签发 token 失效，生产环境必须配置固定密钥。
- * 不维护刷新 token 或黑名单；客户端登出时清除本地 token。
+ * 不维护刷新 token 或黑名单；改密或重置密码时递增用户 tokenVersion 使旧 token 失效，客户端登出时清除本地 token。
  */
 @Component
 @Slf4j
@@ -52,13 +52,14 @@ public class JwtUtils {
     }
 
     /**
-     * 将用户 ID 写入 subject，按配置有效期签发 token。
-     * 调用方须提供有效 ID；null 会写入字符串 "null"，无法被 {@link #parseUserId} 解析为身份。
+     * 将用户 ID 写入 subject、会话版本写入 ver claim，按配置有效期签发 token。
+     * 调用方须提供有效 ID；null 会写入字符串 "null"，无法被 {@link #parse(String)} 解析为身份。
      */
-    public String generate(Integer userId) {
+    public String generate(Integer userId, int tokenVersion) {
         Date now = new Date();
         return Jwts.builder()
                 .subject(String.valueOf(userId))
+                .claim("ver", tokenVersion)
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + expirationMillis))
                 .signWith(key)
@@ -66,26 +67,29 @@ public class JwtUtils {
     }
 
     /**
-     * 验证签名和有效期并解析用户 ID；空 token、签名错误、过期或非整数 subject 均返回 null。
-     * 输入不做首尾空白裁剪，由调用方负责从请求头提取 token。
+     * 验证签名和有效期并解析用户 ID 与会话版本；空 token、签名错误、过期、非整数 subject 或缺失 ver 均返回 null。
+     * 输入不做首尾空白裁剪，由调用方负责从请求头提取 token。缺少 ver 的旧 token 不再被接受。
      */
-    public Integer parseUserId(String token) {
+    public TokenClaims parse(String token) {
         if (token == null || token.isBlank()) {
             return null;
         }
         try {
-            String subject =
-                    Jwts.parser()
-                            .verifyWith(key)
-                            .build()
-                            .parseSignedClaims(token)
-                            .getPayload()
-                            .getSubject();
-            return Integer.valueOf(subject);
+            var claims =
+                    Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+            Integer userId = Integer.valueOf(claims.getSubject());
+            Object version = claims.get("ver");
+            if (!(version instanceof Number number) || number.intValue() < 0) {
+                return null;
+            }
+            return new TokenClaims(userId, number.intValue());
         } catch (Exception e) {
             return null;
         }
     }
+
+    /** JWT 中与身份校验相关的声明。 */
+    public record TokenClaims(Integer userId, int tokenVersion) {}
 
     private static SecretKey resolveKey(String secret) {
         if (secret != null && secret.getBytes(StandardCharsets.UTF_8).length >= MIN_SECRET_BYTES) {

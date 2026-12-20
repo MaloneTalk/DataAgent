@@ -17,9 +17,10 @@
  -->
 
 <script setup lang="ts">
-  import { computed, reactive, ref } from 'vue';
+  import { computed, onMounted, reactive, ref } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
+  import { fetchSetupStatus } from '@/api/auth';
   import { useUserStore } from '@/stores/user';
   import { useI18n } from 'vue-i18n';
 
@@ -40,15 +41,30 @@
     password: [{ required: true, message: t('layout.login.passwordRequired'), trigger: 'blur' }],
   }));
 
+  onMounted(async () => {
+    try {
+      const status = await fetchSetupStatus();
+      if (!status.initialized) {
+        await router.replace('/setup');
+      }
+    } catch {
+      // 状态查询失败时保留登录页，由请求层提示错误。
+    }
+  });
+
   async function onSubmit() {
     if (!formRef.value) return;
     const valid = await formRef.value.validate().catch(() => false);
     if (!valid) return;
     loading.value = true;
     try {
-      await userStore.login({ username: form.username, password: form.password });
+      const result = await userStore.login({ username: form.username, password: form.password });
       ElMessage.success(t('layout.login.success'));
-      router.push('/chat');
+      if (result.user.mustChangePassword) {
+        await router.replace('/change-password');
+      } else {
+        await router.push('/chat');
+      }
     } catch {
       // 401 已由请求层统一提示（"用户名或密码错误" 等），此处仅复位按钮。
     } finally {

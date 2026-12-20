@@ -566,7 +566,28 @@ public enum ErrorType {
             ErrorStatusCodes.BAD_REQUEST,
             ErrorCode.TOOL_PARAMETER_INVALID,
             ErrorMessages.TOOL_PARAMETER_INVALID,
-            ErrorHints.TOOL_PARAMETER_INVALID);
+            ErrorHints.TOOL_PARAMETER_INVALID),
+
+    /** 登录失败过多，暂时限制登录。 */
+    LOGIN_RATE_LIMITED(
+            ErrorStatusCodes.TOO_MANY_REQUESTS,
+            ErrorCode.LOGIN_RATE_LIMITED,
+            ErrorMessages.LOGIN_RATE_LIMITED,
+            ErrorHints.LOGIN_RATE_LIMITED),
+
+    /** 账号必须先完成密码修改。 */
+    PASSWORD_CHANGE_REQUIRED(
+            ErrorStatusCodes.FORBIDDEN,
+            ErrorCode.PASSWORD_CHANGE_REQUIRED,
+            ErrorMessages.PASSWORD_CHANGE_REQUIRED,
+            ErrorHints.PASSWORD_CHANGE_REQUIRED),
+
+    /** 系统已完成首次初始化。 */
+    SYSTEM_ALREADY_INITIALIZED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.SYSTEM_ALREADY_INITIALIZED,
+            ErrorMessages.SYSTEM_ALREADY_INITIALIZED,
+            ErrorHints.SYSTEM_ALREADY_INITIALIZED);
 
     /** 响应中的数字 code；HTTP 出口同时使用它设置响应状态。 */
     private final int code;

@@ -51,6 +51,12 @@ configureAuthHooks({
   },
   onForbidden: () => window.dispatchEvent(new Event('permissions-changed')),
   showError: error => {
+    if (error.errorCode === 'PASSWORD_CHANGE_REQUIRED') {
+      if (router.currentRoute.value.path !== '/change-password') {
+        void router.push('/change-password');
+      }
+      return;
+    }
     if (error.errorCode === 'SCHEMA_UPGRADE_REQUIRED') {
       if (schemaUpgradeAlertShown) return;
       schemaUpgradeAlertShown = true;

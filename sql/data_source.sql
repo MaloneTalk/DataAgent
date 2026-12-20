@@ -261,6 +261,8 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
     `idp_type`      VARCHAR(16)  NOT NULL DEFAULT 'LOCAL' COMMENT '身份源：LOCAL=本系统账号 / DINGTALK / FEISHU / WECOM',
     `idp_user_id`   VARCHAR(64)  NULL COMMENT '身份源里的用户ID（LOCAL为空）',
     `status`        TINYINT NOT NULL DEFAULT 1 COMMENT '1=启用 0=禁用',
+    `must_change_password` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否必须修改密码:0否,1是',
+    `token_version` INT NOT NULL DEFAULT 0 COMMENT 'JWT会话版本，改密或重置密码时递增',
     `creator_id`    BIGINT       DEFAULT NULL COMMENT '创建人ID',
     `create_time`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `updater_id`    BIGINT       DEFAULT NULL COMMENT '修改人ID',

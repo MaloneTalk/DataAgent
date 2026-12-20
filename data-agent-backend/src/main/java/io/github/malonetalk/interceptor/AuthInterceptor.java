@@ -50,8 +50,11 @@ public class AuthInterceptor implements AsyncHandlerInterceptor {
     @Override
     public boolean preHandle(
             HttpServletRequest request, HttpServletResponse response, Object handler) {
-        UserContextBo context =
-                permissions.user(jwtUtil.parseUserId(BearerTokenUtils.extract(request)));
+        JwtUtils.TokenClaims claims = jwtUtil.parse(BearerTokenUtils.extract(request));
+        if (claims == null) {
+            throw BusinessErrorBuilder.forType(ErrorType.UNAUTHORIZED).toException();
+        }
+        UserContextBo context = permissions.user(claims.userId(), claims.tokenVersion());
         userContextHolder.set(context);
 
         try {
@@ -69,11 +72,23 @@ public class AuthInterceptor implements AsyncHandlerInterceptor {
                         .message("Endpoint has no access policy.")
                         .toException();
             }
+            if (Boolean.TRUE.equals(context.mustChangePassword())
+                    && !passwordChangeAllowed(request)) {
+                throw BusinessErrorBuilder.forType(ErrorType.PASSWORD_CHANGE_REQUIRED)
+                        .toException();
+            }
             return true;
         } catch (RuntimeException ex) {
             userContextHolder.clear();
             throw ex;
         }
+    }
+
+    /** 强制改密期间仅允许查看当前账号和提交改密请求，其他业务接口统一拒绝。 */
+    private boolean passwordChangeAllowed(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        return ("GET".equals(request.getMethod()) && "/api/auth/me".equals(path))
+                || ("POST".equals(request.getMethod()) && "/api/auth/change-password".equals(path));
     }
 
     @Override

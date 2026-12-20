@@ -172,24 +172,22 @@ Docker 后端工作目录为 `/app`，镜像已复制 `/app/skills`，默认 `./
 | --- | --- | --- | --- |
 | `jwt.secret` | `JWT_SECRET` | 空 | JWT 签名密钥。**生产环境必须设置且长度 ≥ 32 字节**；留空则使用内存随机密钥（仅开发环境可用，每次重启 token 全部失效）。 |
 | `jwt.expiration-hours` | `JWT_EXPIRATION_HOURS` | `24` | Token 过期时间（小时）。 |
-| `admin.init-password` | `ADMIN_INIT_PASSWORD` | 空 | 管理员初始密码。`sys_user` 为空时必须设置，否则首次启动失败；已有用户后不再生效，也不会重置原密码。 |
 
 对应环境变量写法：
 
 ```bash
 export JWT_SECRET="至少32字节的随机字符串建议用openssl生成"
 export JWT_EXPIRATION_HOURS="24"
-export ADMIN_INIT_PASSWORD="你的管理员密码"
 ```
 
-> ⚠️ **不要把这些值写进 `application.properties` 并提交到仓库**——尤其是 `admin.init-password` 和 `jwt.secret`。`application.properties` 中仅声明占位符 `${ADMIN_INIT_PASSWORD:}`、`${JWT_SECRET:}`，实际取值由环境变量注入。
+> ⚠️ **不要把密钥写进 `application.properties` 并提交到仓库**。`application.properties` 中仅声明占位符 `${JWT_SECRET:}`，实际取值由环境变量注入。
 
 ### 工作原理
 
-- 后端启动时，`AdminBootstrapRunner` 检查 `sys_user` 表是否为空；若为空，用 `admin.init-password` 创建首个超级管理员（用户名固定为 `admin`，`displayName` 为「超级管理员」，`role_id=0`，`is_super_admin=1`）。
-- 用户密码使用 BCrypt 存储，可在本人设置中修改密码，由有权管理员重置其他用户密码。
-- 登录接口 `POST /api/auth/login` 接受 `{ username, password }`，返回 `{ token, user }`。前端将 token 存入 `localStorage`，后续请求通过 `Authorization: Bearer <token>` 携带。
-- `AuthInterceptor` 负责 `/api/**` 的 JWT 认证、身份建立和清理；登录接口与邀请码注册接口 `/api/auth/register` 允许匿名访问。
+- 后端启动时不再自动创建管理员账号。`GET /api/auth/setup-status` 返回系统是否已有用户；`sys_user` 为空时前端引导用户通过 `POST /api/auth/setup` 创建第一个超级管理员（`role_id=0`，`is_super_admin=1`）。初始化完成后接口拒绝再次创建，其他用户管理入口也不能创建超级管理员。
+- 用户密码使用 BCrypt 存储，可在本人设置中修改密码，由有权管理员重置其他用户密码。管理员创建或重置密码的用户首次登录必须先修改密码；改密或重置密码会递增用户的 `token_version`，使旧 JWT 立即失效；PAT 不受影响。
+- 登录接口 `POST /api/auth/login` 接受 `{ username, password }`，按“用户名 + IP”对失败次数限流，成功后记录 `userId`、IP、UA 日志，返回 `{ token, user }`。前端将 token 存入 `localStorage`，后续请求通过 `Authorization: Bearer <token>` 携带。
+- `AuthInterceptor` 负责 `/api/**` 的 JWT 认证、身份建立和清理；登录、邀请码注册、初始化状态与初始化接口允许匿名访问。
 - 本人资料、修改本人密码等基础接口使用 `@LoginRequired`；固定功能权限由 `@RequirePermission` 和方法切面校验，未声明策略的接口默认拒绝。表列范围及会话归属仍由业务服务检查。超级管理员由 `is_super_admin=1` 标记。
 - 外部 Agent 使用 PAT 访问 `/agent/**`，所有请求还需通过 `User-Agent` 携带客户端版本；由 `AgentAuthInterceptor` 校验客户端/DSH 版本、令牌及用户状态。Web JWT 与 PAT 的访问范围隔离。PAT 管理接口 `/api/auth/pats` 仍使用 JWT 和 `access:pat:manage` 权限。有效期、CLI 与 REST 调用见 [external-agent.md](external-agent.md)。
 - 「系统管理」中可配置角色功能权限、表白名单与隐藏列黑名单，再为用户分配一个角色。Agent 语义工具、SQL 查询、导出与相关管理操作均执行后端权限校验；权限变更在后续请求和敏感工具调用时重新读取，不写入 JWT。`GET /api/auth/me` 返回当前用户、角色、超级管理员标记与有效权限编码，前端据此控制路由和按钮。完整授权规则见 [permissions.md](permissions.md)。
@@ -204,7 +202,7 @@ export ADMIN_INIT_PASSWORD="你的管理员密码"
 
 ## 8. 安全提示
 
-- 不要把 `JWT_SECRET`、`ADMIN_INIT_PASSWORD` 或任何模型 API Key 写入仓库；模型 API Key 在页面录入并明文保存于元数据库，请限制元数据库访问权限。
+- 不要把 `JWT_SECRET` 或任何模型 API Key 写入仓库；模型 API Key 在页面录入并明文保存于元数据库，请限制元数据库访问权限。
 - 生产环境必须设置长度不少于 32 字节的 `JWT_SECRET`；留空只适合本地开发。
 - 目标数据源的连接信息会保存在元数据库中，请限制元数据库账号、网络与备份访问权限。
 

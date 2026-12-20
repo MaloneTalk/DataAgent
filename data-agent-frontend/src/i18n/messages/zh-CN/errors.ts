@@ -116,6 +116,9 @@ const errors = {
     INTERNAL_ERROR: '服务器内部错误',
     REQUEST_FAILED: '请求失败',
     STREAM_INTERRUPTED: '响应中断',
+    LOGIN_RATE_LIMITED: '登录失败次数过多，请稍后再试',
+    PASSWORD_CHANGE_REQUIRED: '请先修改密码后再继续操作',
+    SYSTEM_ALREADY_INITIALIZED: '系统已完成初始化，请使用已有账号登录',
   },
 };
 

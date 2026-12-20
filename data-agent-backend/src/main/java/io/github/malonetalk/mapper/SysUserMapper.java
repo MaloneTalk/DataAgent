@@ -34,7 +34,9 @@ public interface SysUserMapper extends AuditableMapper<SysUserPo> {
                                 SysUserPo::getDisplayName,
                                 SysUserPo::getRoleId,
                                 SysUserPo::getSuperAdmin,
-                                SysUserPo::getStatus)
+                                SysUserPo::getStatus,
+                                SysUserPo::getMustChangePassword,
+                                SysUserPo::getTokenVersion)
                         .eq(SysUserPo::getId, userId));
     }
 }

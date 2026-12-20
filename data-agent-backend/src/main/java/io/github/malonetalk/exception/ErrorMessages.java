@@ -313,6 +313,18 @@ public final class ErrorMessages {
     /** 未识别的服务端异常。 */
     public static final String INTERNAL_ERROR = "Internal server error.";
 
+    /** 登录失败次数或频率超过限制。 */
+    public static final String LOGIN_RATE_LIMITED =
+            "Too many failed login attempts. Please try again later.";
+
+    /** 账号必须先修改密码才能继续操作。 */
+    public static final String PASSWORD_CHANGE_REQUIRED =
+            "You must change your password before continuing.";
+
+    /** 系统已经完成初始化。 */
+    public static final String SYSTEM_ALREADY_INITIALIZED =
+            "The system has already been initialized.";
+
     /** 结果快照过期、文件缺失或历史引用失效。 */
     public static final String RESULT_UNAVAILABLE = "Result has expired or is unavailable.";
 
