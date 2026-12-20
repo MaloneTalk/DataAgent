@@ -109,6 +109,8 @@ public class EvidenceAccessServiceImpl implements EvidenceAccessService {
 
     private record Reference(String sessionId, String resultId) {}
 
+    private record SqlSource(String original, String executed) {}
+
     @RequiredArgsConstructor
     private final class Request {
         private final UserContextBo user;
@@ -158,13 +160,9 @@ public class EvidenceAccessServiceImpl implements EvidenceAccessService {
         Checked checkSources(DataEvidenceBo record) {
             var evidence = record.evidence();
             var denied = new Checked(record, Optional.empty());
-            if (evidence.sqlExecutions().stream()
-                    .anyMatch(s -> !"SUCCESS".equals(s.status()) && s.sql() != null)) return denied;
-            if (evidence.datasources().isEmpty()
-                    && (!evidence.tables().isEmpty()
-                            || evidence.sqlExecutions().stream()
-                                    .anyMatch(s -> "SUCCESS".equals(s.status())))) return denied;
+            if (evidence.datasources().isEmpty() && !evidence.tables().isEmpty()) return denied;
 
+            Set<SqlSource> verified = new HashSet<>();
             // 历史导出和 Python 记录可能未保存口径。授权后从私有快照补齐版本，不信任空引用列表。
             Set<Version> required = new HashSet<>();
             evidence.metricReferences().stream().map(Version::from).forEach(required::add);
@@ -176,7 +174,17 @@ public class EvidenceAccessServiceImpl implements EvidenceAccessService {
                                                 Objects.equals(
                                                         source.id(), s.source().datasourceId()));
                 if (stored.isEmpty()) return denied;
-                stored.get().metricReferences().stream().map(Version::from).forEach(required::add);
+                var query = stored.get();
+                verified.add(new SqlSource(query.originalSql(), query.source().executedSql()));
+                query.metricReferences().stream().map(Version::from).forEach(required::add);
+            }
+            // 同一回答可能合并多次查询，每对原始和执行 SQL 都必须来自同一份已授权快照。
+            for (var sql : evidence.sqlExecutions()) {
+                if ("SUCCESS".equals(sql.status())) {
+                    if (sql.executedSql() == null
+                            || !verified.contains(new SqlSource(sql.sql(), sql.executedSql())))
+                        return denied;
+                } else if (sql.sql() != null || sql.executedSql() != null) return denied;
             }
             for (var python : evidence.pythonExecutions()) {
                 var stored = snapshot(record.sessionId(), python.resultId());

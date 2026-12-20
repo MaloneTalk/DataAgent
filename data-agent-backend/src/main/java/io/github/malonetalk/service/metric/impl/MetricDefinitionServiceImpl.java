@@ -151,13 +151,14 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
     @Override
     public MetricResolutionBo validateMetric(MetricInfoPo candidate, UserContextBo user) {
         var snapshot = snapshot(candidate.getDatasourceId(), Optional.of(candidate));
-        var resolution = resolver(snapshot).resolve(candidate.getMetricKey());
+        var resolver = resolver(snapshot);
+        var resolution = resolver.resolve(candidate.getMetricKey());
         if (resolution.tableName().isPresent()) {
             requireReadable(
                     resolution, permissions.loadGrantedScope(user, candidate.getDatasourceId()));
         }
-        Optional.ofNullable(candidate.getId())
-                .ifPresent(ignored -> validateAffected(snapshot, candidate.getMetricKey()));
+        if (candidate.getId() != null)
+            validateAffected(snapshot.metrics(), candidate.getMetricKey(), resolver);
         return resolution;
     }
 
@@ -219,34 +220,30 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
         }
     }
 
-    private void validateAffected(Snapshot snapshot, String key) {
-        var references = references(snapshot.metrics());
+    private void validateAffected(
+            List<MetricInfoPo> definitions, String key, MetricDefinitionResolver resolver) {
+        var references = references(definitions);
         Set<String> affected = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         var pending = new ArrayDeque<>(references.getOrDefault(key, Set.of()));
         while (!pending.isEmpty()) {
             String owner = pending.removeFirst();
             if (affected.add(owner)) {
+                resolver.resolve(owner);
                 pending.addAll(references.getOrDefault(owner, Set.of()));
             }
         }
-        var resolver = resolver(snapshot);
-        snapshot.metrics().stream()
-                .filter(metric -> affected.contains(metric.getMetricKey()))
-                .forEach(metric -> resolver.resolve(metric.getMetricKey()));
     }
 
     private Map<String, Set<String>> references(List<MetricInfoPo> definitions) {
         Map<String, Set<String>> references = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         for (var metric : definitions) {
             if (metric.getDefinitionType() != MetricDefinitionType.FORMULA) continue;
-            MetricExpressionHelper.formula(
-                    metric.getMeasureExpr(),
-                    column ->
-                            references
-                                    .computeIfAbsent(
-                                            column.getUnquotedColumnName(),
-                                            ignored -> new TreeSet<>(String.CASE_INSENSITIVE_ORDER))
-                                    .add(metric.getMetricKey()));
+            for (String key : MetricExpressionHelper.dependencies(metric.getMeasureExpr())) {
+                references
+                        .computeIfAbsent(
+                                key, ignored -> new TreeSet<>(String.CASE_INSENSITIVE_ORDER))
+                        .add(metric.getMetricKey());
+            }
         }
         return references;
     }
@@ -269,18 +266,18 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
                             Wrappers.<MetricInfoPo>lambdaQuery()
                                     .eq(MetricInfoPo::getDatasourceId, datasourceId)
                                     .in(MetricInfoPo::getMetricKey, pending));
-            rows.addAll(batch);
-            seen.addAll(pending);
-            pending.clear();
+            var current = pending;
+            seen.addAll(current);
+            pending = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
             for (var row : batch) {
+                // 数据库排序规则可能匹配更多相似 key，按解析器的比较规则只接收本层依赖。
+                if (!current.contains(row.getMetricKey())) continue;
+                rows.add(row);
                 if (row.getDefinitionType() != MetricDefinitionType.FORMULA) continue;
                 try {
-                    MetricExpressionHelper.formula(
-                            row.getMeasureExpr(),
-                            column -> {
-                                String key = column.getUnquotedColumnName();
-                                if (!seen.contains(key)) pending.add(key);
-                            });
+                    for (String key : MetricExpressionHelper.dependencies(row.getMeasureExpr())) {
+                        if (!seen.contains(key)) pending.add(key);
+                    }
                 } catch (BusinessException exception) {
                     // 加载阶段只收集依赖。解析器逐个验证根指标，目录跳过坏口径，执行则整批拒绝。
                     if (exception.getErrorCode() != ErrorCode.BAD_REQUEST) throw exception;
@@ -302,8 +299,6 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
     }
 
     private Snapshot snapshot(Integer datasourceId, Optional<MetricInfoPo> metricOverride) {
-        // ponytail: datasource snapshots keep graph validation simple; index/cache only if measured
-        // necessary.
         var metricRows = new ArrayList<>(metrics.selectByDatasource(datasourceId));
         metricOverride.ifPresent(
                 candidate -> {

@@ -19,6 +19,7 @@ package io.github.malonetalk.model.converter;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.DataEvidenceBo;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.DatasourceUse;
@@ -102,9 +103,12 @@ public class AnswerProvenanceConverter {
     }
 
     private <T> List<T> readList(String json, Class<T> elementType) throws JsonProcessingException {
-        return objectMapper.readValue(
-                json,
-                objectMapper.getTypeFactory().constructCollectionType(List.class, elementType));
+        var type = objectMapper.getTypeFactory().constructCollectionType(List.class, elementType);
+        List<T> values = objectMapper.readValue(json, type);
+        // JSON null 不是可核实的空列表，沿用损坏记录的处理方式，避免影响同页的其他证据。
+        if (values == null || values.contains(null))
+            throw MismatchedInputException.from(null, type, "Invalid evidence list");
+        return values;
     }
 
     private String write(Object value) {

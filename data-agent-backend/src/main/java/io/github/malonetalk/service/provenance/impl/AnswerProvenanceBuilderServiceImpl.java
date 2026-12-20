@@ -256,33 +256,32 @@ public class AnswerProvenanceBuilderServiceImpl implements AnswerProvenanceBuild
         }
 
         private void addSql(ToolCallInfo call, Optional<QuerySnapshotBo> metadata) {
+            var entry = SqlUse.builder().callId(call.id());
+            var execution =
+                    metadata.map(QuerySnapshotBo::source).filter(s -> s.executedSql() != null);
+            if (execution.isEmpty()) {
+                sqlExecutions.add(entry.status("UNCONFIRMED").build());
+                return;
+            }
             // 只有成功发布且当前可访问的快照能证明口径被执行，不从工具入参推断。
             if (ToolCallConstants.QUERY_METRICS.equals(call.name())) {
                 addMetricUses(call, metadata, MetricStage.EXECUTED);
             }
-            // 指标工具没有 SQL 入参，血缘从已校验归属的私有快照还原。
+            var snapshot = metadata.orElseThrow();
+            var source = execution.get();
+            // 快照同时提供原始和执行 SQL，只有缺少快照引用的旧协议才从工具输入补充原文。
             var sql =
-                    ToolCallConstants.QUERY_METRICS.equals(call.name())
-                            ? metadata.map(QuerySnapshotBo::originalSql)
-                            : input(call, "sql");
-            var execution =
-                    metadata.map(QuerySnapshotBo::source)
-                            .filter(value -> value.executedSql() != null);
+                    snapshot.resultId() == null
+                            ? input(call, "sql")
+                            : Optional.ofNullable(snapshot.originalSql());
             sqlExecutions.add(
-                    SqlUse.builder()
-                            .callId(call.id())
-                            .sql(execution.isPresent() ? sql.orElse(null) : null)
-                            .executedSql(execution.map(SqlToolMetadataBo::executedSql).orElse(null))
-                            .status(execution.isPresent() ? "SUCCESS" : "UNCONFIRMED")
-                            .returnedRows(
-                                    execution.map(SqlToolMetadataBo::returnedRows).orElse(null))
-                            .truncated(
-                                    execution
-                                            .map(value -> Boolean.TRUE.equals(value.truncated()))
-                                            .orElse(null))
+                    entry.sql(sql.orElse(null))
+                            .executedSql(source.executedSql())
+                            .status("SUCCESS")
+                            .returnedRows(source.returnedRows())
+                            .truncated(Boolean.TRUE.equals(source.truncated()))
                             .build());
-            execution.ifPresent(
-                    value -> addLineage(sql.orElse(""), value, metadata.orElseThrow().resultId()));
+            addLineage(sql.orElse(""), source, snapshot.resultId());
         }
 
         private void addLineage(String sql, SqlToolMetadataBo metadata, String resultId) {
