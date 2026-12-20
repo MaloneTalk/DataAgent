@@ -96,6 +96,10 @@ public final class ErrorMessages {
     public static final String DATA_CONFLICT =
             "The operation conflicts with the current data state.";
 
+    /** 邀请码使用次数在并发注册中被其他请求占用。 */
+    public static final String INVITE_CODE_USAGE_CONFLICT =
+            "The invite code is being used by another registration. Please try again.";
+
     /** 指标存在歧义，需用户确认选择后再操作数据。 */
     public static final String METRIC_CLARIFICATION_REQUIRED =
             "The metric selection requires clarification.";

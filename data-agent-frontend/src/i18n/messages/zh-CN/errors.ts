@@ -48,6 +48,7 @@ const errors = {
     JDBC_DRIVER_NOT_FOUND: '后端未安装对应数据库的 JDBC 驱动',
     INVALID_RELATION_TYPE: '关系类型不合法',
     DATA_CONFLICT: '当前数据状态与操作冲突',
+    INVITE_CODE_USAGE_CONFLICT: '邀请码正在被使用，请稍后重试',
     METRIC_CLARIFICATION_REQUIRED: '指标选择需要先确认口径',
     BOUND_DATASOURCE_UNAVAILABLE: '会话绑定的数据源已不可用',
     METHOD_NOT_ALLOWED: '请求方法不受支持',

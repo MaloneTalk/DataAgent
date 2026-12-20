@@ -171,7 +171,8 @@ class InviteCodeServiceImplTest {
         BusinessException exception =
                 assertThrows(BusinessException.class, () -> service.consumeByCode("code-1"));
 
-        assertEquals(ErrorCode.BAD_REQUEST, exception.getErrorCode());
+        assertEquals(ErrorCode.INVITE_CODE_USAGE_CONFLICT, exception.getErrorCode());
+        assertTrue(exception.getMessage().contains("重试"));
     }
 
     @Test

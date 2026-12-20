@@ -162,6 +162,12 @@ public enum ErrorType {
             ErrorMessages.DATA_CONFLICT,
             ErrorHints.REFRESH_OPERATION_STATE),
 
+    INVITE_CODE_USAGE_CONFLICT(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.INVITE_CODE_USAGE_CONFLICT,
+            ErrorMessages.INVITE_CODE_USAGE_CONFLICT,
+            ErrorHints.INVITE_CODE_USAGE_CONFLICT),
+
     METRIC_CLARIFICATION_REQUIRED(
             ErrorStatusCodes.CONFLICT,
             ErrorCode.METRIC_CLARIFICATION_REQUIRED,

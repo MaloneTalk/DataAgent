@@ -51,6 +51,7 @@ const errors = {
     JDBC_DRIVER_NOT_FOUND: 'The JDBC driver for this database is not bundled in the backend',
     INVALID_RELATION_TYPE: 'Invalid relation type',
     DATA_CONFLICT: 'The operation conflicts with the current data state',
+    INVITE_CODE_USAGE_CONFLICT: 'The invite code is being used. Please try again later.',
     METRIC_CLARIFICATION_REQUIRED: 'Metric selection requires clarification first',
     BOUND_DATASOURCE_UNAVAILABLE: 'The data source bound to this session is no longer available',
     METHOD_NOT_ALLOWED: 'The request method is not supported',

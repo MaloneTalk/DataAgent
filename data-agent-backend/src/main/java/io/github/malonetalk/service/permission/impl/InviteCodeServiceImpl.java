@@ -192,7 +192,9 @@ public class InviteCodeServiceImpl implements InviteCodeService {
                                                         .gt(SysInviteCodePo::getMaxUses, used))
                                 .set(SysInviteCodePo::getUsedCount, used + 1));
         if (changed != 1) {
-            throw inviteInvalid();
+            throw BusinessErrorBuilder.forType(ErrorType.INVITE_CODE_USAGE_CONFLICT)
+                    .message("邀请码正在被使用，请稍后重试")
+                    .toException();
         }
         SysRolePo role = sysRoleMapper.selectById(invite.getRoleId());
         return converter.toBo(invite, role == null ? null : role.getName());
