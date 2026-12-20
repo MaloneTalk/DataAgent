@@ -39,6 +39,7 @@ import io.github.malonetalk.mapper.RoleCapabilityLogMapper;
 import io.github.malonetalk.mapper.RoleCapabilityMapper;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
+import io.github.malonetalk.mapper.SysInviteCodeMapper;
 import io.github.malonetalk.mapper.SysRoleMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
@@ -201,8 +202,11 @@ class RolePermissionServiceTest {
         when(roles.lockById(2)).thenReturn(2);
         SysUserMapper users = mock(SysUserMapper.class);
         when(users.selectCount(any())).thenReturn(0L);
-        var roleService = new SysRoleServiceImpl(roles, users, mock(RoleConverter.class), service);
-        roleService.delete(2);
+        SysInviteCodeMapper invites = mock(SysInviteCodeMapper.class);
+        when(invites.selectCount(any())).thenReturn(0L);
+        var roleService =
+                new SysRoleServiceImpl(roles, users, invites, mock(RoleConverter.class), service);
+        roleService.delete(2, false);
         var order = inOrder(capabilities, tables, columns, roles);
         order.verify(capabilities).deleteByRoleId(2);
         order.verify(tables).deleteByRoleId(2);
