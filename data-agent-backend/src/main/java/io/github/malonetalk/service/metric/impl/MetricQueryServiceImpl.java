@@ -30,6 +30,7 @@ import io.github.malonetalk.mapper.MetricInfoMapper;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
+import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.MetricConverter;
@@ -42,10 +43,10 @@ import io.github.malonetalk.service.metric.MetricQueryService;
 import io.github.malonetalk.service.permission.DataPermissionService;
 import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -57,6 +58,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class MetricQueryServiceImpl implements MetricQueryService {
     private static final int CATALOG_SIZE = 20;
     private static final int CANDIDATE_BATCH = 64;
+    // 检索阶段仅取名称、别名与定位字段，较大批次减少往返。依赖解析仍按小批次限制展开规模。
+    private static final int SEARCH_BATCH = 512;
     private final DataPermissionService permissions;
     private final SemanticMetadataQueryService metadata;
     private final MetricInfoMapper metricInfoMapper;
@@ -66,20 +69,45 @@ public class MetricQueryServiceImpl implements MetricQueryService {
 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public ToolResultBo catalog(Integer datasourceId, UserContextBo user, int page) {
-        if (page < 1)
+    public ToolResultBo catalog(
+            Integer datasourceId,
+            UserContextBo user,
+            Optional<Integer> page,
+            Optional<String> cursor) {
+        if (page.orElse(1) < 1 || page.isPresent() && cursor.isPresent())
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
-                    .message("page 必须为正整数")
+                    .message("page 必须为正整数，不能与 cursor 同时使用")
                     .toException();
         var scope = permissions.loadScope(user, datasourceId);
+        // 游标仅定位，不授予访问权限。撤权、删除或失效时请从首页重新获取。
+        var start = cursor.map(key -> position(datasourceId, scope, key));
         var visible =
                 readablePage(
                         discovery(datasourceId, scope),
-                        (page - 1L) * CATALOG_SIZE,
+                        start,
+                        (page.orElse(1) - 1L) * CATALOG_SIZE,
                         CATALOG_SIZE + 1);
         var summaries =
                 visible.stream().limit(CATALOG_SIZE).map(metricConverter::toSummary).toList();
-        return metricPromptConverter.catalog(summaries, page, visible.size() > CATALOG_SIZE);
+        return metricPromptConverter.catalog(
+                summaries,
+                cursor.isPresent() ? Optional.empty() : Optional.of(page.orElse(1)),
+                visible.size() > CATALOG_SIZE);
+    }
+
+    private record Position(String name, int id) {}
+
+    private Position position(Integer datasourceId, DataPermissionScopeBo scope, String key) {
+        var anchor =
+                definitions.readableDefinitions(datasourceId, List.of(key), scope).stream()
+                        .findFirst()
+                        .map(MetricResolutionBo::root)
+                        .orElseThrow(
+                                () ->
+                                        BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                                                .message("目录游标已失效，请从首页重新查询")
+                                                .toException());
+        return new Position(anchor.getName(), anchor.getId());
     }
 
     private record Discovery(
@@ -115,28 +143,13 @@ public class MetricQueryServiceImpl implements MetricQueryService {
     }
 
     /** 按可读口径计数。批次用名称和 ID 续查，不反复跳过之前批次的数据库记录。 */
-    private List<MetricInfoBo> readablePage(Discovery source, long skip, int limit) {
+    private List<MetricInfoBo> readablePage(
+            Discovery source, Optional<Position> start, long skip, int limit) {
         if (!source.scope().unrestricted() && source.tableIds().isEmpty()) return List.of();
         var result = new ArrayList<MetricInfoBo>(limit);
-        Optional<MetricInfoPo> cursor = Optional.empty();
+        var cursor = start;
         while (true) {
-            var query =
-                    discoveryQuery(source)
-                            .select(
-                                    MetricInfoPo::getId,
-                                    MetricInfoPo::getName,
-                                    MetricInfoPo::getMetricKey);
-            if (cursor.isPresent()) {
-                var last = cursor.get();
-                query.and(
-                        w ->
-                                w.gt(MetricInfoPo::getName, last.getName())
-                                        .or()
-                                        .eq(MetricInfoPo::getName, last.getName())
-                                        .gt(MetricInfoPo::getId, last.getId()));
-            }
-            var batch = metricInfoMapper.selectPage(new Page<>(1, CANDIDATE_BATCH, false), query);
-            var rows = batch.getRecords();
+            var rows = candidates(source, cursor, false);
             if (rows.isEmpty()) return result;
             var keys = rows.stream().map(MetricInfoPo::getMetricKey).toList();
             for (var definition :
@@ -148,8 +161,54 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                 result.add(definition.root());
                 if (result.size() == limit) return result;
             }
-            if (rows.size() < batch.getSize()) return result;
-            cursor = Optional.of(rows.get(rows.size() - 1));
+            if (rows.size() < CANDIDATE_BATCH) return result;
+            cursor = Optional.of(lastPosition(rows));
+        }
+    }
+
+    private Position lastPosition(List<MetricInfoPo> rows) {
+        var last = rows.get(rows.size() - 1);
+        return new Position(last.getName(), last.getId());
+    }
+
+    /** 目录和提示检索均按名称及主键续查。用 ResultHandler 避免事务一级缓存保留每批别名。 */
+    private List<MetricInfoPo> candidates(
+            Discovery source, Optional<Position> cursor, boolean aliases) {
+        var query = discoveryQuery(source);
+        if (aliases)
+            query.select(
+                    MetricInfoPo::getId,
+                    MetricInfoPo::getName,
+                    MetricInfoPo::getMetricKey,
+                    MetricInfoPo::getAliases);
+        else query.select(MetricInfoPo::getId, MetricInfoPo::getName, MetricInfoPo::getMetricKey);
+        cursor.ifPresent(
+                last ->
+                        query.and(
+                                w ->
+                                        w.gt(MetricInfoPo::getName, last.name())
+                                                .or()
+                                                .eq(MetricInfoPo::getName, last.name())
+                                                .gt(MetricInfoPo::getId, last.id())));
+        List<MetricInfoPo> rows = new ArrayList<>();
+        metricInfoMapper.selectList(
+                new Page<>(1, aliases ? SEARCH_BATCH : CANDIDATE_BATCH, false),
+                query,
+                ctx -> rows.add(ctx.getResultObject()));
+        return rows;
+    }
+
+    /** 保留跨批次同名命中。全半角、别名分隔和单词边界按统一匹配规则判断，权限裁剪后再排序。 */
+    private List<MetricMatcher.Hit> findHits(Discovery source, String hint) {
+        if (!source.scope().unrestricted() && source.tableIds().isEmpty()) return List.of();
+        List<MetricMatcher.Hit> hits = new ArrayList<>();
+        Optional<Position> cursor = Optional.empty();
+        while (true) {
+            var rows = candidates(source, cursor, true);
+            hits.addAll(
+                    MetricMatcher.hits(rows.stream().map(metricConverter::toBo).toList(), hint));
+            if (rows.size() < SEARCH_BATCH) return hits;
+            cursor = Optional.of(lastPosition(rows));
         }
     }
 
@@ -182,21 +241,26 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                     .toException();
         var source = discovery(datasourceId, scope);
         // 初筛仅读取名称与别名，命中后再批量加载依赖。不可见指标不能影响可见指标的匹配顺序。
-        var names =
-                metricInfoMapper.selectList(
-                        discoveryQuery(source)
-                                .select(
-                                        MetricInfoPo::getMetricKey,
-                                        MetricInfoPo::getName,
-                                        MetricInfoPo::getAliases));
-        var hits = MetricMatcher.hits(names.stream().map(metricConverter::toBo).toList(), query);
+        var hits = findHits(source, query);
+        // 仅可读的整句匹配才有优先权。全部不可读时继续按短语查找。
+        var exact = hits.stream().filter(MetricMatcher.Hit::exact).toList();
+        var matched = matchReadable(source, exact);
+        if (matched.isPresent()) return matched.get();
+        return matchReadable(source, hits.stream().filter(hit -> !hit.exact()).toList())
+                .orElseGet(() -> notFound(source, query));
+    }
+
+    private Optional<MetricLookupBo> matchReadable(Discovery source, List<MetricMatcher.Hit> hits) {
+        if (hits.isEmpty()) return Optional.empty();
         var keys = hits.stream().map(h -> h.metric().getMetricKey()).distinct().toList();
-        var byKey =
-                definitions.readableDefinitions(datasourceId, keys, scope).stream()
-                        .collect(
-                                Collectors.toMap(
-                                        r -> r.root().getMetricKey(), Function.identity()));
-        if (byKey.isEmpty()) return notFound(source, query);
+        Map<String, MetricResolutionBo> byKey = new HashMap<>();
+        for (int start = 0; start < keys.size(); start += CANDIDATE_BATCH) {
+            var batch = keys.subList(start, Math.min(start + CANDIDATE_BATCH, keys.size()));
+            definitions
+                    .readableDefinitions(source.datasourceId(), batch, source.scope())
+                    .forEach(resolution -> byKey.put(resolution.root().getMetricKey(), resolution));
+        }
+        if (byKey.isEmpty()) return Optional.empty();
         var matched =
                 MetricMatcher.rank(
                         hits.stream()
@@ -204,13 +268,15 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                                 .toList());
         var candidates =
                 matched.candidates().stream().map(m -> byKey.get(m.getMetricKey())).toList();
-        return candidates.size() == 1
-                ? metricPromptConverter.toResolvedLookup(candidates.get(0))
-                : metricPromptConverter.toCandidateLookup(candidates, matched.conflicting());
+        return Optional.of(
+                candidates.size() == 1
+                        ? metricPromptConverter.toResolvedLookup(candidates.get(0))
+                        : metricPromptConverter.toCandidateLookup(
+                                candidates, matched.conflicting()));
     }
 
     private MetricLookupBo notFound(Discovery source, String query) {
-        var suggestions = readablePage(source, 0, 5);
+        var suggestions = readablePage(source, Optional.empty(), 0, 5);
         return new MetricLookupBo(
                 MetricLookupBo.Status.NOT_FOUND,
                 metricPromptConverter.formatNotFound(query, suggestions),

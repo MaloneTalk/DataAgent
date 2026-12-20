@@ -45,6 +45,12 @@ public record AnswerProvenanceBo(
             Integer returnedRows,
             Boolean truncated) {}
 
+    public enum MetricStage {
+        RESOLVED,
+        EXECUTED,
+        REUSED
+    }
+
     /** definitionHash 对应 rootKey 的完整依赖闭包，历史记录新增字段可为空。 */
     public record MetricUse(
             String key,
@@ -56,7 +62,7 @@ public record AnswerProvenanceBo(
             String definitionHash,
             String timeField,
             String resultMultiplier,
-            String stage,
+            @With MetricStage stage,
             String comparison,
             @With String callId) {}
 

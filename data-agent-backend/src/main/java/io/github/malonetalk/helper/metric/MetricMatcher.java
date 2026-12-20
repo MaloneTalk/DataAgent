@@ -24,7 +24,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Stream;
 
 /** Deterministic matching; ranking never resolves two definitions of the same term. */
 public final class MetricMatcher {
@@ -35,7 +34,8 @@ public final class MetricMatcher {
         String query = MetricAliasUtils.normalize(hint);
         List<Hit> hits = new ArrayList<>();
         for (MetricInfoBo metric : metrics) {
-            for (String term : terms(metric)) {
+            for (String term :
+                    MetricAliasUtils.searchTerms(metric.getName(), metric.getAliases())) {
                 if (term.equals(query)) {
                     hits.add(new Hit(metric, 0, query.length(), true));
                 } else if (term.length() >= 2) {
@@ -104,16 +104,6 @@ public final class MetricMatcher {
 
     private static boolean overlaps(Hit left, Hit right) {
         return left.start() < right.end() && right.start() < left.end();
-    }
-
-    private static List<String> terms(MetricInfoBo metric) {
-        return Stream.concat(
-                        Stream.of(metric.getName()),
-                        MetricAliasUtils.aliases(metric.getAliases()).stream())
-                .map(MetricAliasUtils::normalize)
-                .filter(term -> !term.isEmpty())
-                .distinct()
-                .toList();
     }
 
     private static boolean hasBoundaries(String query, String term, int start, int end) {

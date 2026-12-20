@@ -142,13 +142,7 @@
           :key="JSON.stringify([metric.callId, metric.rootKey, metric.key])"
         >
           <strong v-if="metric.stage">
-            {{
-              t(
-                metric.stage === 'EXECUTED'
-                  ? 'chat.provenance.metricExecuted'
-                  : 'chat.provenance.metricResolved',
-              )
-            }}
+            {{ t('chat.provenance.' + metric.stage) }}
           </strong>
           {{ metric.name }}（{{ metric.key }}）
           <span v-if="metric.rootKey && metric.rootKey !== metric.key">
@@ -171,7 +165,10 @@
           <span v-if="metric.filters">
             {{ t('chat.provenance.filters', { filters: metric.filters }) }}
           </span>
-          <span v-if="metric.stage === 'EXECUTED' && metric.callId" class="provenance-panel__muted">
+          <span
+            v-if="metric.stage && metric.stage !== 'RESOLVED' && metric.callId"
+            class="provenance-panel__muted"
+          >
             · {{ metric.callId }}
           </span>
         </p>

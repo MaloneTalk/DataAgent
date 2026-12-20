@@ -56,8 +56,8 @@ public final class MetricDefinitionResolver {
     public static final int MAX_DEPTH = 32;
     public static final int MAX_METRICS = 128;
     private final Map<String, List<MetricInfoPo>> definitions;
-    private final List<TableInfo> tables;
-    private final List<ColumnInfo> columns;
+    private final Map<Integer, TableInfo> tables;
+    private final Map<Integer, Map<String, ColumnInfo>> columns;
     private final MetricConverter converter;
 
     /** 同批根指标复用索引，保留重复 key 供逐项冲突校验。 */
@@ -73,8 +73,17 @@ public final class MetricDefinitionResolver {
                                         MetricInfoPo::getMetricKey,
                                         () -> new TreeMap<>(String.CASE_INSENSITIVE_ORDER),
                                         Collectors.toList()));
-        this.tables = tables;
-        this.columns = columns;
+        this.tables = tables.stream().collect(Collectors.toMap(TableInfo::getId, t -> t));
+        // 同一批依赖共用物理元数据索引，主键和规范列名匹配规则与字段校验一致。
+        this.columns =
+                columns.stream()
+                        .collect(
+                                Collectors.groupingBy(
+                                        ColumnInfo::getTableId,
+                                        Collectors.toMap(
+                                                c -> normalizeIdentifier(c.getColumnName()),
+                                                c -> c,
+                                                (first, ignored) -> first)));
         this.converter = converter;
     }
 
@@ -244,16 +253,9 @@ public final class MetricDefinitionResolver {
                 }
             }
             ColumnInfo physical =
-                    columns.stream()
-                            .filter(
-                                    value ->
-                                            value.getTableId().equals(table.getId())
-                                                    && normalizeIdentifier(value.getColumnName())
-                                                            .equals(
-                                                                    normalizeIdentifier(
-                                                                            column
-                                                                                    .getColumnName())))
-                            .findFirst()
+                    Optional.ofNullable(
+                                    columns.getOrDefault(table.getId(), Map.of())
+                                            .get(normalizeIdentifier(column.getColumnName())))
                             .filter(value -> !Boolean.FALSE.equals(value.getPhysicalStatus()))
                             .orElseThrow(
                                     () ->
@@ -280,10 +282,8 @@ public final class MetricDefinitionResolver {
     }
 
     private TableInfo table(Integer id) {
-        return tables.stream()
-                .filter(table -> table.getId().equals(id))
+        return Optional.ofNullable(tables.get(id))
                 .filter(table -> !Boolean.FALSE.equals(table.getPhysicalStatus()))
-                .findFirst()
                 .orElseThrow(
                         () ->
                                 BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)

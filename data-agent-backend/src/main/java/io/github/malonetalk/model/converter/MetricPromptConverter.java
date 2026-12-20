@@ -28,6 +28,7 @@ import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.MetricSummaryBo;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -58,7 +59,8 @@ public class MetricPromptConverter {
     }
 
     /** 目录仅提供发现指标所需的摘要，避免被当成已执行的指标证据。 */
-    public ToolResultBo catalog(List<MetricSummaryBo> items, int page, boolean hasMore) {
+    public ToolResultBo catalog(
+            List<MetricSummaryBo> items, Optional<Integer> page, boolean hasMore) {
         String text =
                 items.stream()
                         .map(
@@ -71,9 +73,18 @@ public class MetricPromptConverter {
                                                 + " "
                                                 + Objects.toString(m.description(), ""))
                         .collect(Collectors.joining("\n"));
-        return new ToolResultBo(
-                "指标目录第 " + page + " 页，" + (hasMore ? "可继续查询下一页" : "已到末页") + "\n" + text,
-                Map.of("items", items, "page", page, "hasMore", hasMore));
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("items", items);
+        metadata.put("hasMore", hasMore);
+        page.ifPresent(number -> metadata.put("page", number));
+        String heading = page.map(p -> "指标目录第 " + p + " 页").orElse("指标目录续页");
+        String next = "已到末页";
+        if (hasMore) {
+            String cursor = items.get(items.size() - 1).metricKey();
+            metadata.put("nextCursor", cursor);
+            next = "下一页请传 cursor=" + cursor;
+        }
+        return new ToolResultBo(heading + "，" + next + "\n" + text, metadata);
     }
 
     private String formatDefinition(MetricResolutionBo resolution) {

@@ -25,6 +25,8 @@ import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.service.metric.MetricClarificationService;
@@ -86,12 +88,25 @@ public class GetMetricCaliberTool implements DataAgentTool {
                     String metricKey,
             @ToolParam(name = "page", description = "仅浏览目录时使用，页码从 1 开始。", required = false)
                     Integer page,
+            @ToolParam(
+                            name = "cursor",
+                            description = "目录续查时传上一页的 nextCursor，省略 page、hint 和 metric_key。",
+                            required = false)
+                    String cursor,
             ToolCallContext ctx) {
         var user = permissions.user(ctx.userId());
         var datasource = datasourceResolver.resolve(ctx, datasourceId);
         if (metricKey == null && hint == null) {
-            return queries.catalog(datasource.getId(), user, page == null ? 1 : page);
+            return queries.catalog(
+                    datasource.getId(),
+                    user,
+                    Optional.ofNullable(page),
+                    Optional.ofNullable(cursor));
         }
+        if (cursor != null)
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("cursor 仅用于浏览指标目录")
+                    .toException();
         return clarification.lookup(
                 ctx, datasource, user, Optional.ofNullable(metricKey), Optional.ofNullable(hint));
     }

@@ -9,7 +9,7 @@ description: 查询业务数据时核对指标口径、选择多表关联方案�
 
 1. 数据源未确定时用 `get_datasources` 查看可选范围。存在多个数据源时，按来源分别传 `datasource_id`，同一条 SQL 只使用一个数据源。
 2. 按需用 `get_domains` 和 `get_tables` 查找相关表，核对每行代表的业务对象。日期、星期、节假日、调休和日期差优先用 `get_date_info` 确认。
-3. 涉及指标时先用 `get_metric_caliber` 查口径。浏览目录时省略 `metric_key` 和 `hint`，按 `page` 翻页。已知 `metric_key` 时优先按它查询，否则用 `hint` 提供名称、别名或原问题。
+3. 涉及指标时先用 `get_metric_caliber` 查口径。浏览目录时省略 `metric_key` 和 `hint`，有下一页时将 `nextCursor` 传入 `cursor`，省略 `page`。已知 `metric_key` 时优先按它查询，否则用 `hint` 提供名称、别名或原问题。
 4. 返回 `AMBIGUOUS` 且 `requiresClarification=true` 时，用 `ask_user` 列出候选编号、key 和口径差异。等待用户选择，再用选定的 `metric_key` 查到 `RESOLVED` 后继续。多个独立指标应分别确认口径。
 
 ## 执行已定义指标

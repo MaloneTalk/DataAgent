@@ -18,7 +18,7 @@
 package io.github.malonetalk.controller;
 
 import io.github.malonetalk.agent.AgentToolService;
-import io.github.malonetalk.agent.tools.ToolArgumentBinding;
+import io.github.malonetalk.agent.tools.MetricToolInput;
 import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
@@ -85,9 +85,7 @@ public class AgentToolController {
             @RequestBody(required = false) String input,
             @RequestHeader(name = "X-Session-Id", required = false) String externalSessionId) {
         return invoke(
-                ToolCallConstants.QUERY_METRICS,
-                ToolArgumentBinding.parseMetricInput(input),
-                externalSessionId);
+                ToolCallConstants.QUERY_METRICS, MetricToolInput.parse(input), externalSessionId);
     }
 
     @PostMapping("/tools/{name}")

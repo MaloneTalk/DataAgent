@@ -24,6 +24,7 @@ import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.helper.provenance.SqlLineageHelper;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.DatasourceUse;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricStage;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.PythonUse;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.SqlUse;
@@ -88,11 +89,15 @@ public class AnswerProvenanceBuilderServiceImpl implements AnswerProvenanceBuild
             return Optional.empty();
         }
         var evidence = new Evidence();
-        // 批量核验本次执行及导出引用。同一结果多次复用只加载、授权一次。
+        // 仅加载已完成的执行结果和成功复用的输入快照；同一结果只授权一次。
         var ids =
                 calls.values().stream()
-                        .filter(c -> TOOLS.contains(c.name()) && !"execute_python".equals(c.name()))
-                        .flatMap(c -> resultId(Optional.ofNullable(results.get(c.id()))).stream())
+                        .filter(call -> TOOLS.contains(call.name()))
+                        .flatMap(
+                                call ->
+                                        sourceResultId(
+                                                call, Optional.ofNullable(results.get(call.id())))
+                                                .stream())
                         .distinct()
                         .toList();
         var snapshots = access.authorizedSnapshots(sessionId, userId, ids);
@@ -121,7 +126,15 @@ public class AnswerProvenanceBuilderServiceImpl implements AnswerProvenanceBuild
                                 sqlMetadata(call.name(), result, snapshots, evidence.warnings));
 
                 case "execute_python" -> {
-                    evidence.pythonExecutions.add(pythonExecution(call, result));
+                    var python = pythonExecution(call, result);
+                    evidence.pythonExecutions.add(python);
+                    // Python 输出是新快照，复用关系指向已授权的输入快照。
+                    if ("SUCCESS".equals(python.status())) {
+                        evidence.addMetricUses(
+                                call,
+                                Optional.ofNullable(python.resultId()).map(snapshots::get),
+                                MetricStage.REUSED);
+                    }
                     result.map(ToolResultInfo::metadata)
                             .filter(
                                     value ->
@@ -135,6 +148,13 @@ public class AnswerProvenanceBuilderServiceImpl implements AnswerProvenanceBuild
         }
         var current = evidence.toResponse(status);
         return Optional.of(previous.map(old -> merge(old, current)).orElse(current));
+    }
+
+    private Optional<String> sourceResultId(ToolCallInfo call, Optional<ToolResultInfo> result) {
+        if (!"execute_python".equals(call.name())) return resultId(result);
+        return completed(result)
+                .filter(value -> Boolean.TRUE.equals(value.metadata().get("success")))
+                .flatMap(ignored -> input(call, "result_id"));
     }
 
     private Optional<String> resultId(Optional<ToolResultInfo> result) {
@@ -186,7 +206,7 @@ public class AnswerProvenanceBuilderServiceImpl implements AnswerProvenanceBuild
 
     private PythonUse pythonExecution(ToolCallInfo call, Optional<ToolResultInfo> result) {
         String status = "UNCONFIRMED";
-        if (result.isPresent()) {
+        if (result.filter(value -> !value.suspended()).isPresent()) {
             boolean success =
                     metadata(result, PythonToolMetadataBo.class)
                             .map(PythonToolMetadataBo::success)
@@ -210,12 +230,21 @@ public class AnswerProvenanceBuilderServiceImpl implements AnswerProvenanceBuild
         private final Map<Integer, List<TableInfo>> tableCache = new LinkedHashMap<>();
         private final Map<Integer, List<ColumnInfo>> columnCache = new LinkedHashMap<>();
 
+        private void addMetricUses(
+                ToolCallInfo call, Optional<QuerySnapshotBo> source, MetricStage stage) {
+            source.stream()
+                    .flatMap(snapshot -> snapshot.metricReferences().stream())
+                    .map(use -> use.withStage(stage).withCallId(call.id()))
+                    .forEach(metrics::add);
+        }
+
         /** 按结果引用导出仅复用来源血缘，不计为新 SQL 查询；旧版 SQL 导出保留历史语义。 */
         private void addExport(ToolCallInfo call, Optional<QuerySnapshotBo> metadata) {
             if (input(call, "result_id").isEmpty()) {
                 addSql(call, metadata);
                 return;
             }
+            addMetricUses(call, metadata, MetricStage.REUSED);
             metadata.map(QuerySnapshotBo::source)
                     .filter(value -> value.executedSql() != null)
                     .ifPresent(
@@ -229,11 +258,7 @@ public class AnswerProvenanceBuilderServiceImpl implements AnswerProvenanceBuild
         private void addSql(ToolCallInfo call, Optional<QuerySnapshotBo> metadata) {
             // 只有成功发布且当前可访问的快照能证明口径被执行，不从工具入参推断。
             if (ToolCallConstants.QUERY_METRICS.equals(call.name())) {
-                metadata.map(QuerySnapshotBo::metricReferences)
-                        .ifPresent(
-                                uses ->
-                                        uses.forEach(
-                                                use -> metrics.add(use.withCallId(call.id()))));
+                addMetricUses(call, metadata, MetricStage.EXECUTED);
             }
             // 指标工具没有 SQL 入参，血缘从已校验归属的私有快照还原。
             var sql =

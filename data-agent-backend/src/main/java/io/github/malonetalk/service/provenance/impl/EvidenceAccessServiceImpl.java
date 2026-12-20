@@ -20,7 +20,6 @@ package io.github.malonetalk.service.provenance.impl;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.model.bo.AccessScope;
-import io.github.malonetalk.model.bo.AnswerProvenanceBo;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.DataEvidenceBo;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
@@ -82,15 +81,19 @@ public class EvidenceAccessServiceImpl implements EvidenceAccessService {
                 records.stream().flatMap(record -> converter.toEvidence(record).stream()).toList();
         if (scope.userId().isEmpty()) return page;
         var checks = forUser(scope.userId().orElseThrow());
-        var versions = checks.visibleVersions(page);
-        return page.stream()
+        var checked = page.stream().map(checks::checkSources).toList();
+        var visible = checks.visibleVersions(checked);
+        return checked.stream()
                 .map(
-                        record ->
-                                checks.canRead(record.sessionId(), record.evidence(), versions)
-                                        ? record
-                                        : converter.restricted(record))
+                        row ->
+                                row.required().filter(visible::containsAll).isPresent()
+                                        ? row.record()
+                                        : converter.restricted(row.record()))
                 .toList();
     }
+
+    /** 来源不可信时拒绝整条记录。空集合表示已核实来源且未使用指标。 */
+    private record Checked(DataEvidenceBo record, Optional<Set<Version>> required) {}
 
     private Request forUser(int userId) {
         var user = permissions.user(userId);
@@ -98,7 +101,11 @@ public class EvidenceAccessServiceImpl implements EvidenceAccessService {
         return new Request(user, sources, access.evidenceAuthorizer(user, sources));
     }
 
-    private record Version(Integer datasourceId, String key, String hash) {}
+    private record Version(Integer datasourceId, String key, String hash) {
+        static Version from(MetricUse metric) {
+            return new Version(metric.datasourceId(), metric.rootKey(), metric.definitionHash());
+        }
+    }
 
     private record Reference(String sessionId, String resultId) {}
 
@@ -148,46 +155,52 @@ public class EvidenceAccessServiceImpl implements EvidenceAccessService {
         }
 
         /** 表列血缘和警告按回答合并，无法可靠拆分，任一来源不能验证时整条回答只展示状态。 */
-        boolean canRead(String sessionId, AnswerProvenanceBo evidence, Set<Version> versions) {
+        Checked checkSources(DataEvidenceBo record) {
+            var evidence = record.evidence();
+            var denied = new Checked(record, Optional.empty());
             if (evidence.sqlExecutions().stream()
-                    .anyMatch(s -> !"SUCCESS".equals(s.status()) && s.sql() != null)) return false;
+                    .anyMatch(s -> !"SUCCESS".equals(s.status()) && s.sql() != null)) return denied;
             if (evidence.datasources().isEmpty()
                     && (!evidence.tables().isEmpty()
                             || evidence.sqlExecutions().stream()
-                                    .anyMatch(s -> "SUCCESS".equals(s.status())))) return false;
+                                    .anyMatch(s -> "SUCCESS".equals(s.status())))) return denied;
+
+            // 历史导出和 Python 记录可能未保存口径。授权后从私有快照补齐版本，不信任空引用列表。
+            Set<Version> required = new HashSet<>();
+            evidence.metricReferences().stream().map(Version::from).forEach(required::add);
             for (var source : evidence.datasources()) {
-                if (snapshot(sessionId, source.resultId())
-                        .filter(s -> Objects.equals(source.id(), s.source().datasourceId()))
-                        .isEmpty()) return false;
+                var stored =
+                        snapshot(record.sessionId(), source.resultId())
+                                .filter(
+                                        s ->
+                                                Objects.equals(
+                                                        source.id(), s.source().datasourceId()));
+                if (stored.isEmpty()) return denied;
+                stored.get().metricReferences().stream().map(Version::from).forEach(required::add);
             }
             for (var python : evidence.pythonExecutions()) {
-                if (snapshot(sessionId, python.resultId()).isEmpty()) return false;
+                var stored = snapshot(record.sessionId(), python.resultId());
+                if (stored.isEmpty()) return denied;
+                stored.get().metricReferences().stream().map(Version::from).forEach(required::add);
             }
-            return evidence.metricReferences().stream()
-                    .allMatch(
-                            m ->
-                                    versions.contains(
-                                            new Version(
-                                                    m.datasourceId(),
-                                                    m.rootKey(),
-                                                    m.definitionHash())));
+            return new Checked(record, Optional.of(required));
         }
 
         /** 同一页按数据源去重、批量授权根口径。缺少来源或版本的旧记录不能仅凭同名 key 获得授权。 */
-        Set<Version> visibleVersions(List<DataEvidenceBo> page) {
+        Set<Version> visibleVersions(List<Checked> page) {
             var groups =
                     page.stream()
-                            .flatMap(record -> record.evidence().metricReferences().stream())
+                            .flatMap(row -> row.required().stream())
+                            .flatMap(Set::stream)
                             .filter(
                                     m ->
                                             m.datasourceId() != null
                                                     && sources.contains(m.datasourceId())
-                                                    && m.rootKey() != null)
+                                                    && m.key() != null)
                             .collect(
                                     Collectors.groupingBy(
-                                            MetricUse::datasourceId,
-                                            Collectors.mapping(
-                                                    MetricUse::rootKey, Collectors.toSet())));
+                                            Version::datasourceId,
+                                            Collectors.mapping(Version::key, Collectors.toSet())));
             if (groups.isEmpty() || !permissions.has(user, PermissionEnum.SEMANTIC_METRIC_READ))
                 return Set.of();
             var versions = new HashSet<Version>();

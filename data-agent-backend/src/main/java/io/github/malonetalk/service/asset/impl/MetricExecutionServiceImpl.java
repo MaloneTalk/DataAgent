@@ -21,6 +21,7 @@ import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.metric.MetricQueryValidation;
 import io.github.malonetalk.helper.metric.MetricSqlCompiler;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricStage;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.JoinPathResultBo;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo;
@@ -59,8 +60,6 @@ public class MetricExecutionServiceImpl implements MetricExecutionService {
     @Override
     public ToolResultBo execute(
             DatasourcePo datasource, MetricExecutionRequestBo request, ToolCallContext context) {
-        // 显式传 key 也不能跳过用户尚未确认的口径。
-        clarification.requireResolved(context);
         MetricQueryValidation.validate(request);
         var user = permissions.user(context.userId());
         // 编译定义、路径和附加字段共享同一权限范围，执行时仍由 SQL 入口重新授权。
@@ -96,7 +95,10 @@ public class MetricExecutionServiceImpl implements MetricExecutionService {
         for (int i = 0; i < resolved.size(); i++) {
             references.addAll(
                     converter.metricUses(
-                            resolved.get(i), versions.get(i), "EXECUTED", request.comparison()));
+                            resolved.get(i),
+                            versions.get(i),
+                            MetricStage.EXECUTED,
+                            request.comparison()));
         }
         return previews.preview(datasource, sql, context, references);
     }

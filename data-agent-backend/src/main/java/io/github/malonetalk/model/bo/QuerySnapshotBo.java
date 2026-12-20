@@ -34,5 +34,9 @@ public record QuerySnapshotBo(
         String sourceResultId,
         String code,
         List<MetricUse> metricReferences) {
+    public QuerySnapshotBo {
+        metricReferences = metricReferences == null ? List.of() : List.copyOf(metricReferences);
+    }
+
     public static final String METADATA_KEY = "querySnapshot";
 }

@@ -186,30 +186,26 @@ public class AgentToolInvoker {
             @Override
             public Mono<ToolResultBlock> callAsync(ToolCallParam param) {
                 // 调度和挂起恢复仍由 SDK ToolExecutor 负责。
-                return Mono.fromCallable(
-                                () ->
-                                        exceptions.runOperation(
-                                                tool.name(),
-                                                Optional.ofNullable(param.getContext())
-                                                        .map(
-                                                                context ->
-                                                                        context.get(
-                                                                                ToolCallContext
-                                                                                        .class)),
-                                                () ->
-                                                        invoke(
-                                                                tool,
-                                                                arguments(
-                                                                        tool,
-                                                                        tool.binding()
-                                                                                .sdkInput(param),
-                                                                        param.getContext()))))
+                return Mono.fromCallable(() -> invokeSdk(tool, param, exceptions))
                         .map(
                                 result ->
                                         converter.convert(
                                                 result, tool.method().getGenericReturnType()));
             }
         };
+    }
+
+    private ToolResultBo invokeSdk(
+            ExposedTool tool, ToolCallParam param, ToolExceptionMapper exceptions) {
+        var context = param.getContext();
+        var caller = Optional.ofNullable(context).map(c -> c.get(ToolCallContext.class));
+        return exceptions.runOperation(
+                tool.name(),
+                caller,
+                () -> {
+                    var input = tool.binding().sdkInput(param);
+                    return invoke(tool, arguments(tool, input, context));
+                });
     }
 
     private void register(DataAgentTool bean, Method method) {

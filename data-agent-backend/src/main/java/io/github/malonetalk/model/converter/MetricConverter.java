@@ -19,9 +19,11 @@ package io.github.malonetalk.model.converter;
 
 import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_DISPLAY_LIMIT;
 
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricStage;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.MetricCandidateBo;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
+import io.github.malonetalk.model.bo.MetricDefinitionSnapshotBo;
 import io.github.malonetalk.model.bo.MetricDependencyGraphBo.Node;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Comparison;
 import io.github.malonetalk.model.bo.MetricInfoBo;
@@ -65,7 +67,7 @@ public interface MetricConverter {
 
     @Mapping(target = "createTime", ignore = true)
     @Mapping(target = "updateTime", ignore = true)
-    MetricInfoVo toDefinitionSnapshot(MetricInfoBo metric);
+    MetricDefinitionSnapshotBo toDefinitionSnapshot(MetricInfoBo metric);
 
     MetricInfoVo toVo(MetricInfoBo bo);
 
@@ -89,13 +91,14 @@ public interface MetricConverter {
             expression =
                     "java(bo.getResultMultiplier() == null ? \"1\" :"
                             + " bo.getResultMultiplier().stripTrailingZeros().toPlainString())")
-    MetricUse toMetricUse(MetricInfoBo bo, MetricChoiceBo version, String stage, String comparison);
+    MetricUse toMetricUse(
+            MetricInfoBo bo, MetricChoiceBo version, MetricStage stage, String comparison);
 
     /** 依赖沿用本次确认或执行的根版本，证据与查询使用同一份已授权定义。 */
     default List<MetricUse> metricUses(
             MetricResolutionBo resolution,
             MetricChoiceBo version,
-            String stage,
+            MetricStage stage,
             Optional<Comparison> comparison) {
         return resolution.metrics().stream()
                 .map(m -> toMetricUse(m, version, stage, comparison.map(Enum::name).orElse(null)))

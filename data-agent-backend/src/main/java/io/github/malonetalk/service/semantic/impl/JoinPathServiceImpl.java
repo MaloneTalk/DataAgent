@@ -127,13 +127,23 @@ public class JoinPathServiceImpl implements JoinPathService {
         }
         var visibleColumns = visibleColumns(metadata, available, scope);
         var graph = buildGraph(datasource.getId(), available, visibleColumns);
+        // 主键完整性必须使用权限裁剪前的元数据；按目标表分组，避免每条边重扫全部列。
+        var primaryKeys =
+                metadata.stream()
+                        .filter(c -> Boolean.TRUE.equals(c.getPrimaryKey()))
+                        .collect(Collectors.groupingBy(ColumnInfo::getTableId));
         Map<JoinStep, List<String>> problems =
                 graph.values().stream()
                         .flatMap(List::stream)
                         .distinct()
                         .collect(
                                 Collectors.toMap(
-                                        step -> step, step -> policy.problems(step, metadata)));
+                                        step -> step,
+                                        step ->
+                                                policy.problems(
+                                                        step,
+                                                        primaryKeys.getOrDefault(
+                                                                step.toTableId(), List.of()))));
         Set<JoinStep> allowed =
                 graph.values().stream()
                         .flatMap(List::stream)

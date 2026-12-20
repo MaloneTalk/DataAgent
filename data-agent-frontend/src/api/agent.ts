@@ -103,7 +103,7 @@ export interface AnswerProvenance {
     definitionHash?: string | null;
     timeField?: string | null;
     resultMultiplier?: string | null;
-    stage?: 'RESOLVED' | 'EXECUTED' | null;
+    stage?: 'RESOLVED' | 'EXECUTED' | 'REUSED' | null;
     comparison?: 'YOY' | 'MOM' | null;
     callId?: string | null;
   }[];

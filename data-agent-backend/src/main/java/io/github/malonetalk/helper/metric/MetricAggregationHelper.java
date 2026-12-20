@@ -48,6 +48,10 @@ import net.sf.jsqlparser.statement.select.AllColumns;
 /** 在聚合参数内应用各自的行条件，派生公式只引用已换算的标准值。 */
 final class MetricAggregationHelper {
     private static final Set<String> AGGREGATES = Set.of("SUM", "COUNT", "AVG", "MIN", "MAX");
+    private static final Set<String> WRAPPERS =
+            Set.of("NULLIF", "COALESCE", "IFNULL", "ROUND", "ABS");
+    private static final Set<String> OPERATORS = Set.of("+", "-", "*", "/");
+    private static final int MAX_FRAGMENT_LENGTH = 65_536;
     // 用两个单字符占位值计算除法保护的固定开销，避免在计长逻辑中再维护一份 SQL 模板。
     private static final int RATIO_OVERHEAD =
             ratio(new LongValue(1), new LongValue(1)).toString().length() - 2;
@@ -122,7 +126,7 @@ final class MetricAggregationHelper {
         }
 
         Fragment {
-            if (length > 65_536) throw invalid("指标展开过长，请简化口径");
+            if (length > MAX_FRAGMENT_LENGTH) throw invalid("指标展开过长，请简化口径");
         }
     }
 
@@ -147,7 +151,7 @@ final class MetricAggregationHelper {
                     inner.length() + 5);
         }
         if (node instanceof BinaryExpression binary
-                && Set.of("+", "-", "*", "/").contains(binary.getStringExpression())) {
+                && OPERATORS.contains(binary.getStringExpression())) {
             var left = render(binary.getLeftExpression(), formula, condition, cache);
             var right = render(binary.getRightExpression(), formula, condition, cache);
             boolean aggregated = left.aggregated() || right.aggregated();
@@ -173,8 +177,7 @@ final class MetricAggregationHelper {
             if (AGGREGATES.contains(name) && f.getParameters().size() == 1)
                 return new Fragment(
                         aggregate(name, f.isDistinct(), f.getParameters().get(0), condition), true);
-            if (!f.isDistinct()
-                    && Set.of("NULLIF", "COALESCE", "IFNULL", "ROUND", "ABS").contains(name)) {
+            if (!f.isDistinct() && WRAPPERS.contains(name)) {
                 var args =
                         f.getParameters().stream()
                                 .map(arg -> render(arg, false, condition, cache))

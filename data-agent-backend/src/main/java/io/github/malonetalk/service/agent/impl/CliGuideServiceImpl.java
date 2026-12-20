@@ -49,7 +49,7 @@ public class CliGuideServiceImpl implements CliGuideService {
    data-agent-cli tools call get_tables --input '{"datasource_id":1,"domains":["sales"]}'
    ~~~
 
-4. 指标场景先查口径。省略 hint 和 metric_key 可分页查看目录。在相同会话和数据源下，每个要输出的 key 都须先取得 RESOLVED。口径变化后重新读取。完整自然月区间同比可传 comparison=YOY，单个自然月环比传 MOM，不能同时指定 time_grain。
+4. 指标场景先查口径。省略 hint 和 metric_key 可查看目录。续查时将 nextCursor 传给 cursor，省略 page。在相同会话（会话 ID 区分大小写）和数据源下，每个要输出的 key 都须先取得 RESOLVED。口径变化后重新读取。完整自然月区间同比可传 comparison=YOY，单个自然月环比传 MOM，不能同时指定 time_grain。
 
    ~~~bash
    data-agent-cli tools call get_metric_caliber --input '{"datasource_id":1,"metric_key":"sales_amount"}'
