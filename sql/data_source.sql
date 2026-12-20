@@ -416,6 +416,7 @@ CREATE TABLE IF NOT EXISTS `user_pat` (
     `name`          VARCHAR(64) NOT NULL COMMENT '令牌名称',
     `token_prefix`  VARCHAR(16) NOT NULL COMMENT '令牌前缀，用于列表展示',
     `token_hash`    CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'SHA-256 十六进制哈希',
+    `scope`         INT NOT NULL DEFAULT 1 COMMENT '能力位掩码:1问数,2语义层维护',
     `expires_at`    DATETIME NOT NULL COMMENT '过期时间',
     `last_used_at`  DATETIME NULL COMMENT '最后使用时间',
     `revoked_at`    DATETIME NULL COMMENT '吊销时间；NULL 表示未吊销',

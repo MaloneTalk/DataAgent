@@ -18,6 +18,8 @@
 package io.github.malonetalk.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import io.github.malonetalk.annotation.CliOperation;
+import io.github.malonetalk.annotation.CliOperationParam;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.converter.BatchQueryConverter;
@@ -58,17 +60,36 @@ public class MetricController {
     private final MetricConverter metricConverter;
     private final MetricDefinitionService definitions;
 
+    @CliOperation(
+            name = "metric.create",
+            description = "创建指标口径并校验定义依赖；写入前需用户确认。",
+            constraints = {
+                "指标口径定义业务叫法、计算方式、结果类型、单位、倍率、币种、过滤条件和时间字段",
+                "派生指标引用同一来源表的指标，各依赖保留自身的过滤条件和时间口径",
+                "PERCENT 单位固定为 1 且结果倍率固定为 1",
+                "MONEY 必须配置 3 位币种"
+            },
+            readOnly = false)
     @PostMapping
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_CREATE)
-    public MetricInfoVo create(@Valid @RequestBody MetricCreateDto dto) {
+    public MetricInfoVo create(@Valid @CliOperationParam @RequestBody MetricCreateDto dto) {
         return metricConverter.toVo(metricService.create(dto, users.checkAndGet()));
     }
 
+    @CliOperation(
+            name = "metric.update",
+            description = "按指标 ID 更新指标口径；metricKey 不可修改，写入前需用户确认。",
+            constraints = {
+                "派生指标引用同一来源表的指标，各依赖保留自身的过滤条件和时间口径",
+                "PERCENT 单位固定为 1 且结果倍率固定为 1",
+                "MONEY 必须配置 3 位币种"
+            },
+            readOnly = false)
     @PutMapping("/{id}")
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_UPDATE)
     public MetricInfoVo update(
             @PathVariable @Positive(message = "id 必须为正数") Integer id,
-            @Valid @RequestBody MetricUpdateDto dto) {
+            @Valid @CliOperationParam @RequestBody MetricUpdateDto dto) {
         return metricConverter.toVo(metricService.update(id, dto, users.checkAndGet()));
     }
 
@@ -79,21 +100,24 @@ public class MetricController {
         return BooleanVo.TRUE;
     }
 
+    @CliOperation(name = "metric.dependencies", description = "读取指标定义依赖图。", readOnly = true)
     @GetMapping("/{id}/dependencies")
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_READ)
     public MetricDependencyGraphVo dependencies(@PathVariable @Positive Integer id) {
         return metricConverter.toGraphVo(definitions.graph(id, users.checkAndGet()));
     }
 
+    @CliOperation(name = "metric.get", description = "按指标 ID 读取指标口径定义。", readOnly = true)
     @GetMapping("/{id}")
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_READ)
     public MetricInfoVo getById(@PathVariable @Positive(message = "id 必须为正数") Integer id) {
         return metricConverter.toVo(metricQueries.getById(id));
     }
 
+    @CliOperation(name = "metric.list", description = "分页读取指定数据源的指标口径定义。", readOnly = true)
     @GetMapping
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_READ)
-    public BatchQueryVo<MetricInfoVo> list(@Valid MetricQueryDto dto) {
+    public BatchQueryVo<MetricInfoVo> list(@Valid @CliOperationParam MetricQueryDto dto) {
         IPage<MetricInfoVo> page = metricQueries.page(dto).convert(metricConverter::toVo);
         return BatchQueryConverter.toVo(page);
     }

@@ -18,12 +18,14 @@
 package io.github.malonetalk.model.converter;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import io.github.malonetalk.model.bo.ColumnSemanticPageBo;
 import io.github.malonetalk.model.bo.ColumnSemanticResponse;
 import io.github.malonetalk.model.bo.RelationWorkspaceColumnResponse;
 import io.github.malonetalk.model.bo.RelationWorkspaceResponse;
 import io.github.malonetalk.model.bo.RelationWorkspaceTableResponse;
 import io.github.malonetalk.model.bo.SemanticStatusBo;
 import io.github.malonetalk.model.bo.TableSemanticResponse;
+import io.github.malonetalk.model.dto.ColumnSemanticPageQuery;
 import io.github.malonetalk.model.dto.ColumnSemanticUpdateRequest;
 import io.github.malonetalk.model.dto.TableSemanticUpdateRequest;
 import io.github.malonetalk.model.po.ColumnInfo;
@@ -70,6 +72,17 @@ public abstract class SemanticConverter {
     @Mapping(target = "isVisible", source = "request.isVisible")
     public abstract void updateTableSemantic(
             TableSemanticUpdateRequest request, @MappingTarget TableInfo table);
+
+    /** 将 HTTP 查询 DTO 与路径表名组装为 Service 使用的列语义查询对象。 */
+    public ColumnSemanticPageBo toColumnPageBo(String tableName, ColumnSemanticPageQuery query) {
+        return new ColumnSemanticPageBo(
+                query.datasourceId(),
+                tableName,
+                query.page(),
+                query.pageSize(),
+                query.keyword(),
+                query.sortOrder());
+    }
 
     /** 复制可编辑的列语义字段，包括用空值清除描述和语义类型；不覆盖物理属性或审计时间。 */
     @BeanMapping(ignoreByDefault = true)

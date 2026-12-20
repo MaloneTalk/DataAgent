@@ -1,0 +1,160 @@
+/*
+ * Copyright (C) 2026 github.com/MaloneTalk
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * limitations under the License.
+ */
+package io.github.malonetalk.helper.tool;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.agentscope.core.memory.Memory;
+import io.agentscope.core.tool.ToolExecutionContext;
+import io.agentscope.core.tool.ToolParam;
+import io.agentscope.core.util.JsonSchemaUtils;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.helper.tool.ToolArgumentBinding.BoundParameter;
+import io.github.malonetalk.model.bo.AgentToolDefinitionBo;
+import io.github.malonetalk.model.bo.ToolCallContext;
+import io.github.malonetalk.model.bo.ToolResultBo;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Parameter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/** 共享 Agent 工具的方法参数绑定、schema 生成和 Spring 代理调用逻辑。 */
+@Component
+@RequiredArgsConstructor
+public class ToolInvocationHelper {
+
+    private final ObjectMapper objectMapper;
+
+    /** 解析方法参数，区分模型输入的 @ToolParam 与运行时注入上下文。 */
+    public ToolArgumentBinding bindParameters(String name, Method method) {
+        Parameter[] parameters = method.getParameters();
+        List<BoundParameter> bound = new ArrayList<>(parameters.length);
+        for (int index = 0; index < parameters.length; index++) {
+            Parameter parameter = parameters[index];
+            if (parameter.getType() == ToolCallContext.class
+                    || parameter.getType() == Memory.class) {
+                bound.add(new BoundParameter(null, false, parameter.getType(), index, null));
+                continue;
+            }
+            ToolParam toolParam = parameter.getAnnotation(ToolParam.class);
+            if (toolParam == null) {
+                throw new IllegalStateException(
+                        "Tool parameter must be annotated with @ToolParam: " + parameter);
+            }
+            bound.add(
+                    new BoundParameter(
+                            toolParam.name(),
+                            toolParam.required(),
+                            parameter.getParameterizedType(),
+                            index,
+                            toolParam.description()));
+        }
+        return new ToolArgumentBinding(name, objectMapper, bound);
+    }
+
+    /** 按绑定定义转换模型输入并注入运行时上下文。 */
+    public Object[] arguments(
+            ToolArgumentBinding binding, Map<String, Object> input, ToolExecutionContext context) {
+        binding.validateFields(input);
+        Object[] arguments = new Object[binding.parameters().size()];
+        for (BoundParameter parameter : binding.parameters()) {
+            if (parameter.name() == null) {
+                arguments[parameter.index()] =
+                        context == null ? null : context.get((Class<?>) parameter.type());
+                continue;
+            }
+            Object value = input == null ? null : input.get(parameter.name());
+            if (value == null) {
+                if (parameter.required()) {
+                    throw BusinessErrorBuilder.forType(ErrorType.TOOL_PARAMETER_MISSING)
+                            .format(parameter.name())
+                            .toException();
+                }
+                arguments[parameter.index()] = null;
+                continue;
+            }
+            arguments[parameter.index()] =
+                    binding.convert(parameter.name(), parameter.type(), value);
+        }
+        return arguments;
+    }
+
+    /** 通过 Spring 代理调用工具方法，方法返回必须为 ToolResultBo。 */
+    public ToolResultBo invoke(Object bean, Method method, Object[] arguments) {
+        try {
+            Object result = method.invoke(bean, arguments);
+            if (result instanceof ToolResultBo toolResult) {
+                return toolResult;
+            }
+            throw new IllegalStateException("Tool method must return ToolResultBo: " + method);
+        } catch (InvocationTargetException exception) {
+            Throwable cause = exception.getCause();
+            if (cause instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            throw new IllegalStateException(cause);
+        } catch (IllegalAccessException exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    /** 根据参数定义生成工具元信息。 */
+    public AgentToolDefinitionBo definition(
+            String name, String description, ToolArgumentBinding binding) {
+        Map<String, Object> properties = new LinkedHashMap<>();
+        List<String> required = new ArrayList<>();
+        Map<String, Object> definitions = new LinkedHashMap<>();
+        for (BoundParameter parameter : binding.parameters()) {
+            if (parameter.name() == null) {
+                continue;
+            }
+            Map<String, Object> schema = JsonSchemaUtils.generateSchemaFromType(parameter.type());
+            if (parameter.description() != null && !parameter.description().isBlank()) {
+                schema.put("description", parameter.description());
+            }
+            // 嵌套模型的 $ref 从根文档解析，按 SDK 规则提升每个参数的定义。
+            for (String key : List.of("$defs", "definitions")) {
+                if (schema.remove(key) instanceof Map<?, ?> nested) {
+                    nested.forEach((keyName, value) -> definitions.put((String) keyName, value));
+                }
+            }
+            properties.put(parameter.name(), schema);
+            if (parameter.required()) {
+                required.add(parameter.name());
+            }
+        }
+
+        Map<String, Object> schema = new LinkedHashMap<>();
+        schema.put("type", "object");
+        schema.put("properties", properties);
+        if (!definitions.isEmpty()) {
+            schema.put("$defs", definitions);
+        }
+        if (!required.isEmpty()) {
+            schema.put("required", required);
+        }
+        binding.applySchema(schema);
+        String resolvedDescription = description.isBlank() ? "Tool: " + name : description;
+        return new AgentToolDefinitionBo(name, resolvedDescription, schema);
+    }
+}

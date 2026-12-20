@@ -1,6 +1,6 @@
 # data-agent-cli
 
-通过 PAT 调用 DataAgent 只读工具的命令行客户端。
+通过 PAT 调用 DataAgent 问数工具和语义层维护操作的命令行客户端。
 
 需要 Node.js 20 或更高版本。
 
@@ -12,7 +12,7 @@ npm install -g @malone-talk/data-agent-cli
 
 ## 创建 PAT
 
-在浏览器中打开 DataAgent，进入 **API 访问令牌** 页面（`/settings/tokens`），创建令牌并复制。Token 只会显示一次。
+在浏览器中打开 DataAgent，进入 **API 访问令牌** 页面（`/settings/tokens`），选择令牌能力范围（问数、语义层维护，或同时选择两者），创建令牌并复制。Token 只会显示一次。
 
 ## 登录
 
@@ -26,7 +26,7 @@ data-agent-cli auth login
 data-agent-cli auth login --token pat_xxx
 ```
 
-交互式终端会显示当前 Base URL 和脱敏 PAT 前缀，可直接修改或回车保留。`auth login` 会调用 `GET /agent/health` 校验 Token，成功后把 Token 和 Base URL 保存到本地配置。CLI 请求会携带 `X-CLI-Version`，低于服务端最低版本时会被拒绝并提示升级。
+交互式终端会显示当前 Base URL 和脱敏 PAT 前缀，可直接修改或回车保留。`auth login` 会调用 `GET /agent/health` 校验 Token，成功后把 Token 和 Base URL 保存到本地配置。CLI 请求通过 `User-Agent: data-agent-cli/<version>` 携带版本，低于服务端最低版本时会被拒绝并提示升级。
 
 ```bash
 data-agent-cli auth status
@@ -97,6 +97,19 @@ data-agent-cli skill-template
 
 该命令不需要登录或访问网络。
 
+## 语义层维护
+
+语义层维护使用独立的入口和 PAT 能力范围，与问数工具目录隔离。可先查看维护指南和当前服务端动态发现的操作：
+
+```bash
+data-agent-cli maintenance skill
+data-agent-cli maintenance list
+data-agent-cli maintenance describe semantic.table.update
+data-agent-cli maintenance call semantic.table.update --input @update.json
+```
+
+维护操作列表、参数结构和描述由服务端带 `@CliOperation` 注解的接口动态提供，新增维护能力无需重新发布 CLI。写操作带有副作用，调用前需由宿主 Agent 向用户说明并取得确认；密码等敏感输入优先使用 `--input @file` 或 `--input -`，不要在命令历史、回复或日志中暴露。实际能否调用取决于 PAT 是否具备语义层维护范围以及用户当前角色权限。
+
 ## Session 与 Trace
 
 通过 `--session-id` 让多次调用属于同一个业务会话：
@@ -153,7 +166,7 @@ Token 优先级：`--token` > 配置文件 > `DATAAGENT_TOKEN`。
 - `--json` 模式下错误也以 JSON 输出到 stdout
 - 日志、进度、警告和 `--verbose` 详情输出到 stderr
 - 工具内部失败也可能收到 HTTP 200；CLI 检查结果中的 `metadata.errorCode`，并以退出码 `5` 结束
-- CLI 会在可用时检查 npm 上的最新版本并在 stderr 提示升级；设置 `DATAAGENT_NO_UPDATE_CHECK=1` 可关闭检查。服务端拒绝当前 CLI 版本时会返回 `CLI_VERSION_UNSUPPORTED` 并附带升级命令
+- CLI 会在可用时检查 npm 上的最新版本并在 stderr 提示升级；设置 `DATAAGENT_NO_UPDATE_CHECK=1` 可关闭检查。服务端拒绝当前 CLI 版本时会返回 `CLIENT_VERSION_UNSUPPORTED` 并附带升级命令
 
 ### 主动检查版本与兼容性
 
@@ -183,6 +196,17 @@ npm run build
 npm test
 ```
 
+开发版（版本包含预发布后缀）支持 `--user-agent <value>` 覆盖请求头，用于调试服务端按客户端返回不同内容。例如模拟 DSH：
+
+```bash
+data-agent-cli tools list --json \
+  --user-agent "data-agent-dsh/0.9.0 data-agent-cli/1.0.4-dev"
+data-agent-cli skill \
+  --user-agent "data-agent-dsh/0.9.0 data-agent-cli/1.0.4-dev"
+```
+
+模拟 DSH 时 `skill` 只输出服务端返回的 DSH 指南，不拼接 CLI 本地说明；正式版本不提供该调试参数。
+
 ## 指标精确查询与澄清
 
 已知稳定 key 时调用 `get_metric_caliber`，输入例如 `{"datasource_id":1,"metric_key":"paid_sales"}`；未知时用 `hint` 搜索名称或别名。检查返回元数据 `lookupStatus`，只有 `RESOLVED` 才能使用完整口径。
@@ -194,4 +218,4 @@ data-agent-cli tools confirm-metric paid_sales --session-id analysis-1
 data-agent-cli tools call get_metric_caliber --session-id analysis-1 --input '{"datasource_id":1,"metric_key":"paid_sales"}'
 ```
 
-REST 确认入口为 `POST /agent/metric-choice`，请求体 `{"metricKey":"paid_sales"}`，必须沿用同一 `X-Session-Id`。返回 `{"value":false}` 表示候选已变化或删除，需重新查询并请用户再次选择；返回 `{"value":true}` 后再按所选 key 读取完整口径。确认不是模型工具；不能把模型自行选择视为用户确认。`requiresClarification=false` 表示多个独立指标，应拆分查找，不要求用户二选一。`NOT_FOUND` 时请用户补充名称或 key，不能自动采用建议项。
+确认通过外部工具 `confirm_metric_choice` 完成（CLI 也提供 `data-agent-cli tools confirm-metric paid_sales` 便捷命令），必须沿用同一 `X-Session-Id`。返回 `metadata.confirmed=false` 表示候选已变化或删除，需重新查询并请用户再次选择；`metadata.confirmed=true` 后再按所选 key 读取完整口径。外部应用负责记录用户明确选择，不能把模型自行选择视为用户确认。`requiresClarification=false` 表示多个独立指标，应拆分查找，不要求用户二选一。`NOT_FOUND` 时请用户补充名称或 key，不能自动采用建议项。

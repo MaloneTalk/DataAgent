@@ -1,0 +1,119 @@
+{
+  "name": "@malone-talk/data-agent-dsh",
+  "version": "0.9.1-dev",
+  "description": "DeepSeek Harness plugin for querying DataAgent datasources, semantic metadata, and preview results.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client/index.d.ts",
+      "default": "./lib/client.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "lib",
+    "src",
+    "cordis.patch.yml"
+  ],
+  "engines": {
+    "node": ">=24",
+    "dsh": ">=0.3.0-rc.4 <0.4.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-renderer"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "tsc && node scripts/build-client.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --fix",
+    "lint:check": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-util-values": "0.3.0-rc.4",
+    "@deepseek-ai/schemastery": "~3.20.1",
+    "@malone-talk/data-agent-cli": "1.0.4"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.2.1",
+    "@deepseek-ai/dsh-error": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-fs": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-skill": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-working-directory": "0.3.0-rc.4"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "~4.2.1",
+    "@deepseek-ai/cordis-plugin-loader": "^1.2.1",
+    "@deepseek-ai/dsh-agent": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-api-remotes": "^0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-locale": "^0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-plugin-manager": "^0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-primitives": "^0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-renderer": "^0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-slots": "^0.3.0-rc.4",
+    "@deepseek-ai/dsh-error": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-fs": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-skill": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-working-directory": "0.3.0-rc.4",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.1",
+    "@types/react": "~19.3.2",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.0.0",
+    "eslint-config-prettier": "^10.1.1",
+    "globals": "^16.0.0",
+    "prettier": "^3.5.3",
+    "react": "^19.3.1",
+    "typescript": "~5.6.2",
+    "typescript-eslint": "^8.18.1"
+  },
+  "license": "AGPL-3.0-or-later",
+  "author": {
+    "name": "MaloneTalk",
+    "url": "https://github.com/MaloneTalk"
+  },
+  "contributors": [
+    {
+      "name": "lzq",
+      "url": "https://github.com/lzq986"
+    },
+    {
+      "name": "VLSMB",
+      "url": "https://github.com/VLSMB"
+    },
+    {
+      "name": "mengnankkkk",
+      "url": "https://github.com/mengnankkkk"
+    }
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MaloneTalk/DataAgent.git",
+    "directory": "data-agent-dsh"
+  },
+  "homepage": "https://github.com/MaloneTalk/DataAgent",
+  "bugs": {
+    "url": "https://github.com/MaloneTalk/DataAgent/issues"
+  }
+}

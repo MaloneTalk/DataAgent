@@ -22,6 +22,7 @@ export interface CommonOptions {
   json?: boolean;
   timeout?: string;
   verbose?: boolean;
+  userAgent?: string;
 }
 
 export interface CallOptions extends CommonOptions {

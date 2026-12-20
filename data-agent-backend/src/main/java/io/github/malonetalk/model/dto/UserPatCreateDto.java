@@ -23,4 +23,5 @@ import java.time.LocalDateTime;
 
 public record UserPatCreateDto(
         @NotBlank(message = "名称不能为空") @Size(max = 64, message = "名称不能超过 64 个字符") String name,
+        Integer scope,
         LocalDateTime expiresAt) {}

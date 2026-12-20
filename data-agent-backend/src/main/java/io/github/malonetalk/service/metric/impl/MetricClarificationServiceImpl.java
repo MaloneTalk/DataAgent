@@ -211,7 +211,7 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
                         });
     }
 
-    /** Explicit external-client acknowledgment, deliberately not exposed as an Agent tool. */
+    /** 显式用户选择确认，通过外部 CLI 工具暴露，不注册到内置聊天 Agent。 */
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     @Override
     public boolean confirmChoice(ToolCallContext context, String metricKey) {

@@ -15,6 +15,30 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+export const CLI_MAINTENANCE_SKILL = `# DataAgent 语义层维护命令指南
+
+语义层维护使用独立入口和语义维护 PAT 范围，不使用问数工具目录。
+
+先检查登录状态和 PAT 能力范围：
+
+~~~bash
+data-agent-cli auth status
+~~~
+
+维护命令以服务端动态发现结果为准，不要猜测操作名或参数：
+
+~~~bash
+data-agent-cli maintenance list
+data-agent-cli maintenance describe <name>
+data-agent-cli maintenance call <name> --input '{"key":"value"}'
+~~~
+
+- 参数统一使用 --input 传 JSON，支持 JSON 字符串、@file 或 - 读取 stdin。
+- 写入操作可能产生副作用，调用前先向用户说明并取得确认；只读操作可直接执行。
+- 密码等敏感输入优先使用 --input @file 或 --input -，不要在命令历史、回复或日志中暴露。
+- 具体可用操作、参数和权限以服务端返回结果和调用时校验为准。
+`;
+
 export const CLI_SKILL_PREFIX = `# DataAgent 问数指南
 
 你是数据分析 Agent。你通过 data-agent-cli 调用 DataAgent 的只读工具，
@@ -43,7 +67,7 @@ data-agent-cli auth status
   PAT 可在 /settings/tokens 创建），然后由你执行
   \`data-agent-cli auth login --base-url <url> --token <pat>\` 完成登录后重试。
 - 不要在回复中回显 PAT，也不要将 PAT 写入文件、日志或持久化文档。
-- 服务端返回 CLI_VERSION_UNSUPPORTED 时，必须停止并强烈建议用户先升级 CLI。
+- 服务端返回 CLIENT_VERSION_UNSUPPORTED 时，必须停止并强烈建议用户先升级 CLI。
 
 ## 工具发现
 

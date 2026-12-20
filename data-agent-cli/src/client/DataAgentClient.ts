@@ -22,6 +22,7 @@ export interface UserPatVo {
   id: number;
   name: string;
   tokenPrefix: string;
+  scope?: number;
   expiresAt: string;
   lastUsedAt?: string | null;
   revokedAt?: string | null;
@@ -30,7 +31,17 @@ export interface UserPatVo {
 
 export interface AgentToolVo {
   name: string;
+  clientName?: string;
   description: string;
+  parameters: Record<string, unknown>;
+}
+
+export interface CliOperationVo {
+  name: string;
+  clientName?: string;
+  description: string;
+  readOnly: boolean;
+  constraints?: string[];
   parameters: Record<string, unknown>;
 }
 
@@ -59,6 +70,7 @@ export interface DataAgentClientOptions {
   timeoutMs: number;
   version: string;
   sessionId?: string;
+  userAgent?: string;
   verbose?: boolean;
   logger?: (message: string) => void;
   traceProvider: TraceProvider;
@@ -68,8 +80,11 @@ interface ApiEnvelope<T> {
   code: number;
   errorCode?: string | null;
   message?: string;
+  hint?: string | null;
   data?: T;
 }
+
+type JsonInput = string | Record<string, unknown>;
 
 export class DataAgentClient {
   private readonly baseUrl: string;
@@ -77,6 +92,7 @@ export class DataAgentClient {
   private readonly timeoutMs: number;
   private readonly version: string;
   private readonly sessionId?: string;
+  private readonly userAgent: string;
   private readonly verbose: boolean;
   private readonly logger?: (message: string) => void;
   private readonly traceProvider: TraceProvider;
@@ -87,38 +103,68 @@ export class DataAgentClient {
     this.timeoutMs = options.timeoutMs;
     this.version = options.version;
     this.sessionId = options.sessionId;
+    this.userAgent = options.userAgent ?? `data-agent-cli/${options.version}`;
     this.verbose = Boolean(options.verbose);
     this.logger = options.logger;
     this.traceProvider = options.traceProvider;
   }
 
-  health(): Promise<UserPatVo> {
-    return this.request<UserPatVo>('GET', '/agent/health');
+  health(signal?: AbortSignal): Promise<UserPatVo> {
+    return this.request<UserPatVo>('GET', '/agent/health', undefined, signal);
   }
 
-  skill(): Promise<CliSkillVo> {
-    return this.request<CliSkillVo>('GET', '/public/agent/skill');
+  skill(signal?: AbortSignal): Promise<CliSkillVo> {
+    return this.request<CliSkillVo>('GET', '/agent/public/skill', undefined, signal);
   }
 
-  meta(): Promise<CliMetaVo> {
-    return this.request<CliMetaVo>('GET', '/public/agent/meta');
+  meta(signal?: AbortSignal): Promise<CliMetaVo> {
+    return this.request<CliMetaVo>('GET', '/agent/public/meta', undefined, signal);
   }
 
-  listTools(): Promise<AgentToolVo[]> {
-    return this.request<AgentToolVo[]>('GET', '/agent/tools');
+  listTools(signal?: AbortSignal): Promise<AgentToolVo[]> {
+    return this.request<AgentToolVo[]>('GET', '/agent/tools', undefined, signal);
   }
 
-  async callTool(name: string, input: string): Promise<ToolResultVo> {
+  async callTool(name: string, input: JsonInput, signal?: AbortSignal): Promise<ToolResultVo> {
     const result = await this.request<ToolResultVo>(
       'POST',
       `/agent/tools/${encodeURIComponent(name)}`,
       input,
+      signal,
     );
     return { ...result, metadata: result.metadata ?? {} };
   }
 
-  confirmMetricChoice(metricKey: string): Promise<{ value: boolean }> {
-    return this.request('POST', '/agent/metric-choice', JSON.stringify({ metricKey }));
+  listMaintenanceOperations(signal?: AbortSignal): Promise<CliOperationVo[]> {
+    return this.request<CliOperationVo[]>(
+      'GET',
+      '/agent/maintenance/operations',
+      undefined,
+      signal,
+    );
+  }
+
+  describeMaintenanceOperation(name: string, signal?: AbortSignal): Promise<CliOperationVo> {
+    return this.request<CliOperationVo>(
+      'GET',
+      `/agent/maintenance/operations/${encodeURIComponent(name)}`,
+      undefined,
+      signal,
+    );
+  }
+
+  callMaintenanceOperation(name: string, input: JsonInput, signal?: AbortSignal): Promise<unknown> {
+    return this.request<unknown>(
+      'POST',
+      `/agent/maintenance/operations/${encodeURIComponent(name)}`,
+      input,
+      signal,
+    );
+  }
+
+  async confirmMetricChoice(metricKey: string, signal?: AbortSignal): Promise<{ value: boolean }> {
+    const result = await this.callTool('confirm_metric_choice', { metric_key: metricKey }, signal);
+    return { value: result.metadata.confirmed === true };
   }
 
   async exportResult(
@@ -155,7 +201,7 @@ export class DataAgentClient {
           envelope = undefined;
         }
         if (response.status === 404) {
-          const supported = await this.supportsFeature('resultExport');
+          const supported = await this.supportsFeature('resultExport', signal);
           if (supported === false) {
             throw new CliError(
               ExitCode.Server,
@@ -209,9 +255,12 @@ export class DataAgentClient {
     }
   }
 
-  private async supportsFeature(feature: string): Promise<boolean | undefined> {
+  private async supportsFeature(
+    feature: string,
+    signal?: AbortSignal,
+  ): Promise<boolean | undefined> {
     try {
-      const meta = await this.meta();
+      const meta = await this.meta(signal);
       return Array.isArray(meta.features) ? meta.features.includes(feature) : false;
     } catch (error) {
       if (
@@ -229,8 +278,7 @@ export class DataAgentClient {
     const trace = await this.traceProvider(sessionKey);
     const headers: Record<string, string> = {
       Accept: accept,
-      'User-Agent': `data-agent-cli/${this.version}`,
-      'X-CLI-Version': this.version,
+      'User-Agent': this.userAgent,
       traceparent: trace.traceparent,
     };
     if (this.token) {
@@ -245,16 +293,30 @@ export class DataAgentClient {
     return headers;
   }
 
-  private async request<T>(method: string, path: string, body?: string): Promise<T> {
+  private async request<T>(
+    method: string,
+    path: string,
+    body?: JsonInput,
+    signal?: AbortSignal,
+  ): Promise<T> {
     const headers = await this.buildHeaders('application/json', body !== undefined);
     const controller = new AbortController();
+    const forwardAbort = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) {
+        controller.abort();
+      } else {
+        signal.addEventListener('abort', forwardAbort, { once: true });
+      }
+    }
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     this.log(`${method} ${path}`);
     try {
       const response = await fetch(`${this.baseUrl}${path}`, {
         method,
         headers,
-        body,
+        // Forward validated CLI text unchanged to preserve decimal literals and duplicate keys.
+        body: typeof body === 'string' ? body : JSON.stringify(body),
         signal: controller.signal,
       });
       this.log(`${method} ${path} -> ${response.status}`);
@@ -275,6 +337,9 @@ export class DataAgentClient {
         throw error;
       }
       if (isAbortError(error)) {
+        if (signal?.aborted) {
+          throw new CliError(ExitCode.Network, 'ABORTED', 'Request was cancelled.');
+        }
         throw new CliError(
           ExitCode.Network,
           'TIMEOUT',
@@ -285,6 +350,7 @@ export class DataAgentClient {
       throw new CliError(ExitCode.Network, 'NETWORK_ERROR', `Request failed: ${message}`);
     } finally {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', forwardAbort);
     }
   }
 
@@ -317,7 +383,7 @@ function httpError<T>(status: number, envelope: ApiEnvelope<T> | undefined): Cli
     errorCode,
     envelope?.message || `Request failed with HTTP ${status}.`,
   );
-  return new CliError(statusExitCode(status), errorCode, message);
+  return new CliError(statusExitCode(status), errorCode, message, envelope?.hint ?? undefined);
 }
 
 function envelopeError<T>(envelope: ApiEnvelope<T>): CliError {
@@ -327,11 +393,12 @@ function envelopeError<T>(envelope: ApiEnvelope<T>): CliError {
     statusExitCode(status),
     errorCode,
     withCliUpgradeHint(errorCode, envelope.message || 'Request failed.'),
+    envelope.hint ?? undefined,
   );
 }
 
 function withCliUpgradeHint(errorCode: string, message: string): string {
-  if (errorCode !== 'CLI_VERSION_UNSUPPORTED') {
+  if (errorCode !== 'CLIENT_VERSION_UNSUPPORTED') {
     return message;
   }
   return (

@@ -19,10 +19,9 @@ package io.github.malonetalk.agent.tools.impls;
 
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
-import io.github.malonetalk.agent.tools.DataAgentTool;
-import io.github.malonetalk.agent.tools.RestTool;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
+import io.github.malonetalk.annotation.CliTool;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
@@ -32,6 +31,7 @@ import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.service.metric.MetricClarificationService;
 import io.github.malonetalk.service.metric.MetricQueryService;
 import io.github.malonetalk.service.permission.PermissionService;
+import io.github.malonetalk.spi.DataAgentTool;
 import java.util.Optional;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -46,7 +46,7 @@ public class GetMetricCaliberTool implements DataAgentTool {
     private final MetricQueryService queries;
     private final ToolDatasourceResolver datasourceResolver;
 
-    @RestTool(
+    @CliTool(
             description =
                     """
                     读取指标的准确业务口径：度量表达式、过滤条件、时间字段、计算方式、结果类型、单位、结果倍率、币种和说明。
@@ -55,7 +55,7 @@ public class GetMetricCaliberTool implements DataAgentTool {
                     口径确认后用 query_metrics 查询真实结果，不能汇总展示内容冒充总体。
                     query_metrics 文本最多展示前100行，不代表快照只有100行。
                     结果倍率仅应用一次；百分比以比值计算，仅展示时乘100，不重复换算。
-                    AMBIGUOUS 且 requiresClarification=true 时，必须展示候选并等待用户确认；确认后沿用同一会话，再按确认的 metric_key 读取至 RESOLVED。
+                    AMBIGUOUS 且 requiresClarification=true 时，必须展示候选并等待用户明确选择。沿用同一会话调用 confirm_metric_choice 确认，再按选定的 metric_key 读取至 RESOLVED。
                     多个独立指标应分别确认口径，不要求用户二选一；不得自动选择第一候选。未解决指标歧义前不能执行数据查询。
                     """)
     @RequirePermission(value = PermissionEnum.SEMANTIC_METRIC_READ, userId = "#ctx.userId()")

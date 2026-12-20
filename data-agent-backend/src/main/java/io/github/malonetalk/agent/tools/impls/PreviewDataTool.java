@@ -19,16 +19,16 @@ package io.github.malonetalk.agent.tools.impls;
 
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
-import io.github.malonetalk.agent.tools.DataAgentTool;
-import io.github.malonetalk.agent.tools.RestTool;
 import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
+import io.github.malonetalk.annotation.CliTool;
 import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.asset.QueryPreviewService;
 import io.github.malonetalk.service.metric.MetricClarificationService;
+import io.github.malonetalk.spi.DataAgentTool;
 import java.util.List;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -44,7 +44,7 @@ public class PreviewDataTool implements DataAgentTool {
     private final QueryPreviewService previews;
 
     /** 在当前会话权限内执行查询，以 Result ID 保存结果并返回有限预览和统计。 */
-    @RestTool(
+    @CliTool(
             description =
                     """
                     预览真实数据：执行经过表列授权和 JOIN 校验的单条只读 SELECT，仅向模型展示前 100 行及基础统计。

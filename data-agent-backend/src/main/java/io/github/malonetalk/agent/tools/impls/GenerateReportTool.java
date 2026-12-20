@@ -20,7 +20,6 @@ package io.github.malonetalk.agent.tools.impls;
 import io.agentscope.core.memory.Memory;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
-import io.github.malonetalk.agent.tools.DataAgentTool;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.common.ToolCallConstants;
@@ -30,6 +29,7 @@ import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.service.asset.ReportContentService;
 import io.github.malonetalk.service.asset.ReportService;
 import io.github.malonetalk.service.metric.MetricClarificationService;
+import io.github.malonetalk.spi.DataAgentTool;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Component;
 

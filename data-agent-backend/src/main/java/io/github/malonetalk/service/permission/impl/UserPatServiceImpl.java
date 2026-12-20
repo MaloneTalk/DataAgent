@@ -19,6 +19,7 @@ package io.github.malonetalk.service.permission.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.annotation.OperationLog;
+import io.github.malonetalk.enums.PatScope;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.UserPatMapper;
@@ -77,6 +78,7 @@ public class UserPatServiceImpl implements UserPatService {
         pat.setName(requireName(request.name()));
         pat.setTokenPrefix(tokenPrefix(token));
         pat.setTokenHash(Sha256Utils.sha256Hex(token.getBytes(StandardCharsets.UTF_8)));
+        pat.setScope(resolveScope(request.scope()));
         pat.setExpiresAt(expiresAt);
         if (userPatMapper.insert(pat) == 0) {
             throw BusinessErrorBuilder.forType(ErrorType.OPERATION_FAILED)
@@ -96,6 +98,7 @@ public class UserPatServiceImpl implements UserPatService {
                                         UserPatPo::getId,
                                         UserPatPo::getName,
                                         UserPatPo::getTokenPrefix,
+                                        UserPatPo::getScope,
                                         UserPatPo::getExpiresAt,
                                         UserPatPo::getLastUsedAt,
                                         UserPatPo::getRevokedAt,
@@ -202,6 +205,18 @@ public class UserPatServiceImpl implements UserPatService {
                                 BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                                         .message("Name is required.")
                                         .toException());
+    }
+
+    private static Integer resolveScope(Integer requested) {
+        if (requested == null) {
+            return PatScope.QUERY.bit();
+        }
+        if (!PatScope.isValid(requested)) {
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("Invalid PAT scope.")
+                    .toException();
+        }
+        return requested;
     }
 
     private static LocalDateTime resolveExpiresAt(LocalDateTime requested, LocalDateTime now) {

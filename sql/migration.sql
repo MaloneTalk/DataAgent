@@ -1458,3 +1458,17 @@ SET @migration_sql = IF(
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
+
+-- 个人访问令牌能力范围：1 问数，2 语义层维护；历史令牌默认仅问数。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_pat'
+          AND COLUMN_NAME = 'scope'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `user_pat` ADD COLUMN `scope` INT NOT NULL DEFAULT 1 COMMENT ''能力位掩码:1问数,2语义层维护'' AFTER `token_hash`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;

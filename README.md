@@ -3,13 +3,15 @@
 > An LLM-powered data query agent that maps business language to data through a semantic layer.
 >
 > 推荐通过外部 Agent 接入使用，该接入方式目前仍在测试中，欢迎反馈问题与建议。
+>
+> 当前项目已支持作为 DeepSeek Harness（DSH）插件使用：直接在 DSH 插件页面安装 `@malone-talk/data-agent-dsh`，即可快速启用问数、语义维护与结果导出能力。
 
 **Data Agent** 是一个面向业务人员的自然语言数据分析智能体：你用中文提问，它把问题理解成 SQL 或 Python 分析代码、执行查询与统计计算，并以流式对话的方式把结果与分析返回给你。它内置**语义层**，把"业务语言"映射到"数据表示"，让 LLM 真正"懂业务"。
 
-[![Backend CI](https://github.com/MaloneTalk/DataAgent/actions/workflows/backend.yml/badge.svg)](https://github.com/MaloneTalk/DataAgent/actions/workflows/backend.yml)
-[![Frontend CI](https://github.com/MaloneTalk/DataAgent/actions/workflows/frontend.yml/badge.svg)](https://github.com/MaloneTalk/DataAgent/actions/workflows/frontend.yml)
-[![CLI CI](https://github.com/MaloneTalk/DataAgent/actions/workflows/cli.yml/badge.svg)](https://github.com/MaloneTalk/DataAgent/actions/workflows/cli.yml)
-[![CLI Dev Publish](https://github.com/MaloneTalk/DataAgent/actions/workflows/cli-dev-publish.yml/badge.svg)](https://github.com/MaloneTalk/DataAgent/actions/workflows/cli-dev-publish.yml)
+[![Backend Docker Publish](https://github.com/MaloneTalk/DataAgent/actions/workflows/backend-image-publish.yml/badge.svg)](https://github.com/MaloneTalk/DataAgent/actions/workflows/backend-image-publish.yml)
+[![Frontend Docker Publish](https://github.com/MaloneTalk/DataAgent/actions/workflows/frontend-image-publish.yml/badge.svg)](https://github.com/MaloneTalk/DataAgent/actions/workflows/frontend-image-publish.yml)
+[![CLI Publish](https://github.com/MaloneTalk/DataAgent/actions/workflows/cli-dev-publish.yml/badge.svg)](https://github.com/MaloneTalk/DataAgent/actions/workflows/cli-dev-publish.yml)
+[![DSH Publish](https://github.com/MaloneTalk/DataAgent/actions/workflows/dsh-publish.yml/badge.svg)](https://github.com/MaloneTalk/DataAgent/actions/workflows/dsh-publish.yml)
 [![License: AGPL v3](https://img.shields.io/github/license/MaloneTalk/DataAgent)](LICENSE)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/MaloneTalk/DataAgent)
 
@@ -73,6 +75,10 @@ docker compose up -d
 4. 保存或更新后，请按该 Skill 的说明继续使用。
 ```
 
+#### DeepSeek Harness（DSH）插件
+
+DeepSeek Harness 用户无需手动安装 CLI 或 Skill：在 DSH 的「插件」页面安装 `@malone-talk/data-agent-dsh` 并启用后，打开插件详情，点击组件行 `@malone-talk/data-agent-dsh >` 进入配置页，填写 DataAgent 服务地址和 PAT 即可；插件会自动发现问数工具、语义维护工具和 DSH 原生 Skill。插件也会注册 `dataagent_export_result`，按 `result_id` 将未截断快照导出到工作区 CSV。详细说明见 [data-agent-dsh/README.md](data-agent-dsh/README.md) 和 [外部 Agent 接入](docs/external-agent.md)。
+
 ## ✨ 特性
 
 - **自然语言查数**：基于 LLM + ReAct 工具调用，把自然语言转为 SQL 并在目标库执行；完整有界结果保存为 `result_id`，对话只展示最多 100 行预览，全程流式输出。
@@ -94,7 +100,7 @@ docker compose up -d
 - **资产与数据证据**：内置报表、CSV 导出与数据证据视图，记录回答涉及的 SQL、指标、Python 执行及表列来源。
 - **Skill 系统**：从文件系统 / Git / Nacos 多源加载可复用的查询流程（"已验证查询模式"）。
 - **MCP 配置管理（开发中）**：提供外部 MCP Server 的配置增删改查与启停状态管理；当前尚未将外部 MCP 工具接入 Agent 工具箱。
-- **外部 Agent 接入**：本地 Agent 安装 CLI 与 DataAgent Skill 后，将服务通过 Docker Compose 或其他方式部署在本机、内网或远程环境（不建议部署在公网），登录前端创建用户 PAT 后即可通过本地 Agent 问数；CLI 可直接通过 npm 安装 `data-agent-cli`，并通过 `data-agent-cli skill-template` 输出可保存到 Codex、Cursor、OpenCode 等 Skill 目录的 `SKILL.md`。
+- **外部 Agent 接入**：本地 Agent 安装 CLI 与 DataAgent Skill 后，将服务通过 Docker Compose 或其他方式部署在本机、内网或远程环境（不建议部署在公网），登录前端创建用户 PAT 后即可通过本地 Agent 问数；CLI 可直接通过 npm 安装 `data-agent-cli`，并通过 `data-agent-cli skill-template` 输出可保存到 Codex、Cursor、OpenCode 等 Skill 目录的 `SKILL.md`。DeepSeek Harness 可直接从 npm 安装官方插件 `@malone-talk/data-agent-dsh`。
 - **可观测性（OpenTelemetry）**：HTTP、Agent、LLM、工具与 JDBC 调用统一走 OTel trace；标准 OTLP 导出，可接入任意 OTel 后端（Jaeger / Tempo / SigNoz / Langfuse 等），仓库自带 Grafana LGTM 本地示例。
 
 ## 💡 核心设计
@@ -170,7 +176,8 @@ docker compose -f docker-compose.observability.yml up -d
 | [docs/csv-import.md](docs/csv-import.md) | CSV 托管库配置、导入、恢复与删除 |
 | [docs/charts.md](docs/charts.md) | SQL 结果绘图、字段映射与限制 |
 | [docs/skills.md](docs/skills.md) | Skill 编写、加载路径与生效方式 |
-| [docs/external-agent.md](docs/external-agent.md) | PAT、REST 工具、CLI 与外部 Skill |
+| [docs/external-agent.md](docs/external-agent.md) | PAT、REST 工具、CLI、DSH 插件与外部 Skill |
+| [data-agent-dsh/README.md](data-agent-dsh/README.md) | DeepSeek Harness 插件安装、配置与工具说明 |
 | [docs/observability.md](docs/observability.md) | OpenTelemetry 链路、指标与日志 |
 | [docs/contributing.md](docs/contributing.md) | 开发环境与贡献流程 |
 

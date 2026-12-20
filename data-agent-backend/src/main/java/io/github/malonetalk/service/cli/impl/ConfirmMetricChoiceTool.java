@@ -1,0 +1,56 @@
+/*
+ * Copyright (C) 2026 github.com/MaloneTalk
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * limitations under the License.
+ */
+package io.github.malonetalk.service.cli.impl;
+
+import io.agentscope.core.tool.ToolParam;
+import io.github.malonetalk.annotation.CliTool;
+import io.github.malonetalk.model.bo.ToolCallContext;
+import io.github.malonetalk.model.bo.ToolResultBo;
+import io.github.malonetalk.service.metric.MetricClarificationService;
+import io.github.malonetalk.spi.DataAgentTool;
+import java.util.Map;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+/** 外部 Agent 使用的指标选择确认工具；仅通过 @CliTool 暴露，不注册到内置聊天 Agent。 */
+@Component
+@RequiredArgsConstructor
+public class ConfirmMetricChoiceTool implements DataAgentTool {
+
+    private final MetricClarificationService clarification;
+
+    @CliTool(
+            name = "confirm_metric_choice",
+            description =
+                    """
+                    记录用户明确选择的指标 key。
+                    仅在用户从 get_metric_caliber 返回的候选中明确选定后调用；调用后需使用同一会话和选定的 metric_key 重新调用 get_metric_caliber 读取完整口径，直到 RESOLVED 后才能执行数据查询。
+                    返回 metadata.confirmed=false 表示候选或依赖定义已变化，需要重新查询并请用户再次选择。
+                    """)
+    public ToolResultBo confirmMetricChoice(
+            @ToolParam(name = "metric_key", description = "用户明确选择的指标稳定 key。") String metricKey,
+            ToolCallContext ctx) {
+        boolean confirmed = clarification.confirmChoice(ctx, metricKey);
+        String text =
+                confirmed
+                        ? "指标选择已确认。请使用同一会话和选定的 metric_key 重新调用 get_metric_caliber 读取完整口径，直到"
+                                + " RESOLVED 后再继续查询。"
+                        : "指标候选或依赖定义已变化，本次选择未确认。请重新查询指标并请用户再次选择。";
+        return new ToolResultBo(text, Map.of("confirmed", confirmed));
+    }
+}

@@ -17,14 +17,16 @@
  */
 package io.github.malonetalk.model.dto;
 
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 
 public record TableSemanticPageQuery(
-        @NotNull @Min(1) Integer datasourceId,
-        @Min(1) Integer page,
-        @Min(1) Integer pageSize,
-        String keyword,
+        @NotNull @Min(1) @JsonPropertyDescription("数据源 ID") Integer datasourceId,
+        @Min(1) @JsonPropertyDescription("页码，从 1 开始") Integer page,
+        @Min(1) @JsonPropertyDescription("每页条数") Integer pageSize,
+        @JsonPropertyDescription("搜索关键字") String keyword,
         @Pattern(regexp = "^(?i)(asc|desc)$", message = "sortOrder must be asc or desc.")
+                @JsonPropertyDescription("排序方向：asc 或 desc")
                 String sortOrder) {}

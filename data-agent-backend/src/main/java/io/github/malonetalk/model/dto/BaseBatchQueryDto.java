@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.model.dto;
 
+import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import lombok.Data;
@@ -27,11 +28,14 @@ import lombok.Data;
 @Data
 public class BaseBatchQueryDto {
     @Min(1)
+    @JsonPropertyDescription("页码，从 1 开始")
     Integer page;
 
     @Min(1)
+    @JsonPropertyDescription("每页条数")
     Integer pageSize;
 
     @Pattern(regexp = "^(?i)(asc|desc)$", message = "sortOrder must be asc or desc.")
+    @JsonPropertyDescription("排序方向：asc 或 desc")
     String sortOrder;
 }

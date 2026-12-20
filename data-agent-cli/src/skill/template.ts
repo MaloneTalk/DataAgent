@@ -48,4 +48,17 @@ data-agent-cli skill
 \`\`\`
 
 该命令会输出完整的认证、工具发现、问数流程、参数规则、session 和错误处理指南；未登录时会提示向用户询问 Base URL 和 PAT，并由 Agent 执行 \`data-agent-cli auth login\`。
+
+## 语义层维护
+
+需要具备语义层维护范围的 PAT 才能使用维护命令：
+
+~~~bash
+data-agent-cli maintenance skill
+data-agent-cli maintenance list
+data-agent-cli maintenance describe <name>
+data-agent-cli maintenance call <name> --input @file.json
+~~~
+
+维护操作通过服务端动态发现，参数使用 JSON 输入；写操作执行前必须先向用户确认，密码等敏感信息使用文件或 stdin 传入，不要出现在命令历史和回复中。
 `;

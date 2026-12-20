@@ -17,15 +17,26 @@
  */
 package io.github.malonetalk.service.agent;
 
+import io.github.malonetalk.enums.AgentClient;
 import java.util.List;
 
-/** 外部 CLI 使用的只读指南与兼容版本契约。 */
+/** 外部 Agent 使用的只读指南与兼容版本契约。 */
 public interface CliGuideService {
-    /** 返回面向外部 Agent 的 CLI 问数指南，只描述当前外部接口已暴露的能力与契约。 */
-    String skill();
+    /**
+     * 返回面向外部 Agent 的问数指南，只描述当前外部接口已暴露的能力与契约。
+     *
+     * @param client 请求客户端类型，决定指南中的工具引用与示例格式
+     * @return 对应客户端使用的问数指南内容
+     */
+    String skill(AgentClient client);
 
-    /** 返回后端要求的外部 CLI 最低正式版本号。 */
-    String minCliVersion();
+    /**
+     * 返回后端要求对应客户端的最低正式版本号。
+     *
+     * @param client 客户端类型，决定返回 CLI 还是 DSH 插件最低版本
+     * @return 对应客户端的最低兼容版本
+     */
+    String minVersion(AgentClient client);
 
     /** 返回当前外部 CLI 能力标识列表，供 CLI 判断服务端是否支持可选功能。 */
     List<String> features();

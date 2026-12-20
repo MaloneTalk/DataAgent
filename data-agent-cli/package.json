@@ -1,10 +1,23 @@
 {
   "name": "@malone-talk/data-agent-cli",
-  "version": "1.0.4-dev",
+  "version": "1.0.5-dev",
   "description": "CLI for calling DataAgent agent tools over REST with a personal access token.",
   "type": "module",
+  "main": "./dist/library.js",
+  "types": "./dist/library.d.ts",
   "bin": {
     "data-agent-cli": "dist/index.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/library.d.ts",
+      "default": "./dist/library.js"
+    },
+    "./client": {
+      "types": "./dist/client/DataAgentClient.d.ts",
+      "default": "./dist/client/DataAgentClient.js"
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist"

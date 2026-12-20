@@ -13,6 +13,7 @@ Data Agent 用自然语言查询业务数据库，并将查询结果用于 Pytho
 | 本地结果目录 | 按会话保存 SQL/Python 快照、图表描述和导出附件 |
 | CSV 托管库 | 可选的独立 MySQL 库，用专用写连接导入，用分析连接查询 |
 | CLI / 外部 Skill | 用 PAT 调用只读 REST 工具，由外部 Agent 自行编排 |
+| DSH 插件 | DeepSeek Harness bundle，提供配置页、动态工具/Skill、语义维护审批和快照导出 |
 
 后端根包为 `io.github.malonetalk`，使用 Java 17，默认端口 `8080`。启动和部署见[快速开始](getting-started.md)。
 
@@ -170,9 +171,9 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 | `/api/datasource*` | 数据源、连接检查与对象查看 |
 | `/api/results/{resultId}/download` | 带 session 的结果附件下载 |
 | `/api/sys/*` | 用户、角色和功能权限 |
-| `/agent/tools`、`/agent/tools/{name}`、`/agent/health`、`/agent/metric-choice` | PAT + `X-CLI-Version` 外部工具与指标确认入口 |
-| `/agent/results/{resultId}/export` | PAT + `X-CLI-Version` 导出已有未截断快照 CSV |
-| `/public/agent/**` | 公开 CLI 指南片段、最低 CLI 版本与能力列表 |
+| `/agent/tools`、`/agent/tools/{name}`、`/agent/health` | PAT + `User-Agent` 客户端版本外部工具入口（指标确认通过 `confirm_metric_choice` 工具提供） |
+| `/agent/results/{resultId}/export` | PAT + `User-Agent` 客户端版本导出已有未截断快照 CSV |
+| `/agent/public/**` | 公开客户端指南片段、按 `User-Agent` 返回的最低版本与能力列表 |
 
 具体参数以 Controller / DTO 为准，使用说明分别见[配置](configuration.md)、[权限](permissions.md)、[CSV](csv-import.md)和[外部接入](external-agent.md)。
 
