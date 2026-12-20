@@ -93,11 +93,7 @@ public class InviteCodeServiceImpl implements InviteCodeService {
             resourceId = "#result.id()",
             roleId = "#dto.roleId()")
     public InviteCodeBo create(UserContextBo actor, InviteCodeCreateDto dto) {
-        if (dto.expireTime() != null && !dto.expireTime().isAfter(LocalDateTime.now())) {
-            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
-                    .message("expireTime 必须晚于当前时间")
-                    .toException();
-        }
+        LocalDateTime expireTime = resolveExpireTime(dto.expiryDays());
         if (sysRoleMapper.lockById(dto.roleId()) == null) {
             throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
                     .message("角色不存在")
@@ -109,10 +105,19 @@ public class InviteCodeServiceImpl implements InviteCodeService {
         invite.setRoleId(dto.roleId());
         invite.setMaxUses(dto.maxUses());
         invite.setUsedCount(0);
-        invite.setExpireTime(dto.expireTime());
+        invite.setExpireTime(expireTime);
         invite.setStatus(STATUS_ENABLED);
         inviteCodeMapper.insert(invite);
         return converter.toBo(invite, role == null ? null : role.getName());
+    }
+
+    private LocalDateTime resolveExpireTime(Integer expiryDays) {
+        if (expiryDays == null || expiryDays < 0 || expiryDays > 3650) {
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("expiryDays 必须在 0 到 3650 之间")
+                    .toException();
+        }
+        return expiryDays == 0 ? null : LocalDateTime.now().plusDays(expiryDays);
     }
 
     @Transactional

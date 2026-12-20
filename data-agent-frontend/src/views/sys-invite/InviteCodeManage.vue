@@ -62,17 +62,26 @@
   const createForm = reactive<{
     roleId: number | null;
     maxUses: number;
-    expireTime: string | null;
-  }>({ roleId: null, maxUses: 1, expireTime: null });
+    expiryDays: number;
+  }>({ roleId: null, maxUses: 1, expiryDays: 90 });
+
+  const expiryOptions = computed(() => [
+    { value: 30, label: t('system.invite.expiryDays', { days: 30 }) },
+    { value: 90, label: t('system.invite.expiryDays', { days: 90 }) },
+    { value: 180, label: t('system.invite.expiryDays', { days: 180 }) },
+    { value: 365, label: t('system.invite.expiryDays', { days: 365 }) },
+    { value: 0, label: t('system.invite.neverExpires') },
+  ]);
 
   const createRules = computed<FormRules<typeof createForm>>(() => ({
     roleId: [{ required: true, message: t('system.invite.roleRequired'), trigger: 'change' }],
+    expiryDays: [{ required: true, message: t('system.invite.expiryRequired'), trigger: 'change' }],
   }));
 
   function openCreate() {
     createForm.roleId = null;
     createForm.maxUses = 1;
-    createForm.expireTime = null;
+    createForm.expiryDays = 90;
     createVisible.value = true;
     createFormRef.value?.clearValidate();
   }
@@ -86,7 +95,7 @@
       await inviteApi.createInviteCode({
         roleId: createForm.roleId,
         maxUses: createForm.maxUses ?? 0,
-        expireTime: createForm.expireTime || null,
+        expiryDays: createForm.expiryDays,
       });
       ElMessage.success(t('system.invite.created'));
       createVisible.value = false;
@@ -291,14 +300,12 @@
           <el-input-number v-model="createForm.maxUses" :min="0" :step="1" />
           <span class="hint">{{ t('system.invite.maxUsesHint') }}</span>
         </el-form-item>
-        <el-form-item :label="t('system.invite.expireTime')">
-          <el-date-picker
-            v-model="createForm.expireTime"
-            type="datetime"
-            value-format="YYYY-MM-DDTHH:mm:ss"
-            :placeholder="t('system.invite.expireTimePlaceholder')"
-            style="width: 100%"
-          />
+        <el-form-item :label="t('system.invite.expiry')" prop="expiryDays">
+          <el-radio-group v-model="createForm.expiryDays">
+            <el-radio-button v-for="item in expiryOptions" :key="item.value" :value="item.value">
+              {{ item.label }}
+            </el-radio-button>
+          </el-radio-group>
         </el-form-item>
       </el-form>
       <template #footer>

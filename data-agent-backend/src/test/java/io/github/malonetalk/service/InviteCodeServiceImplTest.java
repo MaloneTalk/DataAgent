@@ -75,35 +75,55 @@ class InviteCodeServiceImplTest {
 
     @Test
     void createGeneratesEnabledInviteForLockedRole() {
-        LocalDateTime expiry = LocalDateTime.now().plusDays(1);
         SysRolePo role = role(2, "分析师");
         when(roleMapper.lockById(2)).thenReturn(2);
         when(roleMapper.selectById(2)).thenReturn(role);
         when(inviteMapper.insert(any(SysInviteCodePo.class))).thenReturn(1);
+        LocalDateTime started = LocalDateTime.now();
 
-        InviteCodeBo result = service.create(actor, new InviteCodeCreateDto(2, 5, expiry));
+        InviteCodeBo result = service.create(actor, new InviteCodeCreateDto(2, 5, 30));
 
         ArgumentCaptor<SysInviteCodePo> inserted = ArgumentCaptor.forClass(SysInviteCodePo.class);
         verify(inviteMapper).insert(inserted.capture());
+        LocalDateTime ended = LocalDateTime.now();
         SysInviteCodePo invite = inserted.getValue();
         assertEquals(16, invite.getCode().length());
         assertTrue(invite.getCode().matches("[0-9A-Za-z]{16}"));
         assertEquals(2, invite.getRoleId());
         assertEquals(5, invite.getMaxUses());
         assertEquals(0, invite.getUsedCount());
-        assertEquals(expiry, invite.getExpireTime());
+        assertTrue(invite.getExpireTime().isAfter(started.plusDays(30).minusSeconds(1)));
+        assertTrue(invite.getExpireTime().isBefore(ended.plusDays(30).plusSeconds(1)));
         assertEquals(1, invite.getStatus());
         assertEquals("分析师", result.roleName());
     }
 
     @Test
-    void createRejectsExpiredExpireTimeBeforePersisting() {
-        LocalDateTime expiry = LocalDateTime.now().minusMinutes(1);
-        BusinessException exception =
+    void createWithZeroExpiryDaysPersistsNeverExpiringInvite() {
+        when(roleMapper.lockById(2)).thenReturn(2);
+        when(roleMapper.selectById(2)).thenReturn(role(2, "分析师"));
+        when(inviteMapper.insert(any(SysInviteCodePo.class))).thenReturn(1);
+
+        service.create(actor, new InviteCodeCreateDto(2, 1, 0));
+
+        ArgumentCaptor<SysInviteCodePo> inserted = ArgumentCaptor.forClass(SysInviteCodePo.class);
+        verify(inviteMapper).insert(inserted.capture());
+        assertEquals(null, inserted.getValue().getExpireTime());
+    }
+
+    @Test
+    void createRejectsInvalidExpiryDaysBeforePersisting() {
+        BusinessException negative =
                 assertThrows(
                         BusinessException.class,
-                        () -> service.create(actor, new InviteCodeCreateDto(2, 5, expiry)));
-        assertEquals(ErrorCode.BAD_REQUEST, exception.getErrorCode());
+                        () -> service.create(actor, new InviteCodeCreateDto(2, 5, -1)));
+        BusinessException tooLong =
+                assertThrows(
+                        BusinessException.class,
+                        () -> service.create(actor, new InviteCodeCreateDto(2, 5, 3651)));
+
+        assertEquals(ErrorCode.BAD_REQUEST, negative.getErrorCode());
+        assertEquals(ErrorCode.BAD_REQUEST, tooLong.getErrorCode());
         verifyNoInteractions(inviteMapper, roleMapper);
     }
 

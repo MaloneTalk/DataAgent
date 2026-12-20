@@ -34,7 +34,7 @@ export interface InviteCodeResponse {
 export interface InviteCodeCreateRequest {
   roleId: number;
   maxUses: number;
-  expireTime?: string | null;
+  expiryDays: number;
 }
 
 export interface InviteCodeQueryParams {

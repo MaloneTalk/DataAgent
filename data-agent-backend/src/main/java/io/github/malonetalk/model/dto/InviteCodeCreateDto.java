@@ -17,13 +17,17 @@
  */
 package io.github.malonetalk.model.dto;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
-import java.time.LocalDateTime;
 
-/** 管理员为指定角色创建邀请码；maxUses 为 0 表示不限使用次数，expireTime 为空表示不过期。 */
+/** 管理员为指定角色创建邀请码；maxUses 为 0 表示不限使用次数，expiryDays 为 0 表示不过期。 */
 public record InviteCodeCreateDto(
         @NotNull @Positive(message = "roleId 必须大于 0") Integer roleId,
         @NotNull @PositiveOrZero(message = "maxUses 不能为负") Integer maxUses,
-        LocalDateTime expireTime) {}
+        @NotNull(message = "expiryDays 不能为空")
+                @Min(value = 0, message = "expiryDays 不能为负")
+                @Max(value = 3650, message = "expiryDays 不能超过 3650 天")
+                Integer expiryDays) {}
