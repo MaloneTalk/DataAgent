@@ -297,7 +297,7 @@ public class SysUserServiceImpl implements SysUserService {
     }
 
     private RuntimeException duplicateUsername(String username) {
-        return BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+        return BusinessErrorBuilder.forType(ErrorType.USERNAME_ALREADY_EXISTS)
                 .message("用户名 '" + username + "' 已存在")
                 .toException();
     }

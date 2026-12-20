@@ -164,7 +164,7 @@ class SysUserServiceImplTest {
                                                 "Init@2026",
                                                 null)));
 
-        assertEquals(ErrorCode.DATA_CONFLICT, exception.getErrorCode());
+        assertEquals(ErrorCode.USERNAME_ALREADY_EXISTS, exception.getErrorCode());
         verify(userMapper, never()).insert(anyList());
     }
 
@@ -290,7 +290,7 @@ class SysUserServiceImplTest {
         existing.setUsername("alice");
         when(userMapper.selectOne(any())).thenReturn(existing);
         assertEquals(
-                ErrorCode.DATA_CONFLICT,
+                ErrorCode.USERNAME_ALREADY_EXISTS,
                 assertThrows(
                                 BusinessException.class,
                                 () ->

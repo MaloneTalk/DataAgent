@@ -96,6 +96,9 @@ public final class ErrorMessages {
     public static final String DATA_CONFLICT =
             "The operation conflicts with the current data state.";
 
+    /** 本地账号用户名已被占用。 */
+    public static final String USERNAME_ALREADY_EXISTS = "The username already exists.";
+
     /** 邀请码无效、已禁用、已过期或使用次数已耗尽。 */
     public static final String INVITE_CODE_INVALID =
             "The invite code is invalid, disabled, expired, or exhausted.";
