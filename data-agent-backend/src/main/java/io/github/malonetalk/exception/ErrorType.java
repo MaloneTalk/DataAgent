@@ -162,6 +162,24 @@ public enum ErrorType {
             ErrorMessages.DATA_CONFLICT,
             ErrorHints.REFRESH_OPERATION_STATE),
 
+    USERNAME_ALREADY_EXISTS(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.USERNAME_ALREADY_EXISTS,
+            ErrorMessages.USERNAME_ALREADY_EXISTS,
+            ErrorHints.USERNAME_ALREADY_EXISTS),
+
+    INVITE_CODE_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.INVITE_CODE_INVALID,
+            ErrorMessages.INVITE_CODE_INVALID,
+            ErrorHints.INVITE_CODE_INVALID),
+
+    INVITE_CODE_USAGE_CONFLICT(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.INVITE_CODE_USAGE_CONFLICT,
+            ErrorMessages.INVITE_CODE_USAGE_CONFLICT,
+            ErrorHints.INVITE_CODE_USAGE_CONFLICT),
+
     METRIC_CLARIFICATION_REQUIRED(
             ErrorStatusCodes.CONFLICT,
             ErrorCode.METRIC_CLARIFICATION_REQUIRED,

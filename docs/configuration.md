@@ -189,10 +189,18 @@ export ADMIN_INIT_PASSWORD="你的管理员密码"
 - 后端启动时，`AdminBootstrapRunner` 检查 `sys_user` 表是否为空；若为空，用 `admin.init-password` 创建首个超级管理员（用户名固定为 `admin`，`displayName` 为「超级管理员」，`role_id=0`，`is_super_admin=1`）。
 - 用户密码使用 BCrypt 存储，可在本人设置中修改密码，由有权管理员重置其他用户密码。
 - 登录接口 `POST /api/auth/login` 接受 `{ username, password }`，返回 `{ token, user }`。前端将 token 存入 `localStorage`，后续请求通过 `Authorization: Bearer <token>` 携带。
-- `AuthInterceptor` 负责 `/api/**` 的 JWT 认证、身份建立和清理；登录接口允许匿名访问。
+- `AuthInterceptor` 负责 `/api/**` 的 JWT 认证、身份建立和清理；登录接口与邀请码注册接口 `/api/auth/register` 允许匿名访问。
 - 本人资料、修改本人密码等基础接口使用 `@LoginRequired`；固定功能权限由 `@RequirePermission` 和方法切面校验，未声明策略的接口默认拒绝。表列范围及会话归属仍由业务服务检查。超级管理员由 `is_super_admin=1` 标记。
 - 外部 Agent 使用 PAT 访问 `/agent/**`，所有请求还需通过 `User-Agent` 携带客户端版本；由 `AgentAuthInterceptor` 校验客户端/DSH 版本、令牌及用户状态。Web JWT 与 PAT 的访问范围隔离。PAT 管理接口 `/api/auth/pats` 仍使用 JWT 和 `access:pat:manage` 权限。有效期、CLI 与 REST 调用见 [external-agent.md](external-agent.md)。
 - 「系统管理」中可配置角色功能权限、表白名单与隐藏列黑名单，再为用户分配一个角色。Agent 语义工具、SQL 查询、导出与相关管理操作均执行后端权限校验；权限变更在后续请求和敏感工具调用时重新读取，不写入 JWT。`GET /api/auth/me` 返回当前用户、角色、超级管理员标记与有效权限编码，前端据此控制路由和按钮。完整授权规则见 [permissions.md](permissions.md)。
+
+### 用户管理、批量创建与邀请码注册
+
+- 管理员可在「系统管理 → 用户管理」单个或批量创建 LOCAL 账号。批量创建 `POST /api/sys/user/batch` 支持两种用户名方式：按前缀生成（`usernamePrefix` + 补零序号，1~100 个）或显式账号列表（`username[,displayName]`）；密码方式支持统一指定或前缀加 8 位随机后缀。初始密码只在创建响应中返回一次，不写入日志；服务端使用 BCrypt 保存哈希，并校验用户名唯一、密码长度和 72 字节上限。
+- 用户列表 `GET /api/sys/user` 支持 `status` 筛选；`PUT /api/sys/user/batch-status` 接受 `{ "ids": [...], "status": 0|1 }`，忽略已经处于目标状态的用户并只更新需要变更的账号。批量操作仍检查 `sys:user:set-status`，普通操作者不能修改超级管理员，最多一次处理 100 个用户。
+- 邀请码管理使用独立权限：列表要求 `sys:invite:read`，创建和启停要求 `sys:invite:manage`，创建和启用时还需 `sys:user:assign-role`。邀请码保存在 `sys_invite_code`，`max_uses=0` 表示不限次数；创建接口提交 `expiryDays`（0~3650，0 表示永不过期），由后端计算 `expire_time`；邀请码明文保存供管理员查看和复制注册链接。
+- 公开注册接口 `POST /api/auth/register` 接受 `{ inviteCode, username, password, displayName }`，角色由邀请码决定，不接收客户端角色 ID；成功后创建启用的 LOCAL 账号但不自动登录，用户回到登录页自行验证初始密码。注册在同一事务中锁定并校验角色、使用 `used_count` CAS 占用一次邀请码次数、检查用户名唯一并插入账号，失败整体回滚。邀请码无效返回 `INVITE_CODE_INVALID`，并发占用冲突返回 `INVITE_CODE_USAGE_CONFLICT`，用户名已存在返回 `USERNAME_ALREADY_EXISTS`。
+- 删除角色时若仍被用户引用则始终拒绝；若仅存在启用邀请码，需要管理员确认后调用 `DELETE /api/sys/role/{id}?disableInviteCodes=true`，服务在同一事务内锁定角色、禁用邀请码、清理授权并逻辑删除角色。前端通过 `GET /api/sys/role/{id}/active-invite-count` 获取需要确认的邀请码数量。
 
 ## 8. 安全提示
 

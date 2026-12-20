@@ -120,16 +120,21 @@
   // ── Delete ──
   async function handleDelete(role: RoleResponse) {
     try {
-      await ElMessageBox.confirm(
-        t('system.role.deleteConfirm', { name: role.name }),
-        t('common.tip'),
-        {
-          confirmButtonText: t('common.confirm'),
-          cancelButtonText: t('common.cancel'),
-          type: 'warning',
-        },
-      );
-      await sysRoleApi.deleteRole(role.id);
+      const activeInviteCount = await sysRoleApi.getActiveInviteCount(role.id);
+      const confirmText =
+        activeInviteCount > 0
+          ? t('system.role.deleteWithInvitesConfirm', {
+              name: role.name,
+              count: activeInviteCount,
+            })
+          : t('system.role.deleteConfirm', { name: role.name });
+      await ElMessageBox.confirm(confirmText, t('common.tip'), {
+        confirmButtonText:
+          activeInviteCount > 0 ? t('system.role.deleteDisableInvites') : t('common.confirm'),
+        cancelButtonText: t('common.cancel'),
+        type: 'warning',
+      });
+      await sysRoleApi.deleteRole(role.id, activeInviteCount > 0);
       ElMessage.success(t('system.role.deleted'));
       await reload();
     } catch {

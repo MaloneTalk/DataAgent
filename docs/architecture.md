@@ -162,7 +162,7 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 
 | 接口 | 用途 |
 | --- | --- |
-| `/api/auth/*` | JWT 登录、本人资料及 PAT 管理 |
+| `/api/auth/*` | JWT 登录、公开邀请码注册、本人资料及 PAT 管理 |
 | `/api/agent/session*` | 会话创建、历史、取消与删除 |
 | `/api/model-config*`、`/api/model-endpoint*` | 模型配置、接入点和可用模型查询 |
 | `/api/version` | 后端运行版本 |
@@ -170,7 +170,7 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 | `/api/agent/evidence` | 数据证据 |
 | `/api/datasource*` | 数据源、连接检查与对象查看 |
 | `/api/results/{resultId}/download` | 带 session 的结果附件下载 |
-| `/api/sys/*` | 用户、角色和功能权限 |
+| `/api/sys/*` | 用户、角色、邀请码和功能权限 |
 | `/agent/tools`、`/agent/tools/{name}`、`/agent/health` | PAT + `User-Agent` 客户端版本外部工具入口（指标确认通过 `confirm_metric_choice` 工具提供） |
 | `/agent/results/{resultId}/export` | PAT + `User-Agent` 客户端版本导出已有未截断快照 CSV |
 | `/agent/public/**` | 公开客户端指南片段、按 `User-Agent` 返回的最低版本与能力列表 |

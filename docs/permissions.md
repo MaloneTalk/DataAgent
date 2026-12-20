@@ -28,6 +28,9 @@
 | 查看数据证据 | `asset:evidence:read`；普通用户只看本人会话，超级管理员可看全部 |
 | 创建导出 | `asset:export:create`、`analysis:sql:execute`，以及输入快照的访问权限 |
 | 查看导出列表 / 下载附件 | 分别要求 `asset:export:read` / `asset:export:download`；快照下载还会重验来源数据权限 |
+| 管理邀请码 | 查看要求 `sys:invite:read`；创建、启用和禁用要求 `sys:invite:manage`，创建和启用时另需 `sys:user:assign-role` |
+| 批量创建用户 | 复用 `sys:user:create`；分配非空角色时另需 `sys:user:assign-role` |
+| 批量启停用户 | 复用 `sys:user:set-status` |
 
 `analysis:session:read` 可独立打开聊天页查看历史；发送消息和新建会话需要 `analysis:chat:use`。聊天页顶部可选择可访问的数据源，未选择时使用默认范围，见[会话协议](architecture.md#会话与数据源协议)。
 
@@ -52,6 +55,7 @@
 | 导出 | `asset:export:create`、`asset:export:read`、`asset:export:download`、`asset:export:delete` |
 | 数据证据 | `asset:evidence:read` |
 | 用户 | `sys:user:read`、`sys:user:create`、`sys:user:update`、`sys:user:set-status`、`sys:user:reset-password`、`sys:user:assign-role` |
+| 邀请码 | `sys:invite:read`、`sys:invite:manage` |
 | 角色 | `sys:role:read`、`sys:role:create`、`sys:role:update`、`sys:role:delete`、`sys:role:grant` |
 | MCP 配置 | `sys:mcp:read`、`sys:mcp:update`、`sys:mcp:set-status` |
 | 模型配置 | `sys:model:read`、`sys:model:update`、`sys:model:set-status` |
@@ -134,11 +138,19 @@ SQL 执行由 `SqlExecutionService` 编排：
 | `GET /api/sys/permissions` | 权限目录 |
 | `GET /api/sys/permission-presets` | 常用功能权限预设组合 |
 | `POST /api/sys/role/{id}/copy` | 复制已有角色的功能权限与数据范围，创建新角色 |
+| `GET /api/sys/role/{id}/active-invite-count` | 删除角色前统计启用中的邀请码数量 |
+| `DELETE /api/sys/role/{id}?disableInviteCodes=false` | 删除角色；存在启用邀请码时默认冲突，确认后传 `true` 一并禁用 |
 | `GET /api/auth/me` | 当前用户、角色及有效权限 |
+| `POST /api/auth/register` | 公开邀请码注册；消耗邀请码并创建指定角色账号，不签发 token |
 | `GET /api/sys/role/{id}/capabilities` | 角色功能权限 |
 | `PUT /api/sys/role/{id}/capabilities` | 全量替换功能权限，提交 `{ "codes": [] }` |
 | `PUT /api/sys/role/{id}/data-scope` | 原子替换指定数据源的表白名单与隐藏列 |
 | `PUT /api/sys/user/{id}/role` | 分配角色；`{ "roleId": 0 }` 取消分配 |
+| `POST /api/sys/user/batch` | 批量创建账号，返回一次性初始密码 |
+| `PUT /api/sys/user/batch-status` | 批量启停账号，忽略已达到目标状态的用户 |
+| `GET /api/sys/invite-code` | 邀请码分页列表，支持角色和启停状态筛选 |
+| `POST /api/sys/invite-code` | 为角色创建邀请码，提交 `expiryDays`（0 永不过期）和 `maxUses`（0 不限次数） |
+| `PUT /api/sys/invite-code/{id}/status` | 启用或禁用邀请码 |
 | `GET /api/datasource/options` | 按当前授权返回数据源摘要，不含凭据 |
 
 数据范围写入示例：
@@ -153,6 +165,6 @@ SQL 执行由 `SqlExecutionService` 编排：
 
 每张授权表都必须有隐藏列条目，无隐藏列时提交空数组；空表列表和空对象表示撤销该数据源的表列权限。前端只有完整加载当前角色、数据源和已有授权后才允许保存，加载失败不能当作空授权提交。
 
-授权写入由 Service 事务协调。角色删除和角色分配锁定同一角色记录，避免留下指向已删除角色的用户；被用户引用的角色不能删除。
+授权写入由 Service 事务协调。角色删除和角色分配锁定同一角色记录，避免留下指向已删除角色的用户；被用户引用的角色不能删除。角色仍存在启用中的邀请码时删除默认返回冲突，管理员确认后传 `disableInviteCodes=true`，服务在同一事务内禁用邀请码、清理授权并删除角色。邀请码注册在事务中用 `used_count` CAS 占用次数；邀请码无效、并发注册冲突和用户名重复分别返回 `INVITE_CODE_INVALID`、`INVITE_CODE_USAGE_CONFLICT`、`USERNAME_ALREADY_EXISTS` 等独立业务错误码。
 
 角色授权、用户角色分配及 PAT 操作用 `@OperationLog` 记录操作者、目标和完成摘要，不记录完整请求或令牌。日志不落业务数据库，也不保存完整权限变更快照，详见[日志说明](observability.md)。

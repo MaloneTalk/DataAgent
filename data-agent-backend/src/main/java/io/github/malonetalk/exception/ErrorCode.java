@@ -88,6 +88,15 @@ public enum ErrorCode {
     /** 当前数据状态与请求操作冲突。 */
     DATA_CONFLICT,
 
+    /** 本地账号用户名已被占用。 */
+    USERNAME_ALREADY_EXISTS,
+
+    /** 邀请码无效、已禁用、已过期或使用次数已耗尽。 */
+    INVITE_CODE_INVALID,
+
+    /** 邀请码使用次数在并发注册中被其他请求占用。 */
+    INVITE_CODE_USAGE_CONFLICT,
+
     /** 指标存在歧义，需用户确认选择后再操作数据。 */
     METRIC_CLARIFICATION_REQUIRED,
 

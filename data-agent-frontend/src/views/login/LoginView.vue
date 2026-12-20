@@ -18,18 +18,22 @@
 
 <script setup lang="ts">
   import { computed, reactive, ref } from 'vue';
-  import { useRouter } from 'vue-router';
+  import { useRoute, useRouter } from 'vue-router';
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
   import { useUserStore } from '@/stores/user';
   import { useI18n } from 'vue-i18n';
 
+  const route = useRoute();
   const router = useRouter();
   const userStore = useUserStore();
   const { t } = useI18n();
 
   const formRef = ref<FormInstance>();
   const loading = ref(false);
-  const form = reactive({ username: '', password: '' });
+  const form = reactive({
+    username: typeof route.query.username === 'string' ? route.query.username : '',
+    password: '',
+  });
 
   const rules = computed<FormRules<typeof form>>(() => ({
     username: [{ required: true, message: t('layout.login.usernameRequired'), trigger: 'blur' }],
@@ -88,6 +92,11 @@
           {{ loading ? t('layout.login.submitting') : t('layout.login.submit') }}
         </el-button>
       </el-form>
+      <div class="login-link">
+        <el-button link type="primary" @click="router.push('/register')">
+          {{ t('layout.login.registerLink') }}
+        </el-button>
+      </div>
     </div>
   </div>
 </template>
@@ -128,5 +137,11 @@
   .login-submit {
     width: 100%;
     margin-top: 8px;
+  }
+
+  .login-link {
+    display: flex;
+    justify-content: center;
+    margin-top: 12px;
   }
 </style>

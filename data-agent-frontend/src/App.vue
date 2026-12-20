@@ -27,7 +27,7 @@
   const route = useRoute();
   const localeStore = useLocaleStore();
   const { t, locale } = useI18n();
-  const isLoginPage = computed(() => route.path === '/login');
+  const isGuestPage = computed(() => route.path === '/login' || route.path === '/register');
   const elementLocale = computed(() => getElementLocale(localeStore.locale));
 
   watch(
@@ -41,7 +41,7 @@
 
 <template>
   <el-config-provider :locale="elementLocale">
-    <div v-if="isLoginPage" class="login-container">
+    <div v-if="isGuestPage" class="login-container">
       <AppHeader :show-account="false" />
       <div class="login-main">
         <RouterView />

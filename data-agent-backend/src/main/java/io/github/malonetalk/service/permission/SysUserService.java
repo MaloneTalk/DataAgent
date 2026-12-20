@@ -18,11 +18,14 @@
 package io.github.malonetalk.service.permission;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import io.github.malonetalk.model.bo.BatchCreatedUserBo;
 import io.github.malonetalk.model.bo.SysUserBo;
 import io.github.malonetalk.model.bo.UserContextBo;
-import io.github.malonetalk.model.dto.BaseBatchQueryDto;
+import io.github.malonetalk.model.dto.BatchCreateUserDto;
 import io.github.malonetalk.model.dto.UserCreateDto;
+import io.github.malonetalk.model.dto.UserPageQuery;
 import io.github.malonetalk.model.dto.UserUpdateDto;
+import java.util.List;
 
 /** 用户业务契约；实现与事务边界位于 impl 包。 */
 public interface SysUserService {
@@ -33,11 +36,18 @@ public interface SysUserService {
     /** 按用户名读取 LOCAL 身份源账号，供本地登录校验使用；不存在时返回 null，不在此处校验密码或启停状态。 */
     SysUserBo findByUsername(String username);
 
-    /** 按用户 ID 排序分页读取用户业务信息；未指定页码和大小时使用第 1 页、每页 20 条，入口负责用户管理读取权限。 */
-    IPage<SysUserBo> page(BaseBatchQueryDto dto);
+    /** 按用户 ID 排序分页读取用户业务信息，可选按启停状态筛选；未指定页码和大小时使用第 1 页、每页 20 条，入口负责用户管理读取权限。 */
+    IPage<SysUserBo> page(UserPageQuery query);
 
     /** 校验本地用户名唯一并保存密码哈希，创建启用账号；分配非零角色时要求 actor 具有角色分配权限且角色存在。 */
     SysUserBo create(UserContextBo actor, UserCreateDto dto);
+
+    /** 按用户名和密码策略批量创建指定角色的启用本地账号，返回一次性明文初始密码；复用创建权限并在分配角色时校验角色分配权限。 */
+    List<BatchCreatedUserBo> batchCreate(UserContextBo actor, BatchCreateUserDto dto);
+
+    /** 为已通过邀请码校验并锁定角色的公开注册流程创建启用本地账号，不校验操作者权限，但要求用户名唯一且角色存在。 */
+    SysUserBo createRegisteredUser(
+            Integer roleId, String username, String password, String displayName);
 
     /** 更新指定用户的显示名称并返回用户信息；普通操作者不能修改超级管理员，账号和密码不由此方法变更。 */
     SysUserBo update(UserContextBo actor, Integer id, UserUpdateDto dto);
@@ -53,4 +63,7 @@ public interface SysUserService {
 
     /** 将指定用户的状态更新为入口已校验的启停值；普通操作者不能修改超级管理员，入口负责用户状态管理权限。 */
     void updateStatus(UserContextBo actor, Integer id, Integer status);
+
+    /** 批量更新用户启停状态并忽略已达到目标状态的用户，返回实际更新数量；用户不存在或普通操作者修改超级管理员时拒绝。 */
+    int batchUpdateStatus(UserContextBo actor, List<Integer> ids, Integer status);
 }

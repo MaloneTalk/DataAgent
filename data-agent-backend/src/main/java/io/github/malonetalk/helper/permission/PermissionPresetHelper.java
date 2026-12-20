@@ -95,7 +95,7 @@ public final class PermissionPresetHelper {
                     new PermissionPresetBo(
                             "user-role-admin",
                             "用户角色管理员",
-                            "维护用户、角色及其分配关系，不包含授权与超级管理员管理",
+                            "维护用户、角色、邀请码及其分配关系，不包含授权与超级管理员管理",
                             codes(
                                     PermissionEnum.SYS_USER_READ,
                                     PermissionEnum.SYS_USER_CREATE,
@@ -103,6 +103,8 @@ public final class PermissionPresetHelper {
                                     PermissionEnum.SYS_USER_SET_STATUS,
                                     PermissionEnum.SYS_USER_RESET_PASSWORD,
                                     PermissionEnum.SYS_USER_ASSIGN_ROLE,
+                                    PermissionEnum.SYS_INVITE_READ,
+                                    PermissionEnum.SYS_INVITE_MANAGE,
                                     PermissionEnum.SYS_ROLE_READ,
                                     PermissionEnum.SYS_ROLE_CREATE,
                                     PermissionEnum.SYS_ROLE_UPDATE,

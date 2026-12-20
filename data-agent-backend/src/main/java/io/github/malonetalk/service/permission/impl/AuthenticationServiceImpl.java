@@ -19,25 +19,32 @@ package io.github.malonetalk.service.permission.impl;
 
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.model.bo.InviteCodeBo;
 import io.github.malonetalk.model.bo.LoginBo;
 import io.github.malonetalk.model.bo.SysUserBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.bo.UserInfoBo;
 import io.github.malonetalk.model.converter.UserConverter;
+import io.github.malonetalk.model.dto.RegisterDto;
 import io.github.malonetalk.service.permission.AuthenticationService;
+import io.github.malonetalk.service.permission.InviteCodeService;
 import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.permission.SysUserService;
 import io.github.malonetalk.utils.JwtUtils;
 import io.github.malonetalk.utils.PasswordUtils;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /** 验证本地账号凭据并签发登录结果；HTTP 响应模型由入口转换。 */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AuthenticationServiceImpl implements AuthenticationService {
     private final SysUserService users;
+    private final InviteCodeService inviteCodes;
     private final PermissionService permissions;
     private final JwtUtils jwtUtil;
     private final UserConverter converter;
@@ -67,6 +74,22 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         }
         return new LoginBo(
                 jwtUtil.generate(user.getId()), userInfo(converter.toContextBoFromBo(user)));
+    }
+
+    /** 消费邀请码并创建本地账号；用户名冲突等异常会使邀请码次数更新一并回滚。 */
+    @Transactional
+    @Override
+    public SysUserBo register(RegisterDto dto) {
+        InviteCodeBo invite = inviteCodes.consumeByCode(dto.inviteCode());
+        SysUserBo user =
+                users.createRegisteredUser(
+                        invite.roleId(), dto.username(), dto.password(), dto.displayName());
+        log.info(
+                "User registered by invite: userId={}, inviteId={}, roleId={}",
+                user.getId(),
+                invite.id(),
+                invite.roleId());
+        return user;
     }
 
     /** 读取当前有效权限，不将角色授权快照写入长期有效的 token。 */

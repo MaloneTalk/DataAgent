@@ -1472,3 +1472,22 @@ SET @migration_sql = IF(
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
+
+-- 注册邀请码：按角色限制使用次数和有效期，code 明文保存供管理员查看。
+CREATE TABLE IF NOT EXISTS `sys_invite_code` (
+    `id`          INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `code`        VARCHAR(64) NOT NULL COMMENT '邀请码明文',
+    `role_id`     INT NOT NULL COMMENT '关联角色ID',
+    `max_uses`    INT NOT NULL DEFAULT 1 COMMENT '最大使用次数，0=不限',
+    `used_count`  INT NOT NULL DEFAULT 0 COMMENT '已使用次数',
+    `expire_time` DATETIME NULL COMMENT '过期时间，NULL=不过期',
+    `status`      TINYINT NOT NULL DEFAULT 1 COMMENT '状态：1=启用，0=禁用',
+    `creator_id`  BIGINT DEFAULT NULL COMMENT '创建人ID',
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updater_id`  BIGINT DEFAULT NULL COMMENT '修改人ID',
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `is_deleted`  TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除标记:0-未删除,1-已删除',
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_invite_code` (`code`),
+    KEY `idx_invite_role_status` (`role_id`, `status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='注册邀请码';

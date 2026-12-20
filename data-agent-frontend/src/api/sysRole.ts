@@ -71,8 +71,16 @@ export function updateRole(id: number, payload: RoleRequest) {
     .then(res => res.data.data);
 }
 
-export function deleteRole(id: number) {
-  return request.delete<ApiResponse<boolean>>(`/sys/role/${id}`).then(res => res.data.data);
+export function deleteRole(id: number, disableInviteCodes = false) {
+  return request
+    .delete<ApiResponse<boolean>>(`/sys/role/${id}`, { params: { disableInviteCodes } })
+    .then(res => res.data.data);
+}
+
+export function getActiveInviteCount(roleId: number) {
+  return request
+    .get<ApiResponse<number>>(`/sys/role/${roleId}/active-invite-count`)
+    .then(res => res.data.data);
 }
 
 export function getPermissions(roleId: number) {

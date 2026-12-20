@@ -23,13 +23,18 @@ import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.converter.BatchQueryConverter;
 import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.dto.AssignRoleDto;
-import io.github.malonetalk.model.dto.BaseBatchQueryDto;
+import io.github.malonetalk.model.dto.BatchCreateUserDto;
+import io.github.malonetalk.model.dto.BatchUpdateUserStatusDto;
 import io.github.malonetalk.model.dto.ResetPasswordDto;
 import io.github.malonetalk.model.dto.UserCreateDto;
+import io.github.malonetalk.model.dto.UserPageQuery;
 import io.github.malonetalk.model.dto.UserUpdateDto;
 import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.vo.BatchCreatedUserVo;
 import io.github.malonetalk.model.vo.BatchQueryVo;
 import io.github.malonetalk.model.vo.BooleanVo;
+import io.github.malonetalk.model.vo.ListVo;
+import io.github.malonetalk.model.vo.ScalarVo;
 import io.github.malonetalk.model.vo.UserVo;
 import io.github.malonetalk.service.permission.SysUserService;
 import jakarta.validation.Valid;
@@ -63,8 +68,8 @@ public class SysUserController {
 
     @GetMapping
     @RequirePermission(PermissionEnum.SYS_USER_READ)
-    public BatchQueryVo<UserVo> list(@Valid BaseBatchQueryDto dto) {
-        IPage<UserVo> page = sysUserService.page(dto).convert(userConverter::toVo);
+    public BatchQueryVo<UserVo> list(@Valid UserPageQuery query) {
+        IPage<UserVo> page = sysUserService.page(query).convert(userConverter::toVo);
         return BatchQueryConverter.toVo(page);
     }
 
@@ -72,6 +77,16 @@ public class SysUserController {
     @RequirePermission(PermissionEnum.SYS_USER_CREATE)
     public UserVo create(@Valid @RequestBody UserCreateDto dto) {
         return userConverter.toVo(sysUserService.create(holder.checkAndGet(), dto));
+    }
+
+    /** 批量创建指定角色的本地账号，响应中的初始密码仅返回一次。 */
+    @PostMapping("/batch")
+    @RequirePermission(PermissionEnum.SYS_USER_CREATE)
+    public ListVo<BatchCreatedUserVo> batchCreate(@Valid @RequestBody BatchCreateUserDto dto) {
+        return new ListVo<>(
+                sysUserService.batchCreate(holder.checkAndGet(), dto).stream()
+                        .map(userConverter::toBatchCreatedUserVo)
+                        .toList());
     }
 
     @PutMapping("/{id}")
@@ -96,6 +111,14 @@ public class SysUserController {
             @PathVariable Integer id, @RequestParam @Min(0) @Max(1) Integer status) {
         sysUserService.updateStatus(holder.checkAndGet(), id, status);
         return BooleanVo.TRUE;
+    }
+
+    /** 批量启用或禁用用户，已达到目标状态的用户会被忽略，返回实际更新数量。 */
+    @PutMapping("/batch-status")
+    @RequirePermission(PermissionEnum.SYS_USER_SET_STATUS)
+    public ScalarVo<Integer> batchUpdateStatus(@Valid @RequestBody BatchUpdateUserStatusDto dto) {
+        return new ScalarVo<>(
+                sysUserService.batchUpdateStatus(holder.checkAndGet(), dto.ids(), dto.status()));
     }
 
     @RequirePermission(PermissionEnum.SYS_USER_ASSIGN_ROLE)

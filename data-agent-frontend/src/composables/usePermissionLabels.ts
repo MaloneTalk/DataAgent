@@ -34,6 +34,7 @@ const PERMISSION_MODULE_PREFIXES: Array<[string, string]> = [
   ['asset:export', 'tableExport'],
   ['asset:evidence', 'evidence'],
   ['sys:user', 'user'],
+  ['sys:invite', 'user'],
   ['sys:role', 'role'],
   ['sys:mcp', 'mcp'],
   ['sys:model', 'model'],

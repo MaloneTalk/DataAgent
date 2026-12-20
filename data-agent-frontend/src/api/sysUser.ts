@@ -41,11 +41,38 @@ export interface UserUpdateRequest {
   displayName: string;
 }
 
-/** 对应后端 BaseBatchQueryDto。 */
+export type BatchUsernameMode = 'GENERATED' | 'LIST';
+export type BatchPasswordMode = 'UNIFORM' | 'PREFIX';
+
+export interface BatchCreateAccount {
+  username: string;
+  displayName?: string;
+}
+
+export interface BatchCreateUserRequest {
+  roleId: number;
+  usernameMode: BatchUsernameMode;
+  usernamePrefix?: string;
+  count?: number;
+  displayNamePrefix?: string;
+  accounts?: BatchCreateAccount[];
+  passwordMode: BatchPasswordMode;
+  password?: string;
+  passwordPrefix?: string;
+}
+
+export interface BatchCreatedUserResponse {
+  username: string;
+  displayName: string;
+  initialPassword: string;
+}
+
+/** 对应用户列表分页查询参数。 */
 export interface UserQueryParams {
   page?: number;
   pageSize?: number;
   sortOrder?: 'asc' | 'desc';
+  status?: number;
 }
 
 export function listUsers(params?: UserQueryParams) {
@@ -56,6 +83,12 @@ export function listUsers(params?: UserQueryParams) {
 
 export function createUser(payload: UserCreateRequest) {
   return request.post<ApiResponse<UserResponse>>('/sys/user', payload).then(res => res.data.data);
+}
+
+export function batchCreateUsers(payload: BatchCreateUserRequest) {
+  return request
+    .post<ApiResponse<BatchCreatedUserResponse[]>>('/sys/user/batch', payload)
+    .then(res => res.data.data);
 }
 
 export function updateUser(id: number, payload: UserUpdateRequest) {
@@ -75,6 +108,12 @@ export function updateStatus(id: number, status: number) {
     .put<ApiResponse<BooleanVo>>(`/sys/user/${id}/status`, null, {
       params: { status },
     })
+    .then(res => res.data.data);
+}
+
+export function batchUpdateStatus(ids: number[], status: number) {
+  return request
+    .put<ApiResponse<number>>('/sys/user/batch-status', { ids, status })
     .then(res => res.data.data);
 }
 
