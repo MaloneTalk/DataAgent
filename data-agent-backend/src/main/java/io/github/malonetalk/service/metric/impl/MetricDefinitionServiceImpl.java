@@ -124,7 +124,7 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
                 Optional.ofNullable(metrics.selectById(metricId))
                         .orElseThrow(
                                 () ->
-                                        BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                                        BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
                                                 .message("指标不存在: " + metricId)
                                                 .toException());
         var snapshot = snapshot(metric.getDatasourceId(), Optional.empty());
@@ -214,7 +214,7 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
         if (!references(metrics.selectByDatasource(metric.getDatasourceId()))
                 .getOrDefault(metric.getMetricKey(), Set.of())
                 .isEmpty()) {
-            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+            throw BusinessErrorBuilder.forType(ErrorType.METRIC_DEFINITION_REFERENCED)
                     .message("该定义仍被指标引用，请先解除依赖后再删除")
                     .toException();
         }
@@ -258,7 +258,7 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
                 !pending.isEmpty() && depth < MetricDefinitionResolver.MAX_DEPTH;
                 depth++) {
             if (seen.size() + pending.size() > roots.size() * MetricDefinitionResolver.MAX_METRICS)
-                throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                throw BusinessErrorBuilder.forType(ErrorType.METRIC_DEPENDENCY_LIMIT_EXCEEDED)
                         .message("指标依赖超过允许的节点数")
                         .toException();
             var batch =

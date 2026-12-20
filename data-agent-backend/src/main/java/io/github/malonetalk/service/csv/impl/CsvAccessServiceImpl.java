@@ -99,28 +99,41 @@ public class CsvAccessServiceImpl implements CsvAccessService {
 
     @Override
     public void requireReady(DatasourcePo datasource, String table) {
-        if (!isReady(datasource, table))
-            throw BusinessErrorBuilder.forType(ErrorType.CSV_TABLE_NOT_READY)
-                    .message("CSV 表尚未就绪或不属于当前数据源。")
+        if (isReady(datasource, table)) return;
+        boolean belongsToAnotherDatasource =
+                imports.selectCount(
+                                Wrappers.<CsvImportPo>lambdaQuery()
+                                        .eq(CsvImportPo::getPhysicalTableName, table)
+                                        .ne(CsvImportPo::getDatasourceId, datasource.getId()))
+                        > 0;
+        if (belongsToAnotherDatasource)
+            throw BusinessErrorBuilder.forType(ErrorType.CSV_TABLE_DATASOURCE_MISMATCH)
+                    .message("CSV 表不属于当前数据源。")
                     .toException();
+        throw BusinessErrorBuilder.forType(ErrorType.CSV_TABLE_NOT_READY)
+                .message("CSV 表尚未就绪。")
+                .toException();
     }
 
     @Override
     public void requireImportTable(DatasourcePo datasource, CsvImportPo task) {
-        if (!managed(datasource)
-                || !datasource.getId().equals(task.getDatasourceId())
-                || task.getStatus() != SYNCING
-                || imports.selectCount(
-                                Wrappers.<CsvImportPo>lambdaQuery()
-                                        .eq(CsvImportPo::getId, task.getId())
-                                        .eq(CsvImportPo::getAttemptId, task.getAttemptId())
-                                        .eq(CsvImportPo::getStatus, task.getStatus())
-                                        .eq(
-                                                CsvImportPo::getPhysicalTableName,
-                                                task.getPhysicalTableName()))
-                        != 1)
+        if (!managed(datasource) || !datasource.getId().equals(task.getDatasourceId()))
+            throw BusinessErrorBuilder.forType(ErrorType.CSV_TASK_DATASOURCE_MISMATCH)
+                    .message("CSV 任务不属于当前数据源。")
+                    .toException();
+        if (task.getStatus() != SYNCING)
+            throw BusinessErrorBuilder.forType(ErrorType.CSV_TASK_OPERATION_NOT_ALLOWED)
+                    .message("当前 CSV 任务状态不能同步。")
+                    .toException();
+        if (imports.selectCount(
+                        Wrappers.<CsvImportPo>lambdaQuery()
+                                .eq(CsvImportPo::getId, task.getId())
+                                .eq(CsvImportPo::getAttemptId, task.getAttemptId())
+                                .eq(CsvImportPo::getStatus, task.getStatus())
+                                .eq(CsvImportPo::getPhysicalTableName, task.getPhysicalTableName()))
+                != 1)
             throw BusinessErrorBuilder.forType(ErrorType.CSV_TASK_STATE_CONFLICT)
-                    .message("CSV 任务不能同步。")
+                    .message("任务状态已变化，请刷新后重试。")
                     .toException();
     }
 }

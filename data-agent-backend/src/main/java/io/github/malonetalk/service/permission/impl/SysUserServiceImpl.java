@@ -187,7 +187,7 @@ public class SysUserServiceImpl implements SysUserService {
         SysUserPo user = requireUser(userId);
         if (user.getPasswordHash() == null
                 || !PasswordUtils.verify(oldPassword, user.getPasswordHash())) {
-            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+            throw BusinessErrorBuilder.forType(ErrorType.INVALID_OLD_PASSWORD)
                     .message("旧密码不正确")
                     .toException();
         }
@@ -199,7 +199,7 @@ public class SysUserServiceImpl implements SysUserService {
         SysUserPo user = requireUser(id);
         protectAdmin(actor, user);
         if (user.getPasswordHash() == null) {
-            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+            throw BusinessErrorBuilder.forType(ErrorType.PASSWORD_RESET_UNSUPPORTED)
                     .message("外部身份源用户无法重置密码")
                     .toException();
         }

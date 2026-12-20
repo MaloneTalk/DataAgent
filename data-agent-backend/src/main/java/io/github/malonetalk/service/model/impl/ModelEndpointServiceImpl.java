@@ -70,7 +70,7 @@ public class ModelEndpointServiceImpl implements ModelEndpointService {
     public ModelEndpointPo requireEnabled(Integer id) {
         ModelEndpointPo endpoint = requireById(id);
         if (!Status.ACTIVE.getCode().equals(endpoint.getStatus())) {
-            throw BusinessErrorBuilder.forType(ErrorType.MODEL_NOT_CONFIGURED)
+            throw BusinessErrorBuilder.forType(ErrorType.MODEL_ENDPOINT_DISABLED)
                     .message("Model endpoint is disabled: " + id)
                     .toException();
         }
@@ -138,7 +138,7 @@ public class ModelEndpointServiceImpl implements ModelEndpointService {
         boolean supported =
                 modelFactory.providers().stream().anyMatch(p -> p.provider().equals(provider));
         if (!supported) {
-            throw BusinessErrorBuilder.forType(ErrorType.MODEL_PROVIDER_UNAVAILABLE)
+            throw BusinessErrorBuilder.forType(ErrorType.UNSUPPORTED_MODEL_PROVIDER)
                     .message("Unsupported model provider: " + provider)
                     .toException();
         }

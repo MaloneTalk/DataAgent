@@ -109,7 +109,7 @@ public class RolePermissionServiceImpl implements RolePermissionService {
                                                             .message("Unknown permission: " + code)
                                                             .toException());
                     if (permission.isSuperAdminOnly())
-                        throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                        throw BusinessErrorBuilder.forType(ErrorType.FORBIDDEN)
                                 .message("Permission is super-admin only: " + code)
                                 .toException();
                 });
@@ -192,7 +192,7 @@ public class RolePermissionServiceImpl implements RolePermissionService {
                         .stream()
                         .anyMatch(table -> table.getTableName().equals(request.tableName()));
         if (!granted) {
-            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+            throw BusinessErrorBuilder.forType(ErrorType.FORBIDDEN)
                     .message("Table is not granted.")
                     .toException();
         }

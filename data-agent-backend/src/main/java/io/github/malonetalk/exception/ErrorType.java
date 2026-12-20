@@ -132,6 +132,18 @@ public enum ErrorType {
             ErrorMessages.TABLE_HIDDEN,
             ErrorHints.REQUEST_AUTHORIZED_ACCESS),
 
+    TABLE_NOT_SYNCHRONIZED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.TABLE_NOT_SYNCHRONIZED,
+            ErrorMessages.TABLE_NOT_SYNCHRONIZED,
+            ErrorHints.TABLE_NOT_SYNCHRONIZED),
+
+    COLUMN_NOT_SYNCHRONIZED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.COLUMN_NOT_SYNCHRONIZED,
+            ErrorMessages.COLUMN_NOT_SYNCHRONIZED,
+            ErrorHints.COLUMN_NOT_SYNCHRONIZED),
+
     NO_ACTIVE_DATASOURCE(
             ErrorStatusCodes.NOT_FOUND,
             ErrorCode.NO_ACTIVE_DATASOURCE,
@@ -143,6 +155,12 @@ public enum ErrorType {
             ErrorCode.UNSUPPORTED_DATASOURCE_TYPE,
             ErrorMessages.UNSUPPORTED_DATASOURCE_TYPE,
             ErrorHints.USE_SUPPORTED_DATASOURCE),
+
+    DATASOURCE_CONNECTION_FAILED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.DATASOURCE_CONNECTION_FAILED,
+            ErrorMessages.DATASOURCE_CONNECTION_FAILED,
+            ErrorHints.DATASOURCE_CONNECTION_FAILED),
 
     JDBC_DRIVER_NOT_FOUND(
             ErrorStatusCodes.BAD_REQUEST,
@@ -167,6 +185,24 @@ public enum ErrorType {
             ErrorCode.METRIC_KEY_DUPLICATE,
             ErrorMessages.METRIC_KEY_DUPLICATE,
             ErrorHints.METRIC_KEY_DUPLICATE),
+
+    METRIC_RESOLUTION_STALE(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.METRIC_RESOLUTION_STALE,
+            ErrorMessages.METRIC_RESOLUTION_STALE,
+            ErrorHints.METRIC_RESOLUTION_STALE),
+
+    METRIC_DEFINITION_REFERENCED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.METRIC_DEFINITION_REFERENCED,
+            ErrorMessages.METRIC_DEFINITION_REFERENCED,
+            ErrorHints.METRIC_DEFINITION_REFERENCED),
+
+    METRIC_DEPENDENCY_LIMIT_EXCEEDED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.METRIC_DEPENDENCY_LIMIT_EXCEEDED,
+            ErrorMessages.METRIC_DEPENDENCY_LIMIT_EXCEEDED,
+            ErrorHints.METRIC_DEPENDENCY_LIMIT_EXCEEDED),
 
     MCP_SERVER_NAME_ALREADY_EXISTS(
             ErrorStatusCodes.CONFLICT,
@@ -252,6 +288,18 @@ public enum ErrorType {
             ErrorMessages.USERNAME_ALREADY_EXISTS,
             ErrorHints.USERNAME_ALREADY_EXISTS),
 
+    INVALID_OLD_PASSWORD(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.INVALID_OLD_PASSWORD,
+            ErrorMessages.INVALID_OLD_PASSWORD,
+            ErrorHints.INVALID_OLD_PASSWORD),
+
+    PASSWORD_RESET_UNSUPPORTED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.PASSWORD_RESET_UNSUPPORTED,
+            ErrorMessages.PASSWORD_RESET_UNSUPPORTED,
+            ErrorHints.PASSWORD_RESET_UNSUPPORTED),
+
     INVITE_CODE_INVALID(
             ErrorStatusCodes.BAD_REQUEST,
             ErrorCode.INVITE_CODE_INVALID,
@@ -275,6 +323,12 @@ public enum ErrorType {
             ErrorCode.BOUND_DATASOURCE_UNAVAILABLE,
             ErrorMessages.BOUND_DATASOURCE_UNAVAILABLE,
             ErrorHints.SELECT_AVAILABLE_DATASOURCE),
+
+    BOUND_MODEL_UNAVAILABLE(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.BOUND_MODEL_UNAVAILABLE,
+            ErrorMessages.BOUND_MODEL_UNAVAILABLE,
+            ErrorHints.BOUND_MODEL_UNAVAILABLE),
 
     METHOD_NOT_ALLOWED(
             ErrorStatusCodes.METHOD_NOT_ALLOWED,
@@ -312,6 +366,12 @@ public enum ErrorType {
             ErrorMessages.CSV_DATASOURCE_DISABLED,
             ErrorHints.ENABLE_CSV_DATASOURCE),
 
+    CSV_DATASOURCE_MANAGED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.CSV_DATASOURCE_MANAGED,
+            ErrorMessages.CSV_DATASOURCE_MANAGED,
+            ErrorHints.CSV_DATASOURCE_MANAGED),
+
     CSV_FILE_INVALID(
             ErrorStatusCodes.BAD_REQUEST,
             ErrorCode.CSV_FILE_INVALID,
@@ -336,11 +396,29 @@ public enum ErrorType {
             ErrorMessages.CSV_TASK_STATE_CONFLICT,
             ErrorHints.REFRESH_OPERATION_STATE),
 
+    CSV_TASK_OPERATION_NOT_ALLOWED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.CSV_TASK_OPERATION_NOT_ALLOWED,
+            ErrorMessages.CSV_TASK_OPERATION_NOT_ALLOWED,
+            ErrorHints.CSV_TASK_OPERATION_NOT_ALLOWED),
+
+    CSV_TASK_DATASOURCE_MISMATCH(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.CSV_TASK_DATASOURCE_MISMATCH,
+            ErrorMessages.CSV_TASK_DATASOURCE_MISMATCH,
+            ErrorHints.CSV_TASK_DATASOURCE_MISMATCH),
+
     CSV_TABLE_NOT_READY(
             ErrorStatusCodes.FORBIDDEN,
             ErrorCode.CSV_TABLE_NOT_READY,
             ErrorMessages.CSV_TABLE_NOT_READY,
             ErrorHints.WAIT_FOR_CSV_PUBLICATION),
+
+    CSV_TABLE_DATASOURCE_MISMATCH(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.CSV_TABLE_DATASOURCE_MISMATCH,
+            ErrorMessages.CSV_TABLE_DATASOURCE_MISMATCH,
+            ErrorHints.CSV_TABLE_DATASOURCE_MISMATCH),
 
     CSV_TABLE_REFERENCED(
             ErrorStatusCodes.CONFLICT,
@@ -365,6 +443,18 @@ public enum ErrorType {
             ErrorCode.MODEL_PROVIDER_UNAVAILABLE,
             ErrorMessages.MODEL_PROVIDER_UNAVAILABLE,
             ErrorHints.CHECK_MODEL_CONFIGURATION),
+
+    UNSUPPORTED_MODEL_PROVIDER(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.UNSUPPORTED_MODEL_PROVIDER,
+            ErrorMessages.UNSUPPORTED_MODEL_PROVIDER,
+            ErrorHints.UNSUPPORTED_MODEL_PROVIDER),
+
+    MODEL_ENDPOINT_DISABLED(
+            ErrorStatusCodes.SERVICE_UNAVAILABLE,
+            ErrorCode.MODEL_ENDPOINT_DISABLED,
+            ErrorMessages.MODEL_ENDPOINT_DISABLED,
+            ErrorHints.MODEL_ENDPOINT_DISABLED),
 
     MODEL_AUTHENTICATION_FAILED(
             ErrorStatusCodes.SERVICE_UNAVAILABLE,
@@ -411,70 +501,70 @@ public enum ErrorType {
     /** 结果快照文件缺失或历史引用失效。 */
     RESULT_UNAVAILABLE(
             ErrorStatusCodes.BAD_REQUEST,
-            ErrorCode.BAD_REQUEST,
+            ErrorCode.RESULT_UNAVAILABLE,
             ErrorMessages.RESULT_UNAVAILABLE,
             ErrorHints.RECREATE_RESULT_SNAPSHOT),
 
     /** 结果快照超过配置的行数或文件大小限制。 */
     RESULT_LIMIT_EXCEEDED(
             ErrorStatusCodes.BAD_REQUEST,
-            ErrorCode.BAD_REQUEST,
+            ErrorCode.RESULT_LIMIT_EXCEEDED,
             ErrorMessages.RESULT_LIMIT_EXCEEDED,
             ErrorHints.REDUCE_RESULT_SNAPSHOT),
 
     /** Python 超时场景，建议先减少输入或计算量。 */
     PYTHON_TIMEOUT(
             ErrorStatusCodes.GATEWAY_TIMEOUT,
-            ErrorCode.REQUEST_TIMEOUT,
-            ErrorMessages.REQUEST_TIMEOUT,
+            ErrorCode.PYTHON_TIMEOUT,
+            ErrorMessages.PYTHON_TIMEOUT,
             ErrorHints.PYTHON_TIMEOUT),
 
     /** Python 取消场景，只有用户要求恢复时才重新执行。 */
     PYTHON_CANCELLED(
             ErrorStatusCodes.CONFLICT,
-            ErrorCode.REQUEST_CANCELLED,
-            ErrorMessages.REQUEST_CANCELLED,
+            ErrorCode.PYTHON_CANCELLED,
+            ErrorMessages.PYTHON_CANCELLED,
             ErrorHints.PYTHON_CANCELLED),
 
     /** Python 结果超限场景，需先减少结果行列。 */
     PYTHON_RESULT_LIMIT(
             ErrorStatusCodes.PAYLOAD_TOO_LARGE,
-            ErrorCode.PAYLOAD_TOO_LARGE,
-            ErrorMessages.PAYLOAD_TOO_LARGE,
+            ErrorCode.PYTHON_RESULT_LIMIT,
+            ErrorMessages.PYTHON_RESULT_LIMIT,
             ErrorHints.PYTHON_RESULT_LIMIT),
 
     /** Python 分析失败场景，依据诊断修正代码、输入和 result 格式。 */
     PYTHON_ANALYSIS_FAILED(
             ErrorStatusCodes.BAD_REQUEST,
-            ErrorCode.PYTHON_EXECUTION_FAILED,
-            ErrorMessages.PYTHON_EXECUTION_FAILED,
+            ErrorCode.PYTHON_ANALYSIS_FAILED,
+            ErrorMessages.PYTHON_ANALYSIS_FAILED,
             ErrorHints.PYTHON_ANALYSIS_FAILED),
 
     /** Python 并发许可用尽场景，等待正在执行的任务完成。 */
     PYTHON_BUSY(
             ErrorStatusCodes.TOO_MANY_REQUESTS,
-            ErrorCode.PYTHON_CAPACITY_EXCEEDED,
-            ErrorMessages.PYTHON_CAPACITY_EXCEEDED,
+            ErrorCode.PYTHON_BUSY,
+            ErrorMessages.PYTHON_BUSY,
             ErrorHints.PYTHON_BUSY),
 
     /** 工具未注册；message 的 %s 为请求的工具名。 */
     TOOL_NOT_FOUND(
             ErrorStatusCodes.NOT_FOUND,
-            ErrorCode.RESOURCE_NOT_FOUND,
+            ErrorCode.TOOL_NOT_FOUND,
             ErrorMessages.TOOL_NOT_FOUND,
             ErrorHints.TOOL_NOT_FOUND),
 
     /** 缺少工具必填参数；message 与 hint 的 %s 均为字段名。 */
     TOOL_PARAMETER_MISSING(
             ErrorStatusCodes.BAD_REQUEST,
-            ErrorCode.BAD_REQUEST,
+            ErrorCode.TOOL_PARAMETER_MISSING,
             ErrorMessages.TOOL_PARAMETER_MISSING,
             ErrorHints.TOOL_PARAMETER_MISSING),
 
     /** 工具参数类型不匹配；message 与 hint 的 %s 均为字段名。 */
     TOOL_PARAMETER_INVALID(
             ErrorStatusCodes.BAD_REQUEST,
-            ErrorCode.BAD_REQUEST,
+            ErrorCode.TOOL_PARAMETER_INVALID,
             ErrorMessages.TOOL_PARAMETER_INVALID,
             ErrorHints.TOOL_PARAMETER_INVALID);
 

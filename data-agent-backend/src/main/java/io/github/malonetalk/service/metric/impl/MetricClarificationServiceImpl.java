@@ -260,7 +260,7 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
                         .orElseGet(Map::of);
         for (var version : versions) {
             if (!version.equals(known.get(versionKey(datasourceId, version)))) {
-                throw BusinessErrorBuilder.forType(ErrorType.METRIC_CLARIFICATION_REQUIRED)
+                throw BusinessErrorBuilder.forType(ErrorType.METRIC_RESOLUTION_STALE)
                         .message("当前会话未读取该指标或口径已变化：" + version.metricKey())
                         .hint("请在同一会话和数据源用 get_metric_caliber 重新读取该 metric_key，取得 RESOLVED 后再查询。")
                         .toException();

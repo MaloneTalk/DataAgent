@@ -213,7 +213,7 @@ public class CsvImportServiceImpl implements CsvImportService {
     public void retrySync(UserContextBo user, String id) {
         CsvImportPo task = accessible(user, id);
         if (!Set.of(DATA_READY, SYNC_FAILED).contains(task.getStatus()))
-            throw BusinessErrorBuilder.forType(ErrorType.CSV_TASK_STATE_CONFLICT)
+            throw BusinessErrorBuilder.forType(ErrorType.CSV_TASK_OPERATION_NOT_ALLOWED)
                     .message("该任务无需重试同步。")
                     .toException();
         datasources.requireActive();
@@ -282,7 +282,7 @@ public class CsvImportServiceImpl implements CsvImportService {
         if (!Set.of(PREVIEWED, IMPORT_FAILED).contains(task.getStatus())
                 || task.getExpiresAt().isBefore(LocalDateTime.now())
                 || !Files.isRegularFile(files.path(task.getId())))
-            throw BusinessErrorBuilder.forType(ErrorType.CSV_TASK_STATE_CONFLICT)
+            throw BusinessErrorBuilder.forType(ErrorType.CSV_TASK_OPERATION_NOT_ALLOWED)
                     .message("文件已过期或任务已经提交，请重新上传。")
                     .toException();
     }

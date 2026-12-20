@@ -76,7 +76,7 @@ public class ResultAccessServiceImpl implements ResultAccessService {
                                 permissions.user(context.userId()), id, context.datasourceIds()),
                 false);
         if (snapshot.result().truncated()) {
-            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+            throw BusinessErrorBuilder.forType(ErrorType.RESULT_LIMIT_EXCEEDED)
                     .message("Query result is truncated. Aggregate or filter the SQL first.")
                     .toException();
         }

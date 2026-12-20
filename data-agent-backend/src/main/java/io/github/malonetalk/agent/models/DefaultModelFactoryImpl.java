@@ -68,7 +68,7 @@ public class DefaultModelFactoryImpl implements ModelFactory {
         }
         ModelProvider provider = providerMap.get(providerName);
         if (provider == null) {
-            throw BusinessErrorBuilder.forType(ErrorType.MODEL_PROVIDER_UNAVAILABLE)
+            throw BusinessErrorBuilder.forType(ErrorType.UNSUPPORTED_MODEL_PROVIDER)
                     .message("Unsupported model provider: " + providerName)
                     .toException();
         }

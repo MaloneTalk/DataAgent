@@ -73,7 +73,7 @@ public class CsvImportDeleteServiceImpl implements CsvImportDeleteService {
                                                 .message("导入记录不存在。")
                                                 .toException());
         if (Set.of(QUEUED, IMPORTING, SYNCING, CLEANING, DELETING).contains(task.getStatus()))
-            throw BusinessErrorBuilder.forType(ErrorType.CSV_TASK_STATE_CONFLICT)
+            throw BusinessErrorBuilder.forType(ErrorType.CSV_TASK_OPERATION_NOT_ALLOWED)
                     .message("任务正在运行，请完成后再删除。")
                     .toException();
         deletionParticipants.forEach(

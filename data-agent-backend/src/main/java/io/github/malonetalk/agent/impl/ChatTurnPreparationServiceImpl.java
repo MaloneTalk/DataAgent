@@ -147,7 +147,7 @@ public class ChatTurnPreparationServiceImpl implements ChatTurnPreparationServic
                         .collect(Collectors.toSet());
         for (Integer datasourceId : requested) {
             if (!activeIds.contains(datasourceId)) {
-                throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                throw BusinessErrorBuilder.forType(ErrorType.BOUND_DATASOURCE_UNAVAILABLE)
                         .message("Datasource unavailable: " + datasourceId)
                         .toException();
             }

@@ -261,7 +261,7 @@ public class TableSemanticServiceImpl implements TableSemanticService {
             return;
         }
         if (!SemanticAvailabilityHelper.hasPhysicalTable(table)) {
-            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+            throw BusinessErrorBuilder.forType(ErrorType.TABLE_NOT_SYNCHRONIZED)
                     .message("请先同步数据库对象后再配置业务唯一键")
                     .toException();
         }
@@ -279,7 +279,7 @@ public class TableSemanticServiceImpl implements TableSemanticService {
                                                         "Missing columnName."),
                                         ColumnInfo::getColumnName));
         if (!physicalColumns.keySet().containsAll(normalized)) {
-            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+            throw BusinessErrorBuilder.forType(ErrorType.COLUMN_NOT_SYNCHRONIZED)
                     .message("业务唯一键只能使用当前已同步且存在的字段")
                     .toException();
         }

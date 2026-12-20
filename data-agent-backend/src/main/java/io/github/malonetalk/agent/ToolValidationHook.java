@@ -63,7 +63,7 @@ final class ToolValidationHook implements Hook {
         var tool = Optional.ofNullable(event.getToolkit().getTool(call.getName()));
         if (tool.isEmpty()) {
             return Optional.of(
-                    BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
+                    BusinessErrorBuilder.forType(ErrorType.TOOL_NOT_FOUND)
                             .message(ErrorMessages.TOOL_NOT_FOUND.formatted(call.getName()))
                             .hint(ErrorHints.SDK_TOOL_NOT_FOUND)
                             .build());
