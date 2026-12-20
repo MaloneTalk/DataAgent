@@ -22,7 +22,11 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** 声明接口只需登录即可访问；默认在账号必须修改密码时拒绝请求。 */
+/**
+ * 声明接口只需登录即可访问；默认在账号必须修改密码时拒绝请求。
+ *
+ * <p>方法级声明优先于类级声明，用于只需登录而无需具体功能权限的接口。
+ */
 @Target({ElementType.TYPE, ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)
 public @interface LoginRequired {
