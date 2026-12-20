@@ -22,6 +22,11 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
+/** 声明接口只需登录即可访问；默认在账号必须修改密码时拒绝请求。 */
 @Target({ElementType.TYPE, ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)
-public @interface LoginRequired {}
+public @interface LoginRequired {
+
+    /** 账号处于强制改密状态时是否仍允许访问该接口。 */
+    boolean allowWhenPasswordChangeRequired() default false;
+}

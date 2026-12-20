@@ -90,12 +90,14 @@ public class AuthController {
     }
 
     @GetMapping("/me")
+    @LoginRequired(allowWhenPasswordChangeRequired = true)
     public UserInfoVo me() {
         var info = authentication.userInfo(userContextHolder.checkAndGet());
         return userConverter.toInfoVo(info.user(), info.permissions());
     }
 
     @PostMapping("/change-password")
+    @LoginRequired(allowWhenPasswordChangeRequired = true)
     public BooleanVo changePassword(@Valid @RequestBody ChangePasswordDto dto) {
         Integer userId = userContextHolder.checkAndGet().userId();
         sysUserService.changePassword(userId, dto.oldPassword(), dto.newPassword());

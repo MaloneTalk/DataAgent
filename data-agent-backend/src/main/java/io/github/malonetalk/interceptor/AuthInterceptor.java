@@ -64,16 +64,18 @@ public class AuthInterceptor implements AsyncHandlerInterceptor {
             RequirePermission required = method.getMethodAnnotation(RequirePermission.class);
             if (required == null)
                 required = method.getBeanType().getAnnotation(RequirePermission.class);
+            LoginRequired loginRequired = method.getMethodAnnotation(LoginRequired.class);
+            if (loginRequired == null)
+                loginRequired = method.getBeanType().getAnnotation(LoginRequired.class);
             boolean declaresPermission = required != null && required.value().length > 0;
-            if (!declaresPermission
-                    && !method.hasMethodAnnotation(LoginRequired.class)
-                    && !method.getBeanType().isAnnotationPresent(LoginRequired.class)) {
+            if (!declaresPermission && loginRequired == null) {
                 throw BusinessErrorBuilder.forType(ErrorType.FORBIDDEN)
                         .message("Endpoint has no access policy.")
                         .toException();
             }
             if (Boolean.TRUE.equals(context.mustChangePassword())
-                    && !passwordChangeAllowed(request)) {
+                    && (loginRequired == null
+                            || !loginRequired.allowWhenPasswordChangeRequired())) {
                 throw BusinessErrorBuilder.forType(ErrorType.PASSWORD_CHANGE_REQUIRED)
                         .toException();
             }
@@ -82,13 +84,6 @@ public class AuthInterceptor implements AsyncHandlerInterceptor {
             userContextHolder.clear();
             throw ex;
         }
-    }
-
-    /** 强制改密期间仅允许查看当前账号和提交改密请求，其他业务接口统一拒绝。 */
-    private boolean passwordChangeAllowed(HttpServletRequest request) {
-        String path = request.getRequestURI();
-        return ("GET".equals(request.getMethod()) && "/api/auth/me".equals(path))
-                || ("POST".equals(request.getMethod()) && "/api/auth/change-password".equals(path));
     }
 
     @Override
