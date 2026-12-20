@@ -70,7 +70,7 @@ configureAuthHooks({
       }).catch(() => {});
       return;
     }
-    ElMessage.error(translateErrorCode(error.errorCode) ?? error.message);
+    ElMessage.error(error.message);
   },
 });
 

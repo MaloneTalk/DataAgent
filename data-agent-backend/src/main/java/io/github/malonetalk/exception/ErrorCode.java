@@ -289,6 +289,12 @@ public enum ErrorCode {
     /** 登录失败次数或频率超过限制，需要等待后重试。 */
     LOGIN_RATE_LIMITED,
 
+    /** 登录用户名或密码不正确。 */
+    INVALID_CREDENTIALS,
+
+    /** 登录账号已被禁用。 */
+    ACCOUNT_DISABLED,
+
     /** 账号必须先修改密码才能继续访问受保护接口。 */
     PASSWORD_CHANGE_REQUIRED,
 

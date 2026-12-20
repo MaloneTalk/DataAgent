@@ -304,6 +304,12 @@ public final class ErrorHints {
     /** 登录失败过多时等待锁定时间结束再重试。 */
     public static final String LOGIN_RATE_LIMITED = "请等待一段时间后再尝试登录，或联系管理员协助处理。";
 
+    /** 用户名或密码错误时重新检查凭据。 */
+    public static final String INVALID_CREDENTIALS = "请检查用户名和密码后重新登录。";
+
+    /** 账号禁用时联系管理员处理。 */
+    public static final String ACCOUNT_DISABLED = "账号已禁用，请联系管理员。";
+
     /** 强制改密时先完成密码修改并重新登录。 */
     public static final String PASSWORD_CHANGE_REQUIRED = "请先修改密码，然后重新登录后再继续操作。";
 

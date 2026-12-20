@@ -575,6 +575,20 @@ public enum ErrorType {
             ErrorMessages.LOGIN_RATE_LIMITED,
             ErrorHints.LOGIN_RATE_LIMITED),
 
+    /** 登录用户名或密码不正确。 */
+    INVALID_CREDENTIALS(
+            ErrorStatusCodes.UNAUTHORIZED,
+            ErrorCode.INVALID_CREDENTIALS,
+            ErrorMessages.INVALID_CREDENTIALS,
+            ErrorHints.INVALID_CREDENTIALS),
+
+    /** 登录账号已被禁用。 */
+    ACCOUNT_DISABLED(
+            ErrorStatusCodes.UNAUTHORIZED,
+            ErrorCode.ACCOUNT_DISABLED,
+            ErrorMessages.ACCOUNT_DISABLED,
+            ErrorHints.ACCOUNT_DISABLED),
+
     /** 账号必须先完成密码修改。 */
     PASSWORD_CHANGE_REQUIRED(
             ErrorStatusCodes.FORBIDDEN,

@@ -317,6 +317,12 @@ public final class ErrorMessages {
     public static final String LOGIN_RATE_LIMITED =
             "Too many failed login attempts. Please try again later.";
 
+    /** 登录用户名或密码不正确。 */
+    public static final String INVALID_CREDENTIALS = "Invalid username or password.";
+
+    /** 登录账号已被禁用。 */
+    public static final String ACCOUNT_DISABLED = "The account is disabled.";
+
     /** 账号必须先修改密码才能继续操作。 */
     public static final String PASSWORD_CHANGE_REQUIRED =
             "You must change your password before continuing.";

@@ -27,7 +27,13 @@
   const route = useRoute();
   const localeStore = useLocaleStore();
   const { t, locale } = useI18n();
-  const isGuestPage = computed(() => route.path === '/login' || route.path === '/register');
+  const isGuestPage = computed(
+    () =>
+      route.path === '/login' ||
+      route.path === '/register' ||
+      route.path === '/setup' ||
+      route.path === '/change-password',
+  );
   const elementLocale = computed(() => getElementLocale(localeStore.locale));
 
   watch(
