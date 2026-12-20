@@ -67,7 +67,7 @@ public class UserPatServiceImpl implements UserPatService {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime expiresAt = resolveExpiresAt(request.expiresAt(), now);
         if (activeCount(userId, now) >= MAX_ACTIVE_PATS) {
-            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+            throw BusinessErrorBuilder.forType(ErrorType.USER_PAT_LIMIT_EXCEEDED)
                     .message("Active personal access tokens cannot exceed " + MAX_ACTIVE_PATS + ".")
                     .toException();
         }

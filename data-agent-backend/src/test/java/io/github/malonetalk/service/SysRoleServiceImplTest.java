@@ -81,7 +81,7 @@ class SysRoleServiceImplTest {
         when(users.selectCount(any())).thenReturn(1L);
 
         assertEquals(
-                ErrorCode.DATA_CONFLICT,
+                ErrorCode.ROLE_REFERENCED_BY_USERS,
                 assertThrows(BusinessException.class, () -> service.delete(2, true))
                         .getErrorCode());
 
@@ -96,7 +96,7 @@ class SysRoleServiceImplTest {
         when(invites.selectCount(any())).thenReturn(2L);
 
         assertEquals(
-                ErrorCode.DATA_CONFLICT,
+                ErrorCode.ROLE_HAS_ACTIVE_INVITE_CODES,
                 assertThrows(BusinessException.class, () -> service.delete(2, false))
                         .getErrorCode());
 

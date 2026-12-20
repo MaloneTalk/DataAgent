@@ -158,23 +158,31 @@ public class ModelConfigServiceImpl implements ModelConfigService {
     @Override
     public ModelConfigBo requireUsableConfig(int userId, Integer modelConfigId) {
         if (modelConfigId == null) {
-            throw modelUnavailable("Session has no model configuration; create a new session.");
+            throw modelUnavailable(
+                    ErrorType.MODEL_NOT_CONFIGURED,
+                    "Session has no model configuration; create a new session.");
         }
         ModelConfigPo config = configMapper.selectById(modelConfigId);
         if (config == null
                 || !Status.ACTIVE.getCode().equals(config.getStatus())
                 || (!Objects.equals(config.getOwnerUserId(), SHARED_OWNER_ID)
                         && !Objects.equals(config.getOwnerUserId(), userId))) {
-            throw modelUnavailable("The model configuration bound to this session is unavailable.");
+            throw modelUnavailable(
+                    ErrorType.BOUND_MODEL_UNAVAILABLE,
+                    "The model configuration bound to this session is unavailable.");
         }
         ModelEndpointPo endpoint;
         try {
             endpoint = endpointService.requireEnabled(config.getEndpointId());
         } catch (BusinessException exception) {
-            throw modelUnavailable("The model endpoint bound to this session is unavailable.");
+            throw modelUnavailable(
+                    ErrorType.BOUND_MODEL_UNAVAILABLE,
+                    "The model endpoint bound to this session is unavailable.");
         }
         if (!supportedProviders().contains(endpoint.getProvider())) {
-            throw modelUnavailable("The model provider bound to this session is unavailable.");
+            throw modelUnavailable(
+                    ErrorType.BOUND_MODEL_UNAVAILABLE,
+                    "The model provider bound to this session is unavailable.");
         }
         return converter.toConfigBo(config, endpoint);
     }
@@ -306,7 +314,8 @@ public class ModelConfigServiceImpl implements ModelConfigService {
                 .filter(existing -> currentId.filter(existing.getId()::equals).isEmpty())
                 .ifPresent(
                         existing -> {
-                            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+                            throw BusinessErrorBuilder.forType(
+                                            ErrorType.MODEL_CONFIG_NAME_ALREADY_EXISTS)
                                     .message("Model configuration name already exists.")
                                     .toException();
                         });
@@ -321,7 +330,7 @@ public class ModelConfigServiceImpl implements ModelConfigService {
                         .orElseThrow(
                                 () ->
                                         BusinessErrorBuilder.forType(
-                                                        ErrorType.MODEL_PROVIDER_UNAVAILABLE)
+                                                        ErrorType.UNSUPPORTED_MODEL_PROVIDER)
                                                 .message(
                                                         "Unsupported model provider: "
                                                                 + endpoint.getProvider())
@@ -333,10 +342,8 @@ public class ModelConfigServiceImpl implements ModelConfigService {
         }
     }
 
-    private BusinessException modelUnavailable(String message) {
-        return BusinessErrorBuilder.forType(ErrorType.MODEL_NOT_CONFIGURED)
-                .message(message)
-                .toException();
+    private BusinessException modelUnavailable(ErrorType type, String message) {
+        return BusinessErrorBuilder.forType(type).message(message).toException();
     }
 
     private String trimToNull(String value) {

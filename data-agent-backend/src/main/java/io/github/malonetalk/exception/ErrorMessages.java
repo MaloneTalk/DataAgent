@@ -55,6 +55,22 @@ public final class ErrorMessages {
     public static final String PYTHON_CAPACITY_EXCEEDED =
             "The Python execution capacity is currently exhausted.";
 
+    /** Python 分析执行超时。 */
+    public static final String PYTHON_TIMEOUT = "Python execution timed out.";
+
+    /** Python 分析被取消。 */
+    public static final String PYTHON_CANCELLED = "Python execution was cancelled.";
+
+    /** Python 分析代码、输入或输出不符合要求。 */
+    public static final String PYTHON_ANALYSIS_FAILED = "Python analysis execution failed.";
+
+    /** Python 分析结果超过行数或列数限制。 */
+    public static final String PYTHON_RESULT_LIMIT =
+            "Python result exceeds the configured row or column limits.";
+
+    /** Python 分析并发许可已用尽。 */
+    public static final String PYTHON_BUSY = "Python execution capacity is currently busy.";
+
     /** SQL 语法非法或不在支持范围内。 */
     public static final String SQL_SYNTAX_UNSUPPORTED = "SQL syntax is invalid or unsupported.";
 
@@ -79,11 +95,23 @@ public final class ErrorMessages {
     /** 语义表已隐藏，不能参与当前查询。 */
     public static final String TABLE_HIDDEN = "The table is hidden and cannot be queried.";
 
+    /** 表尚未从数据源同步。 */
+    public static final String TABLE_NOT_SYNCHRONIZED =
+            "The table has not been synchronized from the datasource.";
+
+    /** 字段尚未同步或不存在。 */
+    public static final String COLUMN_NOT_SYNCHRONIZED =
+            "The column has not been synchronized or does not exist.";
+
     /** 当前没有可用的启用数据源。 */
     public static final String NO_ACTIVE_DATASOURCE = "No active datasource is available.";
 
     /** 数据源类型不在支持范围内。 */
     public static final String UNSUPPORTED_DATASOURCE_TYPE = "Datasource type is not supported.";
+
+    /** 数据源连接验证失败。 */
+    public static final String DATASOURCE_CONNECTION_FAILED =
+            "Datasource connection validation failed.";
 
     /** 后端未安装对应数据库的 JDBC 驱动。 */
     public static final String JDBC_DRIVER_NOT_FOUND =
@@ -96,8 +124,79 @@ public final class ErrorMessages {
     public static final String DATA_CONFLICT =
             "The operation conflicts with the current data state.";
 
+    /** 当前会话未解析指标口径或口径已变化。 */
+    public static final String METRIC_RESOLUTION_STALE =
+            "The metric definition was not resolved in this session or has changed.";
+
+    /** 指标定义仍被其他指标引用。 */
+    public static final String METRIC_DEFINITION_REFERENCED =
+            "The metric definition is still referenced by other metrics.";
+
+    /** 指标依赖超过允许的节点数。 */
+    public static final String METRIC_DEPENDENCY_LIMIT_EXCEEDED =
+            "Metric dependencies exceed the allowed number of nodes.";
+
+    /** 同一数据源存在多个有效指标使用相同 key。 */
+    public static final String METRIC_KEY_DUPLICATE =
+            "Multiple active metrics share the same key in this datasource.";
+
+    /** MCP 服务名称已被占用。 */
+    public static final String MCP_SERVER_NAME_ALREADY_EXISTS =
+            "The MCP server name already exists.";
+
+    /** 模型配置名称已被占用。 */
+    public static final String MODEL_CONFIG_NAME_ALREADY_EXISTS =
+            "The model configuration name already exists.";
+
+    /** 模型端点名称已被占用。 */
+    public static final String MODEL_ENDPOINT_NAME_ALREADY_EXISTS =
+            "The model endpoint name already exists.";
+
+    /** 模型端点仍被模型配置引用。 */
+    public static final String MODEL_ENDPOINT_REFERENCED =
+            "The model endpoint is referenced by model configurations.";
+
+    /** 活跃的个人访问令牌数量达到上限。 */
+    public static final String USER_PAT_LIMIT_EXCEEDED =
+            "The active personal access token limit has been reached.";
+
+    /** 角色名称已被占用。 */
+    public static final String ROLE_NAME_ALREADY_EXISTS = "The role name already exists.";
+
+    /** 角色仍被用户使用。 */
+    public static final String ROLE_REFERENCED_BY_USERS = "The role is still assigned to users.";
+
+    /** 角色存在启用中的邀请码，删除需要确认。 */
+    public static final String ROLE_HAS_ACTIVE_INVITE_CODES =
+            "The role still has active invite codes.";
+
+    /** 相同连接字段的逻辑关系已存在。 */
+    public static final String RELATION_ALREADY_EXISTS =
+            "A relation with the same tables and join columns already exists.";
+
+    /** 逻辑关系引用的表或字段元数据不可用。 */
+    public static final String RELATION_METADATA_INVALID =
+            "The relation references unavailable table or column metadata.";
+
+    /** 业务域名称已被占用。 */
+    public static final String DOMAIN_NAME_ALREADY_EXISTS = "The domain name already exists.";
+
+    /** 默认业务域名称受保护，不能重命名或删除。 */
+    public static final String DOMAIN_DEFAULT_PROTECTED =
+            "The default domain is protected and cannot be renamed or deleted.";
+
+    /** 业务域仍被表引用。 */
+    public static final String DOMAIN_IN_USE = "The domain is still referenced by tables.";
+
     /** 本地账号用户名已被占用。 */
     public static final String USERNAME_ALREADY_EXISTS = "The username already exists.";
+
+    /** 修改密码时当前密码不正确。 */
+    public static final String INVALID_OLD_PASSWORD = "The current password is incorrect.";
+
+    /** 外部身份源用户不支持重置密码。 */
+    public static final String PASSWORD_RESET_UNSUPPORTED =
+            "Password reset is not supported for external identity users.";
 
     /** 邀请码无效、已禁用、已过期或使用次数已耗尽。 */
     public static final String INVITE_CODE_INVALID =
@@ -114,6 +213,10 @@ public final class ErrorMessages {
     /** 会话绑定的数据源已不可用。 */
     public static final String BOUND_DATASOURCE_UNAVAILABLE =
             "The datasource bound to this session no longer exists.";
+
+    /** 会话绑定的模型配置、端点或提供商已不可用。 */
+    public static final String BOUND_MODEL_UNAVAILABLE =
+            "The model bound to this session is unavailable.";
 
     /** 接口不支持请求使用的 HTTP 方法。 */
     public static final String METHOD_NOT_ALLOWED = "Request method is not supported.";
@@ -134,6 +237,10 @@ public final class ErrorMessages {
     /** CSV 托管数据源已停用。 */
     public static final String CSV_DATASOURCE_DISABLED = "The CSV datasource is disabled.";
 
+    /** CSV 托管数据源由管理员配置，不能修改或删除。 */
+    public static final String CSV_DATASOURCE_MANAGED =
+            "The CSV managed datasource is configured by the administrator and cannot be changed.";
+
     /** CSV 文件不符合导入要求。 */
     public static final String CSV_FILE_INVALID = "The CSV file does not meet import requirements.";
 
@@ -144,13 +251,25 @@ public final class ErrorMessages {
     /** CSV 导入任务不存在或已删除。 */
     public static final String CSV_TASK_NOT_FOUND = "CSV import task not found.";
 
-    /** CSV 任务状态不允许操作，或已被并发请求改变。 */
+    /** CSV 任务状态已被并发请求改变。 */
     public static final String CSV_TASK_STATE_CONFLICT =
+            "The CSV task state was changed by another request.";
+
+    /** CSV 任务当前状态不允许该操作。 */
+    public static final String CSV_TASK_OPERATION_NOT_ALLOWED =
             "The CSV task state does not allow this operation.";
+
+    /** CSV 任务不属于当前数据源。 */
+    public static final String CSV_TASK_DATASOURCE_MISMATCH =
+            "The CSV task does not belong to this datasource.";
 
     /** CSV 表尚未就绪或不属于当前数据源。 */
     public static final String CSV_TABLE_NOT_READY =
             "The CSV table is not ready or does not belong to this datasource.";
+
+    /** CSV 表不属于当前数据源。 */
+    public static final String CSV_TABLE_DATASOURCE_MISMATCH =
+            "The CSV table does not belong to this datasource.";
 
     /** CSV 表仍被指标或逻辑关系引用。 */
     public static final String CSV_TABLE_REFERENCED =
@@ -162,8 +281,14 @@ public final class ErrorMessages {
     /** 数据源连接或数据库元数据读取失败。 */
     public static final String SCHEMA_READ_FAILED = "Failed to read the database schema.";
 
+    /** 模型提供商不受支持。 */
+    public static final String UNSUPPORTED_MODEL_PROVIDER = "The model provider is not supported.";
+
     /** 模型提供商配置缺失或服务不可用。 */
     public static final String MODEL_PROVIDER_UNAVAILABLE = "Model provider is unavailable.";
+
+    /** 模型端点已禁用。 */
+    public static final String MODEL_ENDPOINT_DISABLED = "The model endpoint is disabled.";
 
     /** 模型服务拒绝后端凭证，与用户登录状态无关。 */
     public static final String MODEL_AUTHENTICATION_FAILED = "Model authentication failed.";

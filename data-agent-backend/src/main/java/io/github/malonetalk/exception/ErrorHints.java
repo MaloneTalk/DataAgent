@@ -39,6 +39,12 @@ public final class ErrorHints {
     /** 用户名已被占用时更换用户名后重试。 */
     public static final String USERNAME_ALREADY_EXISTS = "请更换其他用户名后重新提交。";
 
+    /** 修改密码时原密码不正确。 */
+    public static final String INVALID_OLD_PASSWORD = "请输入正确的当前密码。";
+
+    /** 外部身份源账号不支持重置密码。 */
+    public static final String PASSWORD_RESET_UNSUPPORTED = "请通过外部身份源管理该账号的密码。";
+
     /** 邀请码无效、已禁用、已过期或使用次数已耗尽时重新确认邀请码。 */
     public static final String INVITE_CODE_INVALID = "请确认邀请码是否有效、已启用且未过期；如需帮助请联系管理员。";
 
@@ -90,8 +96,14 @@ public final class ErrorHints {
     public static final String SELECT_AVAILABLE_DATASOURCE =
             "请列出可用数据源，选择已启用且有权访问的数据源；若当前会话绑定已失效，请新建会话。";
 
+    /** 会话绑定的模型不可用时重新配置。 */
+    public static final String BOUND_MODEL_UNAVAILABLE = "请新建会话，或在当前会话中选择可用的模型配置。";
+
     /** 选择受支持的数据源类型或配置其集成。 */
     public static final String USE_SUPPORTED_DATASOURCE = "请选择受支持的数据源类型，或联系管理员配置相应的数据源集成。";
+
+    /** 数据源连接失败时检查连接参数。 */
+    public static final String DATASOURCE_CONNECTION_FAILED = "请检查地址、端口、数据库名、账号密码、驱动及网络后重试。";
 
     /** 由管理员安装 JDBC 驱动并重启后端。 */
     public static final String INSTALL_JDBC_DRIVER = "请联系管理员安装所需的 JDBC 驱动并重启后端，再重试。";
@@ -101,6 +113,46 @@ public final class ErrorHints {
 
     /** 刷新资源或任务状态后判断操作是否仍有必要。 */
     public static final String REFRESH_OPERATION_STATE = "请刷新当前资源或任务状态，再判断是否仍需执行此操作。";
+
+    /** 名称已被占用时更换名称后重试。 */
+    public static final String CHOOSE_ANOTHER_NAME = "请更换其他名称后重新提交。";
+
+    /** 同一数据源存在重复指标 key 时先清理重复定义。 */
+    public static final String METRIC_KEY_DUPLICATE = "请联系管理员清理重复的有效指标定义后再重试。";
+
+    /** 指标口径未解析或已变化时重新读取。 */
+    public static final String METRIC_RESOLUTION_STALE =
+            "请在同一会话和数据源用 get_metric_caliber 重新读取该 metric_key，取得 RESOLVED 后再查询。";
+
+    /** 指标定义仍被引用时先解除依赖。 */
+    public static final String METRIC_DEFINITION_REFERENCED = "请先解除其他指标对该定义的依赖，再删除该定义。";
+
+    /** 指标依赖超过限制时简化依赖关系。 */
+    public static final String METRIC_DEPENDENCY_LIMIT_EXCEEDED = "请简化指标依赖关系，减少依赖节点后再保存。";
+
+    /** 模型端点被引用时先解除配置引用。 */
+    public static final String MODEL_ENDPOINT_REFERENCED = "请先删除或修改引用该端点的模型配置，再删除端点。";
+
+    /** 活跃个人访问令牌达到上限时先吊销旧令牌。 */
+    public static final String USER_PAT_LIMIT_EXCEEDED = "请先吊销不再使用的个人访问令牌，再创建新的令牌。";
+
+    /** 角色仍被用户使用时先调整用户角色。 */
+    public static final String ROLE_REFERENCED_BY_USERS = "请先将使用该角色的用户调整到其他角色，再删除该角色。";
+
+    /** 角色存在启用中的邀请码时先禁用或确认一并禁用。 */
+    public static final String ROLE_HAS_ACTIVE_INVITE_CODES = "请先禁用该角色下启用中的邀请码，或在删除时确认一并禁用。";
+
+    /** 逻辑关系重复时编辑已有关系。 */
+    public static final String RELATION_ALREADY_EXISTS = "请编辑已有关系并确认基数，不要重复创建相同连接字段的关系。";
+
+    /** 逻辑关系引用的元数据不可用时先同步表结构。 */
+    public static final String RELATION_METADATA_INVALID = "请先同步表结构并确保关联表及字段可用，再保存关系。";
+
+    /** 默认业务域受保护时不要重命名或删除。 */
+    public static final String DOMAIN_DEFAULT_PROTECTED = "默认域名称不可重命名，且默认域不可删除。";
+
+    /** 业务域仍被表引用时先迁移表。 */
+    public static final String DOMAIN_IN_USE = "请先将该域下的表迁移到其他域，再删除该域。";
 
     /** 请用户选择并确认指标后再查询或导出。 */
     public static final String CONFIRM_METRIC_SELECTION = "请让用户选择并确认目标指标，再查询或导出数据。";
@@ -120,6 +172,18 @@ public final class ErrorHints {
 
     /** 由管理员配置 CSV 托管数据源及写入连接。 */
     public static final String CONFIGURE_CSV_DATASOURCE = "请联系管理员配置 CSV 托管数据源及其专用写入连接。";
+
+    /** CSV 托管数据源由管理员管理。 */
+    public static final String CSV_DATASOURCE_MANAGED = "如需调整 CSV 托管数据源，请联系管理员。";
+
+    /** CSV 任务当前状态不允许操作时刷新状态。 */
+    public static final String CSV_TASK_OPERATION_NOT_ALLOWED = "请刷新导入任务状态，确认任务允许该操作后再试。";
+
+    /** CSV 任务归属数据源不一致时核对数据源。 */
+    public static final String CSV_TASK_DATASOURCE_MISMATCH = "请确认导入任务归属的 CSV 数据源与当前数据源一致。";
+
+    /** CSV 表归属数据源不一致时重新选择表。 */
+    public static final String CSV_TABLE_DATASOURCE_MISMATCH = "请选择当前数据源中已完成发布的 CSV 表。";
 
     /** 启用 CSV 托管数据源后再导入或查询。 */
     public static final String ENABLE_CSV_DATASOURCE = "请联系管理员启用 CSV 托管数据源，再导入或查询其中的表。";
@@ -142,8 +206,20 @@ public final class ErrorHints {
     /** 恢复数据源连接及元数据权限后刷新表结构。 */
     public static final String RESTORE_SCHEMA_ACCESS = "请检查数据源连接和元数据访问权限，连接恢复后再刷新 schema。";
 
+    /** 表尚未同步时先同步数据库对象。 */
+    public static final String TABLE_NOT_SYNCHRONIZED = "请先同步数据库对象，再配置相关语义信息。";
+
+    /** 字段尚未同步时先同步表结构。 */
+    public static final String COLUMN_NOT_SYNCHRONIZED = "请先同步表结构，并选择当前已同步且存在的字段。";
+
     /** 由管理员检查模型提供商配置及凭证。 */
     public static final String CHECK_MODEL_CONFIGURATION = "请联系管理员检查模型提供商配置和凭证，再继续操作。";
+
+    /** 模型提供商不受支持时更换提供商。 */
+    public static final String UNSUPPORTED_MODEL_PROVIDER = "请选择受支持的模型提供商。";
+
+    /** 模型端点已禁用时启用或切换端点。 */
+    public static final String MODEL_ENDPOINT_DISABLED = "请在模型端点管理中启用该端点，或选择其他可用端点。";
 
     /** 等待数据服务恢复，并核对操作状态后重试。 */
     public static final String WAIT_FOR_DATA_SERVICE = "请等待数据服务恢复，并确认原操作状态后再重试。";

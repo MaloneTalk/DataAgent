@@ -108,7 +108,8 @@ public class McpServerServiceImpl implements McpServerService {
                 .filter(server -> currentId.filter(server.getId()::equals).isEmpty())
                 .ifPresent(
                         server -> {
-                            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+                            throw BusinessErrorBuilder.forType(
+                                            ErrorType.MCP_SERVER_NAME_ALREADY_EXISTS)
                                     .message("MCP server name already exists.")
                                     .toException();
                         });

@@ -59,14 +59,14 @@ public class DatasourceServiceImpl implements DatasourceService {
         datasource.setStatus(Status.INACTIVE.getCode());
         try {
             if (!dynamicDataSourceManager.testConnection(datasource)) {
-                throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                throw BusinessErrorBuilder.forType(ErrorType.DATASOURCE_CONNECTION_FAILED)
                         .message("连接验证失败，请检查数据库是否可用")
                         .toException();
             }
         } catch (BusinessException e) {
             throw e;
         } catch (SQLException | RuntimeException e) {
-            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+            throw BusinessErrorBuilder.forType(ErrorType.DATASOURCE_CONNECTION_FAILED)
                     .message("连接失败，请检查地址、端口、数据库名、账号密码及网络")
                     .cause(e)
                     .toException();
@@ -136,7 +136,7 @@ public class DatasourceServiceImpl implements DatasourceService {
 
     private void requireEditable(DatasourcePo datasource) {
         if (DatasourceSourceType.CSV.name().equals(datasource.getSourceType())) {
-            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+            throw BusinessErrorBuilder.forType(ErrorType.CSV_DATASOURCE_MANAGED)
                     .message("CSV 托管数据源的连接由管理员配置，不能修改或删除。")
                     .toException();
         }

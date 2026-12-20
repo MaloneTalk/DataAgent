@@ -76,7 +76,7 @@ public class RelationValidationServiceImpl implements RelationValidationService 
                         relation, Map.of(source.getId(), source, target.getId(), target), metadata)
                 .ifPresent(
                         problem -> {
-                            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+                            throw BusinessErrorBuilder.forType(ErrorType.RELATION_METADATA_INVALID)
                                     .message(problem)
                                     .toException();
                         });
@@ -88,7 +88,7 @@ public class RelationValidationServiceImpl implements RelationValidationService 
                         .filter(existing -> !Objects.equals(existing.getId(), relation.getId()))
                         .anyMatch(existing -> sameConnection(existing, relation, pairs));
         if (duplicate) {
-            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+            throw BusinessErrorBuilder.forType(ErrorType.RELATION_ALREADY_EXISTS)
                     .message("相同表和连接字段已存在关系，请编辑已有关系并确认基数。")
                     .toException();
         }

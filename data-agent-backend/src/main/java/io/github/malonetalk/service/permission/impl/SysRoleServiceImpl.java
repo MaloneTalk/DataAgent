@@ -114,7 +114,7 @@ public class SysRoleServiceImpl implements SysRoleService {
         }
         if (userMapper.selectCount(Wrappers.<SysUserPo>lambdaQuery().eq(SysUserPo::getRoleId, id))
                 > 0) {
-            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+            throw BusinessErrorBuilder.forType(ErrorType.ROLE_REFERENCED_BY_USERS)
                     .message("角色仍被用户使用")
                     .toException();
         }
@@ -124,7 +124,7 @@ public class SysRoleServiceImpl implements SysRoleService {
                                 .eq(SysInviteCodePo::getRoleId, id)
                                 .eq(SysInviteCodePo::getStatus, 1));
         if (activeInvites > 0 && !disableInviteCodes) {
-            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+            throw BusinessErrorBuilder.forType(ErrorType.ROLE_HAS_ACTIVE_INVITE_CODES)
                     .message("角色仍有 " + activeInvites + " 个启用中的邀请码，请确认是否一并禁用")
                     .toException();
         }
@@ -143,7 +143,7 @@ public class SysRoleServiceImpl implements SysRoleService {
         List<SysRolePo> all = sysRoleMapper.selectAll();
         for (SysRolePo role : all) {
             if (role.getName().equals(name) && !role.getId().equals(excludeId)) {
-                throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+                throw BusinessErrorBuilder.forType(ErrorType.ROLE_NAME_ALREADY_EXISTS)
                         .message("角色名 '" + name + "' 已存在")
                         .toException();
             }

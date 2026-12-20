@@ -135,7 +135,7 @@ public class DataPermissionServiceImpl implements DataPermissionService {
         requireDatasource(user, datasourceId);
         DatasourcePo datasource = datasources.requireById(datasourceId);
         if (!Status.ACTIVE.getCode().equals(datasource.getStatus())) {
-            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+            throw BusinessErrorBuilder.forType(ErrorType.BOUND_DATASOURCE_UNAVAILABLE)
                     .message("Datasource is not active: " + datasourceId)
                     .toException();
         }

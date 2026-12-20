@@ -18,7 +18,9 @@
 package io.github.malonetalk.enums;
 
 import lombok.AllArgsConstructor;
+import lombok.Getter;
 
+@Getter
 @AllArgsConstructor
 public enum TransportType {
     STDIO("stdio"),
@@ -26,8 +28,4 @@ public enum TransportType {
     HTTP("http");
 
     private final String code;
-
-    public String getCode() {
-        return code;
-    }
 }

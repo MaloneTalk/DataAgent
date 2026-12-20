@@ -60,7 +60,7 @@ public class CsvTableImportServiceImpl implements CsvTableImportService {
     public long importTable(CsvImportPo task, DatasourcePo datasource, LongConsumer progress)
             throws Exception {
         if (!datasource.getId().equals(task.getDatasourceId()))
-            throw BusinessErrorBuilder.forType(ErrorType.CSV_TASK_STATE_CONFLICT)
+            throw BusinessErrorBuilder.forType(ErrorType.CSV_TASK_DATASOURCE_MISMATCH)
                     .message("任务不属于当前 CSV 数据源。")
                     .toException();
         files.verify(task.getId(), task.getFileSha256());
@@ -210,7 +210,7 @@ public class CsvTableImportServiceImpl implements CsvTableImportService {
     @Override
     public void drop(CsvImportPo task, DatasourcePo datasource) throws Exception {
         if (!datasource.getId().equals(task.getDatasourceId()))
-            throw BusinessErrorBuilder.forType(ErrorType.CSV_TASK_STATE_CONFLICT)
+            throw BusinessErrorBuilder.forType(ErrorType.CSV_TASK_DATASOURCE_MISMATCH)
                     .message("任务不属于当前 CSV 数据源。")
                     .toException();
         try (Connection connection = connect(datasource);

@@ -52,6 +52,21 @@ public enum ErrorCode {
     /** Python 并发许可已用尽，本次计算尚未开始。 */
     PYTHON_CAPACITY_EXCEEDED,
 
+    /** Python 分析执行超时。 */
+    PYTHON_TIMEOUT,
+
+    /** Python 分析被取消。 */
+    PYTHON_CANCELLED,
+
+    /** Python 分析代码、输入或输出不符合要求。 */
+    PYTHON_ANALYSIS_FAILED,
+
+    /** Python 分析结果超过行数或列数限制。 */
+    PYTHON_RESULT_LIMIT,
+
+    /** Python 分析并发许可已用尽。 */
+    PYTHON_BUSY,
+
     /** SQL 语法非法或不在支持范围内。 */
     SQL_SYNTAX_UNSUPPORTED,
 
@@ -73,11 +88,20 @@ public enum ErrorCode {
     /** 语义表已隐藏，不能参与当前查询。 */
     TABLE_HIDDEN,
 
+    /** 表尚未从数据源同步。 */
+    TABLE_NOT_SYNCHRONIZED,
+
+    /** 字段尚未同步或不存在。 */
+    COLUMN_NOT_SYNCHRONIZED,
+
     /** 当前没有可用的启用数据源。 */
     NO_ACTIVE_DATASOURCE,
 
     /** 数据源类型不在支持范围内。 */
     UNSUPPORTED_DATASOURCE_TYPE,
+
+    /** 数据源连接验证失败。 */
+    DATASOURCE_CONNECTION_FAILED,
 
     /** 后端未安装对应数据库的 JDBC 驱动。 */
     JDBC_DRIVER_NOT_FOUND,
@@ -88,8 +112,65 @@ public enum ErrorCode {
     /** 当前数据状态与请求操作冲突。 */
     DATA_CONFLICT,
 
+    /** 同一数据源存在多个有效指标使用相同 key。 */
+    METRIC_KEY_DUPLICATE,
+
+    /** 当前会话未解析指标口径或口径已变化。 */
+    METRIC_RESOLUTION_STALE,
+
+    /** 指标定义仍被其他指标引用。 */
+    METRIC_DEFINITION_REFERENCED,
+
+    /** 指标依赖超过允许的节点数。 */
+    METRIC_DEPENDENCY_LIMIT_EXCEEDED,
+
+    /** MCP 服务名称已被占用。 */
+    MCP_SERVER_NAME_ALREADY_EXISTS,
+
+    /** 模型配置名称已被占用。 */
+    MODEL_CONFIG_NAME_ALREADY_EXISTS,
+
+    /** 模型端点名称已被占用。 */
+    MODEL_ENDPOINT_NAME_ALREADY_EXISTS,
+
+    /** 模型端点仍被模型配置引用。 */
+    MODEL_ENDPOINT_REFERENCED,
+
+    /** 活跃的个人访问令牌数量达到上限。 */
+    USER_PAT_LIMIT_EXCEEDED,
+
+    /** 角色名称已被占用。 */
+    ROLE_NAME_ALREADY_EXISTS,
+
+    /** 角色仍被用户使用。 */
+    ROLE_REFERENCED_BY_USERS,
+
+    /** 角色存在启用中的邀请码，删除需要确认。 */
+    ROLE_HAS_ACTIVE_INVITE_CODES,
+
+    /** 相同连接字段的逻辑关系已存在。 */
+    RELATION_ALREADY_EXISTS,
+
+    /** 逻辑关系引用的表或字段元数据不可用。 */
+    RELATION_METADATA_INVALID,
+
+    /** 业务域名称已被占用。 */
+    DOMAIN_NAME_ALREADY_EXISTS,
+
+    /** 默认业务域名称受保护，不能重命名或删除。 */
+    DOMAIN_DEFAULT_PROTECTED,
+
+    /** 业务域仍被表引用。 */
+    DOMAIN_IN_USE,
+
     /** 本地账号用户名已被占用。 */
     USERNAME_ALREADY_EXISTS,
+
+    /** 修改密码时当前密码不正确。 */
+    INVALID_OLD_PASSWORD,
+
+    /** 外部身份源用户不支持重置密码。 */
+    PASSWORD_RESET_UNSUPPORTED,
 
     /** 邀请码无效、已禁用、已过期或使用次数已耗尽。 */
     INVITE_CODE_INVALID,
@@ -103,6 +184,9 @@ public enum ErrorCode {
     /** 会话绑定的数据源已不可用。 */
     BOUND_DATASOURCE_UNAVAILABLE,
 
+    /** 会话绑定的模型配置、端点或提供商已不可用。 */
+    BOUND_MODEL_UNAVAILABLE,
+
     /** 接口不支持请求使用的 HTTP 方法。 */
     METHOD_NOT_ALLOWED,
 
@@ -115,11 +199,29 @@ public enum ErrorCode {
     /** 请求、文件或结果超过大小限制。 */
     PAYLOAD_TOO_LARGE,
 
+    /** 结果快照不可用或已失效。 */
+    RESULT_UNAVAILABLE,
+
+    /** 结果快照超过配置的行数或文件大小限制。 */
+    RESULT_LIMIT_EXCEEDED,
+
+    /** 工具未注册。 */
+    TOOL_NOT_FOUND,
+
+    /** 缺少工具必填参数。 */
+    TOOL_PARAMETER_MISSING,
+
+    /** 工具参数类型不匹配。 */
+    TOOL_PARAMETER_INVALID,
+
     /** CSV 托管数据源或写入连接未正确配置。 */
     CSV_NOT_CONFIGURED,
 
     /** CSV 托管数据源已停用。 */
     CSV_DATASOURCE_DISABLED,
+
+    /** CSV 托管数据源由管理员配置，不能修改或删除。 */
+    CSV_DATASOURCE_MANAGED,
 
     /** CSV 文件不符合导入要求。 */
     CSV_FILE_INVALID,
@@ -130,11 +232,20 @@ public enum ErrorCode {
     /** CSV 导入任务不存在或已删除。 */
     CSV_TASK_NOT_FOUND,
 
-    /** CSV 任务状态不允许操作，或已被并发请求改变。 */
+    /** CSV 任务状态已被并发请求改变。 */
     CSV_TASK_STATE_CONFLICT,
+
+    /** CSV 任务当前状态不允许该操作。 */
+    CSV_TASK_OPERATION_NOT_ALLOWED,
+
+    /** CSV 任务不属于当前数据源。 */
+    CSV_TASK_DATASOURCE_MISMATCH,
 
     /** CSV 表尚未就绪或不属于当前数据源。 */
     CSV_TABLE_NOT_READY,
+
+    /** CSV 表不属于当前数据源。 */
+    CSV_TABLE_DATASOURCE_MISMATCH,
 
     /** CSV 表仍被指标或逻辑关系引用。 */
     CSV_TABLE_REFERENCED,
@@ -145,8 +256,14 @@ public enum ErrorCode {
     /** 数据源连接或数据库元数据读取失败。 */
     SCHEMA_READ_FAILED,
 
+    /** 模型提供商不受支持。 */
+    UNSUPPORTED_MODEL_PROVIDER,
+
     /** 模型提供商配置缺失或服务不可用。 */
     MODEL_PROVIDER_UNAVAILABLE,
+
+    /** 模型端点已禁用。 */
+    MODEL_ENDPOINT_DISABLED,
 
     /** 模型服务拒绝后端凭证，与用户登录状态无关。 */
     MODEL_AUTHENTICATION_FAILED,
