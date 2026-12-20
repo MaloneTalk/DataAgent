@@ -37,6 +37,9 @@ public interface SysRoleService {
     /** 要求角色存在且新名称未被其他角色占用，更新名称和描述后返回角色信息；不修改其授权。 */
     RoleBo update(Integer id, RoleRequest request);
 
-    /** 锁定角色并确认没有用户引用后，在同一事务内清除其所有授权并删除角色；仍被使用时拒绝删除。 */
-    void delete(Integer id);
+    /** 返回指定角色下启用中的邀请码数量，供删除前确认；角色不存在时返回 404，入口负责角色删除权限。 */
+    long countActiveInviteCodes(Integer id);
+
+    /** 锁定角色并确认没有用户引用后清除授权并删除角色；存在启用邀请码时仅在 disableInviteCodes 为 true 时一并禁用，否则拒绝。 */
+    void delete(Integer id, boolean disableInviteCodes);
 }

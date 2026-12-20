@@ -70,6 +70,8 @@ public enum PermissionEnum {
     SYS_USER_SET_STATUS("sys:user:set-status", "用户：启停", "用户"),
     SYS_USER_RESET_PASSWORD("sys:user:reset-password", "用户：重置密码", "用户"),
     SYS_USER_ASSIGN_ROLE("sys:user:assign-role", "用户：分配角色", "用户"),
+    SYS_INVITE_READ("sys:invite:read", "邀请码：查看", "用户"),
+    SYS_INVITE_MANAGE("sys:invite:manage", "邀请码：管理", "用户"),
     SYS_ROLE_READ("sys:role:read", "角色：查看", "角色"),
     SYS_ROLE_CREATE("sys:role:create", "角色：创建", "角色"),
     SYS_ROLE_UPDATE("sys:role:update", "角色：修改", "角色"),

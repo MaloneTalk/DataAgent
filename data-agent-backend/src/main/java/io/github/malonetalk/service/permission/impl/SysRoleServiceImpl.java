@@ -23,12 +23,14 @@ import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.mapper.SysInviteCodeMapper;
 import io.github.malonetalk.mapper.SysRoleMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.model.bo.RoleBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.RoleConverter;
 import io.github.malonetalk.model.dto.RoleRequest;
+import io.github.malonetalk.model.po.SysInviteCodePo;
 import io.github.malonetalk.model.po.SysRolePo;
 import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.service.permission.RolePermissionService;
@@ -45,6 +47,7 @@ public class SysRoleServiceImpl implements SysRoleService {
 
     private final SysRoleMapper sysRoleMapper;
     private final SysUserMapper userMapper;
+    private final SysInviteCodeMapper inviteCodeMapper;
     private final RoleConverter roleConverter;
     private final RolePermissionService permissions;
 
@@ -90,9 +93,20 @@ public class SysRoleServiceImpl implements SysRoleService {
         return roleConverter.toResponse(role);
     }
 
+    @Override
+    public long countActiveInviteCodes(Integer id) {
+        requireRole(id);
+        Long count =
+                inviteCodeMapper.selectCount(
+                        Wrappers.<SysInviteCodePo>lambdaQuery()
+                                .eq(SysInviteCodePo::getRoleId, id)
+                                .eq(SysInviteCodePo::getStatus, 1));
+        return count == null ? 0L : count;
+    }
+
     @Transactional
     @Override
-    public void delete(Integer id) {
+    public void delete(Integer id, boolean disableInviteCodes) {
         if (sysRoleMapper.lockById(id) == null) {
             throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
                     .message("角色不存在")
@@ -103,6 +117,23 @@ public class SysRoleServiceImpl implements SysRoleService {
             throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
                     .message("角色仍被用户使用")
                     .toException();
+        }
+        long activeInvites =
+                inviteCodeMapper.selectCount(
+                        Wrappers.<SysInviteCodePo>lambdaQuery()
+                                .eq(SysInviteCodePo::getRoleId, id)
+                                .eq(SysInviteCodePo::getStatus, 1));
+        if (activeInvites > 0 && !disableInviteCodes) {
+            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+                    .message("角色仍有 " + activeInvites + " 个启用中的邀请码，请确认是否一并禁用")
+                    .toException();
+        }
+        if (activeInvites > 0) {
+            inviteCodeMapper.update(
+                    Wrappers.<SysInviteCodePo>lambdaUpdate()
+                            .eq(SysInviteCodePo::getRoleId, id)
+                            .eq(SysInviteCodePo::getStatus, 1)
+                            .set(SysInviteCodePo::getStatus, 0));
         }
         permissions.deleteByRoleId(id);
         sysRoleMapper.deleteById(id);

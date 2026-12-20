@@ -36,7 +36,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(authInterceptor)
                 .addPathPatterns("/api/**")
-                .excludePathPatterns("/api/auth/login", "/api/version", "/error");
+                .excludePathPatterns(
+                        "/api/auth/login", "/api/auth/register", "/api/version", "/error");
         registry.addInterceptor(agentAuthInterceptor)
                 .addPathPatterns("/agent/**")
                 .excludePathPatterns("/agent/public/**");

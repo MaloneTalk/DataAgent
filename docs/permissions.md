@@ -28,6 +28,8 @@
 | 查看数据证据 | `asset:evidence:read`；普通用户只看本人会话，超级管理员可看全部 |
 | 创建导出 | `asset:export:create`、`analysis:sql:execute`，以及输入快照的访问权限 |
 | 查看导出列表 / 下载附件 | 分别要求 `asset:export:read` / `asset:export:download`；快照下载还会重验来源数据权限 |
+| 管理邀请码 | 查看要求 `sys:invite:read`；创建、启停要求 `sys:invite:manage`，关联角色时另需 `sys:user:assign-role` |
+| 批量创建用户 | 复用 `sys:user:create`；分配非空角色时另需 `sys:user:assign-role` |
 
 `analysis:session:read` 可独立打开聊天页查看历史；发送消息和新建会话需要 `analysis:chat:use`。聊天页顶部可选择可访问的数据源，未选择时使用默认范围，见[会话协议](architecture.md#会话与数据源协议)。
 
@@ -52,6 +54,7 @@
 | 导出 | `asset:export:create`、`asset:export:read`、`asset:export:download`、`asset:export:delete` |
 | 数据证据 | `asset:evidence:read` |
 | 用户 | `sys:user:read`、`sys:user:create`、`sys:user:update`、`sys:user:set-status`、`sys:user:reset-password`、`sys:user:assign-role` |
+| 邀请码 | `sys:invite:read`、`sys:invite:manage` |
 | 角色 | `sys:role:read`、`sys:role:create`、`sys:role:update`、`sys:role:delete`、`sys:role:grant` |
 | MCP 配置 | `sys:mcp:read`、`sys:mcp:update`、`sys:mcp:set-status` |
 | 模型配置 | `sys:model:read`、`sys:model:update`、`sys:model:set-status` |

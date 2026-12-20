@@ -44,9 +44,32 @@ export interface ChangePasswordRequest {
   newPassword: string;
 }
 
+export interface RegisterRequest {
+  inviteCode: string;
+  username: string;
+  password: string;
+  displayName: string;
+}
+
+export interface RegisterResponse {
+  id: number;
+  username: string;
+  displayName: string;
+  roleId: number;
+  superAdmin: boolean;
+  status: number;
+  createTime: string;
+}
+
 export function login(payload: LoginRequest) {
   return request
     .post<ApiResponse<LoginResponse>>('/auth/login', payload)
+    .then(res => res.data.data);
+}
+
+export function register(payload: RegisterRequest) {
+  return request
+    .post<ApiResponse<RegisterResponse>>('/auth/register', payload)
     .then(res => res.data.data);
 }
 

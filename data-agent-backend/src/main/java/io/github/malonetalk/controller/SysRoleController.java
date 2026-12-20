@@ -89,10 +89,19 @@ public class SysRoleController {
         return converter.toVo(sysRoleService.update(id, request));
     }
 
+    /** 删除前统计启用中的邀请码数量，供前端询问管理员是否一并禁用。 */
+    @GetMapping("/{id}/active-invite-count")
+    @RequirePermission(PermissionEnum.SYS_ROLE_DELETE)
+    public ScalarVo<Long> activeInviteCount(@PathVariable Integer id) {
+        return new ScalarVo<>(sysRoleService.countActiveInviteCodes(id));
+    }
+
     @DeleteMapping("/{id}")
     @RequirePermission(PermissionEnum.SYS_ROLE_DELETE)
-    public ScalarVo<Void> delete(@PathVariable Integer id) {
-        sysRoleService.delete(id);
+    public ScalarVo<Void> delete(
+            @PathVariable Integer id,
+            @RequestParam(defaultValue = "false") boolean disableInviteCodes) {
+        sysRoleService.delete(id, disableInviteCodes);
         return new ScalarVo<>(null);
     }
 

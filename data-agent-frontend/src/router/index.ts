@@ -41,6 +41,12 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'layout.routes.login' },
   },
   {
+    path: '/register',
+    name: 'Register',
+    component: () => import('@/views/register/RegisterView.vue'),
+    meta: { titleKey: 'layout.routes.register' },
+  },
+  {
     path: '/',
     redirect: '/chat',
   },
@@ -144,6 +150,12 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'layout.routes.role', permission: 'sys:role:read' },
   },
   {
+    path: '/system/invite-code',
+    name: 'InviteCodeManage',
+    component: () => import('@/views/sys-invite/InviteCodeManage.vue'),
+    meta: { titleKey: 'layout.routes.inviteCode', permission: 'sys:invite:read' },
+  },
+  {
     path: '/settings/tokens',
     name: 'PatManage',
     component: () => import('@/views/settings/PatView.vue'),
@@ -179,7 +191,8 @@ const router = createRouter({
 router.beforeEach(async to => {
   document.title = to.meta.titleKey ? translate(to.meta.titleKey) : 'Data Agent';
   const userStore = useUserStore();
-  if (!userStore.isLoggedIn && to.path !== '/login') {
+  const isGuestOnly = to.path === '/login' || to.path === '/register';
+  if (!userStore.isLoggedIn && !isGuestOnly) {
     return '/login';
   }
   if (!userStore.isLoggedIn) return;
@@ -192,7 +205,7 @@ router.beforeEach(async to => {
     }
   }
   const permission = to.meta.permission;
-  if (to.path === '/login' || (permission && !userStore.hasPermission(permission))) {
+  if (isGuestOnly || (permission && !userStore.hasPermission(permission))) {
     return (
       routes.find(
         route =>

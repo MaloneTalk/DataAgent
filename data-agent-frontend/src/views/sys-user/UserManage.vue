@@ -30,6 +30,7 @@
   import UserFormDialog from './components/UserFormDialog.vue';
   import UserRoleDialog from './components/UserRoleDialog.vue';
   import UserPasswordDialog from './components/UserPasswordDialog.vue';
+  import UserBatchCreateDialog from './components/UserBatchCreateDialog.vue';
 
   const { t } = useI18n();
   const userStore = useUserStore();
@@ -53,6 +54,7 @@
   const formDialogRef = ref<InstanceType<typeof UserFormDialog>>();
   const roleDialogRef = ref<InstanceType<typeof UserRoleDialog>>();
   const passwordDialogRef = ref<InstanceType<typeof UserPasswordDialog>>();
+  const batchDialogRef = ref<InstanceType<typeof UserBatchCreateDialog>>();
 
   // ── Status toggle ──
   async function onToggleStatus(user: UserResponse) {
@@ -100,6 +102,9 @@
         @click="formDialogRef?.openCreate()"
       >
         {{ t('system.user.create') }}
+      </el-button>
+      <el-button v-permission="'sys:user:create'" @click="batchDialogRef?.openCreate()">
+        {{ t('system.user.batchCreate') }}
       </el-button>
     </div>
 
@@ -179,5 +184,6 @@
     <UserFormDialog ref="formDialogRef" :role-options="roleOptions" @saved="reload" />
     <UserRoleDialog ref="roleDialogRef" :role-options="roleOptions" @saved="reload" />
     <UserPasswordDialog ref="passwordDialogRef" />
+    <UserBatchCreateDialog ref="batchDialogRef" :role-options="roleOptions" @saved="reload" />
   </div>
 </template>

@@ -25,18 +25,22 @@ import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.helper.permission.BatchAccountHelper;
 import io.github.malonetalk.mapper.SysRoleMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
+import io.github.malonetalk.model.bo.BatchCreatedUserBo;
 import io.github.malonetalk.model.bo.SysUserBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.dto.BaseBatchQueryDto;
+import io.github.malonetalk.model.dto.BatchCreateUserDto;
 import io.github.malonetalk.model.dto.UserCreateDto;
 import io.github.malonetalk.model.dto.UserUpdateDto;
 import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.permission.SysUserService;
 import io.github.malonetalk.utils.PasswordUtils;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -93,20 +97,49 @@ public class SysUserServiceImpl implements SysUserService {
     @Transactional
     @Override
     public SysUserBo create(UserContextBo actor, UserCreateDto dto) {
-        if (selectLocalByUsername(dto.username()) != null) {
-            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
-                    .message("用户名 '" + dto.username() + "' 已存在")
-                    .toException();
-        }
+        ensureLocalUsernameAvailable(dto.username());
         if (dto.roleId() != 0) requireRoleAssignment(actor);
         lockRoleIfAssigned(dto.roleId());
-        SysUserPo user = new SysUserPo();
-        user.setUsername(dto.username());
-        user.setPasswordHash(PasswordUtils.hash(dto.password()));
-        user.setDisplayName(dto.displayName());
-        user.setRoleId(dto.roleId());
-        user.setIdpType("LOCAL");
-        user.setStatus(1);
+        SysUserPo user = localUser(dto.username(), dto.password(), dto.displayName(), dto.roleId());
+        sysUserMapper.insert(user);
+        return userConverter.toBo(user);
+    }
+
+    @Transactional
+    @Override
+    @RequirePermission(value = PermissionEnum.SYS_USER_CREATE, userId = "#actor.userId()")
+    @OperationLog(value = "user.batch.create", userId = "#actor.userId()", roleId = "#dto.roleId()")
+    public List<BatchCreatedUserBo> batchCreate(UserContextBo actor, BatchCreateUserDto dto) {
+        if (dto.roleId() != 0) requireRoleAssignment(actor);
+        lockRoleIfAssigned(dto.roleId());
+        List<BatchCreatedUserBo> plans = BatchAccountHelper.resolve(dto);
+        ensureLocalUsernamesAvailable(plans.stream().map(BatchCreatedUserBo::username).toList());
+        List<SysUserPo> users =
+                plans.stream()
+                        .map(
+                                plan ->
+                                        localUser(
+                                                plan.username(),
+                                                plan.initialPassword(),
+                                                plan.displayName(),
+                                                dto.roleId()))
+                        .toList();
+        sysUserMapper.insert(users);
+        return plans;
+    }
+
+    @Transactional
+    @Override
+    public SysUserBo createRegisteredUser(
+            Integer roleId, String username, String password, String displayName) {
+        if (roleId == null || roleId <= 0) {
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("注册角色无效")
+                    .toException();
+        }
+        lockRoleIfAssigned(roleId);
+        ensureLocalUsernameAvailable(username);
+        SysUserPo user = localUser(username, password, displayName, roleId);
         sysUserMapper.insert(user);
         return userConverter.toBo(user);
     }
@@ -180,6 +213,44 @@ public class SysUserServiceImpl implements SysUserService {
         patch.setId(id);
         patch.setPasswordHash(PasswordUtils.hash(newPassword));
         sysUserMapper.updateById(patch);
+    }
+
+    private SysUserPo localUser(
+            String username, String password, String displayName, Integer roleId) {
+        SysUserPo user = new SysUserPo();
+        user.setUsername(username);
+        user.setPasswordHash(PasswordUtils.hash(password));
+        user.setDisplayName(displayName);
+        user.setRoleId(roleId);
+        user.setSuperAdmin(false);
+        user.setIdpType("LOCAL");
+        user.setStatus(1);
+        return user;
+    }
+
+    private void ensureLocalUsernameAvailable(String username) {
+        if (selectLocalByUsername(username) != null) {
+            throw duplicateUsername(username);
+        }
+    }
+
+    private void ensureLocalUsernamesAvailable(List<String> usernames) {
+        if (usernames.isEmpty()) return;
+        List<SysUserPo> existing =
+                sysUserMapper.selectList(
+                        Wrappers.<SysUserPo>lambdaQuery()
+                                .select(SysUserPo::getUsername)
+                                .eq(SysUserPo::getIdpType, "LOCAL")
+                                .in(SysUserPo::getUsername, usernames));
+        if (!existing.isEmpty()) {
+            throw duplicateUsername(existing.get(0).getUsername());
+        }
+    }
+
+    private RuntimeException duplicateUsername(String username) {
+        return BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+                .message("用户名 '" + username + "' 已存在")
+                .toException();
     }
 
     private SysUserPo selectLocalByUsername(String username) {

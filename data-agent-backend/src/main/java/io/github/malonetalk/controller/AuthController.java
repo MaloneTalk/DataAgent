@@ -21,10 +21,12 @@ import io.github.malonetalk.annotation.LoginRequired;
 import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.dto.ChangePasswordDto;
 import io.github.malonetalk.model.dto.LoginDto;
+import io.github.malonetalk.model.dto.RegisterDto;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.vo.BooleanVo;
 import io.github.malonetalk.model.vo.LoginVo;
 import io.github.malonetalk.model.vo.UserInfoVo;
+import io.github.malonetalk.model.vo.UserVo;
 import io.github.malonetalk.service.permission.AuthenticationService;
 import io.github.malonetalk.service.permission.SysUserService;
 import jakarta.validation.Valid;
@@ -37,7 +39,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 认证接口：登录 / 当前用户 / 改密码。
+ * 认证接口：登录 / 邀请码注册 / 当前用户 / 改密码。
  *
  * <p>登录失败统一返回 401 + "用户名或密码错误"，避免用户名枚举；账号禁用单独提示。
  */
@@ -59,6 +61,12 @@ public class AuthController {
         return new LoginVo(
                 login.token(),
                 userConverter.toInfoVo(login.user().user(), login.user().permissions()));
+    }
+
+    /** 公开邀请码注册；成功后不签发 token，由用户自行登录验证初始密码。 */
+    @PostMapping("/register")
+    public UserVo register(@Valid @RequestBody RegisterDto dto) {
+        return userConverter.toVo(authentication.register(dto));
     }
 
     @GetMapping("/me")

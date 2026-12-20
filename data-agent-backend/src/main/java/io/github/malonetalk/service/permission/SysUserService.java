@@ -18,11 +18,14 @@
 package io.github.malonetalk.service.permission;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import io.github.malonetalk.model.bo.BatchCreatedUserBo;
 import io.github.malonetalk.model.bo.SysUserBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.dto.BaseBatchQueryDto;
+import io.github.malonetalk.model.dto.BatchCreateUserDto;
 import io.github.malonetalk.model.dto.UserCreateDto;
 import io.github.malonetalk.model.dto.UserUpdateDto;
+import java.util.List;
 
 /** 用户业务契约；实现与事务边界位于 impl 包。 */
 public interface SysUserService {
@@ -38,6 +41,13 @@ public interface SysUserService {
 
     /** 校验本地用户名唯一并保存密码哈希，创建启用账号；分配非零角色时要求 actor 具有角色分配权限且角色存在。 */
     SysUserBo create(UserContextBo actor, UserCreateDto dto);
+
+    /** 按用户名和密码策略批量创建指定角色的启用本地账号，返回一次性明文初始密码；复用创建权限并在分配角色时校验角色分配权限。 */
+    List<BatchCreatedUserBo> batchCreate(UserContextBo actor, BatchCreateUserDto dto);
+
+    /** 为已通过邀请码校验并锁定角色的公开注册流程创建启用本地账号，不校验操作者权限，但要求用户名唯一且角色存在。 */
+    SysUserBo createRegisteredUser(
+            Integer roleId, String username, String password, String displayName);
 
     /** 更新指定用户的显示名称并返回用户信息；普通操作者不能修改超级管理员，账号和密码不由此方法变更。 */
     SysUserBo update(UserContextBo actor, Integer id, UserUpdateDto dto);

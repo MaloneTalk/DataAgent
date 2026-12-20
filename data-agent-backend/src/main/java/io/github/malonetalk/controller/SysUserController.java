@@ -24,12 +24,15 @@ import io.github.malonetalk.model.converter.BatchQueryConverter;
 import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.dto.AssignRoleDto;
 import io.github.malonetalk.model.dto.BaseBatchQueryDto;
+import io.github.malonetalk.model.dto.BatchCreateUserDto;
 import io.github.malonetalk.model.dto.ResetPasswordDto;
 import io.github.malonetalk.model.dto.UserCreateDto;
 import io.github.malonetalk.model.dto.UserUpdateDto;
 import io.github.malonetalk.model.holder.UserContextHolder;
+import io.github.malonetalk.model.vo.BatchCreatedUserVo;
 import io.github.malonetalk.model.vo.BatchQueryVo;
 import io.github.malonetalk.model.vo.BooleanVo;
+import io.github.malonetalk.model.vo.ListVo;
 import io.github.malonetalk.model.vo.UserVo;
 import io.github.malonetalk.service.permission.SysUserService;
 import jakarta.validation.Valid;
@@ -72,6 +75,16 @@ public class SysUserController {
     @RequirePermission(PermissionEnum.SYS_USER_CREATE)
     public UserVo create(@Valid @RequestBody UserCreateDto dto) {
         return userConverter.toVo(sysUserService.create(holder.checkAndGet(), dto));
+    }
+
+    /** 批量创建指定角色的本地账号，响应中的初始密码仅返回一次。 */
+    @PostMapping("/batch")
+    @RequirePermission(PermissionEnum.SYS_USER_CREATE)
+    public ListVo<BatchCreatedUserVo> batchCreate(@Valid @RequestBody BatchCreateUserDto dto) {
+        return new ListVo<>(
+                sysUserService.batchCreate(holder.checkAndGet(), dto).stream()
+                        .map(userConverter::toBatchCreatedUserVo)
+                        .toList());
     }
 
     @PutMapping("/{id}")
