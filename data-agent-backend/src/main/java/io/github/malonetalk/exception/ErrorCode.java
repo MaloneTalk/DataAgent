@@ -284,7 +284,22 @@ public enum ErrorCode {
     DATA_ACCESS_FAILED,
 
     /** 未识别的服务端异常。 */
-    INTERNAL_ERROR;
+    INTERNAL_ERROR,
+
+    /** 登录失败次数或频率超过限制，需要等待后重试。 */
+    LOGIN_RATE_LIMITED,
+
+    /** 登录用户名或密码不正确。 */
+    INVALID_CREDENTIALS,
+
+    /** 登录账号已被禁用。 */
+    ACCOUNT_DISABLED,
+
+    /** 账号必须先修改密码才能继续访问受保护接口。 */
+    PASSWORD_CHANGE_REQUIRED,
+
+    /** 系统已完成首次初始化，不能再次创建初始超级管理员。 */
+    SYSTEM_ALREADY_INITIALIZED;
 
     /** 返回既有对外业务码；枚举名称属于兼容契约，不应随展示文案改名。 */
     public String getCode() {

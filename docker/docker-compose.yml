@@ -55,9 +55,6 @@ services:
       JWT_SECRET: ${JWT_SECRET:-}
       JWT_EXPIRATION_HOURS: ${JWT_EXPIRATION_HOURS:-24}
 
-      # 初始管理员密码（首次启动时使用）
-      ADMIN_INIT_PASSWORD: ${ADMIN_INIT_PASSWORD:-admin}
-
       CSV_DATASOURCE_ID: ${CSV_DATASOURCE_ID:-0}
       CSV_IMPORT_DIRECTORY: /app/csv-imports
       CSV_WRITER_URL: ${CSV_WRITER_URL:-}

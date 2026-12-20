@@ -164,39 +164,56 @@ Docker 后端工作目录为 `/app`，镜像已复制 `/app/skills`，默认 `./
 
 `PUT /api/mcp-server/{id}/enable` 与 `/disable` 仅更新配置状态。当前 Agent 尚未连接这些 Server 或注册它们的工具，详见 [architecture.md](architecture.md#4-mcp-配置管理)。读取、编辑与启停分别要求 `sys:mcp:read`、`sys:mcp:update`、`sys:mcp:set-status`。
 
-## 7. 认证配置（JWT + 管理员）
+## 7. 认证配置（JWT）
 
-前缀：`jwt`、`admin`。所有值均从环境变量注入，`application.properties` 中不存任何密钥明文。
+前缀：`jwt`。所有值均从环境变量注入，`application.properties` 中不存任何密钥明文。
 
 | 配置键 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `jwt.secret` | `JWT_SECRET` | 空 | JWT 签名密钥。**生产环境必须设置且长度 ≥ 32 字节**；留空则使用内存随机密钥（仅开发环境可用，每次重启 token 全部失效）。 |
 | `jwt.expiration-hours` | `JWT_EXPIRATION_HOURS` | `24` | Token 过期时间（小时）。 |
-| `admin.init-password` | `ADMIN_INIT_PASSWORD` | 空 | 管理员初始密码。`sys_user` 为空时必须设置，否则首次启动失败；已有用户后不再生效，也不会重置原密码。 |
 
 对应环境变量写法：
 
 ```bash
 export JWT_SECRET="至少32字节的随机字符串建议用openssl生成"
 export JWT_EXPIRATION_HOURS="24"
-export ADMIN_INIT_PASSWORD="你的管理员密码"
 ```
 
-> ⚠️ **不要把这些值写进 `application.properties` 并提交到仓库**——尤其是 `admin.init-password` 和 `jwt.secret`。`application.properties` 中仅声明占位符 `${ADMIN_INIT_PASSWORD:}`、`${JWT_SECRET:}`，实际取值由环境变量注入。
+> ⚠️ **不要把密钥写进 `application.properties` 并提交到仓库**。`application.properties` 中仅声明占位符 `${JWT_SECRET:}`，实际取值由环境变量注入。
 
-### 工作原理
+### 首次初始化超级管理员
 
-- 后端启动时，`AdminBootstrapRunner` 检查 `sys_user` 表是否为空；若为空，用 `admin.init-password` 创建首个超级管理员（用户名固定为 `admin`，`displayName` 为「超级管理员」，`role_id=0`，`is_super_admin=1`）。
-- 用户密码使用 BCrypt 存储，可在本人设置中修改密码，由有权管理员重置其他用户密码。
-- 登录接口 `POST /api/auth/login` 接受 `{ username, password }`，返回 `{ token, user }`。前端将 token 存入 `localStorage`，后续请求通过 `Authorization: Bearer <token>` 携带。
-- `AuthInterceptor` 负责 `/api/**` 的 JWT 认证、身份建立和清理；登录接口与邀请码注册接口 `/api/auth/register` 允许匿名访问。
-- 本人资料、修改本人密码等基础接口使用 `@LoginRequired`；固定功能权限由 `@RequirePermission` 和方法切面校验，未声明策略的接口默认拒绝。表列范围及会话归属仍由业务服务检查。超级管理员由 `is_super_admin=1` 标记。
+- 后端启动时不会自动创建 `admin` 账号，也不再读取 `ADMIN_INIT_PASSWORD`。
+- `GET /api/auth/setup-status` 公开返回 `{ initialized: boolean }`，表示 `sys_user` 是否已有用户。
+- `sys_user` 为空时，前端自动引导到初始化页，通过 `POST /api/auth/setup` 提交 `{ username, password, displayName }` 创建第一个超级管理员（`role_id=0`、`is_super_admin=1`、`must_change_password=0`）；创建成功后跳转登录页，不自动签发 token。
+- 初始化接口用进程内互斥锁保护“检查用户为空 + 创建”，单实例下并发请求只会成功一个；已有用户后返回 `SYSTEM_ALREADY_INITIALIZED`。其他用户管理入口仍不能创建超级管理员。
+
+### 登录、限流与日志
+
+- `POST /api/auth/login` 接受 `{ username, password }`，返回 `{ token, user }`；`user` 包含 `mustChangePassword`。前端将 token 存入 `localStorage`，后续请求通过 `Authorization: Bearer <token>` 携带。
+- 登录失败按 `规范化用户名 + IP` 在单实例内存中计数：10 分钟窗口内失败 5 次后锁定 10 分钟，登录成功清零。多实例部署时各实例独立计数。
+- 登录失败返回 `INVALID_CREDENTIALS`、`ACCOUNT_DISABLED` 或 `LOGIN_RATE_LIMITED`；错误响应 `data` 为 `{ remainingAttempts, retryAfterSeconds }`。前端据此显示剩余尝试次数或锁定倒计时，并在锁定期间禁用登录按钮。
+- 仅在登录成功后打印 INFO 日志，包含 `userId`、IP、UA；不单独记录登录失败日志，不新增登录审计表，不记录密码。
+
+### 密码与强制修改
+
+- 本地密码使用 BCrypt 存储；长度下限 6 位、上限 72 字节。
+- 管理员单个/批量创建用户或重置用户密码后设置 `sys_user.must_change_password=1`；邀请码注册、用户自行修改密码及初始化创建的超级管理员不强制改密。
+- 强制改密期间 `AuthInterceptor` 只放行标注 `@LoginRequired(allowWhenPasswordChangeRequired = true)` 的接口（当前为 `GET /api/auth/me` 和 `POST /api/auth/change-password`），其他接口返回 `PASSWORD_CHANGE_REQUIRED`；前端进入独立改密页。
+- 用户自己改密或管理员重置密码后递增 `sys_user.token_version`，改密成功后需重新登录。
+
+### JWT 会话版本与入口策略
+
+- JWT 在 `sub` 中保存用户 ID，在 `ver` 中保存 `token_version`。`AuthInterceptor` 每次请求校验账号启用状态、会话版本和强制改密标记；`ver` 缺失、非法或与数据库不一致均返回 `UNAUTHORIZED`。升级到版本校验后旧 token 缺少 `ver` 会失效，需要重新登录。
+- 禁用用户由每次请求的账号状态检查立即失效；改密或重置密码通过 `token_version` 使旧 JWT 立即失效。PAT 认证路径不校验 JWT 版本，改密码不影响 PAT。
+- `AuthInterceptor` 负责 `/api/**` 的 JWT 认证、身份建立和清理；登录、邀请码注册、初始化状态/初始化接口允许匿名访问。`@LoginRequired` 声明只需登录的接口，`allowWhenPasswordChangeRequired` 默认 `false`，方法级声明优先于类级；固定功能权限仍由 `@RequirePermission` 和方法切面校验，未声明策略的接口默认拒绝。
 - 外部 Agent 使用 PAT 访问 `/agent/**`，所有请求还需通过 `User-Agent` 携带客户端版本；由 `AgentAuthInterceptor` 校验客户端/DSH 版本、令牌及用户状态。Web JWT 与 PAT 的访问范围隔离。PAT 管理接口 `/api/auth/pats` 仍使用 JWT 和 `access:pat:manage` 权限。有效期、CLI 与 REST 调用见 [external-agent.md](external-agent.md)。
-- 「系统管理」中可配置角色功能权限、表白名单与隐藏列黑名单，再为用户分配一个角色。Agent 语义工具、SQL 查询、导出与相关管理操作均执行后端权限校验；权限变更在后续请求和敏感工具调用时重新读取，不写入 JWT。`GET /api/auth/me` 返回当前用户、角色、超级管理员标记与有效权限编码，前端据此控制路由和按钮。完整授权规则见 [permissions.md](permissions.md)。
+- 「系统管理」中可配置角色功能权限、表白名单与隐藏列黑名单，再为用户分配一个角色。Agent 语义工具、SQL 查询、导出与相关管理操作均执行后端权限校验；权限变更在后续请求和敏感工具调用时重新读取，不写入 JWT。`GET /api/auth/me` 返回当前用户、角色、超级管理员标记、强制改密标记与有效权限编码，前端据此控制路由和按钮。完整授权规则见 [permissions.md](permissions.md)。
 
 ### 用户管理、批量创建与邀请码注册
 
-- 管理员可在「系统管理 → 用户管理」单个或批量创建 LOCAL 账号。批量创建 `POST /api/sys/user/batch` 支持两种用户名方式：按前缀生成（`usernamePrefix` + 补零序号，1~100 个）或显式账号列表（`username[,displayName]`）；密码方式支持统一指定或前缀加 8 位随机后缀。初始密码只在创建响应中返回一次，不写入日志；服务端使用 BCrypt 保存哈希，并校验用户名唯一、密码长度和 72 字节上限。
+- 管理员可在「系统管理 → 用户管理」单个或批量创建 LOCAL 账号。批量创建 `POST /api/sys/user/batch` 支持两种用户名方式：按前缀生成（`usernamePrefix` + 补零序号，1~100 个）或显式账号列表（`username[,displayName]`）；密码方式支持统一指定或前缀加 8 位随机后缀。初始密码只在创建响应中返回一次，不写入日志；服务端使用 BCrypt 保存哈希，并校验用户名唯一、密码长度和 72 字节上限。管理员创建或重置密码的用户首次登录必须先修改密码，修改完成并重新登录后才能访问其他业务接口。
 - 用户列表 `GET /api/sys/user` 支持 `status` 筛选；`PUT /api/sys/user/batch-status` 接受 `{ "ids": [...], "status": 0|1 }`，忽略已经处于目标状态的用户并只更新需要变更的账号。批量操作仍检查 `sys:user:set-status`，普通操作者不能修改超级管理员，最多一次处理 100 个用户。
 - 邀请码管理使用独立权限：列表要求 `sys:invite:read`，创建和启停要求 `sys:invite:manage`，创建和启用时还需 `sys:user:assign-role`。邀请码保存在 `sys_invite_code`，`max_uses=0` 表示不限次数；创建接口提交 `expiryDays`（0~3650，0 表示永不过期），由后端计算 `expire_time`；邀请码明文保存供管理员查看和复制注册链接。
 - 公开注册接口 `POST /api/auth/register` 接受 `{ inviteCode, username, password, displayName }`，角色由邀请码决定，不接收客户端角色 ID；成功后创建启用的 LOCAL 账号但不自动登录，用户回到登录页自行验证初始密码。注册在同一事务中锁定并校验角色、使用 `used_count` CAS 占用一次邀请码次数、检查用户名唯一并插入账号，失败整体回滚。邀请码无效返回 `INVITE_CODE_INVALID`，并发占用冲突返回 `INVITE_CODE_USAGE_CONFLICT`，用户名已存在返回 `USERNAME_ALREADY_EXISTS`。
@@ -204,8 +221,9 @@ export ADMIN_INIT_PASSWORD="你的管理员密码"
 
 ## 8. 安全提示
 
-- 不要把 `JWT_SECRET`、`ADMIN_INIT_PASSWORD` 或任何模型 API Key 写入仓库；模型 API Key 在页面录入并明文保存于元数据库，请限制元数据库访问权限。
+- 不要把 `JWT_SECRET` 或任何模型 API Key 写入仓库；模型 API Key 在页面录入并明文保存于元数据库，请限制元数据库访问权限。
 - 生产环境必须设置长度不少于 32 字节的 `JWT_SECRET`；留空只适合本地开发。
+- 登录限流保存在单实例内存中，多实例部署时各实例独立计数；登录成功日志包含 IP 与 UA，请按部署环境控制日志访问权限。
 - 目标数据源的连接信息会保存在元数据库中，请限制元数据库账号、网络与备份访问权限。
 
 ## 9. 可观测性（OpenTelemetry）

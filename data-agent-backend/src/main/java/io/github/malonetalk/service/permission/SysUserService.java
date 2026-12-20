@@ -30,8 +30,11 @@ import java.util.List;
 /** 用户业务契约；实现与事务边界位于 impl 包。 */
 public interface SysUserService {
 
-    /** 仅在系统没有任何用户时创建本地超级管理员并返回账号信息；已有用户时返回 null，首次创建必须提供非空初始密码。 */
-    SysUserBo bootstrapInitialAdmin(String initialPassword);
+    /** 判断系统是否已有用户；已有用户后不允许再次通过初始化接口创建超级管理员。 */
+    boolean initialized();
+
+    /** 仅在系统没有任何用户时创建本地超级管理员；已有用户时抛出已完成初始化错误。 */
+    SysUserBo createInitialSuperAdmin(String username, String password, String displayName);
 
     /** 按用户名读取 LOCAL 身份源账号，供本地登录校验使用；不存在时返回 null，不在此处校验密码或启停状态。 */
     SysUserBo findByUsername(String username);

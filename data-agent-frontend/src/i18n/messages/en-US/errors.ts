@@ -127,6 +127,11 @@ const errors = {
     INTERNAL_ERROR: 'Internal server error',
     REQUEST_FAILED: 'Request failed',
     STREAM_INTERRUPTED: 'Response interrupted',
+    LOGIN_RATE_LIMITED: 'Too many failed login attempts. Please try again later.',
+    INVALID_CREDENTIALS: 'Incorrect username or password',
+    ACCOUNT_DISABLED: 'The account is disabled. Please contact an administrator',
+    PASSWORD_CHANGE_REQUIRED: 'Please change your password before continuing.',
+    SYSTEM_ALREADY_INITIALIZED: 'The system has already been initialized. Please sign in.',
   },
 };
 

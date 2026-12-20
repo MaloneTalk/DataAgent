@@ -50,8 +50,11 @@ public class AuthInterceptor implements AsyncHandlerInterceptor {
     @Override
     public boolean preHandle(
             HttpServletRequest request, HttpServletResponse response, Object handler) {
-        UserContextBo context =
-                permissions.user(jwtUtil.parseUserId(BearerTokenUtils.extract(request)));
+        JwtUtils.TokenClaims claims = jwtUtil.parse(BearerTokenUtils.extract(request));
+        if (claims == null) {
+            throw BusinessErrorBuilder.forType(ErrorType.UNAUTHORIZED).toException();
+        }
+        UserContextBo context = permissions.user(claims.userId(), claims.tokenVersion());
         userContextHolder.set(context);
 
         try {
@@ -61,12 +64,19 @@ public class AuthInterceptor implements AsyncHandlerInterceptor {
             RequirePermission required = method.getMethodAnnotation(RequirePermission.class);
             if (required == null)
                 required = method.getBeanType().getAnnotation(RequirePermission.class);
+            LoginRequired loginRequired = method.getMethodAnnotation(LoginRequired.class);
+            if (loginRequired == null)
+                loginRequired = method.getBeanType().getAnnotation(LoginRequired.class);
             boolean declaresPermission = required != null && required.value().length > 0;
-            if (!declaresPermission
-                    && !method.hasMethodAnnotation(LoginRequired.class)
-                    && !method.getBeanType().isAnnotationPresent(LoginRequired.class)) {
+            if (!declaresPermission && loginRequired == null) {
                 throw BusinessErrorBuilder.forType(ErrorType.FORBIDDEN)
                         .message("Endpoint has no access policy.")
+                        .toException();
+            }
+            if (Boolean.TRUE.equals(context.mustChangePassword())
+                    && (loginRequired == null
+                            || !loginRequired.allowWhenPasswordChangeRequired())) {
+                throw BusinessErrorBuilder.forType(ErrorType.PASSWORD_CHANGE_REQUIRED)
                         .toException();
             }
             return true;

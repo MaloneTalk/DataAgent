@@ -73,7 +73,7 @@
 | 会话、快照和资产归属 | 专门的授权服务 |
 | 按业务分支决定的权限 | 对应 Service，例如 Python 生成附件时检查导出权限 |
 
-业务 HTTP 接口必须声明 `@RequirePermission`；本人基础接口使用 `@LoginRequired`，登录接口单独放行。未声明策略的 `/api/**` 入口默认拒绝，包括超级管理员。
+业务 HTTP 接口必须声明 `@RequirePermission`；本人基础接口使用 `@LoginRequired`，登录、注册和初始化接口单独放行。`@LoginRequired` 的 `allowWhenPasswordChangeRequired` 默认 `false`，方法级声明优先于类级；账号被管理员创建或重置密码后，仅允许访问显式豁免的接口。未声明策略的 `/api/**` 入口默认拒绝，包括超级管理员。
 
 非 Controller 方法从可信参数显式取得用户身份，例如：
 
@@ -140,7 +140,10 @@ SQL 执行由 `SqlExecutionService` 编排：
 | `POST /api/sys/role/{id}/copy` | 复制已有角色的功能权限与数据范围，创建新角色 |
 | `GET /api/sys/role/{id}/active-invite-count` | 删除角色前统计启用中的邀请码数量 |
 | `DELETE /api/sys/role/{id}?disableInviteCodes=false` | 删除角色；存在启用邀请码时默认冲突，确认后传 `true` 一并禁用 |
-| `GET /api/auth/me` | 当前用户、角色及有效权限 |
+| `GET /api/auth/setup-status` | 公开查询系统是否需要首次初始化 |
+| `POST /api/auth/setup` | 空用户库创建第一个超级管理员；已有用户返回 `SYSTEM_ALREADY_INITIALIZED` |
+| `GET /api/auth/me` | 当前用户、角色、强制改密标记及有效权限 |
+| `POST /api/auth/change-password` | 校验旧密码后修改本人密码，递增 `token_version` 使旧 token 失效 |
 | `POST /api/auth/register` | 公开邀请码注册；消耗邀请码并创建指定角色账号，不签发 token |
 | `GET /api/sys/role/{id}/capabilities` | 角色功能权限 |
 | `PUT /api/sys/role/{id}/capabilities` | 全量替换功能权限，提交 `{ "codes": [] }` |

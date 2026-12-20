@@ -115,7 +115,7 @@ class PermissionIntegrationTest {
                 new PermissionServiceImpl(
                         users, capabilities, Mappers.getMapper(UserConverter.class));
         var jwt = mock(JwtUtils.class);
-        when(jwt.parseUserId("valid")).thenReturn(7);
+        when(jwt.parse("valid")).thenReturn(new JwtUtils.TokenClaims(7, 0));
         var holder = new UserContextHolder();
         var database = mock(javax.sql.DataSource.class);
         var ownership = mock(UserSessionMapper.class);
@@ -186,7 +186,7 @@ class PermissionIntegrationTest {
         storedUser.setStatus(1);
         when(users.selectAuthProjection(7)).thenReturn(storedUser);
         var jwt = mock(JwtUtils.class);
-        when(jwt.parseUserId("valid")).thenReturn(7);
+        when(jwt.parse("valid")).thenReturn(new JwtUtils.TokenClaims(7, 0));
         var grants = mock(RolePermissionService.class);
         var capabilities = mock(RoleCapabilityMapper.class);
         var holder = new UserContextHolder();
@@ -259,7 +259,7 @@ class PermissionIntegrationTest {
         var capabilities = mock(RoleCapabilityMapper.class);
         var jwt = mock(JwtUtils.class);
         var holder = new UserContextHolder();
-        when(jwt.parseUserId("valid")).thenReturn(7);
+        when(jwt.parse("valid")).thenReturn(new JwtUtils.TokenClaims(7, 0));
         var storedUser = new SysUserPo();
         storedUser.setId(7);
         storedUser.setRoleId(2);

@@ -17,9 +17,11 @@
  -->
 
 <script setup lang="ts">
-  import { computed, reactive, ref } from 'vue';
+  import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
+  import { fetchSetupStatus } from '@/api/auth';
+  import { ApiError } from '@/api/request';
   import { useUserStore } from '@/stores/user';
   import { useI18n } from 'vue-i18n';
 
@@ -34,23 +36,92 @@
     username: typeof route.query.username === 'string' ? route.query.username : '',
     password: '',
   });
+  const errorMessage = ref('');
+  const lockedSeconds = ref(0);
+  let countdownTimer: number | undefined;
+
+  interface LoginAttemptDetails {
+    remainingAttempts?: number;
+    retryAfterSeconds?: number;
+  }
+
+  const displayMessage = computed(() => {
+    if (lockedSeconds.value > 0) {
+      return t('layout.login.lockedCountdown', { seconds: lockedSeconds.value });
+    }
+    return errorMessage.value;
+  });
+
+  function clearCountdown() {
+    if (countdownTimer !== undefined) {
+      window.clearInterval(countdownTimer);
+      countdownTimer = undefined;
+    }
+  }
+
+  function startCountdown(seconds: number) {
+    clearCountdown();
+    lockedSeconds.value = Math.max(0, Math.ceil(seconds));
+    if (lockedSeconds.value <= 0) return;
+    countdownTimer = window.setInterval(() => {
+      lockedSeconds.value -= 1;
+      if (lockedSeconds.value <= 0) {
+        lockedSeconds.value = 0;
+        clearCountdown();
+      }
+    }, 1000);
+  }
+
+  onBeforeUnmount(clearCountdown);
 
   const rules = computed<FormRules<typeof form>>(() => ({
     username: [{ required: true, message: t('layout.login.usernameRequired'), trigger: 'blur' }],
     password: [{ required: true, message: t('layout.login.passwordRequired'), trigger: 'blur' }],
   }));
 
+  onMounted(async () => {
+    try {
+      const status = await fetchSetupStatus();
+      if (!status.initialized) {
+        await router.replace('/setup');
+      }
+    } catch {
+      // 状态查询失败时保留登录页，由请求层提示错误。
+    }
+  });
+
   async function onSubmit() {
-    if (!formRef.value) return;
+    if (!formRef.value || lockedSeconds.value > 0) return;
     const valid = await formRef.value.validate().catch(() => false);
     if (!valid) return;
     loading.value = true;
+    errorMessage.value = '';
     try {
-      await userStore.login({ username: form.username, password: form.password });
+      const result = await userStore.login({ username: form.username, password: form.password });
+      clearCountdown();
       ElMessage.success(t('layout.login.success'));
-      router.push('/chat');
-    } catch {
-      // 401 已由请求层统一提示（"用户名或密码错误" 等），此处仅复位按钮。
+      if (result.user.mustChangePassword) {
+        await router.replace('/change-password');
+      } else {
+        await router.push('/chat');
+      }
+    } catch (error) {
+      if (error instanceof ApiError) {
+        const details = (error.details ?? {}) as LoginAttemptDetails;
+        const retryAfterSeconds = Number(details.retryAfterSeconds ?? 0);
+        const remainingAttempts = Number(details.remainingAttempts ?? 0);
+        if (retryAfterSeconds > 0) {
+          startCountdown(retryAfterSeconds);
+        } else if (error.errorCode === 'INVALID_CREDENTIALS' && remainingAttempts > 0) {
+          errorMessage.value = t('layout.login.attemptsRemaining', {
+            count: remainingAttempts,
+          });
+        } else {
+          errorMessage.value = error.message;
+        }
+      } else {
+        errorMessage.value = t('layout.login.failed');
+      }
     } finally {
       loading.value = false;
     }
@@ -62,6 +133,14 @@
     <div class="login-card">
       <div class="login-title">Data Agent</div>
       <div class="login-subtitle">{{ t('layout.login.subtitle') }}</div>
+      <el-alert
+        v-if="displayMessage"
+        :title="displayMessage"
+        type="error"
+        :closable="false"
+        show-icon
+        class="login-alert"
+      />
       <el-form
         ref="formRef"
         :model="form"
@@ -88,7 +167,13 @@
             @keyup.enter="onSubmit"
           />
         </el-form-item>
-        <el-button type="primary" class="login-submit" :loading="loading" @click="onSubmit">
+        <el-button
+          type="primary"
+          class="login-submit"
+          :loading="loading"
+          :disabled="lockedSeconds > 0"
+          @click="onSubmit"
+        >
           {{ loading ? t('layout.login.submitting') : t('layout.login.submit') }}
         </el-button>
       </el-form>
@@ -132,6 +217,10 @@
     margin-bottom: 24px;
     font-size: 13px;
     color: var(--app-text-secondary);
+  }
+
+  .login-alert {
+    margin-bottom: 16px;
   }
 
   .login-submit {

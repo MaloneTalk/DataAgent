@@ -41,9 +41,28 @@ public class PermissionServiceImpl implements PermissionService {
 
     @Override
     public UserContextBo user(Integer userId) {
+        return loadUser(userId, null);
+    }
+
+    /** 校验账号启用状态和 JWT 会话版本；版本不匹配说明密码已变更或旧 token 已失效。 */
+    @Override
+    public UserContextBo user(Integer userId, int tokenVersion) {
+        return loadUser(userId, tokenVersion);
+    }
+
+    private UserContextBo loadUser(Integer userId, Integer tokenVersion) {
         return Optional.ofNullable(userId)
                 .map(sysUserMapper::selectAuthProjection)
                 .filter(user -> Integer.valueOf(1).equals(user.getStatus()))
+                .filter(
+                        user -> {
+                            if (tokenVersion == null) {
+                                return true;
+                            }
+                            int currentVersion =
+                                    user.getTokenVersion() == null ? 0 : user.getTokenVersion();
+                            return currentVersion == tokenVersion;
+                        })
                 .map(userConverter::toContextBo)
                 .orElseThrow(
                         () -> BusinessErrorBuilder.forType(ErrorType.UNAUTHORIZED).toException());

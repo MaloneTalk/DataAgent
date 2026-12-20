@@ -27,5 +27,6 @@ public record UserInfoVo(
         String displayName,
         Integer roleId,
         boolean superAdmin,
+        boolean mustChangePassword,
         Set<String> permissions)
         implements BaseVo {}

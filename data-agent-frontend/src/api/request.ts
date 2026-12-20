@@ -95,6 +95,10 @@ export function handleUnauthorized(message: string) {
   authHooks.onUnauthorized(message);
 }
 
+function isCredentialEndpoint(url?: string) {
+  return url === '/auth/login' || url?.endsWith('/auth/login') === true;
+}
+
 service.interceptors.response.use(
   (response: AxiosResponse<ApiResponse>) => {
     if (response.config.responseType === 'blob') {
@@ -102,7 +106,11 @@ service.interceptors.response.use(
     }
     const res = response.data;
     if (res.code !== 200) {
-      return Promise.reject(handleApiError(res, translate('errors.requestFailed')));
+      return Promise.reject(
+        handleApiError(res, translate('errors.requestFailed'), undefined, {
+          credentialRequest: isCredentialEndpoint(response.config.url),
+        }),
+      );
     }
     return response;
   },
@@ -120,19 +128,30 @@ service.interceptors.response.use(
         body,
         error.message || translate('errors.networkError'),
         error.response?.status,
+        { credentialRequest: isCredentialEndpoint(error.config?.url) },
       ),
     );
   },
 );
+
+interface ApiErrorOptions {
+  /** 登录凭据校验失败不是会话过期，由登录页自行展示次数与锁定倒计时。 */
+  credentialRequest?: boolean;
+}
 
 /** Axios 和 SSE 共用错误转换、权限变更通知及登录失效处理。 */
 export function handleApiError(
   response: Partial<ApiResponse> | undefined,
   fallbackMessage: string,
   status?: number,
+  options: ApiErrorOptions = {},
 ): ApiError {
   const responseStatus = status ?? response?.code;
-  const message = responseStatus === 401 ? translate('errors.sessionExpired') : fallbackMessage;
+  const credentialFailure = responseStatus === 401 && options.credentialRequest === true;
+  const message =
+    responseStatus === 401 && !credentialFailure
+      ? translate('errors.sessionExpired')
+      : fallbackMessage;
   const resolvedMessage = resolveMessage(response, message);
   const translatedMessage = isFieldValidationErrors(response?.data)
     ? null
@@ -143,9 +162,9 @@ export function handleApiError(
     hint: response?.hint,
     details: response?.data,
   });
-  if (responseStatus === 401) {
+  if (responseStatus === 401 && !credentialFailure) {
     handleUnauthorized(error.message);
-  } else {
+  } else if (!options.credentialRequest) {
     if (responseStatus === 403) authHooks.onForbidden();
     showApiError(error);
   }

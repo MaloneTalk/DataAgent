@@ -44,4 +44,6 @@ public class SysUserPo extends BasePo {
     private String idpType;
     private String idpUserId;
     private Integer status;
+    private Boolean mustChangePassword;
+    private Integer tokenVersion;
 }

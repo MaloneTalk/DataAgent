@@ -27,6 +27,9 @@ public interface PermissionService {
     /** 按用户 ID 加载当前账号身份及角色；账号不存在或已禁用时抛出未认证错误，供请求入口验证凭据。 */
     UserContextBo user(Integer userId);
 
+    /** 按用户 ID 与会话版本加载当前账号身份；账号不存在、已禁用或版本不一致时抛出未认证错误。 */
+    UserContextBo user(Integer userId, int tokenVersion);
+
     /** 读取角色当前有效的功能权限编码；超级管理员拥有全部权限，普通角色不能继承仅限超级管理员的权限。 */
     Set<String> codes(UserContextBo user);
 
