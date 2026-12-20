@@ -103,7 +103,7 @@ class ToolDatasourceResolverTest {
                 assertThrows(
                         BusinessException.class, () -> resolver.resolve(context(List.of(1)), 1));
 
-        assertEquals(ErrorCode.BAD_REQUEST, exception.getErrorCode());
+        assertEquals(ErrorCode.BOUND_DATASOURCE_UNAVAILABLE, exception.getErrorCode());
     }
 
     @Test

@@ -82,7 +82,7 @@ class AgentToolInvokerTest {
                                         Map.of(),
                                         ToolCallContext.builder().userId(7).build()));
 
-        assertEquals(ErrorCode.BAD_REQUEST, exception.getErrorCode());
+        assertEquals(ErrorCode.TOOL_PARAMETER_MISSING, exception.getErrorCode());
     }
 
     @Test
@@ -96,7 +96,7 @@ class AgentToolInvokerTest {
                                         Map.of(),
                                         ToolCallContext.builder().userId(7).build()));
 
-        assertEquals(ErrorCode.RESOURCE_NOT_FOUND, exception.getErrorCode());
+        assertEquals(ErrorCode.TOOL_NOT_FOUND, exception.getErrorCode());
     }
 
     private static class ExposedTool implements DataAgentTool {
