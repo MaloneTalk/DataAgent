@@ -19,6 +19,7 @@ package io.github.malonetalk.controller;
 
 import io.github.malonetalk.annotation.CliOperation;
 import io.github.malonetalk.annotation.CliOperationParam;
+import io.github.malonetalk.annotation.LoginRequired;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.enums.Status;
@@ -26,6 +27,7 @@ import io.github.malonetalk.model.converter.DatasourceConverter;
 import io.github.malonetalk.model.dto.DatasourceDto;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.vo.BooleanVo;
+import io.github.malonetalk.model.vo.DataSourceTypeVo;
 import io.github.malonetalk.model.vo.DatasourceColumnsVo;
 import io.github.malonetalk.model.vo.DatasourceObjectVo;
 import io.github.malonetalk.model.vo.DatasourceOptionVo;
@@ -76,6 +78,13 @@ public class DatasourceController {
     }
 
     @CliOperation(name = "datasource.get", description = "读取指定数据源的连接配置摘要，不返回密码。", readOnly = true)
+    @GetMapping("/types")
+    @LoginRequired
+    public ListVo<DataSourceTypeVo> listTypes() {
+        return new ListVo<>(
+                queries.listTemplates().stream().map(datasourceConverter::toTypeVo).toList());
+    }
+
     @GetMapping("/{id}")
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_READ)
     public DatasourceVo findById(@PathVariable Integer id) {

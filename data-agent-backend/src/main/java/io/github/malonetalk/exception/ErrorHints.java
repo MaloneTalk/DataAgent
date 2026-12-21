@@ -105,8 +105,24 @@ public final class ErrorHints {
     /** 数据源连接失败时检查连接参数。 */
     public static final String DATASOURCE_CONNECTION_FAILED = "请检查地址、端口、数据库名、账号密码、驱动及网络后重试。";
 
-    /** 由管理员安装 JDBC 驱动并重启后端。 */
-    public static final String INSTALL_JDBC_DRIVER = "请联系管理员安装所需的 JDBC 驱动并重启后端，再重试。";
+    /** 由管理员安装 JDBC 驱动并重试。 */
+    public static final String INSTALL_JDBC_DRIVER = "请联系管理员在 JDBC 驱动管理中安装所需驱动后再重试。";
+
+    /** 检查 Maven 坐标和仓库配置。 */
+    public static final String CHECK_JDBC_DRIVER_REPOSITORY = "请检查 Maven 坐标、仓库地址和网络连接后重试。";
+
+    /** 检查驱动 jar 内容或选择其他驱动版本。 */
+    public static final String CHECK_JDBC_DRIVER_ARTIFACT =
+            "请确认该 Maven 坐标是完整的 JDBC 驱动包，或更换驱动版本后重试。";
+
+    /** 选择候选驱动类。 */
+    public static final String SELECT_JDBC_DRIVER_CLASS = "请从候选列表中选择一个驱动类。";
+
+    /** 先解除数据源对驱动的引用。 */
+    public static final String REMOVE_JDBC_DRIVER_REFERENCES = "请先在数据源中改用其他驱动或删除引用该驱动的数据源。";
+
+    /** 检查驱动版本和运行环境。 */
+    public static final String CHECK_JDBC_DRIVER_RUNTIME = "请检查驱动版本、Java 运行环境和驱动依赖是否完整。";
 
     /** 根据支持的关系类型修正逻辑关系定义。 */
     public static final String USE_SUPPORTED_RELATION_TYPE = "请查看支持的关系类型，并提交有效的关系定义。";

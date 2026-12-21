@@ -58,32 +58,25 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 
 ## 4. 查询数据源
 
-「数据源管理」中配置的是 **Agent 连接并执行 SQL 数据分析的目标数据库**（你的业务库），与后端自身使用的元数据库（MySQL `data_agent`，见上文第 1 节）是两回事：元数据库由环境变量 `DB_URL` 指定，目标数据源在页面或 API 中配置。当前支持：
+「数据源管理」中配置的是 **Agent 连接并执行 SQL 数据分析的目标数据库**（你的业务库），与后端自身使用的元数据库（MySQL `data_agent`，见上文第 1 节）是两回事：元数据库由环境变量 `DB_URL` 指定，目标数据源在页面或 API 中配置。
 
-| 类型 `type` | 驱动 | JDBC 前缀 | 默认端口 | Maven 坐标 |
-| --- | --- | --- | --- | --- |
-| `mysql` | `com.mysql.cj.jdbc.Driver` | `jdbc:mysql://` | 3306 | `com.mysql:mysql-connector-j`（已内置） |
-| `postgresql` | `org.postgresql.Driver` | `jdbc:postgresql://` | 5432 | `org.postgresql:postgresql` |
-| `oracle` | `oracle.jdbc.OracleDriver` | `jdbc:oracle:thin:@` | 1521 | `com.oracle.database.jdbc:ojdbc11` |
-| `clickhouse` | `com.clickhouse.jdbc.ClickHouseDriver` | `jdbc:clickhouse://` | 8123 | `com.clickhouse:clickhouse-jdbc` |
-| `sqlserver` | `com.microsoft.sqlserver.jdbc.SQLServerDriver` | `jdbc:sqlserver://` | 1433 | `com.microsoft.sqlserver:mssql-jdbc` |
-| `dameng` | `dm.jdbc.driver.DmDriver` | `jdbc:dm://` | 5236 | `com.dameng:DmJdbcDriver18`（不在中央仓库，需从达梦官网获取后本地安装） |
-| `oceanbase` | `com.oceanbase.jdbc.Driver` | `jdbc:oceanbase://` | 2881 | `com.oceanbase:oceanbase-client` |
-| `sqlite` | `org.sqlite.JDBC` | `jdbc:sqlite:` | 无（文件路径） | `org.xerial:sqlite-jdbc` |
+后端默认只内置 MySQL 驱动（用于元数据库与 CSV 导入）。其他 JDBC 驱动在「JDBC 驱动管理」中按 Maven 坐标安装，后端通过 Maven Resolver 从配置的仓库解析并下载完整运行时依赖，保存到外部目录：
 
-> **⚠️ 驱动依赖**：后端**默认仅内置 MySQL 驱动**。使用上表其他数据库前，需先在 `data-agent-backend/pom.xml` 中添加对应驱动依赖并重新构建、启动后端，否则新增/连接数据源会报「未找到数据库驱动」。其中**达梦驱动不在 Maven 中央仓库**，需从达梦官网下载 jar 后执行 `mvn install:install-file` 安装到本地仓库。
+| 配置 | 说明 |
+| --- | --- |
+| `jdbc-drivers.directory` / `JDBC_DRIVERS_DIRECTORY` | 驱动 jar 存储目录，默认 `.local/jdbc-drivers`；Docker 部署需挂载持久化卷 |
+| `jdbc-drivers.repositories[].url` | Maven 仓库地址，默认 `https://repo.maven.apache.org/maven2`，可追加内网 Nexus、Artifactory 或 `file://` 仓库 |
+| `jdbc-drivers.repositories[].username/password` | 私有仓库认证信息，建议通过环境变量注入 |
 
-以 PostgreSQL 为例，在 `data-agent-backend/pom.xml` 的 `<dependencies>` 中加入：
+仅支持精确版本 `groupId:artifactId:version`，不支持版本范围、`LATEST` 或 SNAPSHOT；安装时会记录解析出的依赖列表与 SHA-256，并自动检测 `java.sql.Driver` 实现类，多个候选时需要管理员确认。
 
-```xml
-<dependency>
-    <groupId>org.postgresql</groupId>
-    <artifactId>postgresql</artifactId>
-    <scope>runtime</scope>
-</dependency>
-```
+数据源配置需要选择已安装的 JDBC 驱动和连接模板：
 
-> **SQLite 特殊说明**：SQLite 是本地文件数据库，没有主机/端口概念。新增时无需填写主机/端口/数据库名，直接在「连接URL」中填写形如 `jdbc:sqlite:/path/to/db` 的文件路径即可。
+- `mysql`、`postgresql`、`oracle`、`clickhouse`、`sqlserver`、`dameng`、`oceanbase`、`sqlite` 为内置 URL 模板，可填写 host/port/database 自动生成连接 URL（SQLite 仍需直接填写 `connectionUrl`）；
+- `custom` 模板不会自动拼接 URL，必须手动填写完整 `connectionUrl`；
+- URL 模板只影响连接 URL、测试 URL 生成及少量方言行为，驱动类由已安装的 JDBC 驱动提供。
+
+> **驱动权限**：查看驱动需要 `data:jdbc-driver:read`，安装、确认驱动类和删除需要 `data:jdbc-driver:manage`；`datasource-admin` 预设已包含这两项权限。
 
 `export_table(result_id, title)` 从本会话未截断的查询或 Python 快照生成 CSV，不重新查询数据库。导出行数上限由 `analysis-results.max-rows` 控制，默认 10000 行。CSV 作为同一 Result ID 的附件保存到文件目录，不写数据库。
 
@@ -98,9 +91,10 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 ### 数据源接口与会话范围
 
 - 新增数据源时点击「测试并保存」，连接成功后才创建；新建数据源默认停用，激活后才能分析。聊天页顶部支持多选数据源，留空时使用全部可访问的启用数据源；请求通过 `datasourceIds` 传递范围，反问续接保持当轮选择并重新校验权限。
-- 更新时 `name`、`type` 必填；可选字段未传或为 `null` 时保留原值，可选字符串可用 `""` 清空，密码传空字符串仍保留原密码。编辑保存不自动测试连接，会将 `testStatus` 清为未测试；请保存后点击「测试连接」。更新、删除会清理该源的连接池缓存。
+- 更新时 `name`、`type`、`driverId` 必填；可选字段未传或为 `null` 时保留原值，可选字符串可用 `""` 清空，密码传空字符串仍保留原密码。编辑保存不自动测试连接，会将 `testStatus` 清为未测试；请保存后点击「测试连接」。更新、删除会清理该源的连接池缓存。
 - 删除为逻辑删除，保留语义及会话数据源范围。已选择的数据源被删除或撤权后，后续工具调用会拒绝；可在下一条消息中调整数据源选择。
 - 数据源创建、更新、删除与启停接口返回 `data: { "value": true }`；列表与摘要选项的 `data` 仍是数组，字段查询仍是表名到列名数组的映射。读取接口不返回密码。
+- `GET /api/datasource/types` 返回连接模板编码及显示名称；`GET /api/jdbc-driver` 返回已安装驱动列表。
 - `GET /api/datasource/options` 供聊天、表语义、逻辑外键与指标页面共享，按表授权过滤，只含 `id`、`name`、`type`、`status`。
 - `GET /api/datasource/{id}/objects` 返回已同步对象的 `tableName` 与 `objectType`，`/{id}/columns` 返回列信息，均用于角色数据范围配置，要求 `sys:role:grant`。
 

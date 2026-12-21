@@ -126,6 +126,12 @@
       <h2 class="page-title">{{ t('datasource.title') }}</h2>
       <div>
         <el-button @click="csvVisible = true">{{ t('datasource.csvSpace') }}</el-button>
+        <el-button
+          v-permission="'data:jdbc-driver:read'"
+          @click="router.push('/data-source/drivers')"
+        >
+          {{ t('datasource.driver.title') }}
+        </el-button>
         <el-button v-permission="'data:datasource:create'" type="primary" @click="handleAdd">
           {{ t('datasource.addDatasource') }}
         </el-button>

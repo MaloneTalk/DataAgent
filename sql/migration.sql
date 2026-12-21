@@ -1517,3 +1517,59 @@ SET @migration_sql = IF(
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
+
+-- JDBC 驱动管理：驱动由 Maven 仓库解析安装，数据源通过 driver_id 绑定。
+CREATE TABLE IF NOT EXISTS `jdbc_driver` (
+    `id` INT(11) NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `name` VARCHAR(255) DEFAULT NULL COMMENT '驱动名称',
+    `group_id` VARCHAR(255) NOT NULL COMMENT 'Maven groupId',
+    `artifact_id` VARCHAR(255) NOT NULL COMMENT 'Maven artifactId',
+    `version` VARCHAR(100) NOT NULL COMMENT 'Maven version',
+    `repository_url` VARCHAR(500) DEFAULT NULL COMMENT '解析使用的仓库地址',
+    `driver_class_name` VARCHAR(500) DEFAULT NULL COMMENT 'java.sql.Driver 实现类',
+    `candidate_driver_classes` TEXT DEFAULT NULL COMMENT '候选驱动类列表（逗号分隔）',
+    `status` VARCHAR(32) NOT NULL COMMENT '状态：PENDING_CONFIRM/READY/FAILED',
+    `error_message` TEXT DEFAULT NULL COMMENT '失败原因',
+    `storage_dir` VARCHAR(500) DEFAULT NULL COMMENT '驱动文件目录',
+    `description` TEXT DEFAULT NULL COMMENT '描述',
+    `creator_id` BIGINT(20) DEFAULT NULL COMMENT '创建者ID',
+    `updater_id` BIGINT(20) DEFAULT NULL COMMENT '更新者ID',
+    `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否已删除',
+    `create_time` DATETIME DEFAULT NULL COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_jdbc_driver_coordinates` (`group_id`, `artifact_id`, `version`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='JDBC驱动表';
+
+CREATE TABLE IF NOT EXISTS `jdbc_driver_artifact` (
+    `id` INT(11) NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `driver_id` INT(11) NOT NULL COMMENT 'JDBC驱动ID',
+    `group_id` VARCHAR(255) NOT NULL COMMENT 'Maven groupId',
+    `artifact_id` VARCHAR(255) NOT NULL COMMENT 'Maven artifactId',
+    `version` VARCHAR(100) NOT NULL COMMENT 'Maven version',
+    `classifier` VARCHAR(100) DEFAULT NULL COMMENT 'Maven classifier',
+    `extension` VARCHAR(32) NOT NULL DEFAULT 'jar' COMMENT '文件扩展名',
+    `file_name` VARCHAR(500) NOT NULL COMMENT '驱动目录内文件名',
+    `sha256` VARCHAR(64) DEFAULT NULL COMMENT '文件SHA-256',
+    `file_size` BIGINT(20) DEFAULT NULL COMMENT '文件大小',
+    `creator_id` BIGINT(20) DEFAULT NULL COMMENT '创建者ID',
+    `updater_id` BIGINT(20) DEFAULT NULL COMMENT '更新者ID',
+    `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否已删除',
+    `create_time` DATETIME DEFAULT NULL COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_jdbc_driver_artifact_driver` (`driver_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='JDBC驱动依赖表';
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datasource'
+          AND COLUMN_NAME = 'driver_id'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `datasource` ADD COLUMN `driver_id` INT(11) DEFAULT NULL COMMENT ''JDBC驱动ID'' AFTER `type`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;

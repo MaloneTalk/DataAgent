@@ -55,7 +55,8 @@ const messages = {
   createSuccess: '连接测试通过，数据源已保存',
   fields: {
     name: '数据源名称',
-    type: '数据源类型',
+    type: '连接模板',
+    driver: 'JDBC 驱动',
     host: '主机地址',
     port: '端口',
     databaseName: '数据库名',
@@ -66,7 +67,8 @@ const messages = {
   },
   placeholders: {
     name: '请输入数据源名称',
-    type: '请选择数据源类型',
+    type: '请选择连接模板',
+    driver: '请选择 JDBC 驱动',
     host: '请输入主机地址',
     port: '请输入端口',
     databaseName: '请输入数据库名',
@@ -77,7 +79,8 @@ const messages = {
   },
   validation: {
     nameRequired: '请输入数据源名称',
-    typeRequired: '请选择数据源类型',
+    typeRequired: '请选择连接模板',
+    driverRequired: '请选择 JDBC 驱动',
     hostRequired: '请输入主机地址',
     portRequired: '请输入端口',
     databaseNameRequired: '请输入数据库名',
@@ -93,8 +96,36 @@ const messages = {
   sqliteTipDescription:
     '无需填写主机 / 端口 / 数据库名，请在「连接URL」中直接填写形如 jdbc:sqlite:/path/to/db 的文件路径。',
   saveAndTest: '测试并保存',
-  types: {
-    dameng: '达梦 DM',
+  driver: {
+    title: 'JDBC 驱动管理',
+    add: '安装 JDBC 驱动',
+    backToDatasource: '返回数据源',
+    confirm: '确认驱动类',
+    repositoryTip: '驱动将从后端配置的 Maven 仓库（默认 Maven Central）解析并下载完整运行时依赖。',
+    candidateTip: '该驱动包含多个 JDBC 实现类，请选择用于连接的数据源驱动类。',
+    installSuccess: 'JDBC 驱动安装成功',
+    deleteConfirm: '确定要删除 JDBC 驱动 {name} 吗？',
+    fields: {
+      coordinates: 'Maven 坐标',
+    },
+    placeholders: {
+      coordinates: '例如 org.postgresql:postgresql:42.7.10',
+    },
+    validation: {
+      coordinatesRequired: '请输入 groupId:artifactId:version 格式的 Maven 坐标',
+    },
+    columns: {
+      name: '驱动名称',
+      coordinates: 'Maven 坐标',
+      driverClass: '驱动类',
+      status: '状态',
+      artifacts: '依赖数',
+    },
+    status: {
+      PENDING_CONFIRM: '待确认驱动类',
+      READY: '可用',
+      FAILED: '失败',
+    },
   },
   csv: {
     status: {

@@ -9,7 +9,7 @@ Data Agent 用自然语言查询业务数据库，并将查询结果用于 Pytho
 | Vue 3 / TypeScript 前端 | 聊天、数据源与 CSV、语义与指标、资产和权限管理 |
 | Spring Boot / AgentScope 后端 | 对话编排、工具调用、业务服务与授权 |
 | MySQL 元数据库 | 用户、角色、数据源配置、语义、会话、任务、报告及数据证据 |
-| JDBC 查询数据源 | 实际承载业务数据；默认内置 MySQL 驱动 |
+| JDBC 查询数据源 | 实际承载业务数据；驱动按 Maven 坐标运行时安装，默认内置 MySQL 驱动 |
 | 本地结果目录 | 按会话保存 SQL/Python 快照、图表描述和导出附件 |
 | CSV 托管库 | 可选的独立 MySQL 库，用专用写连接导入，用分析连接查询 |
 | CLI / 外部 Skill | 用 PAT 调用只读 REST 工具，由外部 Agent 自行编排 |

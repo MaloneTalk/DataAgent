@@ -114,8 +114,30 @@ public final class ErrorMessages {
             "Datasource connection validation failed.";
 
     /** 后端未安装对应数据库的 JDBC 驱动。 */
-    public static final String JDBC_DRIVER_NOT_FOUND =
-            "The JDBC driver for this database is not bundled in the backend.";
+    public static final String JDBC_DRIVER_NOT_FOUND = "The required JDBC driver is not installed.";
+
+    /** 从 Maven 仓库解析或下载 JDBC 驱动失败。 */
+    public static final String JDBC_DRIVER_RESOLVE_FAILED =
+            "Failed to resolve the JDBC driver from the Maven repository.";
+
+    /** JDBC 驱动 jar 无效或未包含 java.sql.Driver 实现。 */
+    public static final String JDBC_DRIVER_INVALID =
+            "The JDBC driver artifact is invalid or does not contain a java.sql.Driver.";
+
+    /** JDBC 驱动包含多个候选驱动类，需要用户选择。 */
+    public static final String JDBC_DRIVER_CLASS_REQUIRED =
+            "Multiple JDBC driver classes were found; select one to continue.";
+
+    /** JDBC 驱动正被数据源引用，不能删除。 */
+    public static final String JDBC_DRIVER_IN_USE =
+            "The JDBC driver is still referenced by data sources.";
+
+    /** 加载或实例化 JDBC 驱动类失败。 */
+    public static final String JDBC_DRIVER_LOAD_FAILED = "Failed to load the JDBC driver class.";
+
+    /** JDBC 驱动文件存储读写失败。 */
+    public static final String JDBC_DRIVER_STORAGE_FAILED =
+            "Failed to read or write JDBC driver files.";
 
     /** 逻辑关系类型非法或不受支持。 */
     public static final String INVALID_RELATION_TYPE = "Relation type is invalid.";

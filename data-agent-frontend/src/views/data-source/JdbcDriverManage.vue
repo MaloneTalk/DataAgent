@@ -1,0 +1,179 @@
+<!--
+ * Copyright (C) 2026 github.com/MaloneTalk
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ -->
+
+<script setup lang="ts">
+  import { ref, onMounted } from 'vue';
+  import { useRouter } from 'vue-router';
+  import { useI18n } from 'vue-i18n';
+  import { ElMessage, ElMessageBox } from 'element-plus';
+  import { deleteJdbcDriver, getJdbcDrivers, type JdbcDriver } from '@/api/jdbcDriver';
+  import JdbcDriverAddDialog from './components/JdbcDriverAddDialog.vue';
+
+  const router = useRouter();
+  const { t } = useI18n();
+  const list = ref<JdbcDriver[]>([]);
+  const loading = ref(false);
+  const error = ref(false);
+  const addVisible = ref(false);
+  const selectedPending = ref<JdbcDriver>();
+
+  const fetchList = async () => {
+    loading.value = true;
+    error.value = false;
+    try {
+      list.value = await getJdbcDrivers();
+    } catch {
+      error.value = true;
+    } finally {
+      loading.value = false;
+    }
+  };
+
+  const handleDelete = async (driver: JdbcDriver) => {
+    try {
+      await ElMessageBox.confirm(
+        t('datasource.driver.deleteConfirm', { name: driver.name }),
+        t('common.tip'),
+        {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning',
+        },
+      );
+      await deleteJdbcDriver(driver.id);
+      ElMessage.success(t('common.deleteSuccess'));
+      await fetchList();
+    } catch {
+      // 用户取消或错误已由统一拦截器处理。
+    }
+  };
+
+  const openAdd = () => {
+    selectedPending.value = undefined;
+    addVisible.value = true;
+  };
+
+  const openConfirm = (driver: JdbcDriver) => {
+    selectedPending.value = driver;
+    addVisible.value = true;
+  };
+
+  const handleSaved = async () => {
+    selectedPending.value = undefined;
+    await fetchList();
+  };
+
+  const statusTagType = (status: JdbcDriver['status']) => {
+    if (status === 'READY') return 'success';
+    if (status === 'PENDING_CONFIRM') return 'warning';
+    return 'danger';
+  };
+
+  onMounted(fetchList);
+</script>
+
+<template>
+  <div>
+    <div class="page-header">
+      <h2 class="page-title">{{ t('datasource.driver.title') }}</h2>
+      <div>
+        <el-button @click="router.push('/data-source')">
+          {{ t('datasource.driver.backToDatasource') }}
+        </el-button>
+        <el-button v-permission="'data:jdbc-driver:manage'" type="primary" @click="openAdd">
+          {{ t('datasource.driver.add') }}
+        </el-button>
+      </div>
+    </div>
+    <el-alert
+      type="info"
+      :closable="false"
+      show-icon
+      :title="t('datasource.driver.repositoryTip')"
+      class="driver-tip"
+    />
+    <el-table v-loading="loading" :data="list" style="width: 100%">
+      <el-table-column prop="name" :label="t('datasource.driver.columns.name')" min-width="150" />
+      <el-table-column :label="t('datasource.driver.columns.coordinates')" min-width="260">
+        <template #default="{ row }">
+          {{ row.groupId }}:{{ row.artifactId }}:{{ row.version }}
+        </template>
+      </el-table-column>
+      <el-table-column
+        prop="driverClassName"
+        :label="t('datasource.driver.columns.driverClass')"
+        min-width="240"
+      />
+      <el-table-column :label="t('datasource.driver.columns.status')" width="130">
+        <template #default="{ row }">
+          <el-tag :type="statusTagType(row.status)">
+            {{ t(`datasource.driver.status.${row.status}`) }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('datasource.driver.columns.artifacts')" width="100">
+        <template #default="{ row }">
+          {{ row.artifacts.length }}
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('common.actions')" width="160" fixed="right">
+        <template #default="{ row }">
+          <el-button
+            v-if="row.status === 'PENDING_CONFIRM'"
+            v-permission="'data:jdbc-driver:manage'"
+            type="primary"
+            link
+            @click="openConfirm(row)"
+          >
+            {{ t('datasource.driver.confirm') }}
+          </el-button>
+          <el-button
+            v-permission="'data:jdbc-driver:manage'"
+            type="danger"
+            link
+            @click="handleDelete(row)"
+          >
+            {{ t('common.delete') }}
+          </el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+    <div v-if="error" class="error-tip">
+      {{ t('datasource.loadFailed') }}
+      <el-button type="primary" link @click="fetchList">{{ t('datasource.clickRetry') }}</el-button>
+    </div>
+    <JdbcDriverAddDialog
+      v-if="addVisible"
+      v-model="addVisible"
+      :driver="selectedPending"
+      @saved="handleSaved"
+    />
+  </div>
+</template>
+
+<style scoped>
+  .driver-tip {
+    margin-bottom: 16px;
+  }
+
+  .error-tip {
+    text-align: center;
+    padding: 16px 0;
+    color: var(--app-accent);
+    font-size: 14px;
+  }
+</style>

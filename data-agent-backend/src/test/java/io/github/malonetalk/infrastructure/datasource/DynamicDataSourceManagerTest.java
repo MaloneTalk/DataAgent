@@ -32,11 +32,11 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
-/** 池初始化失败的转译逻辑：缺驱动必须给出可操作的 pom.xml 指引，而不是裸 INTERNAL_ERROR。 */
+/** 池初始化失败的转译逻辑：缺驱动必须给出可操作的业务提示，而不是裸 INTERNAL_ERROR。 */
 class DynamicDataSourceManagerTest {
 
     private final DynamicDataSourceManager manager =
-            new DynamicDataSourceManager(JdbcTelemetry.create(OpenTelemetry.noop()));
+            new DynamicDataSourceManager(JdbcTelemetry.create(OpenTelemetry.noop()), null);
 
     @Test
     void missingDriverYieldsActionableBusinessException() {
@@ -52,8 +52,7 @@ class DynamicDataSourceManagerTest {
                 assertThrows(BusinessException.class, () -> manager.getOrCreateDataSource(ds));
 
         assertEquals(ErrorCode.JDBC_DRIVER_NOT_FOUND, ex.getErrorCode());
-        assertTrue(ex.getMessage().contains("org.postgresql:postgresql"));
-        assertTrue(ex.getMessage().contains("pom.xml"));
+        assertTrue(ex.getMessage().contains("JDBC 驱动管理"));
     }
 
     @Test

@@ -34,16 +34,22 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import io.github.malonetalk.enums.DatasourceTestStatus;
 import io.github.malonetalk.exception.BusinessException;
+import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.infrastructure.datasource.DynamicDataSourceManager;
 import io.github.malonetalk.mapper.DatasourceMapper;
 import io.github.malonetalk.model.converter.DatasourceConverter;
 import io.github.malonetalk.model.dto.DatasourceDto;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.model.po.JdbcDriverPo;
+import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.DatasourceService;
+import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import io.github.malonetalk.service.datasource.impl.DatasourceQueryServiceImpl;
 import io.github.malonetalk.service.datasource.impl.DatasourceServiceImpl;
 import java.sql.SQLException;
+import java.util.Optional;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
@@ -51,14 +57,28 @@ import org.mockito.ArgumentCaptor;
 class DatasourceServiceImplTest {
     private final DatasourceMapper mapper = mock(DatasourceMapper.class);
     private final DynamicDataSourceManager manager = mock(DynamicDataSourceManager.class);
+    private final JdbcDriverQueryService jdbcDrivers = mock(JdbcDriverQueryService.class);
+    private final DatasourceQueryService queryService = new DatasourceQueryServiceImpl(mapper);
     private final DatasourceService service =
             new DatasourceServiceImpl(
                     mapper,
                     manager,
                     Mappers.getMapper(DatasourceConverter.class),
-                    new DatasourceQueryServiceImpl(mapper));
+                    jdbcDrivers,
+                    queryService);
     private final DatasourceDto request =
-            DatasourceDto.builder().name("test").type("mysql").host("localhost").port(3306).build();
+            DatasourceDto.builder()
+                    .name("test")
+                    .type("mysql")
+                    .driverId(1)
+                    .host("localhost")
+                    .port(3306)
+                    .build();
+
+    @BeforeEach
+    void setUp() {
+        when(jdbcDrivers.findReadyById(1)).thenReturn(Optional.of(new JdbcDriverPo()));
+    }
 
     @Test
     void saveTestsBeforeInsertingSuccessfulStatus() throws Exception {
@@ -114,5 +134,33 @@ class DatasourceServiceImplTest {
         assertEquals("FAILED", update.getValue().getTestStatus());
         assertNull(update.getValue().getPassword());
         assertNull(update.getValue().getHost());
+    }
+
+    @Test
+    void saveRejectsMissingOrUnreadyDriver() {
+        when(jdbcDrivers.findReadyById(99)).thenReturn(Optional.empty());
+        DatasourceDto missing =
+                DatasourceDto.builder()
+                        .name("custom")
+                        .type("custom")
+                        .driverId(99)
+                        .connectionUrl("jdbc:custom://localhost/db")
+                        .build();
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.save(missing));
+
+        assertEquals(ErrorCode.JDBC_DRIVER_NOT_FOUND, ex.getErrorCode());
+        verifyNoInteractions(manager, mapper);
+    }
+
+    @Test
+    void saveRejectsCustomTemplateWithoutManualUrl() {
+        DatasourceDto custom =
+                DatasourceDto.builder().name("custom").type("custom").driverId(1).build();
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> service.save(custom));
+
+        assertEquals(ErrorCode.BAD_REQUEST, ex.getErrorCode());
+        verifyNoInteractions(manager, mapper);
     }
 }

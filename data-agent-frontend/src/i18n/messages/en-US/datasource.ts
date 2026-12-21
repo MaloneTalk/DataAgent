@@ -55,7 +55,8 @@ const messages = {
   createSuccess: 'Connection test passed, data source saved',
   fields: {
     name: 'Data Source Name',
-    type: 'Data Source Type',
+    type: 'Connection Template',
+    driver: 'JDBC Driver',
     host: 'Host',
     port: 'Port',
     databaseName: 'Database Name',
@@ -66,7 +67,8 @@ const messages = {
   },
   placeholders: {
     name: 'Please enter data source name',
-    type: 'Please select data source type',
+    type: 'Please select connection template',
+    driver: 'Please select JDBC driver',
     host: 'Please enter host address',
     port: 'Please enter port',
     databaseName: 'Please enter database name',
@@ -77,7 +79,8 @@ const messages = {
   },
   validation: {
     nameRequired: 'Please enter data source name',
-    typeRequired: 'Please select data source type',
+    typeRequired: 'Please select connection template',
+    driverRequired: 'Please select JDBC driver',
     hostRequired: 'Please enter host address',
     portRequired: 'Please enter port',
     databaseNameRequired: 'Please enter database name',
@@ -93,8 +96,38 @@ const messages = {
   sqliteTipDescription:
     'No need to fill in host / port / database name. Enter the file path directly in "Connection URL", e.g. jdbc:sqlite:/path/to/db.',
   saveAndTest: 'Test and Save',
-  types: {
-    dameng: 'Dameng DM',
+  driver: {
+    title: 'JDBC Driver Management',
+    add: 'Install JDBC Driver',
+    backToDatasource: 'Back to Data Sources',
+    confirm: 'Confirm Driver Class',
+    repositoryTip:
+      'Drivers and their runtime dependencies are resolved and downloaded from the configured Maven repositories (Maven Central by default).',
+    candidateTip:
+      'This driver contains multiple JDBC implementations. Select the driver class to use.',
+    installSuccess: 'JDBC driver installed',
+    deleteConfirm: 'Are you sure you want to delete JDBC driver {name}?',
+    fields: {
+      coordinates: 'Maven Coordinates',
+    },
+    placeholders: {
+      coordinates: 'e.g. org.postgresql:postgresql:42.7.10',
+    },
+    validation: {
+      coordinatesRequired: 'Enter Maven coordinates in groupId:artifactId:version format',
+    },
+    columns: {
+      name: 'Driver Name',
+      coordinates: 'Maven Coordinates',
+      driverClass: 'Driver Class',
+      status: 'Status',
+      artifacts: 'Artifacts',
+    },
+    status: {
+      PENDING_CONFIRM: 'Driver class required',
+      READY: 'Ready',
+      FAILED: 'Failed',
+    },
   },
   csv: {
     status: {

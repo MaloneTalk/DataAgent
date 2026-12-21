@@ -80,6 +80,7 @@
         <jsonwebtoken.version>0.12.6</jsonwebtoken.version>
         <opentelemetry-instrumentation.version>2.9.0-alpha</opentelemetry-instrumentation.version>
         <opentelemetry-api-incubator.version>1.55.0-alpha</opentelemetry-api-incubator.version>
+        <maven-resolver.version>1.9.27</maven-resolver.version>
     </properties>
 
     <dependencyManagement>
@@ -181,6 +182,13 @@
             <groupId>com.mysql</groupId>
             <artifactId>mysql-connector-j</artifactId>
             <scope>runtime</scope>
+        </dependency>
+
+        <!-- 运行时从配置的 Maven 仓库解析并下载 JDBC 驱动及其传递依赖。 -->
+        <dependency>
+            <groupId>org.apache.maven.resolver</groupId>
+            <artifactId>maven-resolver-supplier</artifactId>
+            <version>${maven-resolver.version}</version>
         </dependency>
 
         <dependency>

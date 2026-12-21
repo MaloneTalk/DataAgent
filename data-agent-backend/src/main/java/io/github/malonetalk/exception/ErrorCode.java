@@ -106,6 +106,24 @@ public enum ErrorCode {
     /** 后端未安装对应数据库的 JDBC 驱动。 */
     JDBC_DRIVER_NOT_FOUND,
 
+    /** 从 Maven 仓库解析或下载 JDBC 驱动失败。 */
+    JDBC_DRIVER_RESOLVE_FAILED,
+
+    /** JDBC 驱动 jar 无效或未包含 java.sql.Driver 实现。 */
+    JDBC_DRIVER_INVALID,
+
+    /** JDBC 驱动包含多个候选驱动类，需要用户选择。 */
+    JDBC_DRIVER_CLASS_REQUIRED,
+
+    /** JDBC 驱动正被数据源引用，不能删除。 */
+    JDBC_DRIVER_IN_USE,
+
+    /** 加载或实例化 JDBC 驱动类失败。 */
+    JDBC_DRIVER_LOAD_FAILED,
+
+    /** JDBC 驱动文件存储读写失败。 */
+    JDBC_DRIVER_STORAGE_FAILED,
+
     /** 逻辑关系类型非法或不受支持。 */
     INVALID_RELATION_TYPE,
 

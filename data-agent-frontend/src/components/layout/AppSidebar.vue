@@ -38,6 +38,7 @@
     { path: '/chat', titleKey: 'layout.menu.chat' },
     { path: '/model-config', titleKey: 'layout.menu.modelConfig' },
     { path: '/data-source', titleKey: 'layout.menu.dataSource' },
+    { path: '/data-source/drivers', titleKey: 'layout.menu.jdbcDriver' },
     {
       path: '/semantic',
       titleKey: 'layout.menu.semantic',

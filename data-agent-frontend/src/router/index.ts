@@ -96,6 +96,12 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'layout.routes.dataSource', permission: 'data:datasource:read' },
   },
   {
+    path: '/data-source/drivers',
+    name: 'JdbcDriverManage',
+    component: () => import('@/views/data-source/JdbcDriverManage.vue'),
+    meta: { titleKey: 'layout.routes.jdbcDriver', permission: 'data:jdbc-driver:read' },
+  },
+  {
     path: '/semantic',
     redirect: '/semantic/domain',
   },

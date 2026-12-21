@@ -18,6 +18,7 @@
 package io.github.malonetalk.infrastructure.datasource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.Arrays;
 import java.util.Map;
@@ -37,5 +38,23 @@ class DataSourceTypeTest {
                         .collect(Collectors.toMap(pair -> pair[0], pair -> pair[1]));
         assertEquals(
                 Map.of("connectTimeout", "5", "socketTimeout", "5", "loginTimeout", "10"), query);
+    }
+
+    @Test
+    void templatesProvideUrlQuoteAndProbeBehavior() {
+        assertEquals(
+                "jdbc:mysql://localhost:3306/demo",
+                DataSourceType.MYSQL.buildJdbcUrl("localhost", 3306, "demo"));
+        assertEquals(
+                "jdbc:oracle:thin:@localhost:1521:demo",
+                DataSourceType.ORACLE.buildJdbcUrl("localhost", 1521, "demo"));
+        assertEquals("`", DataSourceType.MYSQL.identifierQuote());
+        assertEquals("\"", DataSourceType.POSTGRESQL.identifierQuote());
+        assertEquals("\"", DataSourceType.CUSTOM.identifierQuote());
+        assertEquals("SELECT 1 FROM DUAL", DataSourceType.ORACLE.terminationProbeSql());
+        assertEquals("SELECT 1", DataSourceType.CUSTOM.terminationProbeSql());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> DataSourceType.CUSTOM.buildJdbcUrl("localhost", 3306, "demo"));
     }
 }

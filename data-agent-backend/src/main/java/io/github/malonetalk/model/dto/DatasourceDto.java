@@ -24,9 +24,9 @@ import lombok.Builder;
 @Builder
 public record DatasourceDto(
         @NotBlank(message = "name 不能为空") @JsonPropertyDescription("数据源名称") String name,
-        @NotBlank(message = "type 不能为空")
-                @JsonPropertyDescription("数据源类型，如 mysql；非内置类型需后端已安装对应 JDBC 驱动")
+        @NotBlank(message = "type 不能为空") @JsonPropertyDescription("连接模板，如 mysql、postgresql、custom")
                 String type,
+        @JsonPropertyDescription("已安装的 JDBC 驱动 ID；MySQL 内置驱动可留空") Integer driverId,
         @JsonPropertyDescription("主机地址；SQLite 无需填写") String host,
         @JsonPropertyDescription("端口；SQLite 无需填写") Integer port,
         @JsonPropertyDescription("数据库名；SQLite 无需填写") String databaseName,

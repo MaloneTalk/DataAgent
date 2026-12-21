@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.service.datasource;
 
+import io.github.malonetalk.model.bo.DataSourceTypeBo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import java.util.Collection;
 import java.util.List;
@@ -42,4 +43,7 @@ public interface DatasourceQueryService {
 
     /** 按数据源类型编码筛选配置并按创建时间倒序返回，保留原启停状态；调用方负责授权范围过滤。 */
     List<DatasourcePo> findByType(String type);
+
+    /** 返回后端支持的连接模板编码及显示名称，顺序与模板枚举一致。 */
+    List<DataSourceTypeBo> listTemplates();
 }

@@ -72,11 +72,7 @@ final class SqlProjectionAuthorizer {
                                         BusinessErrorBuilder.forType(
                                                         ErrorType.UNSUPPORTED_DATASOURCE_TYPE)
                                                 .toException());
-        this.identifierQuote =
-                switch (type) {
-                    case MYSQL, OCEANBASE, CLICKHOUSE -> "`";
-                    default -> "\"";
-                };
+        this.identifierQuote = type.identifierQuote();
     }
 
     void authorize(Select select) {

@@ -25,6 +25,7 @@ public record DatasourceVo(
         Integer id,
         String name,
         String type,
+        Integer driverId,
         String sourceType,
         String host,
         Integer port,
