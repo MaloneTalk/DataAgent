@@ -29,6 +29,7 @@ import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.datasource.DatasourceInspectionService;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.DatasourceService;
+import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import io.github.malonetalk.service.datasource.TableAvailabilityService;
 import java.sql.SQLException;
 import java.util.Comparator;
@@ -44,6 +45,7 @@ public class DatasourceInspectionServiceImpl implements DatasourceInspectionServ
 
     private final DatasourceService datasourceService;
     private final DatasourceQueryService queries;
+    private final JdbcDriverQueryService jdbcDrivers;
     private final DynamicDataSourceManager dynamicDataSourceManager;
     private final SchemaReader schemaReader;
     private final DatasourceConverter converter;
@@ -66,7 +68,9 @@ public class DatasourceInspectionServiceImpl implements DatasourceInspectionServ
 
     @Override
     public DatasourceTestBo testConfiguration(DatasourceDto request) {
-        return testConnection(converter.toPo(request));
+        DatasourcePo datasource = converter.toPo(request);
+        datasource.setType(jdbcDrivers.resolveTemplate(request.driverId()).getCode());
+        return testConnection(datasource);
     }
 
     private DatasourceTestBo testConnection(DatasourcePo datasource) {

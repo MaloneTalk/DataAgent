@@ -19,13 +19,7 @@
   import { ref, reactive, computed, onMounted } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
-  import {
-    createDatasource,
-    getDatasourceTypes,
-    updateDatasource,
-    type DatasourceResponse,
-    type DataSourceTypeOption,
-  } from '@/api/datasource';
+  import { createDatasource, updateDatasource, type DatasourceResponse } from '@/api/datasource';
   import { getJdbcDrivers, type JdbcDriver } from '@/api/jdbcDriver';
   import { useFieldErrors } from '@/composables/useFieldErrors';
   const props = defineProps<{ datasource?: DatasourceResponse }>();
@@ -38,7 +32,6 @@
   const form = reactive({
     id: undefined as number | undefined,
     name: '',
-    type: '',
     driverId: undefined as number | undefined,
     host: '',
     port: undefined as number | undefined,
@@ -50,15 +43,13 @@
   });
   const { fieldErrors, clearFieldErrors, applyFieldErrors } = useFieldErrors(form);
 
-  const dataSourceTypes = ref<DataSourceTypeOption[]>([]);
   const drivers = ref<JdbcDriver[]>([]);
   const optionsLoading = ref(false);
 
   onMounted(async () => {
     optionsLoading.value = true;
     try {
-      const [types, driverList] = await Promise.all([getDatasourceTypes(), getJdbcDrivers()]);
-      dataSourceTypes.value = types;
+      const driverList = await getJdbcDrivers();
       drivers.value = driverList.filter(item => item.status === 'READY');
     } catch {
       // 请求异常由统一拦截器提示。
@@ -67,53 +58,54 @@
     }
   });
 
-  const isSqlite = computed(() => form.type === 'sqlite');
-  const isCustom = computed(() => form.type === 'custom');
+  const selectedDriver = computed(() => drivers.value.find(item => item.id === form.driverId));
+  const templateCode = computed(() => selectedDriver.value?.templateCode ?? '');
+  const usesManualUrl = computed(
+    () =>
+      form.driverId !== undefined &&
+      (templateCode.value === 'custom' || templateCode.value === 'sqlite'),
+  );
+  const driverLabel = (driver: JdbcDriver) =>
+    driver.id === 0 ? t('datasource.driver.builtinName') : `${driver.name} (${driver.version})`;
 
   const rules = computed<FormRules>(() => ({
     name: [{ required: true, message: t('datasource.validation.nameRequired'), trigger: 'blur' }],
-    type: [{ required: true, message: t('datasource.validation.typeRequired'), trigger: 'change' }],
     driverId: [
       { required: true, message: t('datasource.validation.driverRequired'), trigger: 'change' },
     ],
-    host:
-      isSqlite.value || isCustom.value
-        ? []
-        : [{ required: true, message: t('datasource.validation.hostRequired'), trigger: 'blur' }],
-    port:
-      isSqlite.value || isCustom.value
-        ? []
-        : [{ required: true, message: t('datasource.validation.portRequired'), trigger: 'blur' }],
-    databaseName:
-      isSqlite.value || isCustom.value
-        ? []
-        : [
-            {
-              required: true,
-              message: t('datasource.validation.databaseNameRequired'),
-              trigger: 'blur',
-            },
-          ],
-    username:
-      isSqlite.value || isCustom.value
-        ? []
-        : [
-            {
-              required: true,
-              message: t('datasource.validation.usernameRequired'),
-              trigger: 'blur',
-            },
-          ],
-    connectionUrl:
-      isSqlite.value || isCustom.value
-        ? [
-            {
-              required: true,
-              message: t('datasource.validation.connectionUrlRequired'),
-              trigger: 'blur',
-            },
-          ]
-        : [],
+    host: usesManualUrl.value
+      ? []
+      : [{ required: true, message: t('datasource.validation.hostRequired'), trigger: 'blur' }],
+    port: usesManualUrl.value
+      ? []
+      : [{ required: true, message: t('datasource.validation.portRequired'), trigger: 'blur' }],
+    databaseName: usesManualUrl.value
+      ? []
+      : [
+          {
+            required: true,
+            message: t('datasource.validation.databaseNameRequired'),
+            trigger: 'blur',
+          },
+        ],
+    username: usesManualUrl.value
+      ? []
+      : [
+          {
+            required: true,
+            message: t('datasource.validation.usernameRequired'),
+            trigger: 'blur',
+          },
+        ],
+    connectionUrl: usesManualUrl.value
+      ? [
+          {
+            required: true,
+            message: t('datasource.validation.connectionUrlRequired'),
+            trigger: 'blur',
+          },
+        ]
+      : [],
   }));
 
   if (props.datasource) {
@@ -121,7 +113,6 @@
     Object.assign(form, {
       id: row.id,
       name: row.name,
-      type: row.type,
       driverId: row.driverId,
       host: row.host,
       port: row.port,
@@ -180,20 +171,6 @@
       <el-form-item :label="t('datasource.fields.name')" prop="name" :error="fieldErrors.name">
         <el-input v-model="form.name" :placeholder="t('datasource.placeholders.name')" />
       </el-form-item>
-      <el-form-item :label="t('datasource.fields.type')" prop="type" :error="fieldErrors.type">
-        <el-select
-          v-model="form.type"
-          :loading="optionsLoading"
-          :placeholder="t('datasource.placeholders.type')"
-        >
-          <el-option
-            v-for="item in dataSourceTypes"
-            :key="item.code"
-            :label="item.label"
-            :value="item.code"
-          />
-        </el-select>
-      </el-form-item>
       <el-form-item
         :label="t('datasource.fields.driver')"
         prop="driverId"
@@ -207,22 +184,13 @@
           <el-option
             v-for="driver in drivers"
             :key="driver.id"
-            :label="`${driver.name} (${driver.version})`"
+            :label="driverLabel(driver)"
             :value="driver.id"
           />
         </el-select>
       </el-form-item>
-      <el-alert
-        v-if="!isEdit"
-        type="info"
-        :closable="false"
-        show-icon
-        :title="t('datasource.driverTipTitle')"
-        :description="t('datasource.driverTipDescription')"
-        class="driver-tip"
-      />
       <el-form-item
-        v-if="!isCustom"
+        v-if="!usesManualUrl"
         :label="t('datasource.fields.host')"
         prop="host"
         :error="fieldErrors.host"
@@ -230,7 +198,7 @@
         <el-input v-model="form.host" :placeholder="t('datasource.placeholders.host')" />
       </el-form-item>
       <el-form-item
-        v-if="!isCustom"
+        v-if="!usesManualUrl"
         :label="t('datasource.fields.port')"
         prop="port"
         :error="fieldErrors.port"
@@ -243,7 +211,7 @@
         />
       </el-form-item>
       <el-form-item
-        v-if="!isCustom"
+        v-if="!usesManualUrl"
         :label="t('datasource.fields.databaseName')"
         prop="databaseName"
         :error="fieldErrors.databaseName"
@@ -272,15 +240,6 @@
           show-password
         />
       </el-form-item>
-      <el-alert
-        v-if="isSqlite"
-        type="info"
-        :closable="false"
-        show-icon
-        :title="t('datasource.sqliteTipTitle')"
-        :description="t('datasource.sqliteTipDescription')"
-        class="driver-tip"
-      />
       <el-form-item
         :label="t('datasource.fields.connectionUrl')"
         prop="connectionUrl"
@@ -288,7 +247,11 @@
       >
         <el-input
           v-model="form.connectionUrl"
-          :placeholder="t('datasource.placeholders.connectionUrl')"
+          :placeholder="
+            usesManualUrl
+              ? t('datasource.placeholders.connectionUrlRequired')
+              : t('datasource.placeholders.connectionUrl')
+          "
         />
       </el-form-item>
       <el-form-item

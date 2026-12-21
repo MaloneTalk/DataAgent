@@ -23,7 +23,8 @@ const errors = {
   streamInterrupted: '响应意外中断，任务结果未确认，请稍后重试。',
   schemaUpgradeTitle: '数据库需要升级',
   schemaUpgradeConfirm: '知道了',
-  schemaUpgradeContent: '服务端数据库结构已过期，请先完成数据库升级。',
+  schemaUpgradeContent:
+    '请备份数据库并停止后端，执行 sql/migration.sql 后重启服务（参考 docs/getting-started.md）；非管理员请联系维护者。',
   codes: {
     BAD_REQUEST: '请求参数有误',
     UNAUTHORIZED: '登录已过期或未登录，请重新登录',

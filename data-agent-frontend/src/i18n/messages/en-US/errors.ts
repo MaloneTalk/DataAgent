@@ -25,7 +25,7 @@ const errors = {
   schemaUpgradeTitle: 'Database upgrade required',
   schemaUpgradeConfirm: 'Got it',
   schemaUpgradeContent:
-    'The service database schema is outdated. Please complete the database upgrade first.',
+    'Back up the database, stop the backend, run sql/migration.sql, then restart the service (see docs/getting-started.md). If you are not an administrator, contact your maintainer.',
   codes: {
     BAD_REQUEST: 'Invalid request parameters',
     UNAUTHORIZED: 'Your session has expired. Please sign in again.',

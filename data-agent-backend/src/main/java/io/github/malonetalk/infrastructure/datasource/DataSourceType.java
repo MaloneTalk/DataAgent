@@ -72,6 +72,24 @@ public enum DataSourceType {
     /** Driver-specific units: PostgreSQL/login timeouts use seconds, others milliseconds. */
     private final Map<String, String> inspectionTimeouts;
 
+    /** 根据 JDBC 驱动类名识别内置连接模板，未识别的驱动归为自定义模板。 */
+    public static DataSourceType fromDriverClassName(String driverClassName) {
+        if (driverClassName == null || driverClassName.isBlank()) {
+            return CUSTOM;
+        }
+        return switch (driverClassName.trim()) {
+            case "com.mysql.cj.jdbc.Driver", "com.mysql.jdbc.Driver" -> MYSQL;
+            case "org.postgresql.Driver" -> POSTGRESQL;
+            case "oracle.jdbc.OracleDriver", "oracle.jdbc.driver.OracleDriver" -> ORACLE;
+            case "com.clickhouse.jdbc.ClickHouseDriver" -> CLICKHOUSE;
+            case "com.microsoft.sqlserver.jdbc.SQLServerDriver" -> SQLSERVER;
+            case "dm.jdbc.driver.DmDriver" -> DAMENG;
+            case "com.oceanbase.jdbc.Driver", "com.alipay.oceanbase.jdbc.Driver" -> OCEANBASE;
+            case "org.sqlite.JDBC" -> SQLITE;
+            default -> CUSTOM;
+        };
+    }
+
     public static Optional<DataSourceType> fromCode(String code) {
         if (code == null) {
             return Optional.empty();

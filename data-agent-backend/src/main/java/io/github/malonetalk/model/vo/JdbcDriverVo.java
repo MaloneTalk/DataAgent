@@ -28,6 +28,7 @@ public record JdbcDriverVo(
         String version,
         String repositoryUrl,
         String driverClassName,
+        String templateCode,
         List<String> candidateDriverClasses,
         String status,
         String errorMessage,

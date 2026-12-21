@@ -33,21 +33,22 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import io.github.malonetalk.enums.DatasourceTestStatus;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.infrastructure.datasource.DataSourceType;
 import io.github.malonetalk.infrastructure.datasource.DynamicDataSourceManager;
 import io.github.malonetalk.mapper.DatasourceMapper;
 import io.github.malonetalk.model.converter.DatasourceConverter;
 import io.github.malonetalk.model.dto.DatasourceDto;
 import io.github.malonetalk.model.po.DatasourcePo;
-import io.github.malonetalk.model.po.JdbcDriverPo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.DatasourceService;
 import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import io.github.malonetalk.service.datasource.impl.DatasourceQueryServiceImpl;
 import io.github.malonetalk.service.datasource.impl.DatasourceServiceImpl;
 import java.sql.SQLException;
-import java.util.Optional;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -77,7 +78,7 @@ class DatasourceServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        when(jdbcDrivers.findReadyById(1)).thenReturn(Optional.of(new JdbcDriverPo()));
+        when(jdbcDrivers.resolveTemplate(1)).thenReturn(DataSourceType.MYSQL);
     }
 
     @Test
@@ -138,11 +139,14 @@ class DatasourceServiceImplTest {
 
     @Test
     void saveRejectsMissingOrUnreadyDriver() {
-        when(jdbcDrivers.findReadyById(99)).thenReturn(Optional.empty());
+        when(jdbcDrivers.resolveTemplate(99))
+                .thenThrow(
+                        BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_NOT_FOUND)
+                                .message("driver missing")
+                                .toException());
         DatasourceDto missing =
                 DatasourceDto.builder()
                         .name("custom")
-                        .type("custom")
                         .driverId(99)
                         .connectionUrl("jdbc:custom://localhost/db")
                         .build();
@@ -155,12 +159,31 @@ class DatasourceServiceImplTest {
 
     @Test
     void saveRejectsCustomTemplateWithoutManualUrl() {
-        DatasourceDto custom =
-                DatasourceDto.builder().name("custom").type("custom").driverId(1).build();
+        when(jdbcDrivers.resolveTemplate(1)).thenReturn(DataSourceType.CUSTOM);
+        DatasourceDto custom = DatasourceDto.builder().name("custom").driverId(1).build();
 
         BusinessException ex = assertThrows(BusinessException.class, () -> service.save(custom));
 
         assertEquals(ErrorCode.BAD_REQUEST, ex.getErrorCode());
         verifyNoInteractions(manager, mapper);
+    }
+
+    @Test
+    void saveAcceptsBuiltinMysqlDriverWithZeroId() throws Exception {
+        when(jdbcDrivers.resolveTemplate(0)).thenReturn(DataSourceType.MYSQL);
+        when(manager.testConnection(any())).thenReturn(true);
+        when(mapper.insert(any(DatasourcePo.class))).thenReturn(1);
+        DatasourceDto builtin =
+                DatasourceDto.builder()
+                        .name("builtin-mysql")
+                        .type("mysql")
+                        .driverId(0)
+                        .host("localhost")
+                        .port(3306)
+                        .build();
+
+        service.save(builtin);
+
+        verify(mapper).insert(any(DatasourcePo.class));
     }
 }

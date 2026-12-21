@@ -38,6 +38,7 @@ export interface JdbcDriver {
   version: string;
   repositoryUrl?: string | null;
   driverClassName?: string | null;
+  templateCode?: string | null;
   candidateDriverClasses: string[];
   status: 'PENDING_CONFIRM' | 'READY' | 'FAILED';
   errorMessage?: string | null;

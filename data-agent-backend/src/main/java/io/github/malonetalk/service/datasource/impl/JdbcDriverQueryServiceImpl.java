@@ -21,6 +21,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.enums.JdbcDriverStatus;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.infrastructure.datasource.DataSourceType;
 import io.github.malonetalk.mapper.JdbcDriverArtifactMapper;
 import io.github.malonetalk.mapper.JdbcDriverMapper;
 import io.github.malonetalk.model.bo.JdbcDriverBo;
@@ -48,7 +49,7 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
                         Wrappers.<JdbcDriverPo>lambdaQuery()
                                 .orderByDesc(JdbcDriverPo::getCreateTime));
         if (drivers.isEmpty()) {
-            return List.of();
+            return List.of(builtinMysqlDriver());
         }
         List<Integer> ids = drivers.stream().map(JdbcDriverPo::getId).toList();
         List<JdbcDriverArtifactPo> artifacts =
@@ -63,7 +64,8 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
                                         artifacts.stream()
                                                 .filter(a -> driver.getId().equals(a.getDriverId()))
                                                 .map(converter::toArtifactBo)
-                                                .toList()))
+                                                .toList(),
+                                        templateCode(driver)))
                 .toList();
     }
 
@@ -80,7 +82,10 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
                         Wrappers.<JdbcDriverArtifactPo>lambdaQuery()
                                 .eq(JdbcDriverArtifactPo::getDriverId, id)
                                 .orderByAsc(JdbcDriverArtifactPo::getFileName));
-        return new JdbcDriverBo(driver, artifacts.stream().map(converter::toArtifactBo).toList());
+        return new JdbcDriverBo(
+                driver,
+                artifacts.stream().map(converter::toArtifactBo).toList(),
+                templateCode(driver));
     }
 
     @Override
@@ -101,5 +106,61 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
                                 .eq(JdbcDriverPo::getVersion, version)
                                 .eq(JdbcDriverPo::getStatus, JdbcDriverStatus.READY.name())
                                 .last("LIMIT 1")));
+    }
+
+    @Override
+    public DataSourceType resolveTemplate(Integer driverId) {
+        if (driverId == null) {
+            throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_NOT_FOUND)
+                    .message("请选择已安装的 JDBC 驱动")
+                    .toException();
+        }
+        if (driverId == 0) {
+            return DataSourceType.MYSQL;
+        }
+        if (driverId < 0) {
+            throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_NOT_FOUND)
+                    .message("所选 JDBC 驱动不存在或尚未就绪")
+                    .toException();
+        }
+        JdbcDriverPo driver =
+                findReadyById(driverId)
+                        .orElseThrow(
+                                () ->
+                                        BusinessErrorBuilder.forType(
+                                                        ErrorType.JDBC_DRIVER_NOT_FOUND)
+                                                .message("所选 JDBC 驱动不存在或尚未就绪")
+                                                .toException());
+        return DataSourceType.fromDriverClassName(driver.getDriverClassName());
+    }
+
+    /** 列表为空时补充内置 MySQL 驱动，避免初始环境没有可选驱动。 */
+    private JdbcDriverBo builtinMysqlDriver() {
+        JdbcDriverPo driver = new JdbcDriverPo();
+        driver.setId(0);
+        driver.setName("MySQL");
+        driver.setGroupId("com.mysql");
+        driver.setArtifactId("mysql-connector-j");
+        driver.setVersion(mysqlVersion());
+        driver.setDriverClassName("com.mysql.cj.jdbc.Driver");
+        driver.setCandidateDriverClasses("com.mysql.cj.jdbc.Driver");
+        driver.setStatus(JdbcDriverStatus.READY.name());
+        driver.setDescription("后端内置 MySQL 驱动");
+        return new JdbcDriverBo(driver, List.of(), templateCode(driver));
+    }
+
+    private String mysqlVersion() {
+        try {
+            Package driverPackage = Class.forName("com.mysql.cj.jdbc.Driver").getPackage();
+            String version =
+                    driverPackage == null ? null : driverPackage.getImplementationVersion();
+            return version == null || version.isBlank() ? "built-in" : version;
+        } catch (Throwable ignored) {
+            return "built-in";
+        }
+    }
+
+    private String templateCode(JdbcDriverPo driver) {
+        return DataSourceType.fromDriverClassName(driver.getDriverClassName()).getCode();
     }
 }

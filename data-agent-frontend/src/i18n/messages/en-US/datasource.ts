@@ -75,6 +75,7 @@ const messages = {
     username: 'Please enter username',
     password: 'Please enter password',
     connectionUrl: 'Please enter connection URL (optional)',
+    connectionUrlRequired: 'Please enter connection URL (e.g. jdbc:sqlite:/path/to/db)',
     description: 'Please enter description',
   },
   validation: {
@@ -89,20 +90,15 @@ const messages = {
   },
   editTitle: 'Edit Data Source',
   createTitle: 'Add Data Source',
-  driverTipTitle: 'Only the MySQL driver is built in by default',
-  driverTipDescription:
-    'Before using PostgreSQL / Oracle or other databases, add the corresponding JDBC driver dependency to data-agent-backend/pom.xml and rebuild the backend. Otherwise the connection will report "Database driver not found".',
-  sqliteTipTitle: 'SQLite is a local file database',
-  sqliteTipDescription:
-    'No need to fill in host / port / database name. Enter the file path directly in "Connection URL", e.g. jdbc:sqlite:/path/to/db.',
   saveAndTest: 'Test and Save',
   driver: {
     title: 'JDBC Driver Management',
+    builtinName: 'MySQL (built-in)',
     add: 'Install JDBC Driver',
     backToDatasource: 'Back to Data Sources',
     confirm: 'Confirm Driver Class',
     repositoryTip:
-      'Drivers and their runtime dependencies are resolved and downloaded from the configured Maven repositories (Maven Central by default).',
+      'Drivers and runtime dependencies are resolved from the configured Maven repositories (Maven Central by default).',
     candidateTip:
       'This driver contains multiple JDBC implementations. Select the driver class to use.',
     installSuccess: 'JDBC driver installed',
@@ -111,10 +107,14 @@ const messages = {
       coordinates: 'Maven Coordinates',
     },
     placeholders: {
-      coordinates: 'e.g. org.postgresql:postgresql:42.7.10',
+      groupId: 'groupId, e.g. org.postgresql',
+      artifactId: 'artifactId, e.g. postgresql',
+      version: 'version, e.g. 42.7.10',
     },
     validation: {
-      coordinatesRequired: 'Enter Maven coordinates in groupId:artifactId:version format',
+      groupIdRequired: 'Please enter groupId',
+      artifactIdRequired: 'Please enter artifactId',
+      versionRequired: 'Please enter version',
     },
     columns: {
       name: 'Driver Name',

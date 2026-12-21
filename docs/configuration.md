@@ -70,7 +70,7 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 
 仅支持精确版本 `groupId:artifactId:version`，不支持版本范围、`LATEST` 或 SNAPSHOT；安装时会记录解析出的依赖列表与 SHA-256，并自动检测 `java.sql.Driver` 实现类，多个候选时需要管理员确认。
 
-数据源配置需要选择已安装的 JDBC 驱动和连接模板：
+数据源配置只需选择已安装的 JDBC 驱动，后端根据驱动类名自动识别连接模板；未识别的驱动按自定义模板处理：
 
 - `mysql`、`postgresql`、`oracle`、`clickhouse`、`sqlserver`、`dameng`、`oceanbase`、`sqlite` 为内置 URL 模板，可填写 host/port/database 自动生成连接 URL（SQLite 仍需直接填写 `connectionUrl`）；
 - `custom` 模板不会自动拼接 URL，必须手动填写完整 `connectionUrl`；
@@ -91,10 +91,10 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 ### 数据源接口与会话范围
 
 - 新增数据源时点击「测试并保存」，连接成功后才创建；新建数据源默认停用，激活后才能分析。聊天页顶部支持多选数据源，留空时使用全部可访问的启用数据源；请求通过 `datasourceIds` 传递范围，反问续接保持当轮选择并重新校验权限。
-- 更新时 `name`、`type`、`driverId` 必填；可选字段未传或为 `null` 时保留原值，可选字符串可用 `""` 清空，密码传空字符串仍保留原密码。编辑保存不自动测试连接，会将 `testStatus` 清为未测试；请保存后点击「测试连接」。更新、删除会清理该源的连接池缓存。
+- 更新时 `name`、`driverId` 必填，`type` 由后端根据驱动自动识别；可选字段未传或为 `null` 时保留原值，可选字符串可用 `""` 清空，密码传空字符串仍保留原密码。编辑保存不自动测试连接，会将 `testStatus` 清为未测试；请保存后点击「测试连接」。更新、删除会清理该源的连接池缓存。
 - 删除为逻辑删除，保留语义及会话数据源范围。已选择的数据源被删除或撤权后，后续工具调用会拒绝；可在下一条消息中调整数据源选择。
 - 数据源创建、更新、删除与启停接口返回 `data: { "value": true }`；列表与摘要选项的 `data` 仍是数组，字段查询仍是表名到列名数组的映射。读取接口不返回密码。
-- `GET /api/datasource/types` 返回连接模板编码及显示名称；`GET /api/jdbc-driver` 返回已安装驱动列表。
+- `GET /api/jdbc-driver` 返回已安装驱动列表。
 - `GET /api/datasource/options` 供聊天、表语义、逻辑外键与指标页面共享，按表授权过滤，只含 `id`、`name`、`type`、`status`。
 - `GET /api/datasource/{id}/objects` 返回已同步对象的 `tableName` 与 `objectType`，`/{id}/columns` 返回列信息，均用于角色数据范围配置，要求 `sys:role:grant`。
 

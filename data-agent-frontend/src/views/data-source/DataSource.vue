@@ -182,7 +182,7 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column :label="t('datasource.lastTestResult')" width="130">
+      <el-table-column :label="t('datasource.lastTestResult')" width="170">
         <template #default="{ row }">
           <el-tag v-if="row.testStatus === 'SUCCESS'" type="success">
             {{ t('common.success') }}

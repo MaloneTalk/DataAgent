@@ -21,12 +21,9 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.enums.Status;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
-import io.github.malonetalk.infrastructure.datasource.DataSourceType;
 import io.github.malonetalk.mapper.DatasourceMapper;
-import io.github.malonetalk.model.bo.DataSourceTypeBo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -88,12 +85,5 @@ public class DatasourceQueryServiceImpl implements DatasourceQueryService {
                 Wrappers.<DatasourcePo>lambdaQuery()
                         .eq(DatasourcePo::getType, type)
                         .orderByDesc(DatasourcePo::getCreateTime));
-    }
-
-    @Override
-    public List<DataSourceTypeBo> listTemplates() {
-        return Arrays.stream(DataSourceType.values())
-                .map(type -> new DataSourceTypeBo(type.getCode(), type.getDisplayName()))
-                .toList();
     }
 }

@@ -22,7 +22,7 @@ import type { BooleanVo } from './types';
 export interface DatasourceRequest {
   id?: number;
   name: string;
-  type: string;
+  type?: string;
   driverId?: number;
   host?: string;
   port?: number;
@@ -101,17 +101,6 @@ export function deactivateDatasource(id: number) {
 export function getDatasourceOptions() {
   return request
     .get<ApiResponse<DatasourceOption[]>>('/datasource/options')
-    .then(res => res.data.data);
-}
-
-export interface DataSourceTypeOption {
-  code: string;
-  label: string;
-}
-
-export function getDatasourceTypes() {
-  return request
-    .get<ApiResponse<DataSourceTypeOption[]>>('/datasource/types')
     .then(res => res.data.data);
 }
 

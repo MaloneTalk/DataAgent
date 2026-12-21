@@ -57,4 +57,34 @@ class DataSourceTypeTest {
                 IllegalArgumentException.class,
                 () -> DataSourceType.CUSTOM.buildJdbcUrl("localhost", 3306, "demo"));
     }
+
+    @Test
+    void recognizesTemplateFromDriverClassNameAndDefaultsToCustom() {
+        assertEquals(
+                DataSourceType.MYSQL,
+                DataSourceType.fromDriverClassName("com.mysql.cj.jdbc.Driver"));
+        assertEquals(
+                DataSourceType.POSTGRESQL,
+                DataSourceType.fromDriverClassName("org.postgresql.Driver"));
+        assertEquals(
+                DataSourceType.ORACLE,
+                DataSourceType.fromDriverClassName("oracle.jdbc.OracleDriver"));
+        assertEquals(
+                DataSourceType.CLICKHOUSE,
+                DataSourceType.fromDriverClassName("com.clickhouse.jdbc.ClickHouseDriver"));
+        assertEquals(
+                DataSourceType.SQLSERVER,
+                DataSourceType.fromDriverClassName("com.microsoft.sqlserver.jdbc.SQLServerDriver"));
+        assertEquals(
+                DataSourceType.DAMENG,
+                DataSourceType.fromDriverClassName("dm.jdbc.driver.DmDriver"));
+        assertEquals(
+                DataSourceType.OCEANBASE,
+                DataSourceType.fromDriverClassName("com.oceanbase.jdbc.Driver"));
+        assertEquals(DataSourceType.SQLITE, DataSourceType.fromDriverClassName("org.sqlite.JDBC"));
+        assertEquals(
+                DataSourceType.CUSTOM,
+                DataSourceType.fromDriverClassName("com.example.OtherDriver"));
+        assertEquals(DataSourceType.CUSTOM, DataSourceType.fromDriverClassName(null));
+    }
 }

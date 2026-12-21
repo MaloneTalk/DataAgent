@@ -107,7 +107,11 @@
       class="driver-tip"
     />
     <el-table v-loading="loading" :data="list" style="width: 100%">
-      <el-table-column prop="name" :label="t('datasource.driver.columns.name')" min-width="150" />
+      <el-table-column :label="t('datasource.driver.columns.name')" min-width="150">
+        <template #default="{ row }">
+          {{ row.id === 0 ? t('datasource.driver.builtinName') : row.name }}
+        </template>
+      </el-table-column>
       <el-table-column :label="t('datasource.driver.columns.coordinates')" min-width="260">
         <template #default="{ row }">
           {{ row.groupId }}:{{ row.artifactId }}:{{ row.version }}
@@ -132,23 +136,25 @@
       </el-table-column>
       <el-table-column :label="t('common.actions')" width="160" fixed="right">
         <template #default="{ row }">
-          <el-button
-            v-if="row.status === 'PENDING_CONFIRM'"
-            v-permission="'data:jdbc-driver:manage'"
-            type="primary"
-            link
-            @click="openConfirm(row)"
-          >
-            {{ t('datasource.driver.confirm') }}
-          </el-button>
-          <el-button
-            v-permission="'data:jdbc-driver:manage'"
-            type="danger"
-            link
-            @click="handleDelete(row)"
-          >
-            {{ t('common.delete') }}
-          </el-button>
+          <template v-if="row.id !== 0">
+            <el-button
+              v-if="row.status === 'PENDING_CONFIRM'"
+              v-permission="'data:jdbc-driver:manage'"
+              type="primary"
+              link
+              @click="openConfirm(row)"
+            >
+              {{ t('datasource.driver.confirm') }}
+            </el-button>
+            <el-button
+              v-permission="'data:jdbc-driver:manage'"
+              type="danger"
+              link
+              @click="handleDelete(row)"
+            >
+              {{ t('common.delete') }}
+            </el-button>
+          </template>
         </template>
       </el-table-column>
     </el-table>

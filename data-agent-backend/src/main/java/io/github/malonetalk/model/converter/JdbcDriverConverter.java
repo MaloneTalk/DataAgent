@@ -51,6 +51,7 @@ public interface JdbcDriverConverter {
                 d.getVersion(),
                 d.getRepositoryUrl(),
                 d.getDriverClassName(),
+                bo.templateCode(),
                 toCandidateList(d.getCandidateDriverClasses()),
                 d.getStatus(),
                 d.getErrorMessage(),

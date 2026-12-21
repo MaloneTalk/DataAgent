@@ -1,0 +1,86 @@
+/*
+ * Copyright (C) 2026 github.com/MaloneTalk
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * limitations under the License.
+ */
+package io.github.malonetalk.service.datasource.impl;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import io.github.malonetalk.exception.BusinessException;
+import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.infrastructure.datasource.DataSourceType;
+import io.github.malonetalk.mapper.JdbcDriverArtifactMapper;
+import io.github.malonetalk.mapper.JdbcDriverMapper;
+import io.github.malonetalk.model.converter.JdbcDriverConverter;
+import io.github.malonetalk.model.po.JdbcDriverPo;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.mapstruct.factory.Mappers;
+
+class JdbcDriverQueryServiceImplTest {
+
+    private final JdbcDriverMapper driverMapper = mock(JdbcDriverMapper.class);
+    private final JdbcDriverArtifactMapper artifactMapper = mock(JdbcDriverArtifactMapper.class);
+    private final JdbcDriverQueryServiceImpl service =
+            new JdbcDriverQueryServiceImpl(
+                    driverMapper, artifactMapper, Mappers.getMapper(JdbcDriverConverter.class));
+
+    @Test
+    void emptyDriverListFallsBackToBuiltinMysql() {
+        when(driverMapper.selectList(any())).thenReturn(List.of());
+
+        var drivers = service.findAll();
+
+        assertEquals(1, drivers.size());
+        var driver = drivers.get(0).driver();
+        assertEquals(0, driver.getId());
+        assertEquals("MySQL", driver.getName());
+        assertEquals("com.mysql.cj.jdbc.Driver", driver.getDriverClassName());
+        assertEquals("READY", driver.getStatus());
+        assertTrue(drivers.get(0).artifacts().isEmpty());
+        assertEquals("mysql", drivers.get(0).templateCode());
+        verifyNoInteractions(artifactMapper);
+    }
+
+    @Test
+    void resolvesTemplateFromDriverClassName() {
+        JdbcDriverPo postgres = new JdbcDriverPo();
+        postgres.setId(2);
+        postgres.setDriverClassName("org.postgresql.Driver");
+        postgres.setStatus("READY");
+        when(driverMapper.selectById(2)).thenReturn(postgres);
+
+        JdbcDriverPo custom = new JdbcDriverPo();
+        custom.setId(3);
+        custom.setDriverClassName("com.example.CustomDriver");
+        custom.setStatus("READY");
+        when(driverMapper.selectById(3)).thenReturn(custom);
+
+        assertEquals(DataSourceType.MYSQL, service.resolveTemplate(0));
+        assertEquals(DataSourceType.POSTGRESQL, service.resolveTemplate(2));
+        assertEquals(DataSourceType.CUSTOM, service.resolveTemplate(3));
+
+        BusinessException ex =
+                assertThrows(BusinessException.class, () -> service.resolveTemplate(9));
+        assertEquals(ErrorCode.JDBC_DRIVER_NOT_FOUND, ex.getErrorCode());
+    }
+}

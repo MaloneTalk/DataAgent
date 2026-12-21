@@ -31,16 +31,32 @@
   const pendingDriver = ref<JdbcDriver | undefined>(props.driver);
   const selectedDriverClass = ref(props.driver?.candidateDriverClasses[0] ?? '');
   const form = reactive({
-    coordinates: '',
+    groupId: '',
+    artifactId: '',
+    version: '',
     description: '',
   });
   const { fieldErrors, clearFieldErrors, applyFieldErrors } = useFieldErrors(form);
 
   const rules = computed<FormRules>(() => ({
-    coordinates: [
+    groupId: [
       {
         required: true,
-        message: t('datasource.driver.validation.coordinatesRequired'),
+        message: t('datasource.driver.validation.groupIdRequired'),
+        trigger: 'blur',
+      },
+    ],
+    artifactId: [
+      {
+        required: true,
+        message: t('datasource.driver.validation.artifactIdRequired'),
+        trigger: 'blur',
+      },
+    ],
+    version: [
+      {
+        required: true,
+        message: t('datasource.driver.validation.versionRequired'),
         trigger: 'blur',
       },
     ],
@@ -53,7 +69,10 @@
     if (!valid) return;
     loading.value = true;
     try {
-      const driver = await installJdbcDriver({ ...form });
+      const driver = await installJdbcDriver({
+        coordinates: `${form.groupId.trim()}:${form.artifactId.trim()}:${form.version.trim()}`,
+        description: form.description,
+      });
       if (driver.status === 'PENDING_CONFIRM') {
         pendingDriver.value = driver;
         selectedDriverClass.value = driver.candidateDriverClasses[0] ?? '';
@@ -89,7 +108,7 @@
   <el-dialog
     v-model="dialogVisible"
     :title="t('datasource.driver.add')"
-    width="600px"
+    width="720px"
     :close-on-click-modal="false"
     :show-close="!loading"
   >
@@ -102,15 +121,29 @@
         class="dialog-tip"
       />
       <el-form ref="formRef" :model="form" :rules="rules" :disabled="loading" label-width="auto">
-        <el-form-item
-          :label="t('datasource.driver.fields.coordinates')"
-          prop="coordinates"
-          :error="fieldErrors.coordinates"
-        >
-          <el-input
-            v-model="form.coordinates"
-            :placeholder="t('datasource.driver.placeholders.coordinates')"
-          />
+        <el-form-item :label="t('datasource.driver.fields.coordinates')" required>
+          <div class="coordinates-row">
+            <el-form-item prop="groupId" :error="fieldErrors.groupId">
+              <el-input
+                v-model="form.groupId"
+                :placeholder="t('datasource.driver.placeholders.groupId')"
+              />
+            </el-form-item>
+            <span class="coordinates-separator">:</span>
+            <el-form-item prop="artifactId" :error="fieldErrors.artifactId">
+              <el-input
+                v-model="form.artifactId"
+                :placeholder="t('datasource.driver.placeholders.artifactId')"
+              />
+            </el-form-item>
+            <span class="coordinates-separator">:</span>
+            <el-form-item prop="version" :error="fieldErrors.version">
+              <el-input
+                v-model="form.version"
+                :placeholder="t('datasource.driver.placeholders.version')"
+              />
+            </el-form-item>
+          </div>
         </el-form-item>
         <el-form-item :label="t('datasource.fields.description')" prop="description">
           <el-input
@@ -157,6 +190,23 @@
 <style scoped>
   .dialog-tip {
     margin-bottom: 16px;
+  }
+
+  .coordinates-row {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+    align-items: flex-start;
+  }
+
+  .coordinates-row :deep(.el-form-item) {
+    flex: 1;
+    margin-bottom: 0;
+  }
+
+  .coordinates-separator {
+    line-height: 32px;
+    color: var(--app-text-muted);
   }
 
   .candidate-list {

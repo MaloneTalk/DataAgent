@@ -80,7 +80,7 @@ class JdbcDriverServiceImplTest {
     void reusesExistingReadyDriverForSameCoordinates() {
         JdbcDriverPo driver = new JdbcDriverPo();
         driver.setId(3);
-        JdbcDriverBo existing = new JdbcDriverBo(driver, List.of());
+        JdbcDriverBo existing = new JdbcDriverBo(driver, List.of(), "custom");
         when(queries.findReadyByCoordinates("test.group", "fake-driver", "1.0.0"))
                 .thenReturn(Optional.of(driver));
         when(queries.requireById(3)).thenReturn(existing);
@@ -128,7 +128,7 @@ class JdbcDriverServiceImplTest {
         JdbcDriverPo driver = new JdbcDriverPo();
         driver.setId(5);
         driver.setCandidateDriverClasses("a.Driver,b.Driver");
-        when(queries.requireById(5)).thenReturn(new JdbcDriverBo(driver, List.of()));
+        when(queries.requireById(5)).thenReturn(new JdbcDriverBo(driver, List.of(), "custom"));
 
         BusinessException ex =
                 assertThrows(
@@ -143,7 +143,7 @@ class JdbcDriverServiceImplTest {
     void refusesDeletingDriverStillReferencedByDatasource() {
         JdbcDriverPo driver = new JdbcDriverPo();
         driver.setId(6);
-        when(queries.requireById(6)).thenReturn(new JdbcDriverBo(driver, List.of()));
+        when(queries.requireById(6)).thenReturn(new JdbcDriverBo(driver, List.of(), "custom"));
         when(datasourceMapper.selectCount(any())).thenReturn(2L);
 
         BusinessException ex = assertThrows(BusinessException.class, () -> service.deleteById(6));

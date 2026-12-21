@@ -75,6 +75,7 @@ const messages = {
     username: '请输入用户名',
     password: '请输入密码',
     connectionUrl: '请输入连接URL（可选）',
+    connectionUrlRequired: '请输入连接URL（如 jdbc:sqlite:/path/to/db）',
     description: '请输入描述',
   },
   validation: {
@@ -89,19 +90,14 @@ const messages = {
   },
   editTitle: '编辑数据源',
   createTitle: '新增数据源',
-  driverTipTitle: '后端默认仅内置 MySQL 驱动',
-  driverTipDescription:
-    '使用 PostgreSQL / Oracle 等其他数据库前，请先在 data-agent-backend/pom.xml 中添加对应 JDBC 驱动依赖并重新构建后端，否则连接时会提示「未找到数据库驱动」。',
-  sqliteTipTitle: 'SQLite 为本地文件数据库',
-  sqliteTipDescription:
-    '无需填写主机 / 端口 / 数据库名，请在「连接URL」中直接填写形如 jdbc:sqlite:/path/to/db 的文件路径。',
   saveAndTest: '测试并保存',
   driver: {
     title: 'JDBC 驱动管理',
+    builtinName: 'MySQL（内置）',
     add: '安装 JDBC 驱动',
     backToDatasource: '返回数据源',
     confirm: '确认驱动类',
-    repositoryTip: '驱动将从后端配置的 Maven 仓库（默认 Maven Central）解析并下载完整运行时依赖。',
+    repositoryTip: '驱动将从配置的 Maven 仓库（默认 Maven Central）解析并下载运行时依赖。',
     candidateTip: '该驱动包含多个 JDBC 实现类，请选择用于连接的数据源驱动类。',
     installSuccess: 'JDBC 驱动安装成功',
     deleteConfirm: '确定要删除 JDBC 驱动 {name} 吗？',
@@ -109,10 +105,14 @@ const messages = {
       coordinates: 'Maven 坐标',
     },
     placeholders: {
-      coordinates: '例如 org.postgresql:postgresql:42.7.10',
+      groupId: 'groupId，如 org.postgresql',
+      artifactId: 'artifactId，如 postgresql',
+      version: 'version，如 42.7.10',
     },
     validation: {
-      coordinatesRequired: '请输入 groupId:artifactId:version 格式的 Maven 坐标',
+      groupIdRequired: '请输入 groupId',
+      artifactIdRequired: '请输入 artifactId',
+      versionRequired: '请输入 version',
     },
     columns: {
       name: '驱动名称',

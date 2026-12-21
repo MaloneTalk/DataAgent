@@ -19,4 +19,5 @@ package io.github.malonetalk.model.bo;
 
 import io.github.malonetalk.model.po.JdbcDriverPo;
 
-public record JdbcDriverBo(JdbcDriverPo driver, java.util.List<JdbcDriverArtifactBo> artifacts) {}
+public record JdbcDriverBo(
+        JdbcDriverPo driver, java.util.List<JdbcDriverArtifactBo> artifacts, String templateCode) {}

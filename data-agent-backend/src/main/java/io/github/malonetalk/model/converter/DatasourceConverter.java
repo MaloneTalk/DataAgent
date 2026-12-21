@@ -17,11 +17,9 @@
  */
 package io.github.malonetalk.model.converter;
 
-import io.github.malonetalk.model.bo.DataSourceTypeBo;
 import io.github.malonetalk.model.dto.DatasourceDto;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.TableInfo;
-import io.github.malonetalk.model.vo.DataSourceTypeVo;
 import io.github.malonetalk.model.vo.DatasourceObjectVo;
 import io.github.malonetalk.model.vo.DatasourceOptionVo;
 import io.github.malonetalk.model.vo.DatasourceVo;
@@ -47,8 +45,6 @@ public interface DatasourceConverter {
     DatasourceObjectVo toObjectVo(TableInfo table);
 
     DatasourceOptionVo toOptionVo(DatasourcePo datasource);
-
-    DataSourceTypeVo toTypeVo(DataSourceTypeBo type);
 
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "type", ignore = true)

@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.service.datasource;
 
+import io.github.malonetalk.infrastructure.datasource.DataSourceType;
 import io.github.malonetalk.model.bo.JdbcDriverBo;
 import io.github.malonetalk.model.po.JdbcDriverPo;
 import java.util.List;
@@ -37,4 +38,7 @@ public interface JdbcDriverQueryService {
     /** 按精确 Maven 坐标查询已就绪的驱动，用于重复安装时复用。 */
     Optional<JdbcDriverPo> findReadyByCoordinates(
             String groupId, String artifactId, String version);
+
+    /** 根据数据源选择的驱动解析连接模板：内置 MySQL 及已知驱动映射到对应模板，其余返回自定义模板；驱动不存在或未就绪时报错。 */
+    DataSourceType resolveTemplate(Integer driverId);
 }

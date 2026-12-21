@@ -123,16 +123,20 @@ public class DynamicDataSourceManager {
     }
 
     private Driver resolveDriver(DatasourcePo datasource, DataSourceType type) {
-        if (datasource.getDriverId() != null) {
-            LoadedJdbcDriver loaded = driverClassLoaders.load(datasource.getDriverId());
+        Integer driverId = datasource.getDriverId();
+        if (driverId != null && driverId > 0) {
+            LoadedJdbcDriver loaded = driverClassLoaders.load(driverId);
             return loaded.driver();
         }
-        if (type != DataSourceType.MYSQL) {
-            throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_NOT_FOUND)
-                    .message("该数据源未绑定 JDBC 驱动，请先在 JDBC 驱动管理中安装并选择驱动")
-                    .toException();
+        if (driverId != null && driverId == 0) {
+            return builtinMysqlDriver();
         }
-        return builtinMysqlDriver();
+        if (driverId == null && type == DataSourceType.MYSQL) {
+            return builtinMysqlDriver();
+        }
+        throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_NOT_FOUND)
+                .message("该数据源未绑定 JDBC 驱动，请先在 JDBC 驱动管理中安装并选择驱动")
+                .toException();
     }
 
     private Driver builtinMysqlDriver() {
