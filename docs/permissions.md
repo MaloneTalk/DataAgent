@@ -13,16 +13,23 @@
 - 超级管理员由 `sys_user.is_super_admin` 标识，与角色 ID 无关。只有 `sys:role:grant` 限超级管理员；普通角色不能修改超级管理员账号。
 - 后续请求和敏感工具调用会重读当前权限。撤权不会强制中止已经执行中的单次操作，也不会删除历史资产。
 
+### 查看功能权限变更
+
+在「系统管理 → 角色管理」选择目标角色的「变更日志」，可按时间倒序查看操作人、变更时间以及增加和移除的功能权限。查看需 `sys:role:read`。
+
+保存功能权限时，只有权限集合实际发生变化才会记录变更前后的完整权限码。表白名单、隐藏列和用户角色分配不在这份记录中。
+
 ### 常用权限组合
 
 | 用途 | 权限 |
 | --- | --- |
 | 智能问数 | `analysis:chat:use`、`data:schema:read`、`analysis:sql:execute`，以及目标表授权 |
+| 按指标口径查询 | 在问数所需的数据权限、结构读取和 SQL 执行权限之外，还需 `semantic:metric:read`，并能访问口径依赖的表列 |
 | 查看聊天历史 | `analysis:session:read`；查看他人会话另需 `analysis:session:read-all` |
 | Python 分析 | `analysis:python:execute`，以及输入快照的数据权限；生成附件另需 `asset:export:create` |
 | 生成图表 | 输入快照的 SQL、表列和会话权限；没有独立图表权限码 |
 | CSV 导入 | `data:csv:import`、`semantic:table:sync`；页面还需 `data:datasource:read` |
-| 管理本人 PAT | `access:pat:manage`；PAT 不额外授予工具或数据权限 |
+| 管理本人 PAT | `access:pat:manage`；调用还受[令牌范围](external-agent.md#2-接口与令牌范围)、角色权限和表列授权约束 |
 | 管理本人模型 | `analysis:chat:use`；只能管理本人私有模型，只能选择管理员启用的接入点 |
 | 管理全局模型配置 / 接入点 | `sys:model:read`、`sys:model:update`、`sys:model:set-status`；拥有权限的用户也可创建本人私有模型 |
 | 管理 JDBC 驱动 | 查看要求 `data:jdbc-driver:read`，安装、确认候选驱动类、删除要求 `data:jdbc-driver:manage`；`datasource-admin` 预设包含两项 |
@@ -148,7 +155,8 @@ SQL 执行由 `SqlExecutionService` 编排：
 | `POST /api/auth/change-password` | 校验旧密码后修改本人密码，递增 `token_version` 使旧 token 失效 |
 | `POST /api/auth/register` | 公开邀请码注册；消耗邀请码并创建指定角色账号，不签发 token |
 | `GET /api/sys/role/{id}/capabilities` | 角色功能权限 |
-| `PUT /api/sys/role/{id}/capabilities` | 全量替换功能权限，提交 `{ "codes": [] }` |
+| `PUT /api/sys/role/{id}/capabilities` | 全量替换功能权限，提交 `{ "codes": [] }` 会清空该角色的功能权限 |
+| `GET /api/sys/role/{id}/capability-logs` | 分页查看功能权限变更，传 `page` 和 `pageSize` |
 | `PUT /api/sys/role/{id}/data-scope` | 原子替换指定数据源的表白名单与隐藏列 |
 | `PUT /api/sys/user/{id}/role` | 分配角色；`{ "roleId": 0 }` 取消分配 |
 | `POST /api/sys/user/batch` | 批量创建账号，返回一次性初始密码 |
@@ -172,4 +180,4 @@ SQL 执行由 `SqlExecutionService` 编排：
 
 授权写入由 Service 事务协调。角色删除和角色分配锁定同一角色记录，避免留下指向已删除角色的用户；被用户引用的角色不能删除。角色仍存在启用中的邀请码时删除默认返回冲突，管理员确认后传 `disableInviteCodes=true`，服务在同一事务内禁用邀请码、清理授权并删除角色。邀请码注册在事务中用 `used_count` CAS 占用次数；邀请码无效、并发注册冲突和用户名重复分别返回 `INVITE_CODE_INVALID`、`INVITE_CODE_USAGE_CONFLICT`、`USERNAME_ALREADY_EXISTS` 等独立业务错误码。
 
-角色授权、用户角色分配及 PAT 操作用 `@OperationLog` 记录操作者、目标和完成摘要，不记录完整请求或令牌。日志不落业务数据库，也不保存完整权限变更快照，详见[日志说明](observability.md)。
+角色授权、用户角色分配及 PAT 操作用 `@OperationLog` 记录操作者、目标和完成摘要，不记录完整请求或令牌。应用日志输出见[日志说明](observability.md)。[角色功能权限变更](#查看功能权限变更)单独保存在元数据库的 `role_capability_log` 表中。

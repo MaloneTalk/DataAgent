@@ -13,12 +13,14 @@ Data Agent 用自然语言查询业务数据库，并将查询结果用于 Pytho
 | JDBC 驱动目录 | 保存 Maven 解析下载的驱动及依赖 jar，供隔离类加载器加载 |
 | 本地结果目录 | 按会话保存 SQL/Python 快照、图表描述和导出附件 |
 | CSV 托管库 | 可选的独立 MySQL 库，用专用写连接导入，用分析连接查询 |
-| CLI / 外部 Skill | 用 PAT 调用只读 REST 工具，由外部 Agent 自行编排 |
+| CLI / 外部 Skill | 按 PAT 范围发现并调用问数工具、导出结果或维护语义层，由外部 Agent 自行编排 |
 | DSH 插件 | DeepSeek Harness bundle，提供配置页、动态工具/Skill、语义维护审批和快照导出 |
 
 后端根包为 `io.github.malonetalk`，使用 Java 17，默认端口 `8080`。启动和部署见[快速开始](getting-started.md)。
 
 ## 2. 一次查询请求的流转
+
+以下流程以 Web 聊天为例。外部 Agent 使用 [PAT 接口](external-agent.md#2-接口与令牌范围)，由调用方管理会话和推理流程。
 
 1. HTTP 入口解析 JWT，建立当前用户身份。
 2. Controller 校验请求，将用户和会话信息显式传给 Service。
@@ -31,11 +33,11 @@ Data Agent 用自然语言查询业务数据库，并将查询结果用于 Pytho
 
 ### 会话与数据源协议
 
-新会话先调用 `POST /api/agent/session`，使用服务端返回的 ID 发起 `POST /api/agent/chat/stream`：
+新建会话时先调用 `GET /api/model-config/available`，从可用模型中选择一个。向 `POST /api/agent/session` 提交 `{ "modelConfigId": 1 }`（用所选模型配置 ID 替换 `1`）。响应的 `data` 是会话 ID，在 `POST /api/agent/chat/stream` 的 `sessionId` 中原样传入。
 
 ```json
 {
-  "sessionId": "AGENTSCOPE_1_<服务端返回的UUID>",
+  "sessionId": "<创建会话返回的 ID>",
   "executionId": "request-7b1a92d4",
   "message": "上个月各区域销售额是多少？",
   "datasourceIds": [1, 2]
@@ -84,6 +86,7 @@ analysis-results.directory/
 
 | 组件 | 职责 |
 | --- | --- |
+| `MetricExecutionService` | 校验指标定义与已读版本，编译查询并复用查询预览与快照流程 |
 | `QueryPreviewService` | 查询预览、结果快照发布与工具结果组装 |
 | `SqlExecutionService` | SQL 表列授权、JOIN 校验及 JDBC 执行编排 |
 | `QueryResultService` | 在当前用户和会话范围内解析结果引用，并重新授权 |
@@ -135,11 +138,15 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 
 错误包含数字 `code`、业务 `errorCode`、原因 `message` 和处理建议 `hint`。`ErrorType` 定义场景模板，`BusinessErrorBuilder` 组装，`BusinessException` 携带错误描述和原始 cause。HTTP、SSE 和工具出口通过 `ExceptionResponseMapper` 统一映射。错误响应的 `data` 通常为空；字段校验失败携带字段错误列表，登录失败携带剩余尝试次数与锁定秒数。
 
+同一 HTTP 状态可对应多个业务错误，例如工具参数缺失和类型不符分别使用 `TOOL_PARAMETER_MISSING` 和 `TOOL_PARAMETER_INVALID`。外部工具调用还要区分 HTTP 错误和工具结果中的错误，见[响应示例](external-agent.md#判断工具调用是否成功)。
+
 业务代码抛出明确错误，不先记录再向上抛出。最终处理出口只记录一次异常；操作摘要和日志级别见[日志说明](observability.md)。
 
 ### 方法级功能授权
 
 `AuthInterceptor` / `AgentAuthInterceptor` 解析 JWT/PAT、建立身份并清理入口上下文。`AuthInterceptor` 还会校验 JWT 会话版本、账号状态和强制改密标记，仅放行标注 `allowWhenPasswordChangeRequired` 的登录接口豁免项。`@RequirePermission` 由方法切面检查固定权限，先于业务事务执行；非 Controller 方法必须从可信参数显式取得用户 ID。
+
+受保护的外部接口先由 `AgentAuthInterceptor` 校验客户端版本与 PAT，`@RequirePatScope` 分别限制问数和语义层维护入口。`AgentToolInvoker` 通过 `@CliTool` 发现问数工具，`CliOperationRegistry` 注册 `@CliOperation` 标记的维护操作。调用保留 Spring 代理，继续执行功能权限检查。
 
 表列权限、SQL 改写、会话与快照归属、条件性导出权限留在对应 Service。CSV Worker 通过独立的 `CsvImportExecutionService` Bean 执行业务，工具注册保留 Spring 代理，确保调用经过权限切面。
 
@@ -172,8 +179,12 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 | `/api/datasource*` | 数据源、连接检查与对象查看 |
 | `/api/jdbc-driver*` | JDBC 驱动安装、候选驱动类确认、查询与删除 |
 | `/api/results/{resultId}/download` | 带 session 的结果附件下载 |
-| `/api/sys/*` | 用户、角色、邀请码和功能权限 |
+| `/api/domains`、`/api/semantic/tables*`、`/api/metric*` | 数据领域、表列、逻辑关系及指标定义与依赖 |
+| `/api/csv-imports*` | CSV 导入与任务管理 |
+| `/api/reports*`、`/api/table-exports*` | 报告和导出附件管理 |
+| `/api/sys/*` | 用户、角色、邀请码、功能权限与角色变更日志 |
 | `/agent/tools`、`/agent/tools/{name}`、`/agent/health` | PAT + `User-Agent` 客户端版本外部工具入口（指标确认通过 `confirm_metric_choice` 工具提供） |
+| `/agent/maintenance/operations`、`/agent/maintenance/operations/{name}` | 使用语义层维护范围的 PAT 发现、查看和调用维护操作 |
 | `/agent/results/{resultId}/export` | PAT + `User-Agent` 客户端版本导出已有未截断快照 CSV |
 | `/agent/public/**` | 公开客户端指南片段、按 `User-Agent` 返回的最低版本与能力列表 |
 
@@ -203,6 +214,7 @@ Python 使用后端主机子进程，默认命令为 `python3`，30 秒超时，
 
 ## 8. 前端状态与交互边界
 
+- `stores/locale.ts` 管理语言偏好，`src/i18n/` 提供简体中文和英文消息及 Element Plus 语言映射。
 - `usePagedList` 处理分页、加载状态和过期请求；`useDatasourceSelection` 处理通用数据源选择。
 - `useAgentChat` 管理 SSE、会话与取消；纯函数 `chatReducer` 合并事件并准备消息展示数据。
 - `ChatHeader` 管理聊天顶部操作和数据源多选；`ChatMessage` 展示消息，图表配置按类型拆分到 `utils/chart/`。
