@@ -105,8 +105,11 @@ public class JdbcDriverClassLoaderManager {
 
     private void deregisterManagedDrivers(Integer driverId, JdbcDriverClassLoader classLoader) {
         try {
-            Class<?> helper = classLoader.defineManagerCleanupHelper();
-            helper.getMethod("deregisterManagedDrivers").invoke(null);
+            Class<?> helperClass = classLoader.defineManagerCleanupHelper();
+            JdbcDriverManagerCleanupAction cleanup =
+                    (JdbcDriverManagerCleanupAction)
+                            helperClass.getDeclaredConstructor().newInstance();
+            cleanup.deregisterManagedDrivers();
         } catch (Throwable e) {
             log.warn(
                     "Failed to deregister JDBC driver from DriverManager: driverId={}",

@@ -23,11 +23,10 @@ import java.sql.SQLException;
 import java.util.Enumeration;
 
 /** 在驱动隔离类加载器内注销 DriverManager 注册的驱动，避免全局注册表持有类加载器。 */
-public final class JdbcDriverManagerCleanup {
+public final class JdbcDriverManagerCleanup implements JdbcDriverManagerCleanupAction {
 
-    private JdbcDriverManagerCleanup() {}
-
-    public static void deregisterManagedDrivers() throws SQLException {
+    @Override
+    public void deregisterManagedDrivers() throws SQLException {
         ClassLoader ownLoader = JdbcDriverManagerCleanup.class.getClassLoader();
         Enumeration<Driver> drivers = DriverManager.getDrivers();
         while (drivers.hasMoreElements()) {
