@@ -61,7 +61,7 @@ access:pat:manage 访问令牌：管理
 
 超级管理员默认拥有该权限，但仍需要给普通角色显式授权。
 
-`access:pat:manage` 只允许管理令牌。读取数据源和语义还需 `data:schema:read`，查询需 `analysis:sql:execute`，指标口径需 `semantic:metric:read`，并配置对应数据源下的表或视图及可见列。导出已有快照为 CSV 还需 `asset:export:create`。维护入口按操作要求对应的 `data:datasource:*`、`semantic:*` 等权限。仅调用外部只读工具不要求 `analysis:chat:use`。PAT 能力位掩码只隔离问数入口和维护入口，具体操作仍按用户当前角色权限在执行时重新检查；`/agent/health` 和目录可访问不代表操作一定可执行。
+`access:pat:manage` 只允许管理令牌。读取数据源和语义还需 `data:schema:read`，查询需 `analysis:sql:execute`，指标口径需 `semantic:metric:read`，并配置对应数据源下的表或视图及可见列。导出已有快照为 CSV 还需 `asset:export:create`。维护入口按操作要求对应的 `data:datasource:*`、`data:jdbc-driver:read/manage`、`semantic:*` 等权限。仅调用外部只读工具不要求 `analysis:chat:use`。PAT 能力位掩码只隔离问数入口和维护入口，具体操作仍按用户当前角色权限在执行时重新检查；`/agent/health` 和目录可访问不代表操作一定可执行。
 
 ## 4. 创建 PAT
 
@@ -292,7 +292,7 @@ data-agent-cli maintenance describe datasource.create
 data-agent-cli maintenance call datasource.create --input @datasource.json
 ```
 
-服务端启动时扫描 Controller 上带 `@CliOperation` 的方法并注册为维护操作，发现结果包含操作名、说明、是否只读和 JSON Schema 参数说明。直接 REST 调用使用 `GET /agent/maintenance/operations`、`GET /agent/maintenance/operations/{name}` 和 `POST /agent/maintenance/operations/{name}`，请求体为展开后的 JSON 对象（路径/查询参数和请求体 DTO 字段位于同一层）。写操作需要用户确认；密码等敏感参数应使用文件或 stdin 输入，不进入日志和回复。删除类操作当前不对外暴露。
+服务端启动时扫描 Controller 上带 `@CliOperation` 的方法并注册为维护操作，发现结果包含操作名、说明、是否只读和 JSON Schema 参数说明。直接 REST 调用使用 `GET /agent/maintenance/operations`、`GET /agent/maintenance/operations/{name}` 和 `POST /agent/maintenance/operations/{name}`，请求体为展开后的 JSON 对象（路径/查询参数和请求体 DTO 字段位于同一层）。写操作需要用户确认；密码等敏感参数应使用文件或 stdin 输入，不进入日志和回复。数据源与 JDBC 驱动维护操作包括 `datasource.*` 和 `datasource.driver.list/get/install/confirmClass/delete`；驱动安装需要访问配置的 Maven 仓库，`driver.install` 和 `driver.confirmClass` 可能需要用户确认。
 
 开发版 `data-agent-cli`（版本包含预发布后缀）支持 `--user-agent <value>` 临时覆盖请求头，可用于调试服务端的客户端适配，例如模拟 DSH：
 

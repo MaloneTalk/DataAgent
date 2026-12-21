@@ -5,7 +5,7 @@
 | 你要做什么 | 文档 |
 | --- | --- |
 | 启动前后端、完成首次提问 | [快速开始](getting-started.md) |
-| 配置模型、数据库、Skill 与 MCP | [配置](configuration.md) |
+| 配置模型、JDBC 驱动、数据源、Skill 与 MCP | [配置](configuration.md) |
 | 理解分层、会话、快照与请求流程 | [架构](architecture.md) |
 | 配置角色、功能权限、表列范围 | [权限](permissions.md) |
 | 导入 CSV、恢复或删除任务 | [CSV 导入](csv-import.md) |

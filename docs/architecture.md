@@ -6,10 +6,11 @@ Data Agent 用自然语言查询业务数据库，并将查询结果用于 Pytho
 
 | 部分 | 职责 |
 | --- | --- |
-| Vue 3 / TypeScript 前端 | 聊天、数据源与 CSV、语义与指标、资产和权限管理 |
+| Vue 3 / TypeScript 前端 | 聊天、模型与 JDBC 驱动、数据源与 CSV、语义与指标、资产和权限管理 |
 | Spring Boot / AgentScope 后端 | 对话编排、工具调用、业务服务与授权 |
 | MySQL 元数据库 | 用户、角色、数据源配置、语义、会话、任务、报告及数据证据 |
-| JDBC 查询数据源 | 实际承载业务数据；驱动按 Maven 坐标运行时安装，默认内置 MySQL 驱动 |
+| JDBC 查询数据源 | 实际承载业务数据；按 Maven 坐标运行时安装驱动，默认内置 MySQL 驱动 |
+| JDBC 驱动目录 | 保存 Maven 解析下载的驱动及依赖 jar，供隔离类加载器加载 |
 | 本地结果目录 | 按会话保存 SQL/Python 快照、图表描述和导出附件 |
 | CSV 托管库 | 可选的独立 MySQL 库，用专用写连接导入，用分析连接查询 |
 | CLI / 外部 Skill | 用 PAT 调用只读 REST 工具，由外部 Agent 自行编排 |
@@ -169,6 +170,7 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 | `/api/agent/chat/stream` | 流式对话 |
 | `/api/agent/evidence` | 数据证据 |
 | `/api/datasource*` | 数据源、连接检查与对象查看 |
+| `/api/jdbc-driver*` | JDBC 驱动安装、候选驱动类确认、查询与删除 |
 | `/api/results/{resultId}/download` | 带 session 的结果附件下载 |
 | `/api/sys/*` | 用户、角色、邀请码和功能权限 |
 | `/agent/tools`、`/agent/tools/{name}`、`/agent/health` | PAT + `User-Agent` 客户端版本外部工具入口（指标确认通过 `confirm_metric_choice` 工具提供） |
@@ -204,5 +206,5 @@ Python 使用后端主机子进程，默认命令为 `python3`，30 秒超时，
 - `usePagedList` 处理分页、加载状态和过期请求；`useDatasourceSelection` 处理通用数据源选择。
 - `useAgentChat` 管理 SSE、会话与取消；纯函数 `chatReducer` 合并事件并准备消息展示数据。
 - `ChatHeader` 管理聊天顶部操作和数据源多选；`ChatMessage` 展示消息，图表配置按类型拆分到 `utils/chart/`。
-- `DataSource.vue` 管理列表，`DatasourceEditDialog.vue` 管理编辑表单。
+- `DataSource.vue` 管理数据源列表，`DatasourceEditDialog.vue` 管理编辑表单，`JdbcDriverManage.vue` 管理 JDBC 驱动；左侧「资源管理」聚合模型配置、数据源和 JDBC 驱动入口。
 - `request.ts` 通过 `configureAuthHooks` 接收认证和提示回调，由 `main.ts` 装配浏览器、Pinia 和 Element Plus；Axios 与 SSE 共用错误处理。
