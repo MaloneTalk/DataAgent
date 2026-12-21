@@ -45,11 +45,8 @@ public class JdbcDriverClassLoaderManager {
     public void close(Integer driverId) {
         LoadedJdbcDriver driver = loaded.remove(driverId);
         if (driver != null) {
-            try {
-                driver.classLoader().close();
-            } catch (IOException e) {
-                log.warn("Failed to close JDBC driver classloader: driverId={}", driverId, e);
-            }
+            deregisterManagedDrivers(driverId, driver.classLoader());
+            closeQuietly(driver.classLoader());
         }
     }
 
@@ -97,11 +94,24 @@ public class JdbcDriverClassLoaderManager {
                     descriptor.driverClassName());
             return new LoadedJdbcDriver(descriptor.driverClassName(), driver, classLoader);
         } catch (Throwable e) {
+            deregisterManagedDrivers(driverId, classLoader);
             closeQuietly(classLoader);
             throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_LOAD_FAILED)
                     .message("加载 JDBC 驱动类失败：" + descriptor.driverClassName())
                     .cause(e)
                     .toException();
+        }
+    }
+
+    private void deregisterManagedDrivers(Integer driverId, JdbcDriverClassLoader classLoader) {
+        try {
+            Class<?> helper = classLoader.defineManagerCleanupHelper();
+            helper.getMethod("deregisterManagedDrivers").invoke(null);
+        } catch (Throwable e) {
+            log.warn(
+                    "Failed to deregister JDBC driver from DriverManager: driverId={}",
+                    driverId,
+                    e);
         }
     }
 

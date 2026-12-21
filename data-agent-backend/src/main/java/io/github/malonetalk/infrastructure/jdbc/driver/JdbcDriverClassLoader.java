@@ -17,6 +17,8 @@
  */
 package io.github.malonetalk.infrastructure.jdbc.driver;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
 
@@ -58,6 +60,26 @@ public final class JdbcDriverClassLoader extends URLClassLoader {
                 resolveClass(loaded);
             }
             return loaded;
+        }
+    }
+
+    /** 将清理辅助类定义在当前隔离加载器中，使其调用 DriverManager 时具备驱动类可见性。 */
+    Class<?> defineManagerCleanupHelper() {
+        String resourceName =
+                "io/github/malonetalk/infrastructure/jdbc/driver/JdbcDriverManagerCleanup.class";
+        ClassLoader appLoader = JdbcDriverClassLoader.class.getClassLoader();
+        try (InputStream input = appLoader.getResourceAsStream(resourceName)) {
+            if (input == null) {
+                throw new IllegalStateException("Missing JDBC cleanup helper class resource");
+            }
+            byte[] bytes = input.readAllBytes();
+            return defineClass(
+                    "io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverManagerCleanup",
+                    bytes,
+                    0,
+                    bytes.length);
+        } catch (IOException e) {
+            throw new IllegalStateException("Failed to define JDBC cleanup helper", e);
         }
     }
 
