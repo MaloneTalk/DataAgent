@@ -99,29 +99,13 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
     }
 
     @Override
-    public Optional<JdbcDriverPo> findReadyByCoordinates(
-            String groupId, String artifactId, String version) {
-        return Optional.ofNullable(
-                driverMapper.selectOne(
-                        Wrappers.<JdbcDriverPo>lambdaQuery()
-                                .eq(JdbcDriverPo::getGroupId, groupId)
-                                .eq(JdbcDriverPo::getArtifactId, artifactId)
-                                .eq(JdbcDriverPo::getVersion, version)
-                                .eq(JdbcDriverPo::getStatus, JdbcDriverStatus.READY.name())
-                                .last("LIMIT 1")));
-    }
-
-    @Override
-    public Optional<JdbcDriverPo> findLatestByCoordinates(
-            String groupId, String artifactId, String version) {
-        return Optional.ofNullable(
-                driverMapper.selectOne(
-                        Wrappers.<JdbcDriverPo>lambdaQuery()
-                                .eq(JdbcDriverPo::getGroupId, groupId)
-                                .eq(JdbcDriverPo::getArtifactId, artifactId)
-                                .eq(JdbcDriverPo::getVersion, version)
-                                .orderByDesc(JdbcDriverPo::getId)
-                                .last("LIMIT 1")));
+    public List<JdbcDriverPo> findByCoordinates(String groupId, String artifactId, String version) {
+        return driverMapper.selectList(
+                Wrappers.<JdbcDriverPo>lambdaQuery()
+                        .eq(JdbcDriverPo::getGroupId, groupId)
+                        .eq(JdbcDriverPo::getArtifactId, artifactId)
+                        .eq(JdbcDriverPo::getVersion, version)
+                        .orderByDesc(JdbcDriverPo::getId));
     }
 
     @Override

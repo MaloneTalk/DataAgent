@@ -24,6 +24,7 @@ import io.github.malonetalk.properties.JdbcDriverProperties;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -88,6 +89,27 @@ public class JdbcDriverArtifactStore {
             return Optional.of(objectMapper.readValue(file.toFile(), JdbcDriverDescriptor.class));
         } catch (IOException e) {
             throw storageError("读取 JDBC 驱动描述文件失败", e);
+        }
+    }
+
+    /** 将已有驱动目录中的指定 jar 复制到新驱动目录，供同一 Maven 坐标的不同驱动类复用。 */
+    public List<String> copyLibFiles(
+            Integer sourceDriverId, Integer targetDriverId, List<String> fileNames) {
+        Path sourceLib = driverDirectory(sourceDriverId).resolve("lib");
+        Path targetLib = prepareLibDirectory(targetDriverId);
+        List<String> copied = new ArrayList<>();
+        try {
+            for (String fileName : fileNames) {
+                Path source = sourceLib.resolve(fileName);
+                if (!Files.isRegularFile(source)) {
+                    throw storageError("源 JDBC 驱动文件不存在：" + fileName, new IOException(fileName));
+                }
+                Files.copy(source, targetLib.resolve(fileName));
+                copied.add(fileName);
+            }
+            return List.copyOf(copied);
+        } catch (IOException e) {
+            throw storageError("复制 JDBC 驱动文件失败", e);
         }
     }
 

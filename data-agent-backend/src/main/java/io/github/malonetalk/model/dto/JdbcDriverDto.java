@@ -28,4 +28,6 @@ public record JdbcDriverDto(
         @Size(max = 255, message = "name 长度不能超过 255")
                 @JsonPropertyDescription("驱动名称；留空时使用 artifactId")
                 String name,
+        @JsonPropertyDescription("可选的驱动类名；同一坐标包含多个 java.sql.Driver 时用于选择或追加驱动类")
+                String driverClassName,
         @JsonPropertyDescription("驱动描述") String description) {}

@@ -76,6 +76,7 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 - 安装时可填写自定义驱动名称，留空默认使用 `artifactId`；描述字段会保存并在驱动列表展示；
 - 安装是异步任务：`POST /api/jdbc-driver` 立即返回 `INSTALLING` 记录，后端线程池通过 Maven Resolver 解析完整运行时依赖（排除 test/provided/optional），记录依赖清单和 SHA-256，并扫描 `java.sql.Driver` 实现类；单个候选自动就绪，多个候选时变为 `PENDING_CONFIRM` 等待管理员确认，未找到驱动类或安装失败时变为 `FAILED`、记录 `errorCode`/`errorMessage` 并清理文件；
 - 前端安装弹窗和驱动列表会自动轮询安装中状态；常见失败原因区分坐标格式错误、仓库中不存在该制品、仓库网络/服务失败、非 JDBC 驱动包等错误码；
+- 同一 Maven 坐标包含多个 `java.sql.Driver` 实现时可共存多条驱动记录：先安装一个驱动类后，再次提交同一坐标并指定 `driverClassName` 会复用已下载依赖、复制到独立驱动目录并创建新驱动记录；删除单个驱动不影响其他驱动类；
 - 驱动 jar 使用独立 `URLClassLoader` 隔离加载：JDBC API、JDK 和日志类父优先，驱动自身依赖子优先；删除未被数据源引用的驱动时会关闭连接池/类加载器并注销 `DriverManager` 中的驱动；
 - 删除仍被数据源引用的驱动会返回冲突错误；升级驱动通过安装新版本并在数据源中切换实现。
 

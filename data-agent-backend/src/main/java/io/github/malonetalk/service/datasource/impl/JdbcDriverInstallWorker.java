@@ -34,6 +34,7 @@ import io.github.malonetalk.model.converter.JdbcDriverConverter;
 import io.github.malonetalk.model.po.JdbcDriverArtifactPo;
 import io.github.malonetalk.model.po.JdbcDriverPo;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,54 +57,29 @@ public class JdbcDriverInstallWorker {
     private final ExceptionResponseMapper exceptionResponses;
     private final PlatformTransactionManager transactionManager;
 
-    public void install(Integer driverId, String coordinates) {
+    public void install(
+            Integer driverId,
+            String coordinates,
+            String requestedDriverClassName,
+            Integer sourceDriverId) {
         long startedAt = System.nanoTime();
         JdbcDriverPo driver = driverMapper.selectById(driverId);
         if (driver == null) {
             return;
         }
         try {
-            store.deleteDriverDirectory(driverId);
-            Path libDirectory = store.prepareLibDirectory(driverId);
-            driver.setStorageDir(store.driverDirectory(driverId).toString());
-            JdbcDriverResolutionBo resolution = resolver.resolve(coordinates, libDirectory);
-            List<String> candidates = inspector.inspect(libDirectory);
-            if (candidates.isEmpty()) {
-                throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_INVALID)
-                        .message("该 Maven 坐标的 jar 中未找到 java.sql.Driver 实现")
-                        .toException();
-            }
-            driver.setRepositoryUrl(resolution.repositoryUrl());
-            driver.setCandidateDriverClasses(String.join(",", candidates));
-            List<JdbcDriverArtifactPo> artifacts =
-                    resolution.artifacts().stream()
-                            .map(
-                                    artifact -> {
-                                        JdbcDriverArtifactPo po = converter.toArtifactPo(artifact);
-                                        po.setDriverId(driverId);
-                                        return po;
-                                    })
-                            .toList();
-            if (candidates.size() == 1) {
-                driver.setDriverClassName(candidates.get(0));
-                driver.setStatus(JdbcDriverStatus.READY.name());
-                store.writeDescriptor(
-                        driverId,
-                        candidates.get(0),
-                        artifacts.stream().map(JdbcDriverArtifactPo::getFileName).toList());
+            if (sourceDriverId != null) {
+                installFromExistingBundle(driver, sourceDriverId, requestedDriverClassName);
             } else {
-                driver.setStatus(JdbcDriverStatus.PENDING_CONFIRM.name());
+                installFromRepository(driver, coordinates, requestedDriverClassName);
             }
-            driver.setErrorCode(null);
-            driver.setErrorMessage(null);
-            persistSuccess(driver, artifacts);
             log.info(
-                    "JDBC driver installed: driverId={}, coordinates={}, status={}, candidates={},"
+                    "JDBC driver installed: driverId={}, coordinates={}, status={}, driverClass={},"
                             + " durationMs={}",
                     driverId,
                     coordinates,
                     driver.getStatus(),
-                    candidates.size(),
+                    driver.getDriverClassName(),
                     (System.nanoTime() - startedAt) / 1_000_000);
         } catch (Throwable error) {
             logFailure(driverId, error, startedAt);
@@ -113,6 +89,113 @@ public class JdbcDriverInstallWorker {
 
     public void markFailed(Integer driverId, Throwable error) {
         failInstallation(driverId, error);
+    }
+
+    private void installFromRepository(
+            JdbcDriverPo driver, String coordinates, String requestedDriverClassName) {
+        Integer driverId = driver.getId();
+        store.deleteDriverDirectory(driverId);
+        Path libDirectory = store.prepareLibDirectory(driverId);
+        driver.setStorageDir(store.driverDirectory(driverId).toString());
+        JdbcDriverResolutionBo resolution = resolver.resolve(coordinates, libDirectory);
+        List<String> candidates = inspector.inspect(libDirectory);
+        if (candidates.isEmpty()) {
+            throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_INVALID)
+                    .message("该 Maven 坐标的 jar 中未找到 java.sql.Driver 实现")
+                    .toException();
+        }
+        driver.setRepositoryUrl(resolution.repositoryUrl());
+        driver.setCandidateDriverClasses(String.join(",", candidates));
+        List<JdbcDriverArtifactPo> artifacts =
+                resolution.artifacts().stream()
+                        .map(
+                                artifact -> {
+                                    JdbcDriverArtifactPo po = converter.toArtifactPo(artifact);
+                                    po.setDriverId(driverId);
+                                    return po;
+                                })
+                        .toList();
+        String selectedClass = requestedDriverClassName;
+        if (selectedClass != null && !selectedClass.isBlank()) {
+            if (!candidates.contains(selectedClass)) {
+                throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_CLASS_REQUIRED)
+                        .message("指定的驱动类不在该坐标的候选列表中：" + selectedClass)
+                        .toException();
+            }
+        } else if (candidates.size() == 1) {
+            selectedClass = candidates.get(0);
+        }
+        if (selectedClass != null && !selectedClass.isBlank()) {
+            driver.setDriverClassName(selectedClass);
+            driver.setStatus(JdbcDriverStatus.READY.name());
+            store.writeDescriptor(
+                    driverId,
+                    selectedClass,
+                    artifacts.stream().map(JdbcDriverArtifactPo::getFileName).toList());
+        } else {
+            driver.setStatus(JdbcDriverStatus.PENDING_CONFIRM.name());
+        }
+        driver.setErrorCode(null);
+        driver.setErrorMessage(null);
+        persistSuccess(driver, artifacts);
+    }
+
+    private void installFromExistingBundle(
+            JdbcDriverPo driver, Integer sourceDriverId, String requestedDriverClassName) {
+        JdbcDriverPo source = driverMapper.selectById(sourceDriverId);
+        if (source == null) {
+            throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
+                    .message("Reusable JDBC driver bundle not found: " + sourceDriverId)
+                    .toException();
+        }
+        List<String> candidates = parseCandidates(source.getCandidateDriverClasses());
+        if (candidates.isEmpty() && source.getDriverClassName() != null) {
+            candidates = List.of(source.getDriverClassName());
+        }
+        if (requestedDriverClassName == null
+                || requestedDriverClassName.isBlank()
+                || !candidates.contains(requestedDriverClassName)) {
+            throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_CLASS_REQUIRED)
+                    .message("指定的驱动类不在该坐标的候选列表中")
+                    .toException();
+        }
+        List<JdbcDriverArtifactPo> sourceArtifacts =
+                artifactMapper.selectList(
+                        Wrappers.<JdbcDriverArtifactPo>lambdaQuery()
+                                .eq(JdbcDriverArtifactPo::getDriverId, sourceDriverId)
+                                .orderByAsc(JdbcDriverArtifactPo::getFileName));
+        if (sourceArtifacts.isEmpty()) {
+            throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_INVALID)
+                    .message("已安装的同坐标驱动缺少依赖文件")
+                    .toException();
+        }
+        Integer driverId = driver.getId();
+        store.deleteDriverDirectory(driverId);
+        List<String> copiedFiles =
+                store.copyLibFiles(
+                        sourceDriverId,
+                        driverId,
+                        sourceArtifacts.stream().map(JdbcDriverArtifactPo::getFileName).toList());
+        driver.setStorageDir(store.driverDirectory(driverId).toString());
+        driver.setRepositoryUrl(source.getRepositoryUrl());
+        driver.setCandidateDriverClasses(source.getCandidateDriverClasses());
+        driver.setDriverClassName(requestedDriverClassName);
+        driver.setStatus(JdbcDriverStatus.READY.name());
+        driver.setErrorCode(null);
+        driver.setErrorMessage(null);
+        store.writeDescriptor(driverId, requestedDriverClassName, copiedFiles);
+        List<JdbcDriverArtifactPo> artifacts =
+                sourceArtifacts.stream()
+                        .map(
+                                artifact -> {
+                                    JdbcDriverArtifactPo copy =
+                                            converter.toArtifactPo(
+                                                    converter.toArtifactBo(artifact));
+                                    copy.setDriverId(driverId);
+                                    return copy;
+                                })
+                        .toList();
+        persistSuccess(driver, artifacts);
     }
 
     private void persistSuccess(JdbcDriverPo driver, List<JdbcDriverArtifactPo> artifacts) {
@@ -178,5 +261,15 @@ public class JdbcDriverInstallWorker {
                 exceptionResponses.resolve(error),
                 "operation=jdbcDriver.install driverId=%s durationMs=%s"
                         .formatted(driverId, (System.nanoTime() - startedAt) / 1_000_000));
+    }
+
+    private List<String> parseCandidates(String candidates) {
+        if (candidates == null || candidates.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(candidates.split(","))
+                .map(String::trim)
+                .filter(value -> !value.isEmpty())
+                .toList();
     }
 }

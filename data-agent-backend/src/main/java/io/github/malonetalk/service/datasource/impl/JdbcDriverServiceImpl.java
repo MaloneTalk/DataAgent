@@ -36,7 +36,9 @@ import io.github.malonetalk.model.po.JdbcDriverPo;
 import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import io.github.malonetalk.service.datasource.JdbcDriverService;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -61,30 +63,55 @@ public class JdbcDriverServiceImpl implements JdbcDriverService {
     public JdbcDriverBo install(JdbcDriverDto request) {
         String[] parts = parseCoordinates(request.coordinates());
         String coordinates = String.join(":", parts);
+        String requestedClass = trimToNull(request.driverClassName());
         Integer driverId;
+        Integer sourceDriverId = null;
         synchronized (installLock) {
-            var existing = queries.findLatestByCoordinates(parts[0], parts[1], parts[2]);
-            if (existing.isPresent()) {
-                JdbcDriverPo driver = existing.get();
-                if (!JdbcDriverStatus.FAILED.name().equals(driver.getStatus())) {
-                    return queries.requireById(driver.getId());
+            List<JdbcDriverPo> existing = queries.findByCoordinates(parts[0], parts[1], parts[2]);
+            if (requestedClass != null) {
+                Optional<JdbcDriverPo> sameClass =
+                        existing.stream()
+                                .filter(
+                                        driver ->
+                                                requestedClass.equals(driver.getDriverClassName()))
+                                .findFirst();
+                if (sameClass.isPresent()) {
+                    JdbcDriverPo driver = sameClass.get();
+                    if (!JdbcDriverStatus.FAILED.name().equals(driver.getStatus())) {
+                        return queries.requireById(driver.getId());
+                    }
+                    sourceDriverId = findReusableSource(existing, driver.getId());
+                    resetFailedDriver(driver, request, parts[1], requestedClass);
+                    driverId = driver.getId();
+                } else {
+                    sourceDriverId = findReusableSource(existing, null);
+                    driverId = insertDriver(request, parts, requestedClass);
                 }
-                resetFailedDriver(driver, request, parts[1]);
-                driverId = driver.getId();
             } else {
-                JdbcDriverPo driver = new JdbcDriverPo();
-                driver.setName(resolveName(request.name(), parts[1]));
-                driver.setGroupId(parts[0]);
-                driver.setArtifactId(parts[1]);
-                driver.setVersion(parts[2]);
-                driver.setStatus(JdbcDriverStatus.INSTALLING.name());
-                driver.setDescription(request.description());
-                driver.setStorageDir("pending");
-                driverMapper.insert(driver);
-                driverId = driver.getId();
+                Optional<JdbcDriverPo> active =
+                        existing.stream()
+                                .filter(driver -> isActiveStatus(driver.getStatus()))
+                                .findFirst();
+                if (active.isPresent()) {
+                    return queries.requireById(active.get().getId());
+                }
+                Optional<JdbcDriverPo> failed =
+                        existing.stream()
+                                .filter(
+                                        driver ->
+                                                JdbcDriverStatus.FAILED
+                                                        .name()
+                                                        .equals(driver.getStatus()))
+                                .max(Comparator.comparing(JdbcDriverPo::getId));
+                if (failed.isPresent()) {
+                    resetFailedDriver(failed.get(), request, parts[1], null);
+                    driverId = failed.get().getId();
+                } else {
+                    driverId = insertDriver(request, parts, null);
+                }
             }
         }
-        dispatcher.submit(driverId, coordinates);
+        dispatcher.submit(driverId, coordinates, requestedClass, sourceDriverId);
         return queries.requireById(driverId);
     }
 
@@ -151,7 +178,22 @@ public class JdbcDriverServiceImpl implements JdbcDriverService {
         log.info("JDBC driver deleted: driverId={}", id);
     }
 
-    private void resetFailedDriver(JdbcDriverPo driver, JdbcDriverDto request, String artifactId) {
+    private Integer insertDriver(JdbcDriverDto request, String[] parts, String requestedClass) {
+        JdbcDriverPo driver = new JdbcDriverPo();
+        driver.setName(resolveName(request.name(), parts[1]));
+        driver.setGroupId(parts[0]);
+        driver.setArtifactId(parts[1]);
+        driver.setVersion(parts[2]);
+        driver.setDriverClassName(requestedClass);
+        driver.setStatus(JdbcDriverStatus.INSTALLING.name());
+        driver.setDescription(request.description());
+        driver.setStorageDir("pending");
+        driverMapper.insert(driver);
+        return driver.getId();
+    }
+
+    private void resetFailedDriver(
+            JdbcDriverPo driver, JdbcDriverDto request, String artifactId, String requestedClass) {
         classLoaderManager.close(driver.getId());
         store.deleteDriverDirectory(driver.getId());
         artifactMapper.delete(
@@ -163,12 +205,33 @@ public class JdbcDriverServiceImpl implements JdbcDriverService {
                         .set(JdbcDriverPo::getName, resolveName(request.name(), artifactId))
                         .set(JdbcDriverPo::getDescription, request.description())
                         .set(JdbcDriverPo::getStatus, JdbcDriverStatus.INSTALLING.name())
+                        .set(JdbcDriverPo::getDriverClassName, requestedClass)
                         .set(JdbcDriverPo::getRepositoryUrl, null)
-                        .set(JdbcDriverPo::getDriverClassName, null)
                         .set(JdbcDriverPo::getCandidateDriverClasses, null)
                         .set(JdbcDriverPo::getErrorCode, null)
                         .set(JdbcDriverPo::getErrorMessage, null)
                         .set(JdbcDriverPo::getStorageDir, "pending"));
+    }
+
+    /** 优先复用同坐标下包含目标驱动类的已安装依赖，其次复用同坐标任意可用依赖包以便快速给出候选类错误。 */
+    private Integer findReusableSource(List<JdbcDriverPo> existing, Integer excludeId) {
+        return existing.stream()
+                .filter(driver -> !driver.getId().equals(excludeId))
+                .filter(
+                        driver ->
+                                JdbcDriverStatus.READY.name().equals(driver.getStatus())
+                                        || JdbcDriverStatus.PENDING_CONFIRM
+                                                .name()
+                                                .equals(driver.getStatus()))
+                .map(JdbcDriverPo::getId)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private boolean isActiveStatus(String status) {
+        return JdbcDriverStatus.INSTALLING.name().equals(status)
+                || JdbcDriverStatus.PENDING_CONFIRM.name().equals(status)
+                || JdbcDriverStatus.READY.name().equals(status);
     }
 
     private String[] parseCoordinates(String coordinates) {
@@ -193,5 +256,9 @@ public class JdbcDriverServiceImpl implements JdbcDriverService {
 
     private String resolveName(String name, String artifactId) {
         return name == null || name.isBlank() ? artifactId : name.trim();
+    }
+
+    private String trimToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 }

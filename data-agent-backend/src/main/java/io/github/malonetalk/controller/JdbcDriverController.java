@@ -76,7 +76,7 @@ public class JdbcDriverController {
                             + " READY、PENDING_CONFIRM 或 FAILED。",
             constraints = {
                 "Maven 坐标格式为 groupId:artifactId:version，不支持版本范围或 SNAPSHOT",
-                "下载的驱动文件会写入后端驱动目录，依赖解析成功后才保存驱动记录与依赖",
+                "同一坐标含多个 java.sql.Driver 时可通过可选 driverClassName 选择或追加驱动类，已下载依赖会被复用",
                 "坐标解析后无 java.sql.Driver 实现或仓库中不存在该坐标时状态变为 FAILED 并清理文件"
             },
             readOnly = false)

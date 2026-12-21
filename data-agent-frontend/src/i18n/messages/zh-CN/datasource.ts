@@ -106,6 +106,8 @@ const messages = {
     repositoryTipDescription:
       '常用驱动预设仅用于快速填充坐标，也可直接填写 Maven 坐标安装其他 JDBC 驱动。',
     candidateTip: '该驱动包含多个 JDBC 实现类，请选择用于连接的数据源驱动类。',
+    chooseExistingTip:
+      '该 Maven 坐标已安装驱动，请选择要使用的驱动类；选择其他候选类会复用已下载依赖并新增驱动记录。',
     installSuccess: 'JDBC 驱动安装成功',
     installFailed: 'JDBC 驱动安装失败',
     installingTip: '正在解析并下载 JDBC 驱动依赖',

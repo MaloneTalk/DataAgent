@@ -35,13 +35,8 @@ public interface JdbcDriverQueryService {
     /** 查询指定 ID 的可用驱动；不存在或状态不是 READY 时返回 empty。 */
     Optional<JdbcDriverPo> findReadyById(Integer id);
 
-    /** 按精确 Maven 坐标查询已就绪的驱动，用于重复安装时复用。 */
-    Optional<JdbcDriverPo> findReadyByCoordinates(
-            String groupId, String artifactId, String version);
-
-    /** 按精确 Maven 坐标查询最近一条未删除的驱动记录（含安装中、待确认、失败），用于幂等提交。 */
-    Optional<JdbcDriverPo> findLatestByCoordinates(
-            String groupId, String artifactId, String version);
+    /** 按精确 Maven 坐标查询全部未删除的驱动记录（含不同驱动类、安装中、待确认、失败），按 ID 倒序。 */
+    List<JdbcDriverPo> findByCoordinates(String groupId, String artifactId, String version);
 
     /** 根据数据源选择的驱动解析连接模板：内置 MySQL 及已知驱动映射到对应模板，其余返回自定义模板；驱动不存在或未就绪时报错。 */
     DataSourceType resolveTemplate(Integer driverId);

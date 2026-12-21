@@ -41,6 +41,7 @@
       : undefined,
   );
   const selectedDriverClass = ref(props.driver?.candidateDriverClasses[0] ?? '');
+  const choosingExisting = ref(false);
   const installError = ref('');
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
   const installing = computed(() => currentDriver.value?.status === 'INSTALLING');
@@ -72,6 +73,7 @@
   };
 
   const handleDriverStatus = (driver: JdbcDriver) => {
+    choosingExisting.value = false;
     currentDriver.value = driver;
     if (driver.status === 'INSTALLING') {
       loading.value = false;
@@ -215,6 +217,14 @@
         name: form.name.trim() || undefined,
         description: form.description,
       });
+      if (driver.status === 'READY' && driver.candidateDriverClasses.length > 1) {
+        loading.value = false;
+        currentDriver.value = driver;
+        choosingExisting.value = true;
+        selectedDriverClass.value = '';
+        emit('saved');
+        return;
+      }
       if (driver.status === 'INSTALLING') {
         emit('saved');
       }
@@ -233,6 +243,24 @@
         currentDriver.value.id,
         selectedDriverClass.value,
       );
+      handleDriverStatus(driver);
+    } catch {
+      loading.value = false;
+      // 错误由统一拦截器提示。
+    }
+  };
+
+  const handleChooseExisting = async () => {
+    if (loading.value || !currentDriver.value || !selectedDriverClass.value) return;
+    loading.value = true;
+    try {
+      const driver = await installJdbcDriver({
+        coordinates: `${currentDriver.value.groupId}:${currentDriver.value.artifactId}:${currentDriver.value.version}`,
+        driverClassName: selectedDriverClass.value,
+      });
+      if (driver.status === 'INSTALLING') {
+        emit('saved');
+      }
       handleDriverStatus(driver);
     } catch {
       loading.value = false;
@@ -269,7 +297,11 @@
         type="warning"
         :closable="false"
         show-icon
-        :title="t('datasource.driver.candidateTip')"
+        :title="
+          choosingExisting
+            ? t('datasource.driver.chooseExistingTip')
+            : t('datasource.driver.candidateTip')
+        "
         class="dialog-tip"
       />
       <el-radio-group
@@ -370,7 +402,16 @@
         {{ t('common.cancel') }}
       </el-button>
       <el-button
-        v-if="currentDriver && currentDriver.status === 'PENDING_CONFIRM'"
+        v-if="choosingExisting"
+        type="primary"
+        :loading="loading"
+        :disabled="!selectedDriverClass"
+        @click="handleChooseExisting"
+      >
+        {{ t('common.confirm') }}
+      </el-button>
+      <el-button
+        v-else-if="currentDriver && currentDriver.status === 'PENDING_CONFIRM'"
         type="primary"
         :loading="loading"
         :disabled="!selectedDriverClass"

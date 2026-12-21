@@ -61,6 +61,7 @@ export function getJdbcDriver(id: number) {
 export function installJdbcDriver(data: {
   coordinates: string;
   name?: string;
+  driverClassName?: string;
   description?: string;
 }) {
   return request.post<ApiResponse<JdbcDriver>>('/jdbc-driver', data).then(res => res.data.data);

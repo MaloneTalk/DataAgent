@@ -33,9 +33,11 @@ public class JdbcDriverInstallDispatcher {
     @Resource(name = "jdbcDriverExecutor")
     private ThreadPoolTaskExecutor executor;
 
-    public void submit(Integer driverId, String coordinates) {
+    public void submit(
+            Integer driverId, String coordinates, String driverClassName, Integer sourceDriverId) {
         try {
-            executor.execute(() -> worker.install(driverId, coordinates));
+            executor.execute(
+                    () -> worker.install(driverId, coordinates, driverClassName, sourceDriverId));
         } catch (RuntimeException error) {
             log.warn("Failed to submit JDBC driver install task: driverId={}", driverId, error);
             worker.markFailed(driverId, error);

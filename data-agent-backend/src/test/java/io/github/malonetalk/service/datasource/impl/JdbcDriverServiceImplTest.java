@@ -39,7 +39,6 @@ import io.github.malonetalk.model.dto.JdbcDriverDto;
 import io.github.malonetalk.model.po.JdbcDriverPo;
 import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -69,12 +68,13 @@ class JdbcDriverServiceImplTest {
         driver.setId(3);
         driver.setStatus("READY");
         JdbcDriverBo existing = new JdbcDriverBo(driver, List.of(), "custom");
-        when(queries.findLatestByCoordinates("test.group", "fake-driver", "1.0.0"))
-                .thenReturn(Optional.of(driver));
+        when(queries.findByCoordinates("test.group", "fake-driver", "1.0.0"))
+                .thenReturn(List.of(driver));
         when(queries.requireById(3)).thenReturn(existing);
 
         JdbcDriverBo result =
-                service.install(new JdbcDriverDto("test.group:fake-driver:1.0.0", null, "desc"));
+                service.install(
+                        new JdbcDriverDto("test.group:fake-driver:1.0.0", null, null, "desc"));
 
         assertSame(existing, result);
         verifyNoInteractions(dispatcher, driverMapper, store, classLoaderManager);
@@ -82,7 +82,7 @@ class JdbcDriverServiceImplTest {
 
     @Test
     void createsInstallingRecordAndSubmitsBackgroundTask() {
-        when(queries.findLatestByCoordinates(any(), any(), any())).thenReturn(Optional.empty());
+        when(queries.findByCoordinates(any(), any(), any())).thenReturn(List.of());
         when(driverMapper.insert(any(JdbcDriverPo.class)))
                 .thenAnswer(
                         invocation -> {
@@ -96,13 +96,42 @@ class JdbcDriverServiceImplTest {
         when(queries.requireById(11)).thenReturn(new JdbcDriverBo(installing, List.of(), "custom"));
 
         service.install(
-                new JdbcDriverDto("test.group:fake-driver:1.0.0", "My Fake Driver", "desc"));
+                new JdbcDriverDto("test.group:fake-driver:1.0.0", "My Fake Driver", null, "desc"));
 
         var inserted = ArgumentCaptor.forClass(JdbcDriverPo.class);
         verify(driverMapper).insert(inserted.capture());
         assertEquals("My Fake Driver", inserted.getValue().getName());
         assertEquals("INSTALLING", inserted.getValue().getStatus());
-        verify(dispatcher).submit(11, "test.group:fake-driver:1.0.0");
+        verify(dispatcher).submit(11, "test.group:fake-driver:1.0.0", null, null);
+    }
+
+    @Test
+    void addsAnotherDriverClassReusingExistingBundle() {
+        JdbcDriverPo first = new JdbcDriverPo();
+        first.setId(20);
+        first.setStatus("READY");
+        first.setDriverClassName("a.Driver");
+        first.setCandidateDriverClasses("a.Driver,b.Driver");
+        first.setGroupId("test.group");
+        first.setArtifactId("multi-driver");
+        first.setVersion("1.0.0");
+        when(queries.findByCoordinates("test.group", "multi-driver", "1.0.0"))
+                .thenReturn(List.of(first));
+        when(driverMapper.insert(any(JdbcDriverPo.class)))
+                .thenAnswer(
+                        invocation -> {
+                            JdbcDriverPo po = invocation.getArgument(0);
+                            po.setId(21);
+                            return 1;
+                        });
+        JdbcDriverPo created = new JdbcDriverPo();
+        created.setId(21);
+        created.setStatus("INSTALLING");
+        when(queries.requireById(21)).thenReturn(new JdbcDriverBo(created, List.of(), "custom"));
+
+        service.install(new JdbcDriverDto("test.group:multi-driver:1.0.0", null, "b.Driver", ""));
+
+        verify(dispatcher).submit(21, "test.group:multi-driver:1.0.0", "b.Driver", 20);
     }
 
     @Test

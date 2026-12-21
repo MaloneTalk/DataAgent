@@ -108,6 +108,8 @@ const messages = {
       'Presets only fill in common coordinates. You can skip them and enter Maven coordinates directly to install other JDBC drivers.',
     candidateTip:
       'This driver contains multiple JDBC implementations. Select the driver class to use.',
+    chooseExistingTip:
+      'Drivers for these coordinates are already installed. Select a driver class; choosing another candidate reuses downloaded artifacts and creates a new driver record.',
     installSuccess: 'JDBC driver installed',
     installFailed: 'Failed to install JDBC driver',
     installingTip: 'Resolving and downloading JDBC driver dependencies',
