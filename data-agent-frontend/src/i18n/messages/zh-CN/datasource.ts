@@ -104,9 +104,11 @@ const messages = {
     installSuccess: 'JDBC 驱动安装成功',
     deleteConfirm: '确定要删除 JDBC 驱动 {name} 吗？',
     fields: {
+      preset: '常用驱动',
       coordinates: 'Maven 坐标',
     },
     placeholders: {
+      preset: '选择驱动预设（可选）',
       groupId: 'groupId，如 org.postgresql',
       artifactId: 'artifactId，如 postgresql',
       version: 'version，如 42.7.10',

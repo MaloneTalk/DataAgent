@@ -106,9 +106,11 @@ const messages = {
     installSuccess: 'JDBC driver installed',
     deleteConfirm: 'Are you sure you want to delete JDBC driver {name}?',
     fields: {
+      preset: 'Common Drivers',
       coordinates: 'Maven Coordinates',
     },
     placeholders: {
+      preset: 'Select a driver preset (optional)',
       groupId: 'groupId, e.g. org.postgresql',
       artifactId: 'artifactId, e.g. postgresql',
       version: 'version, e.g. 42.7.10',

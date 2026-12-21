@@ -30,12 +30,78 @@
   const loading = ref(false);
   const pendingDriver = ref<JdbcDriver | undefined>(props.driver);
   const selectedDriverClass = ref(props.driver?.candidateDriverClasses[0] ?? '');
+  const driverPresets = [
+    {
+      key: 'mysql',
+      label: 'MySQL',
+      groupId: 'com.mysql',
+      artifactId: 'mysql-connector-j',
+      version: '9.6.0',
+    },
+    {
+      key: 'postgresql',
+      label: 'PostgreSQL',
+      groupId: 'org.postgresql',
+      artifactId: 'postgresql',
+      version: '42.7.10',
+    },
+    {
+      key: 'oracle',
+      label: 'Oracle',
+      groupId: 'com.oracle.database.jdbc',
+      artifactId: 'ojdbc11',
+      version: '23.9.0.25.07',
+    },
+    {
+      key: 'clickhouse',
+      label: 'ClickHouse',
+      groupId: 'com.clickhouse',
+      artifactId: 'clickhouse-jdbc',
+      version: '0.11.3',
+    },
+    {
+      key: 'sqlserver',
+      label: 'SQL Server',
+      groupId: 'com.microsoft.sqlserver',
+      artifactId: 'mssql-jdbc',
+      version: '13.2.1.jre11',
+    },
+    {
+      key: 'dameng',
+      label: 'Dameng DM',
+      groupId: 'com.dameng',
+      artifactId: 'DmJdbcDriver18',
+      version: '8.1.3.140',
+    },
+    {
+      key: 'oceanbase',
+      label: 'OceanBase',
+      groupId: 'com.oceanbase',
+      artifactId: 'oceanbase-client',
+      version: '2.4.19',
+    },
+    {
+      key: 'sqlite',
+      label: 'SQLite',
+      groupId: 'org.xerial',
+      artifactId: 'sqlite-jdbc',
+      version: '3.50.3.0',
+    },
+  ];
   const form = reactive({
     groupId: '',
     artifactId: '',
     version: '',
     description: '',
   });
+  const selectedPreset = ref('');
+  const applyPreset = (key: string) => {
+    const preset = driverPresets.find(item => item.key === key);
+    if (!preset) return;
+    form.groupId = preset.groupId;
+    form.artifactId = preset.artifactId;
+    form.version = preset.version;
+  };
   const { fieldErrors, clearFieldErrors, applyFieldErrors } = useFieldErrors(form);
 
   const rules = computed<FormRules>(() => ({
@@ -121,6 +187,21 @@
         class="dialog-tip"
       />
       <el-form ref="formRef" :model="form" :rules="rules" :disabled="loading" label-width="auto">
+        <el-form-item :label="t('datasource.driver.fields.preset')">
+          <el-select
+            v-model="selectedPreset"
+            clearable
+            :placeholder="t('datasource.driver.placeholders.preset')"
+            @change="applyPreset"
+          >
+            <el-option
+              v-for="preset in driverPresets"
+              :key="preset.key"
+              :label="preset.label"
+              :value="preset.key"
+            />
+          </el-select>
+        </el-form-item>
         <el-form-item :label="t('datasource.driver.fields.coordinates')" required>
           <div class="coordinates-row">
             <el-form-item prop="groupId" :error="fieldErrors.groupId">

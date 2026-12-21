@@ -19,6 +19,7 @@ const layout = {
   brand: 'Data Agent',
   menu: {
     chat: 'AI 智能分析',
+    resources: '资源管理',
     modelConfig: '模型配置',
     dataSource: '数据源管理',
     jdbcDriver: 'JDBC 驱动管理',
