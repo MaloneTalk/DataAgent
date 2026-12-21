@@ -49,7 +49,7 @@ RUN groupadd -g 1001 appgroup && \
 COPY --from=builder /app/target/*.jar app.jar
 
 # Create log directory
-RUN mkdir -p /app/logs /app/analysis-results && chown -R appuser:appgroup /app
+RUN mkdir -p /app/logs /app/analysis-results /app/jdbc-drivers && chown -R appuser:appgroup /app
 
 USER appuser
 

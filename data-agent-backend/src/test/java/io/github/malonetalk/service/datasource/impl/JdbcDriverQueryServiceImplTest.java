@@ -25,14 +25,19 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.infrastructure.datasource.DataSourceType;
 import io.github.malonetalk.mapper.JdbcDriverArtifactMapper;
 import io.github.malonetalk.mapper.JdbcDriverMapper;
 import io.github.malonetalk.model.converter.JdbcDriverConverter;
+import io.github.malonetalk.model.po.JdbcDriverArtifactPo;
 import io.github.malonetalk.model.po.JdbcDriverPo;
 import java.util.List;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
@@ -43,6 +48,14 @@ class JdbcDriverQueryServiceImplTest {
     private final JdbcDriverQueryServiceImpl service =
             new JdbcDriverQueryServiceImpl(
                     driverMapper, artifactMapper, Mappers.getMapper(JdbcDriverConverter.class));
+
+    @BeforeEach
+    void setUpTableInfo() {
+        MybatisConfiguration configuration = new MybatisConfiguration();
+        MapperBuilderAssistant assistant = new MapperBuilderAssistant(configuration, "");
+        TableInfoHelper.initTableInfo(assistant, JdbcDriverPo.class);
+        TableInfoHelper.initTableInfo(assistant, JdbcDriverArtifactPo.class);
+    }
 
     @Test
     void emptyDriverListFallsBackToBuiltinMysql() {
@@ -59,6 +72,25 @@ class JdbcDriverQueryServiceImplTest {
         assertTrue(drivers.get(0).artifacts().isEmpty());
         assertEquals("mysql", drivers.get(0).templateCode());
         verifyNoInteractions(artifactMapper);
+    }
+
+    @Test
+    void installedDriversKeepBuiltinMysqlInList() {
+        JdbcDriverPo postgres = new JdbcDriverPo();
+        postgres.setId(2);
+        postgres.setCreateTime(java.time.LocalDateTime.now());
+        postgres.setDriverClassName("org.postgresql.Driver");
+        postgres.setStatus("READY");
+        when(driverMapper.selectList(any())).thenReturn(List.of(postgres));
+        when(artifactMapper.selectList(any())).thenReturn(List.of());
+
+        var drivers = service.findAll();
+
+        assertEquals(2, drivers.size());
+        assertEquals(0, drivers.get(0).driver().getId());
+        assertEquals("mysql", drivers.get(0).templateCode());
+        assertEquals(2, drivers.get(1).driver().getId());
+        assertEquals("postgresql", drivers.get(1).templateCode());
     }
 
     @Test

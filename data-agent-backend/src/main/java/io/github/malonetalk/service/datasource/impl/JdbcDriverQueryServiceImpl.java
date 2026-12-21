@@ -48,15 +48,17 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
                 driverMapper.selectList(
                         Wrappers.<JdbcDriverPo>lambdaQuery()
                                 .orderByDesc(JdbcDriverPo::getCreateTime));
+        List<JdbcDriverBo> result = new java.util.ArrayList<>();
+        result.add(builtinMysqlDriver());
         if (drivers.isEmpty()) {
-            return List.of(builtinMysqlDriver());
+            return List.copyOf(result);
         }
         List<Integer> ids = drivers.stream().map(JdbcDriverPo::getId).toList();
         List<JdbcDriverArtifactPo> artifacts =
                 artifactMapper.selectList(
                         Wrappers.<JdbcDriverArtifactPo>lambdaQuery()
                                 .in(JdbcDriverArtifactPo::getDriverId, ids));
-        return drivers.stream()
+        drivers.stream()
                 .map(
                         driver ->
                                 new JdbcDriverBo(
@@ -66,7 +68,8 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
                                                 .map(converter::toArtifactBo)
                                                 .toList(),
                                         templateCode(driver)))
-                .toList();
+                .forEach(result::add);
+        return List.copyOf(result);
     }
 
     @Override
@@ -134,7 +137,7 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
         return DataSourceType.fromDriverClassName(driver.getDriverClassName());
     }
 
-    /** 列表为空时补充内置 MySQL 驱动，避免初始环境没有可选驱动。 */
+    /** 始终返回内置 MySQL 驱动，保证默认驱动不会被已安装的其他驱动挤掉。 */
     private JdbcDriverBo builtinMysqlDriver() {
         JdbcDriverPo driver = new JdbcDriverPo();
         driver.setId(0);
