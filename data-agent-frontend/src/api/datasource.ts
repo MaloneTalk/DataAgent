@@ -22,7 +22,6 @@ import type { BooleanVo } from './types';
 export interface DatasourceRequest {
   id?: number;
   name: string;
-  type?: string;
   driverId?: number;
   host?: string;
   port?: number;
@@ -40,6 +39,8 @@ export interface DatasourceResponse {
   name: string;
   type: string;
   driverId?: number;
+  driverName?: string | null;
+  driverValid?: boolean | null;
   host?: string;
   port?: number;
   databaseName?: string;

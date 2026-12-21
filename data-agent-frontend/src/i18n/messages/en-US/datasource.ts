@@ -39,6 +39,7 @@ const messages = {
     connectionUrl: 'Connection URL:',
     description: 'Description:',
   },
+  driverColumn: 'JDBC Driver',
   host: 'Host',
   statusColumn: 'Active Status',
   lastTestResult: 'Last Test Result',
@@ -57,6 +58,7 @@ const messages = {
     name: 'Data Source Name',
     type: 'Connection Template',
     driver: 'JDBC Driver',
+    driverColumn: 'JDBC Driver',
     host: 'Host',
     port: 'Port',
     databaseName: 'Database Name',
@@ -95,6 +97,7 @@ const messages = {
   saveAndTest: 'Test and Save',
   driver: {
     title: 'JDBC Driver Management',
+    invalid: 'Invalid',
     builtinName: 'MySQL (built-in)',
     add: 'Install JDBC Driver',
     backToDatasource: 'Back to Data Sources',

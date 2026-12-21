@@ -170,6 +170,14 @@
           {{ row.sourceType === 'CSV' ? t('datasource.csvMysqlLabel') : row.type }}
         </template>
       </el-table-column>
+      <el-table-column :label="t('datasource.driverColumn')" min-width="160">
+        <template #default="{ row }">
+          <el-tag v-if="row.driverValid === false" type="danger" size="small">
+            {{ t('datasource.driver.invalid') }}
+          </el-tag>
+          <span v-else>{{ row.driverName || '-' }}</span>
+        </template>
+      </el-table-column>
       <el-table-column prop="host" :label="t('datasource.host')" />
       <el-table-column prop="status" :label="t('datasource.statusColumn')">
         <template #default="{ row }">

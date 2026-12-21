@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.service.datasource;
 
+import io.github.malonetalk.model.bo.DatasourceViewBo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import java.util.Collection;
 import java.util.List;
@@ -30,6 +31,9 @@ public interface DatasourceQueryService {
 
     /** 按创建时间倒序返回全部数据源配置，包含启用和停用记录；不按当前用户授权过滤。 */
     List<DatasourcePo> findAll();
+
+    /** 返回全部数据源及其绑定 JDBC 驱动的展示信息，包含内置 MySQL 与驱动失效状态。 */
+    List<DatasourceViewBo> findAllViews();
 
     /** 按 ID 查找数据源连接配置，ID 为空或记录不存在时返回 empty；不检查当前用户权限和数据源启用状态。 */
     Optional<DatasourcePo> findById(Integer id);

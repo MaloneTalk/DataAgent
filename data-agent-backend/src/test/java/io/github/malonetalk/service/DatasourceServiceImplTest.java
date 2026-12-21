@@ -59,7 +59,8 @@ class DatasourceServiceImplTest {
     private final DatasourceMapper mapper = mock(DatasourceMapper.class);
     private final DynamicDataSourceManager manager = mock(DynamicDataSourceManager.class);
     private final JdbcDriverQueryService jdbcDrivers = mock(JdbcDriverQueryService.class);
-    private final DatasourceQueryService queryService = new DatasourceQueryServiceImpl(mapper);
+    private final DatasourceQueryService queryService =
+            new DatasourceQueryServiceImpl(mapper, jdbcDrivers);
     private final DatasourceService service =
             new DatasourceServiceImpl(
                     mapper,
@@ -68,13 +69,7 @@ class DatasourceServiceImplTest {
                     jdbcDrivers,
                     queryService);
     private final DatasourceDto request =
-            DatasourceDto.builder()
-                    .name("test")
-                    .type("mysql")
-                    .driverId(1)
-                    .host("localhost")
-                    .port(3306)
-                    .build();
+            DatasourceDto.builder().name("test").driverId(1).host("localhost").port(3306).build();
 
     @BeforeEach
     void setUp() {
@@ -176,7 +171,6 @@ class DatasourceServiceImplTest {
         DatasourceDto builtin =
                 DatasourceDto.builder()
                         .name("builtin-mysql")
-                        .type("mysql")
                         .driverId(0)
                         .host("localhost")
                         .port(3306)

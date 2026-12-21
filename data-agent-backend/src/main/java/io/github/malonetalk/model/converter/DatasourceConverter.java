@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.model.converter;
 
+import io.github.malonetalk.model.bo.DatasourceViewBo;
 import io.github.malonetalk.model.dto.DatasourceDto;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.TableInfo;
@@ -41,6 +42,30 @@ public interface DatasourceConverter {
     DatasourcePo toPo(DatasourceDto request);
 
     DatasourceVo toVo(DatasourcePo datasource);
+
+    default DatasourceVo toVo(DatasourceViewBo view) {
+        DatasourcePo d = view.datasource();
+        return new DatasourceVo(
+                d.getId(),
+                d.getName(),
+                d.getType(),
+                d.getDriverId(),
+                view.driverName(),
+                view.driverValid(),
+                d.getSourceType(),
+                d.getHost(),
+                d.getPort(),
+                d.getDatabaseName(),
+                d.getSchemaName(),
+                d.getUsername(),
+                d.getConnectionUrl(),
+                d.getStatus(),
+                d.getTestStatus(),
+                d.getDescription(),
+                d.getCreatorId(),
+                d.getCreateTime(),
+                d.getUpdateTime());
+    }
 
     DatasourceObjectVo toObjectVo(TableInfo table);
 

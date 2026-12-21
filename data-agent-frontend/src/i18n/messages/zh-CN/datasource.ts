@@ -39,6 +39,7 @@ const messages = {
     connectionUrl: '连接URL：',
     description: '描述：',
   },
+  driverColumn: 'JDBC 驱动',
   host: '主机地址',
   statusColumn: '激活状态',
   lastTestResult: '最近测试结果',
@@ -57,6 +58,7 @@ const messages = {
     name: '数据源名称',
     type: '连接模板',
     driver: 'JDBC 驱动',
+    driverColumn: 'JDBC 驱动',
     host: '主机地址',
     port: '端口',
     databaseName: '数据库名',
@@ -95,6 +97,7 @@ const messages = {
   saveAndTest: '测试并保存',
   driver: {
     title: 'JDBC 驱动管理',
+    invalid: '无效',
     builtinName: 'MySQL（内置）',
     add: '安装 JDBC 驱动',
     backToDatasource: '返回数据源',
