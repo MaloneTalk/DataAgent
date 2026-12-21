@@ -40,7 +40,8 @@ export interface JdbcDriver {
   driverClassName?: string | null;
   templateCode?: string | null;
   candidateDriverClasses: string[];
-  status: 'PENDING_CONFIRM' | 'READY' | 'FAILED';
+  status: 'INSTALLING' | 'PENDING_CONFIRM' | 'READY' | 'FAILED';
+  errorCode?: string | null;
   errorMessage?: string | null;
   description?: string | null;
   artifacts: JdbcDriverArtifact[];
@@ -53,7 +54,15 @@ export function getJdbcDrivers() {
   return request.get<ApiResponse<JdbcDriver[]>>('/jdbc-driver').then(res => res.data.data);
 }
 
-export function installJdbcDriver(data: { coordinates: string; description?: string }) {
+export function getJdbcDriver(id: number) {
+  return request.get<ApiResponse<JdbcDriver>>(`/jdbc-driver/${id}`).then(res => res.data.data);
+}
+
+export function installJdbcDriver(data: {
+  coordinates: string;
+  name?: string;
+  description?: string;
+}) {
   return request.post<ApiResponse<JdbcDriver>>('/jdbc-driver', data).then(res => res.data.data);
 }
 

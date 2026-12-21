@@ -54,6 +54,7 @@ public interface JdbcDriverConverter {
                 bo.templateCode(),
                 toCandidateList(d.getCandidateDriverClasses()),
                 d.getStatus(),
+                d.getErrorCode(),
                 d.getErrorMessage(),
                 d.getDescription(),
                 bo.artifacts().stream().map(this::toArtifactVo).toList(),

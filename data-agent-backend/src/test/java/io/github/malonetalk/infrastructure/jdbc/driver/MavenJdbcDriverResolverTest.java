@@ -57,7 +57,7 @@ class MavenJdbcDriverResolverTest {
                     assertThrows(
                             BusinessException.class,
                             () -> resolver.resolve(coordinates, tempDir.resolve("lib")));
-            assertEquals(ErrorCode.JDBC_DRIVER_RESOLVE_FAILED, ex.getErrorCode());
+            assertEquals(ErrorCode.JDBC_DRIVER_COORDINATES_INVALID, ex.getErrorCode());
         }
     }
 
@@ -77,6 +77,12 @@ class MavenJdbcDriverResolverTest {
                   <groupId>test.group</groupId>
                   <artifactId>fake-driver</artifactId>
                   <version>1.0.0</version>
+                  <profiles>
+                    <profile>
+                      <id>jdk17</id>
+                      <activation><jdk>[17,)</jdk></activation>
+                    </profile>
+                  </profiles>
                   <dependencies>
                     <dependency>
                       <groupId>test.dep</groupId>
@@ -134,6 +140,29 @@ class MavenJdbcDriverResolverTest {
             assertTrue(Files.isRegularFile(lib.resolve(artifact.fileName())));
             assertFalse(artifact.sha256().isBlank());
         }
+    }
+
+    @Test
+    void classifiesMissingArtifactWithDedicatedErrorCode(@TempDir Path tempDir) throws Exception {
+        Path repository = tempDir.resolve("repo");
+        Files.createDirectories(repository);
+        JdbcDriverProperties properties =
+                properties(
+                        tempDir,
+                        List.of(
+                                new JdbcDriverProperties.Repository(
+                                        "local", repository.toUri().toString(), "", "")));
+
+        BusinessException ex =
+                assertThrows(
+                        BusinessException.class,
+                        () ->
+                                new MavenJdbcDriverResolver(properties)
+                                        .resolve(
+                                                "test.group:missing-driver:1.0.0",
+                                                tempDir.resolve("lib")));
+
+        assertEquals(ErrorCode.JDBC_DRIVER_ARTIFACT_NOT_FOUND, ex.getErrorCode());
     }
 
     private JdbcDriverProperties properties(

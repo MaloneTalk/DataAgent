@@ -107,13 +107,20 @@ const messages = {
     candidateTip:
       'This driver contains multiple JDBC implementations. Select the driver class to use.',
     installSuccess: 'JDBC driver installed',
+    installFailed: 'Failed to install JDBC driver',
+    installingTip: 'Resolving and downloading JDBC driver dependencies',
+    installingDescription:
+      'Keep this dialog open while the backend resolves and downloads the driver in the background.',
+    noCandidates: 'No usable java.sql.Driver implementation was detected',
     deleteConfirm: 'Are you sure you want to delete JDBC driver {name}?',
     fields: {
       preset: 'Common Drivers',
+      name: 'Driver Name',
       coordinates: 'Maven Coordinates',
     },
     placeholders: {
       preset: 'Select a driver preset (optional)',
+      name: 'Defaults to artifactId when empty',
       groupId: 'groupId, e.g. org.postgresql',
       artifactId: 'artifactId, e.g. postgresql',
       version: 'version, e.g. 42.7.10',
@@ -127,10 +134,12 @@ const messages = {
       name: 'Driver Name',
       coordinates: 'Maven Coordinates',
       driverClass: 'Driver Class',
+      description: 'Description',
       status: 'Status',
       artifacts: 'Artifacts',
     },
     status: {
+      INSTALLING: 'Installing',
       PENDING_CONFIRM: 'Driver class required',
       READY: 'Ready',
       FAILED: 'Failed',

@@ -112,6 +112,19 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
     }
 
     @Override
+    public Optional<JdbcDriverPo> findLatestByCoordinates(
+            String groupId, String artifactId, String version) {
+        return Optional.ofNullable(
+                driverMapper.selectOne(
+                        Wrappers.<JdbcDriverPo>lambdaQuery()
+                                .eq(JdbcDriverPo::getGroupId, groupId)
+                                .eq(JdbcDriverPo::getArtifactId, artifactId)
+                                .eq(JdbcDriverPo::getVersion, version)
+                                .orderByDesc(JdbcDriverPo::getId)
+                                .last("LIMIT 1")));
+    }
+
+    @Override
     public DataSourceType resolveTemplate(Integer driverId) {
         if (driverId == null) {
             throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_NOT_FOUND)

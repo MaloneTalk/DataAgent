@@ -106,8 +106,17 @@ public enum ErrorCode {
     /** 后端未安装对应数据库的 JDBC 驱动。 */
     JDBC_DRIVER_NOT_FOUND,
 
+    /** Maven 坐标格式或版本不符合要求。 */
+    JDBC_DRIVER_COORDINATES_INVALID,
+
+    /** Maven 仓库中不存在指定坐标的 artifact。 */
+    JDBC_DRIVER_ARTIFACT_NOT_FOUND,
+
     /** 从 Maven 仓库解析或下载 JDBC 驱动失败。 */
     JDBC_DRIVER_RESOLVE_FAILED,
+
+    /** 服务重启导致进行中的驱动安装任务中断。 */
+    JDBC_DRIVER_INSTALL_INTERRUPTED,
 
     /** JDBC 驱动 jar 无效或未包含 java.sql.Driver 实现。 */
     JDBC_DRIVER_INVALID,

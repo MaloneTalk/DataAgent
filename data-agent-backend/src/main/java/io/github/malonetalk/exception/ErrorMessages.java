@@ -116,9 +116,21 @@ public final class ErrorMessages {
     /** 后端未安装对应数据库的 JDBC 驱动。 */
     public static final String JDBC_DRIVER_NOT_FOUND = "The required JDBC driver is not installed.";
 
+    /** Maven 坐标格式或版本不符合要求。 */
+    public static final String JDBC_DRIVER_COORDINATES_INVALID =
+            "The Maven coordinates are invalid or unsupported.";
+
+    /** Maven 仓库中不存在指定坐标的 artifact。 */
+    public static final String JDBC_DRIVER_ARTIFACT_NOT_FOUND =
+            "The Maven artifact was not found in the configured repositories.";
+
     /** 从 Maven 仓库解析或下载 JDBC 驱动失败。 */
     public static final String JDBC_DRIVER_RESOLVE_FAILED =
             "Failed to resolve the JDBC driver from the Maven repository.";
+
+    /** 服务重启导致进行中的驱动安装任务中断。 */
+    public static final String JDBC_DRIVER_INSTALL_INTERRUPTED =
+            "The JDBC driver installation was interrupted by a service restart.";
 
     /** JDBC 驱动 jar 无效或未包含 java.sql.Driver 实现。 */
     public static final String JDBC_DRIVER_INVALID =

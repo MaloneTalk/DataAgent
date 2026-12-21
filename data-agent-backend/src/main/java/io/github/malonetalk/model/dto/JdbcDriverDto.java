@@ -19,9 +19,13 @@ package io.github.malonetalk.model.dto;
 
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 public record JdbcDriverDto(
         @NotBlank(message = "coordinates 不能为空")
                 @JsonPropertyDescription("Maven 坐标 groupId:artifactId:version")
                 String coordinates,
+        @Size(max = 255, message = "name 长度不能超过 255")
+                @JsonPropertyDescription("驱动名称；留空时使用 artifactId")
+                String name,
         @JsonPropertyDescription("驱动描述") String description) {}

@@ -71,11 +71,13 @@ public class JdbcDriverController {
 
     @CliOperation(
             name = "datasource.driver.install",
-            description = "从配置的 Maven 仓库按精确坐标解析并安装 JDBC 驱动及其运行时依赖；写入前需用户确认。",
+            description =
+                    "提交 JDBC 驱动异步安装任务；立即返回 INSTALLING 记录，使用 datasource.driver.get 轮询直至"
+                            + " READY、PENDING_CONFIRM 或 FAILED。",
             constraints = {
                 "Maven 坐标格式为 groupId:artifactId:version，不支持版本范围或 SNAPSHOT",
-                "下载的驱动文件会写入后端驱动目录并保存驱动记录",
-                "坐标解析后无 java.sql.Driver 实现时安装失败并清理文件"
+                "下载的驱动文件会写入后端驱动目录，依赖解析成功后才保存驱动记录与依赖",
+                "坐标解析后无 java.sql.Driver 实现或仓库中不存在该坐标时状态变为 FAILED 并清理文件"
             },
             readOnly = false)
     @PostMapping

@@ -18,6 +18,7 @@
 package io.github.malonetalk.enums;
 
 public enum JdbcDriverStatus {
+    INSTALLING,
     PENDING_CONFIRM,
     READY,
     FAILED

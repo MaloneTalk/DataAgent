@@ -31,6 +31,7 @@ public record JdbcDriverVo(
         String templateCode,
         List<String> candidateDriverClasses,
         String status,
+        String errorCode,
         String errorMessage,
         String description,
         List<JdbcDriverArtifactVo> artifacts,

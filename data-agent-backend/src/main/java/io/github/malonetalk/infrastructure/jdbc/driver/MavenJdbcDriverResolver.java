@@ -49,6 +49,8 @@ import org.eclipse.aether.resolution.DependencyRequest;
 import org.eclipse.aether.resolution.DependencyResolutionException;
 import org.eclipse.aether.resolution.DependencyResult;
 import org.eclipse.aether.supplier.RepositorySystemSupplier;
+import org.eclipse.aether.transfer.ArtifactNotFoundException;
+import org.eclipse.aether.transfer.MetadataNotFoundException;
 import org.eclipse.aether.util.filter.DependencyFilterUtils;
 import org.eclipse.aether.util.graph.selector.AndDependencySelector;
 import org.eclipse.aether.util.graph.selector.ExclusionDependencySelector;
@@ -84,7 +86,7 @@ public class MavenJdbcDriverResolver {
                 || version.contains("(")
                 || version.contains(")")
                 || version.contains(",")) {
-            throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_RESOLVE_FAILED)
+            throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_COORDINATES_INVALID)
                     .message("仅支持精确的 Maven 版本，不支持版本范围或 SNAPSHOT")
                     .toException();
         }
@@ -120,8 +122,14 @@ public class MavenJdbcDriverResolver {
                     artifacts.size());
             return new JdbcDriverResolutionBo(repositories.get(0).getUrl(), artifacts);
         } catch (DependencyResolutionException e) {
+            if (containsNotFound(e)) {
+                throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_ARTIFACT_NOT_FOUND)
+                        .message("Maven 仓库中未找到坐标 " + coordinates + " 或其依赖")
+                        .cause(e)
+                        .toException();
+            }
             throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_RESOLVE_FAILED)
-                    .message("从 Maven 仓库解析或下载 JDBC 驱动失败，请检查坐标和仓库网络")
+                    .message("访问 Maven 仓库或解析 JDBC 驱动失败，请检查仓库网络后重试")
                     .cause(e)
                     .toException();
         } catch (IOException e) {
@@ -137,7 +145,7 @@ public class MavenJdbcDriverResolver {
     private String[] parseCoordinates(String coordinates) {
         String[] parts = coordinates == null ? new String[0] : coordinates.trim().split(":");
         if (parts.length != 3 || parts[0].isBlank() || parts[1].isBlank() || parts[2].isBlank()) {
-            throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_RESOLVE_FAILED)
+            throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_COORDINATES_INVALID)
                     .message("Maven 坐标格式应为 groupId:artifactId:version")
                     .toException();
         }
@@ -176,6 +184,8 @@ public class MavenJdbcDriverResolver {
     private RepositorySystemSession newSession(Path localRepository) {
         org.eclipse.aether.DefaultRepositorySystemSession session =
                 new org.eclipse.aether.DefaultRepositorySystemSession();
+        // Maven Model Builder 解析带 <jdk> 激活条件的 POM 时需要读取 java.version 等系统属性。
+        session.setSystemProperties(System.getProperties());
         session.setOffline(false);
         session.setChecksumPolicy(
                 org.eclipse.aether.repository.RepositoryPolicy.CHECKSUM_POLICY_FAIL);
@@ -314,5 +324,15 @@ public class MavenJdbcDriverResolver {
                 org.eclipse.aether.collection.DependencyCollectionContext context) {
             return this;
         }
+    }
+
+    private static boolean containsNotFound(Throwable error) {
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            if (current instanceof ArtifactNotFoundException
+                    || current instanceof MetadataNotFoundException) {
+                return true;
+            }
+        }
+        return false;
     }
 }

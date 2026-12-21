@@ -73,7 +73,9 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 
 - 内置 MySQL 驱动始终显示在列表首位（`id=0`），供元数据库、CSV 导入和 MySQL 数据源使用，不能被删除；其他驱动安装在外部目录，Docker Compose 已挂载 `data-agent-jdbc-drivers` 卷到 `/app/jdbc-drivers`；
 - 前端安装弹窗提供 MySQL、PostgreSQL、Oracle、ClickHouse、SQL Server、达梦、OceanBase、SQLite 的常用坐标预设，也可以直接填写 `groupId`、`artifactId`、`version`；仅支持精确版本，不支持版本范围、`LATEST` 或 SNAPSHOT；
-- 安装时通过 Maven Resolver 解析完整运行时依赖（排除 test/provided/optional），记录依赖清单和 SHA-256，并扫描 `java.sql.Driver` 实现类；单个候选自动就绪，多个候选时需管理员确认，未找到驱动类则安装失败并清理文件；
+- 安装时可填写自定义驱动名称，留空默认使用 `artifactId`；描述字段会保存并在驱动列表展示；
+- 安装是异步任务：`POST /api/jdbc-driver` 立即返回 `INSTALLING` 记录，后端线程池通过 Maven Resolver 解析完整运行时依赖（排除 test/provided/optional），记录依赖清单和 SHA-256，并扫描 `java.sql.Driver` 实现类；单个候选自动就绪，多个候选时变为 `PENDING_CONFIRM` 等待管理员确认，未找到驱动类或安装失败时变为 `FAILED`、记录 `errorCode`/`errorMessage` 并清理文件；
+- 前端安装弹窗和驱动列表会自动轮询安装中状态；常见失败原因区分坐标格式错误、仓库中不存在该制品、仓库网络/服务失败、非 JDBC 驱动包等错误码；
 - 驱动 jar 使用独立 `URLClassLoader` 隔离加载：JDBC API、JDK 和日志类父优先，驱动自身依赖子优先；删除未被数据源引用的驱动时会关闭连接池/类加载器并注销 `DriverManager` 中的驱动；
 - 删除仍被数据源引用的驱动会返回冲突错误；升级驱动通过安装新版本并在数据源中切换实现。
 
@@ -89,7 +91,7 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 
 > **驱动权限**：查看驱动需要 `data:jdbc-driver:read`，安装、确认驱动类和删除需要 `data:jdbc-driver:manage`；`datasource-admin` 预设已包含这两项权限。数据源维护角色也需要驱动只读权限，以便在编辑数据源时选择驱动。
 
-升级已有元数据库需执行 `sql/migration.sql`，其中包含 `jdbc_driver`、`jdbc_driver_artifact` 表以及 `datasource.driver_id`、`datasource.schema_name` 列。
+升级已有元数据库需执行 `sql/migration.sql`，其中包含 `jdbc_driver`、`jdbc_driver_artifact` 表以及 `datasource.driver_id`、`datasource.schema_name`、`jdbc_driver.error_code` 等字段。服务重启时遗留的 `INSTALLING` 记录会由启动恢复流程标记为 `FAILED`。
 
 `export_table(result_id, title)` 从本会话未截断的查询或 Python 快照生成 CSV，不重新查询数据库。导出行数上限由 `analysis-results.max-rows` 控制，默认 10000 行。CSV 作为同一 Result ID 的附件保存到文件目录，不写数据库。
 

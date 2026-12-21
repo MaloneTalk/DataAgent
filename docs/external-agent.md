@@ -292,7 +292,7 @@ data-agent-cli maintenance describe datasource.create
 data-agent-cli maintenance call datasource.create --input @datasource.json
 ```
 
-服务端启动时扫描 Controller 上带 `@CliOperation` 的方法并注册为维护操作，发现结果包含操作名、说明、是否只读和 JSON Schema 参数说明。直接 REST 调用使用 `GET /agent/maintenance/operations`、`GET /agent/maintenance/operations/{name}` 和 `POST /agent/maintenance/operations/{name}`，请求体为展开后的 JSON 对象（路径/查询参数和请求体 DTO 字段位于同一层）。写操作需要用户确认；密码等敏感参数应使用文件或 stdin 输入，不进入日志和回复。数据源与 JDBC 驱动维护操作包括 `datasource.*` 和 `datasource.driver.list/get/install/confirmClass/delete`；驱动安装需要访问配置的 Maven 仓库，`driver.install` 和 `driver.confirmClass` 可能需要用户确认。
+服务端启动时扫描 Controller 上带 `@CliOperation` 的方法并注册为维护操作，发现结果包含操作名、说明、是否只读和 JSON Schema 参数说明。直接 REST 调用使用 `GET /agent/maintenance/operations`、`GET /agent/maintenance/operations/{name}` 和 `POST /agent/maintenance/operations/{name}`，请求体为展开后的 JSON 对象（路径/查询参数和请求体 DTO 字段位于同一层）。写操作需要用户确认；密码等敏感参数应使用文件或 stdin 输入，不进入日志和回复。数据源与 JDBC 驱动维护操作包括 `datasource.*` 和 `datasource.driver.list/get/install/confirmClass/delete`；驱动安装需要访问配置的 Maven 仓库，`driver.install` 会返回 `INSTALLING` 状态，需要继续调用 `datasource.driver.get` 轮询到 `READY`、`PENDING_CONFIRM` 或 `FAILED`，`driver.install` 和 `driver.confirmClass` 可能需要用户确认。
 
 开发版 `data-agent-cli`（版本包含预发布后缀）支持 `--user-agent <value>` 临时覆盖请求头，可用于调试服务端的客户端适配，例如模拟 DSH：
 
