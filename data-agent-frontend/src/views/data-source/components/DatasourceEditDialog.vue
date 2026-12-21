@@ -16,10 +16,11 @@
  -->
 
 <script setup lang="ts">
-  import { ref, reactive, computed } from 'vue';
+  import { ref, reactive, computed, onMounted } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
   import { createDatasource, updateDatasource, type DatasourceResponse } from '@/api/datasource';
+  import { getJdbcDrivers, type JdbcDriver } from '@/api/jdbcDriver';
   import { useFieldErrors } from '@/composables/useFieldErrors';
   const props = defineProps<{ datasource?: DatasourceResponse }>();
   const dialogVisible = defineModel<boolean>({ required: true });
@@ -31,10 +32,11 @@
   const form = reactive({
     id: undefined as number | undefined,
     name: '',
-    type: '',
+    driverId: undefined as number | undefined,
     host: '',
     port: undefined as number | undefined,
     databaseName: '',
+    schemaName: '',
     username: '',
     password: '',
     connectionUrl: '',
@@ -42,30 +44,44 @@
   });
   const { fieldErrors, clearFieldErrors, applyFieldErrors } = useFieldErrors(form);
 
-  // value 与后端 DataSourceType.code 一致
-  const dataSourceTypes = computed(() => [
-    { value: 'mysql', label: 'MySQL' },
-    { value: 'postgresql', label: 'PostgreSQL' },
-    { value: 'oracle', label: 'Oracle' },
-    { value: 'clickhouse', label: 'ClickHouse' },
-    { value: 'sqlserver', label: 'SQL Server' },
-    { value: 'dameng', label: t('datasource.types.dameng') },
-    { value: 'oceanbase', label: 'OceanBase' },
-    { value: 'sqlite', label: 'SQLite' },
-  ]);
+  const drivers = ref<JdbcDriver[]>([]);
+  const optionsLoading = ref(false);
 
-  const isSqlite = computed(() => form.type === 'sqlite');
+  onMounted(async () => {
+    optionsLoading.value = true;
+    try {
+      const driverList = await getJdbcDrivers();
+      drivers.value = driverList.filter(item => item.status === 'READY');
+    } catch {
+      // 请求异常由统一拦截器提示。
+    } finally {
+      optionsLoading.value = false;
+    }
+  });
+
+  const selectedDriver = computed(() => drivers.value.find(item => item.id === form.driverId));
+  const templateCode = computed(() => selectedDriver.value?.templateCode ?? '');
+  const usesManualUrl = computed(
+    () =>
+      form.driverId !== undefined &&
+      (templateCode.value === 'custom' || templateCode.value === 'sqlite'),
+  );
+  const showSchema = computed(() => templateCode.value === 'postgresql');
+  const driverLabel = (driver: JdbcDriver) =>
+    driver.id === 0 ? t('datasource.driver.builtinName') : `${driver.name} (${driver.version})`;
 
   const rules = computed<FormRules>(() => ({
     name: [{ required: true, message: t('datasource.validation.nameRequired'), trigger: 'blur' }],
-    type: [{ required: true, message: t('datasource.validation.typeRequired'), trigger: 'change' }],
-    host: isSqlite.value
+    driverId: [
+      { required: true, message: t('datasource.validation.driverRequired'), trigger: 'change' },
+    ],
+    host: usesManualUrl.value
       ? []
       : [{ required: true, message: t('datasource.validation.hostRequired'), trigger: 'blur' }],
-    port: isSqlite.value
+    port: usesManualUrl.value
       ? []
       : [{ required: true, message: t('datasource.validation.portRequired'), trigger: 'blur' }],
-    databaseName: isSqlite.value
+    databaseName: usesManualUrl.value
       ? []
       : [
           {
@@ -74,10 +90,16 @@
             trigger: 'blur',
           },
         ],
-    username: isSqlite.value
+    username: usesManualUrl.value
       ? []
-      : [{ required: true, message: t('datasource.validation.usernameRequired'), trigger: 'blur' }],
-    connectionUrl: isSqlite.value
+      : [
+          {
+            required: true,
+            message: t('datasource.validation.usernameRequired'),
+            trigger: 'blur',
+          },
+        ],
+    connectionUrl: usesManualUrl.value
       ? [
           {
             required: true,
@@ -93,10 +115,11 @@
     Object.assign(form, {
       id: row.id,
       name: row.name,
-      type: row.type,
+      driverId: row.driverId,
       host: row.host,
       port: row.port,
       databaseName: row.databaseName,
+      schemaName: row.schemaName ?? '',
       username: row.username,
       password: '',
       connectionUrl: row.connectionUrl,
@@ -151,29 +174,38 @@
       <el-form-item :label="t('datasource.fields.name')" prop="name" :error="fieldErrors.name">
         <el-input v-model="form.name" :placeholder="t('datasource.placeholders.name')" />
       </el-form-item>
-      <el-form-item :label="t('datasource.fields.type')" prop="type" :error="fieldErrors.type">
-        <el-select v-model="form.type" :placeholder="t('datasource.placeholders.type')">
+      <el-form-item
+        :label="t('datasource.fields.driver')"
+        prop="driverId"
+        :error="fieldErrors.driverId"
+      >
+        <el-select
+          v-model="form.driverId"
+          :loading="optionsLoading"
+          :placeholder="t('datasource.placeholders.driver')"
+        >
           <el-option
-            v-for="item in dataSourceTypes"
-            :key="item.value"
-            :label="item.label"
-            :value="item.value"
+            v-for="driver in drivers"
+            :key="driver.id"
+            :label="driverLabel(driver)"
+            :value="driver.id"
           />
         </el-select>
       </el-form-item>
-      <el-alert
-        v-if="!isEdit"
-        type="info"
-        :closable="false"
-        show-icon
-        :title="t('datasource.driverTipTitle')"
-        :description="t('datasource.driverTipDescription')"
-        class="driver-tip"
-      />
-      <el-form-item :label="t('datasource.fields.host')" prop="host" :error="fieldErrors.host">
+      <el-form-item
+        v-if="!usesManualUrl"
+        :label="t('datasource.fields.host')"
+        prop="host"
+        :error="fieldErrors.host"
+      >
         <el-input v-model="form.host" :placeholder="t('datasource.placeholders.host')" />
       </el-form-item>
-      <el-form-item :label="t('datasource.fields.port')" prop="port" :error="fieldErrors.port">
+      <el-form-item
+        v-if="!usesManualUrl"
+        :label="t('datasource.fields.port')"
+        prop="port"
+        :error="fieldErrors.port"
+      >
         <el-input-number
           v-model="form.port"
           :min="1"
@@ -182,6 +214,7 @@
         />
       </el-form-item>
       <el-form-item
+        v-if="!usesManualUrl"
         :label="t('datasource.fields.databaseName')"
         prop="databaseName"
         :error="fieldErrors.databaseName"
@@ -189,6 +222,17 @@
         <el-input
           v-model="form.databaseName"
           :placeholder="t('datasource.placeholders.databaseName')"
+        />
+      </el-form-item>
+      <el-form-item
+        v-if="showSchema"
+        :label="t('datasource.fields.schemaName')"
+        prop="schemaName"
+        :error="fieldErrors.schemaName"
+      >
+        <el-input
+          v-model="form.schemaName"
+          :placeholder="t('datasource.placeholders.schemaName')"
         />
       </el-form-item>
       <el-form-item
@@ -210,15 +254,6 @@
           show-password
         />
       </el-form-item>
-      <el-alert
-        v-if="isSqlite"
-        type="info"
-        :closable="false"
-        show-icon
-        :title="t('datasource.sqliteTipTitle')"
-        :description="t('datasource.sqliteTipDescription')"
-        class="driver-tip"
-      />
       <el-form-item
         :label="t('datasource.fields.connectionUrl')"
         prop="connectionUrl"
@@ -226,7 +261,11 @@
       >
         <el-input
           v-model="form.connectionUrl"
-          :placeholder="t('datasource.placeholders.connectionUrl')"
+          :placeholder="
+            usesManualUrl
+              ? t('datasource.placeholders.connectionUrlRequired')
+              : t('datasource.placeholders.connectionUrl')
+          "
         />
       </el-form-item>
       <el-form-item

@@ -21,11 +21,19 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverClassLoaderManager;
+import io.github.malonetalk.infrastructure.jdbc.driver.LoadedJdbcDriver;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.opentelemetry.instrumentation.jdbc.datasource.JdbcTelemetry;
 import jakarta.annotation.PreDestroy;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
+import java.sql.Driver;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
@@ -42,10 +50,14 @@ public class DynamicDataSourceManager {
     private static final long IDLE_TIMEOUT = 300000L;
     private static final long CONNECTION_TIMEOUT = 10000L;
     private static final long MAX_LIFETIME = 600000L;
+    private static final String BUILTIN_MYSQL_DRIVER = "com.mysql.cj.jdbc.Driver";
 
     private final ConcurrentHashMap<Integer, HikariDataSource> dataSourcePool =
             new ConcurrentHashMap<>();
     private final JdbcTelemetry jdbcTelemetry;
+    private final JdbcDriverClassLoaderManager driverClassLoaders;
+
+    private volatile Driver builtinMysqlDriver;
 
     public DataSource getOrCreateDataSource(DatasourcePo datasource) {
         HikariDataSource pool =
@@ -75,10 +87,10 @@ public class DynamicDataSourceManager {
 
         String jdbcUrl = resolveJdbcUrl(datasource, type);
 
-        // 注意：HikariConfig.setDriverClassName() 会同步加载驱动类，缺驱动时在此即抛异常，
-        // 因此 config 构建与池创建必须同在一个 try 内，才能被转译为可操作的缺驱动提示。
+        // Hikari 初始化连接池时会加载并实例化驱动；将加载失败转译为可操作的业务提示。
         try {
-            HikariConfig config = getHikariConfig(datasource, jdbcUrl, type, inspection);
+            Driver driver = resolveDriver(datasource, type);
+            HikariConfig config = getHikariConfig(datasource, jdbcUrl, type, inspection, driver);
 
             log.info(
                     "Creating datasource pool for [{}] type={} url={}",
@@ -90,29 +102,20 @@ public class DynamicDataSourceManager {
         } catch (RuntimeException e) {
             throw translateInitializationFailure(type, e);
         } catch (Error e) {
-            // 驱动依赖缺失时 JVM 抛的是 NoClassDefFoundError（Error 而非 Exception），
-            // 且 Error 会绕过 ToolExceptionMapper 的 catch(Exception)，必须在此一并转译。
             throw translateInitializationFailure(type, e);
         }
     }
 
-    /**
-     * 区分池初始化失败的两类原因：驱动未打包（给出 pom.xml 修复指引）与连接失败（原样抛出，
-     * 交由全局异常映射处理）。
-     */
-    private RuntimeException translateInitializationFailure(
-            DataSourceType type, Throwable exception) {
+    /** 区分驱动加载失败与连接失败，驱动异常交由全局错误映射处理。 */
+    RuntimeException translateInitializationFailure(DataSourceType type, Throwable exception) {
         for (Throwable current = exception; current != null; current = current.getCause()) {
             if (current instanceof ClassNotFoundException
                     || current instanceof NoClassDefFoundError) {
                 return BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_NOT_FOUND)
                         .message(
                                 String.format(
-                                        "未找到数据库驱动 %s（%s 类型）。后端默认仅内置 MySQL 驱动，请在"
-                                            + " data-agent-backend/pom.xml 中添加依赖 %s 后重新构建并启动后端。",
-                                        type.getDriverClassName(),
-                                        type.getCode(),
-                                        type.getMavenCoordinates()))
+                                        "未找到 JDBC 驱动类（%s 类型）。请先在 JDBC 驱动管理中安装" + "并启用对应驱动。",
+                                        type.getCode()))
                         .cause(exception)
                         .toException();
             }
@@ -123,43 +126,125 @@ public class DynamicDataSourceManager {
         throw new RuntimeException("Unexpected datasource initialization failure", exception);
     }
 
-    private static HikariConfig getHikariConfig(
-            DatasourcePo datasource, String jdbcUrl, DataSourceType type, boolean inspection) {
-        HikariConfig config = new HikariConfig();
-        config.setJdbcUrl(jdbcUrl);
-        config.setUsername(datasource.getUsername());
-        config.setPassword(datasource.getPassword());
-        config.setDriverClassName(type.getDriverClassName());
+    private Driver resolveDriver(DatasourcePo datasource, DataSourceType type) {
+        Integer driverId = datasource.getDriverId();
+        if (driverId != null && driverId > 0) {
+            LoadedJdbcDriver loaded = driverClassLoaders.load(driverId);
+            return loaded.driver();
+        }
+        if (driverId != null && driverId == 0) {
+            return builtinMysqlDriver();
+        }
+        if (driverId == null && type == DataSourceType.MYSQL) {
+            return builtinMysqlDriver();
+        }
+        throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_NOT_FOUND)
+                .message("该数据源未绑定 JDBC 驱动，请先在 JDBC 驱动管理中安装并选择驱动")
+                .toException();
+    }
 
-        config.setMaximumPoolSize(MAX_POOL_SIZE);
+    private Driver builtinMysqlDriver() {
+        Driver driver = builtinMysqlDriver;
+        if (driver == null) {
+            synchronized (this) {
+                driver = builtinMysqlDriver;
+                if (driver == null) {
+                    try {
+                        driver =
+                                (Driver)
+                                        Class.forName(BUILTIN_MYSQL_DRIVER)
+                                                .getDeclaredConstructor()
+                                                .newInstance();
+                    } catch (Throwable e) {
+                        throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_NOT_FOUND)
+                                .message("内置 MySQL JDBC 驱动加载失败")
+                                .cause(e)
+                                .toException();
+                    }
+                    builtinMysqlDriver = driver;
+                }
+            }
+        }
+        return driver;
+    }
+
+    private static HikariConfig getHikariConfig(
+            DatasourcePo datasource,
+            String jdbcUrl,
+            DataSourceType type,
+            boolean inspection,
+            Driver driver) {
+        HikariConfig config = new HikariConfig();
+        Properties properties = new Properties();
+        if (datasource.getUsername() != null) {
+            properties.setProperty("user", datasource.getUsername());
+        }
+        if (datasource.getPassword() != null) {
+            properties.setProperty("password", datasource.getPassword());
+        }
+        if (!inspection && type == DataSourceType.MYSQL) {
+            // Positive fetchSize alone still buffers the entire result in Connector/J.
+            properties.setProperty("useCursorFetch", "true");
+            properties.setProperty("useServerPrepStmts", "true");
+        }
+        if (inspection) {
+            // Pool acquisition/isValid timeouts do not bound the driver's initial handshake.
+            jdbcUrl = type.inspectionJdbcUrl(jdbcUrl);
+            type.getInspectionTimeouts().forEach(properties::setProperty);
+        }
+        config.setDataSource(new DriverConnectionDataSource(driver, jdbcUrl, properties));
+
+        config.setMaximumPoolSize(inspection ? 1 : MAX_POOL_SIZE);
         config.setMinimumIdle(MIN_IDLE);
         config.setIdleTimeout(IDLE_TIMEOUT);
         config.setConnectionTimeout(CONNECTION_TIMEOUT);
         config.setMaxLifetime(MAX_LIFETIME);
-
-        if (!inspection && type == DataSourceType.MYSQL) {
-            // Positive fetchSize alone still buffers the entire result in Connector/J.
-            config.addDataSourceProperty("useCursorFetch", "true");
-            config.addDataSourceProperty("useServerPrepStmts", "true");
-        }
-
-        if (inspection) {
-            // Pool acquisition/isValid timeouts do not bound the driver's initial handshake.
-            config.setJdbcUrl(type.inspectionJdbcUrl(jdbcUrl));
-            type.getInspectionTimeouts().forEach(config::addDataSourceProperty);
-            config.setMaximumPoolSize(1);
-        }
-
         config.setPoolName("ds-" + datasource.getId() + "-" + type.getCode());
         return config;
     }
 
-    private String resolveJdbcUrl(DatasourcePo datasource, DataSourceType type) {
+    String resolveJdbcUrl(DatasourcePo datasource, DataSourceType type) {
+        String jdbcUrl;
         if (datasource.getConnectionUrl() != null && !datasource.getConnectionUrl().isBlank()) {
-            return datasource.getConnectionUrl();
+            jdbcUrl = datasource.getConnectionUrl();
+        } else {
+            if (type == DataSourceType.CUSTOM || type == DataSourceType.SQLITE) {
+                throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                        .message("该数据源模板必须填写 connectionUrl")
+                        .toException();
+            }
+            if (datasource.getHost() == null || datasource.getPort() == null) {
+                throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                        .message("请填写主机、端口、数据库名，或直接填写 connectionUrl")
+                        .toException();
+            }
+            jdbcUrl =
+                    type.buildJdbcUrl(
+                            datasource.getHost(),
+                            datasource.getPort(),
+                            datasource.getDatabaseName());
         }
-        return type.buildJdbcUrl(
-                datasource.getHost(), datasource.getPort(), datasource.getDatabaseName());
+        if (type == DataSourceType.POSTGRESQL
+                && datasource.getSchemaName() != null
+                && !datasource.getSchemaName().isBlank()) {
+            jdbcUrl =
+                    withQueryParameter(jdbcUrl, "currentSchema", datasource.getSchemaName().trim());
+        }
+        return jdbcUrl;
+    }
+
+    private static String withQueryParameter(String jdbcUrl, String key, String value) {
+        String[] parts = jdbcUrl.split("\\?", 2);
+        List<String> parameters = new ArrayList<>();
+        if (parts.length == 2) {
+            for (String parameter : parts[1].split("&")) {
+                if (!parameter.isEmpty() && !parameter.split("=", 2)[0].equals(key)) {
+                    parameters.add(parameter);
+                }
+            }
+        }
+        parameters.add(key + "=" + URLEncoder.encode(value, StandardCharsets.UTF_8));
+        return parts[0] + "?" + String.join("&", parameters);
     }
 
     public void removeDataSource(Integer datasourceId) {

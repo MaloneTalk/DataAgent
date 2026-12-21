@@ -71,7 +71,7 @@ public class DatasourceController {
     @RequirePermission(PermissionEnum.DATA_DATASOURCE_READ)
     public ListVo<DatasourceVo> findAll() {
         List<DatasourceVo> list =
-                queries.findAll().stream().map(datasourceConverter::toVo).toList();
+                queries.findAllViews().stream().map(datasourceConverter::toVo).toList();
         return new ListVo<>(list);
     }
 

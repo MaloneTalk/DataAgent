@@ -32,6 +32,7 @@ import io.github.malonetalk.model.dto.DatasourceDto;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.DatasourceService;
+import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import java.sql.SQLException;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -46,13 +47,15 @@ public class DatasourceServiceImpl implements DatasourceService {
     private final DatasourceMapper dataSourceMapper;
     private final DynamicDataSourceManager dynamicDataSourceManager;
     private final DatasourceConverter converter;
+    private final JdbcDriverQueryService jdbcDrivers;
 
     /** 写操作复用基础查询，不让只读调用方依赖连接管理和写入流程。 */
     private final DatasourceQueryService queries;
 
     @Override
     public void save(DatasourceDto request) {
-        DataSourceType type = requireDatasourceType(request.type());
+        DataSourceType type = jdbcDrivers.resolveTemplate(request.driverId());
+        validateDriverAndUrl(request, type);
         DatasourcePo datasource = converter.toPo(request);
         datasource.setType(type.getCode());
         datasource.setSourceType(DatasourceSourceType.DATABASE.name());
@@ -78,7 +81,8 @@ public class DatasourceServiceImpl implements DatasourceService {
 
     @Override
     public void update(Integer id, DatasourceDto request) {
-        DataSourceType type = requireDatasourceType(request.type());
+        DataSourceType type = jdbcDrivers.resolveTemplate(request.driverId());
+        validateDriverAndUrl(request, type);
         DatasourcePo datasource = queries.requireById(id);
         requireEditable(datasource);
         converter.update(request, datasource);
@@ -125,13 +129,13 @@ public class DatasourceServiceImpl implements DatasourceService {
                 dataSourceMapper.updateById(datasource), "Failed to update datasource status.");
     }
 
-    private DataSourceType requireDatasourceType(String type) {
-        return DataSourceType.fromCode(type)
-                .orElseThrow(
-                        () ->
-                                BusinessErrorBuilder.forType(ErrorType.UNSUPPORTED_DATASOURCE_TYPE)
-                                        .message("Unsupported datasource type: " + type)
-                                        .toException());
+    private void validateDriverAndUrl(DatasourceDto request, DataSourceType type) {
+        if ((type == DataSourceType.CUSTOM || type == DataSourceType.SQLITE)
+                && (request.connectionUrl() == null || request.connectionUrl().isBlank())) {
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("自定义或 SQLite 数据源必须填写 connectionUrl")
+                    .toException();
+        }
     }
 
     private void requireEditable(DatasourcePo datasource) {

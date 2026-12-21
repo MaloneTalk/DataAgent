@@ -88,6 +88,8 @@ public final class PermissionPresetHelper {
                                     PermissionEnum.DATA_DATASOURCE_UPDATE,
                                     PermissionEnum.DATA_DATASOURCE_DELETE,
                                     PermissionEnum.DATA_DATASOURCE_SET_STATUS,
+                                    PermissionEnum.JDBC_DRIVER_READ,
+                                    PermissionEnum.JDBC_DRIVER_MANAGE,
                                     PermissionEnum.DATA_SCHEMA_READ,
                                     PermissionEnum.DATA_CSV_IMPORT,
                                     PermissionEnum.DATA_CSV_DELETE,

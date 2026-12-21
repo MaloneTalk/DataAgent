@@ -30,6 +30,7 @@ import io.github.malonetalk.enums.DatasourceTestStatus;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.infrastructure.datasource.DataSourceType;
 import io.github.malonetalk.infrastructure.datasource.DynamicDataSourceManager;
 import io.github.malonetalk.infrastructure.datasource.SchemaReader;
 import io.github.malonetalk.model.converter.DatasourceConverter;
@@ -38,6 +39,7 @@ import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.datasource.DatasourceInspectionService;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.DatasourceService;
+import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import io.github.malonetalk.service.datasource.TableAvailabilityService;
 import io.github.malonetalk.service.datasource.impl.DatasourceInspectionServiceImpl;
 import java.sql.SQLException;
@@ -47,11 +49,13 @@ import org.mapstruct.factory.Mappers;
 class DatasourceInspectionServiceTest {
     private final DatasourceService datasources = mock(DatasourceService.class);
     private final DatasourceQueryService queries = mock(DatasourceQueryService.class);
+    private final JdbcDriverQueryService jdbcDrivers = mock(JdbcDriverQueryService.class);
     private final DynamicDataSourceManager manager = mock(DynamicDataSourceManager.class);
     private final DatasourceInspectionService service =
             new DatasourceInspectionServiceImpl(
                     datasources,
                     queries,
+                    jdbcDrivers,
                     manager,
                     mock(SchemaReader.class),
                     Mappers.getMapper(DatasourceConverter.class),
@@ -90,8 +94,9 @@ class DatasourceInspectionServiceTest {
 
     @Test
     void unsavedTestDoesNotWriteStatus() {
+        when(jdbcDrivers.resolveTemplate(0)).thenReturn(DataSourceType.MYSQL);
         assertFalse(
-                service.testConfiguration(DatasourceDto.builder().type("mysql").build()).success());
+                service.testConfiguration(DatasourceDto.builder().driverId(0).build()).success());
         verifyNoInteractions(datasources);
     }
 }

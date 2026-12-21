@@ -29,7 +29,7 @@
 curl -fsSLO https://raw.githubusercontent.com/MaloneTalk/DataAgent/main/docker/docker-compose.yml
 ```
 
-在同目录创建 `.env`；生产环境建议设置 `JWT_SECRET`。首次启动后打开前端，按页面引导创建第一个超级管理员账号。模型在服务启动后通过前端「模型配置」页面维护，无需重启。完整配置项见 [`docker/.env.example`](docker/.env.example)，也可以直接下载示例后重命名为 `.env` 再编辑：
+在同目录创建 `.env`；生产环境建议设置 `JWT_SECRET`。首次启动后打开前端，按页面引导创建第一个超级管理员账号。模型和 JDBC 驱动可在服务启动后通过前端「资源管理」中的页面维护，无需重启。完整配置项见 [`docker/.env.example`](docker/.env.example)，也可以直接下载示例后重命名为 `.env` 再编辑：
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/MaloneTalk/DataAgent/main/docker/.env.example
@@ -58,7 +58,7 @@ docker compose up -d
 - 后端：http://localhost:8080
 - 首次访问前端时按页面引导创建第一个超级管理员账号，之后使用该账号登录
 
-登录后先在「模型配置」中维护模型接入点和模型配置并测试连接，再在「数据源管理」接入并激活业务库（新建数据源默认禁用），在「语义管理」同步表或普通视图并维护指标口径，然后在聊天页选择模型和数据源并提问。例如：*"上个月各区域销售额是多少？请用柱状图展示。"* 权限配置见[权限说明](docs/permissions.md)，模型、数据源与语义配置见[配置文档](docs/configuration.md)与[语义层指南](docs/semantic-layer.md)。
+登录后先在「资源管理 → 模型配置」中维护模型接入点和模型配置并测试连接，在「资源管理 → JDBC 驱动管理」安装所需 JDBC 驱动，再在「资源管理 → 数据源管理」接入并激活业务库（新建数据源默认禁用），在「语义管理」同步表或普通视图并维护指标口径，然后在聊天页选择模型和数据源并提问。例如：*"上个月各区域销售额是多少？请用柱状图展示。"* 权限配置见[权限说明](docs/permissions.md)，模型、数据源与语义配置见[配置文档](docs/configuration.md)与[语义层指南](docs/semantic-layer.md)。
 
 #### DataAgent SKILL
 
@@ -83,10 +83,10 @@ DeepSeek Harness 用户无需手动安装 CLI 或 Skill：在 DSH 的「插件�
 - **自然语言查数**：基于 LLM + ReAct 工具调用，把自然语言转为 SQL 并在目标库执行；完整有界结果保存为 `result_id`，对话只展示最多 100 行预览，全程流式输出。
 - **Python 数据分析**：读取未截断 `result_id` 的完整快照，执行相关性、回归、分布检验等统计分析；结果不超过 100 行且完整文本不超过 16000 字符时完整展示，否则自动导出完整文件，仅返回摘要与下载链接。
 - **多模型可切换**：内置 OpenAI 兼容接口 / Ollama / 通义 DashScope / Anthropic / Gemini 等提供商，可在前端维护接入点与模型配置、测试连接并按会话选择模型，换底座模型不影响已沉淀的业务知识。
-- **多数据源（JDBC 抽象）**：连接与元数据读取基于 JDBC 标准 API，内置类型覆盖 MySQL / PostgreSQL / Oracle / ClickHouse / SQL Server / 达梦 / OceanBase / SQLite；实际查询还受目标库方言和 SQL 授权支持范围约束。
+- **多数据源与运行时 JDBC 驱动**：连接与元数据读取基于 JDBC 标准 API，内置连接模板覆盖 MySQL / PostgreSQL / Oracle / ClickHouse / SQL Server / 达梦 / OceanBase / SQLite 及自定义模板；MySQL 驱动始终内置，其他驱动可在「JDBC 驱动管理」中按 Maven 坐标安装并通过隔离类加载器加载。实际查询还受目标库方言和 SQL 授权支持范围约束。
 - **同一会话多数据源**：聊天页支持多选数据源，通过 `datasourceIds` 限定范围；未选择时使用当前用户所有可访问的启用数据源，工具按 `datasource_id` 执行。
 
-  > **默认仅内置 MySQL 驱动**。使用其他数据库前，需先在 `data-agent-backend/pom.xml` 中添加对应 JDBC 驱动依赖并重新构建后端，否则新增数据源时会提示「未找到数据库驱动」。类型列表与 Maven 坐标见 [docs/configuration.md](docs/configuration.md#4-查询数据源)。
+  > 内置 MySQL 驱动始终可用；其他 JDBC 驱动可在「JDBC 驱动管理」中通过前端常见驱动预设或手填 Maven 坐标安装，无需重新构建后端。连接模板由所选驱动类名自动识别，PostgreSQL 支持指定 schema；驱动目录与仓库配置见 [docs/configuration.md](docs/configuration.md#4-查询数据源)。
 - **语义层**：按领域组织表、列、关系与指标口径，LLM 通过工具查找业务问题对应的数据对象。
 - **普通视图分析**：表与普通视图统一同步和维护语义，展示 `TABLE` / `VIEW` 类型，并按对象及输出列分别授权。
 - **数据源连接检查**：新增时测试通过后保存，支持复测已保存连接、实时查看表与视图，并直接进入该源的表语义配置，见 [数据源配置](docs/configuration.md#测试连接与查看物理对象)。
@@ -115,7 +115,7 @@ DeepSeek Harness 用户无需手动安装 CLI 或 Skill：在 DSH 的「插件�
 - `SqlExecutionService` 编排表列授权、SQL 改写与 JOIN 校验；`SqlExecutor` 负责 JDBC 执行、结果限制和取消探活。
 - Agent 工具调用业务接口；执行登记与取消通过 `ChatExecutionPort` 连接到基础设施。
 
-目前已内置上述八种类型，前端数据源下拉与后端 `DataSourceType` 枚举同步支持。**默认发布包仅内置 MySQL 驱动**，其他数据库需先按 [docs/configuration.md](docs/configuration.md#4-查询数据源) 引入对应驱动。扩展新类型时还需验证元数据、SQL 解析授权与分页行为；当前无 LIMIT/FETCH 的查询会追加 LIMIT 包装，不能仅凭 JDBC 驱动推断所有方言均可执行。
+目前已内置上述八种连接模板和自定义模板；JDBC 驱动由管理员运行时按 Maven 坐标解析、下载到外部驱动目录，并通过隔离类加载器加载，删除时注销 `DriverManager` 并释放类加载器。扩展内置模板类型时还需验证元数据、SQL 解析授权与分页行为；当前无 LIMIT/FETCH 的查询会追加 LIMIT 包装，不能仅凭 JDBC 驱动推断所有方言均可执行。
 
 ## 🏗️ 架构速览
 
@@ -170,7 +170,7 @@ docker compose -f docker-compose.observability.yml up -d
 | [docs/README.md](docs/README.md) | 文档导航索引 |
 | [docs/architecture.md](docs/architecture.md) | 整体架构与请求流转 |
 | [docs/getting-started.md](docs/getting-started.md) | 详细安装与启动 |
-| [docs/configuration.md](docs/configuration.md) | 模型配置、数据源连接检查、物理对象查看、Skill、MCP 配置 |
+| [docs/configuration.md](docs/configuration.md) | 模型配置、JDBC 驱动、数据源连接检查、物理对象查看、Skill、MCP 配置 |
 | [docs/semantic-layer.md](docs/semantic-layer.md) | 语义同步、关联路径、指标公式与依赖拆解 |
 | [docs/permissions.md](docs/permissions.md) | 角色功能权限、表列数据范围与资产归属 |
 | [docs/csv-import.md](docs/csv-import.md) | CSV 托管库配置、导入、恢复与删除 |

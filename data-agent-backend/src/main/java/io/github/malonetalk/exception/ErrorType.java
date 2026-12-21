@@ -168,6 +168,42 @@ public enum ErrorType {
             ErrorMessages.JDBC_DRIVER_NOT_FOUND,
             ErrorHints.INSTALL_JDBC_DRIVER),
 
+    JDBC_DRIVER_RESOLVE_FAILED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.JDBC_DRIVER_RESOLVE_FAILED,
+            ErrorMessages.JDBC_DRIVER_RESOLVE_FAILED,
+            ErrorHints.CHECK_JDBC_DRIVER_REPOSITORY),
+
+    JDBC_DRIVER_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.JDBC_DRIVER_INVALID,
+            ErrorMessages.JDBC_DRIVER_INVALID,
+            ErrorHints.CHECK_JDBC_DRIVER_ARTIFACT),
+
+    JDBC_DRIVER_CLASS_REQUIRED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.JDBC_DRIVER_CLASS_REQUIRED,
+            ErrorMessages.JDBC_DRIVER_CLASS_REQUIRED,
+            ErrorHints.SELECT_JDBC_DRIVER_CLASS),
+
+    JDBC_DRIVER_IN_USE(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.JDBC_DRIVER_IN_USE,
+            ErrorMessages.JDBC_DRIVER_IN_USE,
+            ErrorHints.REMOVE_JDBC_DRIVER_REFERENCES),
+
+    JDBC_DRIVER_LOAD_FAILED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.JDBC_DRIVER_LOAD_FAILED,
+            ErrorMessages.JDBC_DRIVER_LOAD_FAILED,
+            ErrorHints.CHECK_JDBC_DRIVER_RUNTIME),
+
+    JDBC_DRIVER_STORAGE_FAILED(
+            ErrorStatusCodes.INTERNAL_SERVER_ERROR,
+            ErrorCode.JDBC_DRIVER_STORAGE_FAILED,
+            ErrorMessages.JDBC_DRIVER_STORAGE_FAILED,
+            ErrorHints.CHECK_JDBC_DRIVER_RUNTIME),
+
     INVALID_RELATION_TYPE(
             ErrorStatusCodes.BAD_REQUEST,
             ErrorCode.INVALID_RELATION_TYPE,

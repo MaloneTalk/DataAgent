@@ -25,6 +25,7 @@
 | 管理本人 PAT | `access:pat:manage`；PAT 不额外授予工具或数据权限 |
 | 管理本人模型 | `analysis:chat:use`；只能管理本人私有模型，只能选择管理员启用的接入点 |
 | 管理全局模型配置 / 接入点 | `sys:model:read`、`sys:model:update`、`sys:model:set-status`；拥有权限的用户也可创建本人私有模型 |
+| 管理 JDBC 驱动 | 查看要求 `data:jdbc-driver:read`，安装、确认候选驱动类、删除要求 `data:jdbc-driver:manage`；`datasource-admin` 预设包含两项 |
 | 查看数据证据 | `asset:evidence:read`；普通用户只看本人会话，超级管理员可看全部 |
 | 创建导出 | `asset:export:create`、`analysis:sql:execute`，以及输入快照的访问权限 |
 | 查看导出列表 / 下载附件 | 分别要求 `asset:export:read` / `asset:export:download`；快照下载还会重验来源数据权限 |
@@ -34,7 +35,7 @@
 
 `analysis:session:read` 可独立打开聊天页查看历史；发送消息和新建会话需要 `analysis:chat:use`。聊天页顶部可选择可访问的数据源，未选择时使用默认范围，见[会话协议](architecture.md#会话与数据源协议)。
 
-`semantic:table:sync` 可以读取并同步整个数据源的结构；Python 会在后端主机启动子进程。这两项能力应授予负责该数据源或分析环境的角色。
+`semantic:table:sync` 可以读取并同步整个数据源的结构；Python 会在后端主机启动子进程。这两项能力应授予负责该数据源或分析环境的角色。JDBC 驱动安装会访问 Maven 仓库并写入后端驱动目录，`data:jdbc-driver:manage` 应仅授予管理员；`data:jdbc-driver:read` 可与数据源维护角色一起授予。
 
 ### 权限目录
 
@@ -45,6 +46,7 @@
 | 分析 | `analysis:chat:use`、`analysis:sql:execute`、`analysis:python:execute` |
 | 会话 | `analysis:session:read`、`analysis:session:delete`、`analysis:session:debug`、`analysis:session:read-all`、`analysis:session:delete-all` |
 | 数据源 | `data:datasource:read`、`data:datasource:create`、`data:datasource:update`、`data:datasource:delete`、`data:datasource:set-status` |
+| JDBC 驱动 | `data:jdbc-driver:read`、`data:jdbc-driver:manage` |
 | 结构与 CSV | `data:schema:read`、`data:csv:import`、`data:csv:delete` |
 | 领域 | `semantic:domain:read`、`semantic:domain:create`、`semantic:domain:update`、`semantic:domain:delete` |
 | 表语义 | `semantic:table:read`、`semantic:table:update`、`semantic:table:sync` |

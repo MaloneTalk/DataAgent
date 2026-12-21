@@ -36,6 +36,8 @@ public enum PermissionEnum {
     DATA_DATASOURCE_UPDATE("data:datasource:update", "数据源：修改", "数据源"),
     DATA_DATASOURCE_DELETE("data:datasource:delete", "数据源：删除", "数据源"),
     DATA_DATASOURCE_SET_STATUS("data:datasource:set-status", "数据源：启停", "数据源"),
+    JDBC_DRIVER_READ("data:jdbc-driver:read", "JDBC 驱动：查看", "数据源"),
+    JDBC_DRIVER_MANAGE("data:jdbc-driver:manage", "JDBC 驱动：管理", "数据源"),
     DATA_SCHEMA_READ("data:schema:read", "表结构：查看", "表结构"),
     DATA_CSV_IMPORT("data:csv:import", "CSV：导入", "数据源"),
     DATA_CSV_DELETE("data:csv:delete", "CSV：删除", "数据源"),

@@ -29,60 +29,66 @@ import lombok.Getter;
 public enum DataSourceType {
     MYSQL(
             "mysql",
-            "com.mysql.cj.jdbc.Driver",
+            "MySQL",
             "jdbc:mysql://",
-            "com.mysql:mysql-connector-j",
             Map.of("connectTimeout", "5000", "socketTimeout", "5000")),
     POSTGRESQL(
             "postgresql",
-            "org.postgresql.Driver",
+            "PostgreSQL",
             "jdbc:postgresql://",
-            "org.postgresql:postgresql",
             Map.of("connectTimeout", "5", "socketTimeout", "5", "loginTimeout", "10")),
     ORACLE(
             "oracle",
-            "oracle.jdbc.OracleDriver",
+            "Oracle",
             "jdbc:oracle:thin:@",
-            "com.oracle.database.jdbc:ojdbc11",
             Map.of("oracle.net.CONNECT_TIMEOUT", "5000", "oracle.jdbc.ReadTimeout", "5000")),
     CLICKHOUSE(
             "clickhouse",
-            "com.clickhouse.jdbc.ClickHouseDriver",
+            "ClickHouse",
             "jdbc:clickhouse://",
-            "com.clickhouse:clickhouse-jdbc",
             Map.of("connection_timeout", "5000", "socket_timeout", "5000")),
     SQLSERVER(
             "sqlserver",
-            "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+            "SQL Server",
             "jdbc:sqlserver://",
-            "com.microsoft.sqlserver:mssql-jdbc",
             Map.of("loginTimeout", "5", "socketTimeout", "5000")),
     DAMENG(
             "dameng",
-            "dm.jdbc.driver.DmDriver",
+            "达梦 DM",
             "jdbc:dm://",
-            "com.dameng:DmJdbcDriver18",
             Map.of("connectTimeout", "5000", "socketTimeout", "5000")),
     OCEANBASE(
             "oceanbase",
-            "com.oceanbase.jdbc.Driver",
+            "OceanBase",
             "jdbc:oceanbase://",
-            "com.oceanbase:oceanbase-client",
             Map.of("connectTimeout", "5000", "socketTimeout", "5000")),
-    SQLITE(
-            "sqlite",
-            "org.sqlite.JDBC",
-            "jdbc:sqlite:",
-            "org.xerial:sqlite-jdbc",
-            Map.of("busy_timeout", "5000"));
+    SQLITE("sqlite", "SQLite", "jdbc:sqlite:", Map.of("busy_timeout", "5000")),
+    CUSTOM("custom", "自定义", "", Map.of());
 
     private final String code;
-    private final String driverClassName;
+    private final String displayName;
     private final String urlPrefix;
-    private final String mavenCoordinates;
 
     /** Driver-specific units: PostgreSQL/login timeouts use seconds, others milliseconds. */
     private final Map<String, String> inspectionTimeouts;
+
+    /** 根据 JDBC 驱动类名识别内置连接模板，未识别的驱动归为自定义模板。 */
+    public static DataSourceType fromDriverClassName(String driverClassName) {
+        if (driverClassName == null || driverClassName.isBlank()) {
+            return CUSTOM;
+        }
+        return switch (driverClassName.trim()) {
+            case "com.mysql.cj.jdbc.Driver", "com.mysql.jdbc.Driver" -> MYSQL;
+            case "org.postgresql.Driver" -> POSTGRESQL;
+            case "oracle.jdbc.OracleDriver", "oracle.jdbc.driver.OracleDriver" -> ORACLE;
+            case "com.clickhouse.jdbc.ClickHouseDriver" -> CLICKHOUSE;
+            case "com.microsoft.sqlserver.jdbc.SQLServerDriver" -> SQLSERVER;
+            case "dm.jdbc.driver.DmDriver" -> DAMENG;
+            case "com.oceanbase.jdbc.Driver", "com.alipay.oceanbase.jdbc.Driver" -> OCEANBASE;
+            case "org.sqlite.JDBC" -> SQLITE;
+            default -> CUSTOM;
+        };
+    }
 
     public static Optional<DataSourceType> fromCode(String code) {
         if (code == null) {
@@ -116,10 +122,21 @@ public enum DataSourceType {
             case ORACLE -> String.format("%s%s:%d:%s", urlPrefix, host, port, databaseName);
             case SQLSERVER ->
                     String.format("%s%s:%d;databaseName=%s", urlPrefix, host, port, databaseName);
-            case SQLITE ->
-                    throw new IllegalArgumentException(
-                            "SQLite datasource does not support host/port-based URLs; please"
-                                    + " provide a connectionUrl like jdbc:sqlite:/path/to/db");
+            case SQLITE, CUSTOM ->
+                    throw new IllegalArgumentException("该数据源模板不支持自动拼接 JDBC URL，请填写 connectionUrl");
         };
+    }
+
+    /** 该模板生成 SQL 标识符时使用的引号；自定义模板默认使用双引号。 */
+    public String identifierQuote() {
+        return switch (this) {
+            case MYSQL, OCEANBASE, CLICKHOUSE -> "`";
+            default -> "\"";
+        };
+    }
+
+    /** 查询取消后的连接终止探测 SQL。 */
+    public String terminationProbeSql() {
+        return this == ORACLE ? "SELECT 1 FROM DUAL" : "SELECT 1";
     }
 }

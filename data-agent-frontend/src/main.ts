@@ -61,9 +61,7 @@ configureAuthHooks({
       if (schemaUpgradeAlertShown) return;
       schemaUpgradeAlertShown = true;
       const content =
-        error.hint ||
-        translateErrorCode(error.errorCode) ||
-        translate('errors.schemaUpgradeContent');
+        translate('errors.schemaUpgradeContent') ?? translateErrorCode(error.errorCode) ?? '';
       void ElMessageBox.alert(content, translate('errors.schemaUpgradeTitle'), {
         confirmButtonText: translate('errors.schemaUpgradeConfirm'),
         type: 'error',

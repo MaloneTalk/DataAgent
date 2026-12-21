@@ -126,6 +126,12 @@
       <h2 class="page-title">{{ t('datasource.title') }}</h2>
       <div>
         <el-button @click="csvVisible = true">{{ t('datasource.csvSpace') }}</el-button>
+        <el-button
+          v-permission="'data:jdbc-driver:read'"
+          @click="router.push('/data-source/drivers')"
+        >
+          {{ t('datasource.driver.title') }}
+        </el-button>
         <el-button v-permission="'data:datasource:create'" type="primary" @click="handleAdd">
           {{ t('datasource.addDatasource') }}
         </el-button>
@@ -164,6 +170,14 @@
           {{ row.sourceType === 'CSV' ? t('datasource.csvMysqlLabel') : row.type }}
         </template>
       </el-table-column>
+      <el-table-column :label="t('datasource.driverColumn')" min-width="160">
+        <template #default="{ row }">
+          <el-tag v-if="row.driverValid === false" type="danger" size="small">
+            {{ t('datasource.driver.invalid') }}
+          </el-tag>
+          <span v-else>{{ row.driverName || '-' }}</span>
+        </template>
+      </el-table-column>
       <el-table-column prop="host" :label="t('datasource.host')" />
       <el-table-column prop="status" :label="t('datasource.statusColumn')">
         <template #default="{ row }">
@@ -176,7 +190,7 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column :label="t('datasource.lastTestResult')" width="130">
+      <el-table-column :label="t('datasource.lastTestResult')" width="170">
         <template #default="{ row }">
           <el-tag v-if="row.testStatus === 'SUCCESS'" type="success">
             {{ t('common.success') }}

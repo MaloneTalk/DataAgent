@@ -25,6 +25,7 @@ import static io.github.malonetalk.infrastructure.sql.SelectSqlPolicy.trimTraili
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.infrastructure.datasource.DataSourceType;
 import io.github.malonetalk.infrastructure.datasource.DynamicDataSourceManager;
 import io.github.malonetalk.infrastructure.execution.ChatExecutionRegistry;
 import io.github.malonetalk.model.bo.QueryResult;
@@ -163,10 +164,11 @@ public class SqlExecutor {
                 // A round trip on this same connection confirms the prior query has exited.
                 try (var probe = connection.createStatement()) {
                     probe.setQueryTimeout(5);
-                    probe.execute(
-                            "oracle".equalsIgnoreCase(datasource.getType())
-                                    ? "SELECT 1 FROM DUAL"
-                                    : "SELECT 1");
+                    String probeSql =
+                            DataSourceType.fromCode(datasource.getType())
+                                    .map(DataSourceType::terminationProbeSql)
+                                    .orElse("SELECT 1");
+                    probe.execute(probeSql);
                     log.info(
                             "Database query termination confirmed: datasourceId={}",
                             datasource.getId());

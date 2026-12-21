@@ -2,11 +2,13 @@
 CREATE TABLE IF NOT EXISTS `datasource` (
     `id` INT(11) NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `name` VARCHAR(255) DEFAULT NULL COMMENT '数据源名称',
-    `type` VARCHAR(50) DEFAULT NULL COMMENT '数据源类型',
+    `type` VARCHAR(50) DEFAULT NULL COMMENT '数据源连接模板',
+    `driver_id` INT(11) DEFAULT NULL COMMENT 'JDBC驱动ID',
     `source_type` VARCHAR(20) NOT NULL DEFAULT 'DATABASE' COMMENT '来源：DATABASE/CSV',
     `host` VARCHAR(255) DEFAULT NULL COMMENT '主机地址',
     `port` INT(11) DEFAULT NULL COMMENT '端口号',
     `database_name` VARCHAR(255) DEFAULT NULL COMMENT '数据库名称',
+    `schema_name` VARCHAR(255) DEFAULT NULL COMMENT 'PostgreSQL schema名称',
     `username` VARCHAR(255) DEFAULT NULL COMMENT '用户名',
     `password` VARCHAR(255) DEFAULT NULL COMMENT '密码',
     `connection_url` VARCHAR(500) DEFAULT NULL COMMENT '连接URL',
@@ -20,6 +22,48 @@ CREATE TABLE IF NOT EXISTS `datasource` (
     `update_time` DATETIME DEFAULT NULL COMMENT '更新时间',
     PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数据源表';
+
+CREATE TABLE IF NOT EXISTS `jdbc_driver` (
+    `id` INT(11) NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `name` VARCHAR(255) DEFAULT NULL COMMENT '驱动名称',
+    `group_id` VARCHAR(255) NOT NULL COMMENT 'Maven groupId',
+    `artifact_id` VARCHAR(255) NOT NULL COMMENT 'Maven artifactId',
+    `version` VARCHAR(100) NOT NULL COMMENT 'Maven version',
+    `repository_url` VARCHAR(500) DEFAULT NULL COMMENT '解析使用的仓库地址',
+    `driver_class_name` VARCHAR(500) DEFAULT NULL COMMENT 'java.sql.Driver 实现类',
+    `candidate_driver_classes` TEXT DEFAULT NULL COMMENT '候选驱动类列表（逗号分隔）',
+    `status` VARCHAR(32) NOT NULL COMMENT '状态：PENDING_CONFIRM/READY/FAILED',
+    `error_message` TEXT DEFAULT NULL COMMENT '失败原因',
+    `storage_dir` VARCHAR(500) DEFAULT NULL COMMENT '驱动文件目录',
+    `description` TEXT DEFAULT NULL COMMENT '描述',
+    `creator_id` BIGINT(20) DEFAULT NULL COMMENT '创建者ID',
+    `updater_id` BIGINT(20) DEFAULT NULL COMMENT '更新者ID',
+    `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否已删除',
+    `create_time` DATETIME DEFAULT NULL COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_jdbc_driver_coordinates` (`group_id`, `artifact_id`, `version`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='JDBC驱动表';
+
+CREATE TABLE IF NOT EXISTS `jdbc_driver_artifact` (
+    `id` INT(11) NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `driver_id` INT(11) NOT NULL COMMENT 'JDBC驱动ID',
+    `group_id` VARCHAR(255) NOT NULL COMMENT 'Maven groupId',
+    `artifact_id` VARCHAR(255) NOT NULL COMMENT 'Maven artifactId',
+    `version` VARCHAR(100) NOT NULL COMMENT 'Maven version',
+    `classifier` VARCHAR(100) DEFAULT NULL COMMENT 'Maven classifier',
+    `extension` VARCHAR(32) NOT NULL DEFAULT 'jar' COMMENT '文件扩展名',
+    `file_name` VARCHAR(500) NOT NULL COMMENT '驱动目录内文件名',
+    `sha256` VARCHAR(64) DEFAULT NULL COMMENT '文件SHA-256',
+    `file_size` BIGINT(20) DEFAULT NULL COMMENT '文件大小',
+    `creator_id` BIGINT(20) DEFAULT NULL COMMENT '创建者ID',
+    `updater_id` BIGINT(20) DEFAULT NULL COMMENT '更新者ID',
+    `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否已删除',
+    `create_time` DATETIME DEFAULT NULL COMMENT '创建时间',
+    `update_time` DATETIME DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (`id`),
+    KEY `idx_jdbc_driver_artifact_driver` (`driver_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='JDBC驱动依赖表';
 
 CREATE TABLE IF NOT EXISTS `table_info` (
     `id` INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',

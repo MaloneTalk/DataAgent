@@ -44,6 +44,8 @@ services:
     image: ghcr.io/malonetalk/data-agent-backend:${BACKEND_IMAGE_TAG:-dev}
     container_name: data-agent-backend
     restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       # 数据库配置（通常不需要修改）
       DB_URL: ${DB_URL:-jdbc:mysql://mysql:3306/data_agent?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true}
@@ -64,6 +66,8 @@ services:
       ANALYSIS_RESULTS_DIRECTORY: /app/analysis-results
       ANALYSIS_RESULTS_MAX_ROWS: ${ANALYSIS_RESULTS_MAX_ROWS:-10000}
 
+      JDBC_DRIVERS_DIRECTORY: /app/jdbc-drivers
+
       # OpenTelemetry（可选）：配合 docker/observability 的 Grafana LGTM 栈查看 trace/metrics/logs
       TRACING_OTLP_EXPORT_ENABLED: ${TRACING_OTLP_EXPORT_ENABLED:-false}
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://otel-lgtm:4318/v1/traces}
@@ -80,6 +84,7 @@ services:
     volumes:
       - data-agent-csv-imports:/app/csv-imports
       - data-agent-analysis-results:/app/analysis-results
+      - data-agent-jdbc-drivers:/app/jdbc-drivers
     ports:
       # 可通过 .env.example 覆盖：BACKEND_PORT=8081
       - "${BACKEND_PORT:-8080}:8080"
@@ -107,6 +112,7 @@ services:
 volumes:
   data-agent-csv-imports:
   data-agent-analysis-results:
+  data-agent-jdbc-drivers:
   data-agent-mysql:
     name: data-agent-mysql
 

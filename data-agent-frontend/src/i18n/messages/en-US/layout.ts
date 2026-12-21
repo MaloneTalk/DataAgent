@@ -19,8 +19,10 @@ const layout = {
   brand: 'Data Agent',
   menu: {
     chat: 'AI Analysis',
+    resources: 'Resources',
     modelConfig: 'Model Config',
     dataSource: 'Data Sources',
+    jdbcDriver: 'JDBC Drivers',
     semantic: 'Semantics',
     domain: 'Domains',
     tableSemantic: 'Table Semantics',
@@ -44,6 +46,7 @@ const layout = {
     chat: 'AI Analysis',
     modelConfig: 'Model Config',
     dataSource: 'Data Sources',
+    jdbcDriver: 'JDBC Drivers',
     domain: 'Domains',
     tableSemantic: 'Table Semantics',
     metric: 'Metrics',
