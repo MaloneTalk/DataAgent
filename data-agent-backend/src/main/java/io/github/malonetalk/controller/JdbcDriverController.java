@@ -17,6 +17,8 @@
  */
 package io.github.malonetalk.controller;
 
+import io.github.malonetalk.annotation.CliOperation;
+import io.github.malonetalk.annotation.CliOperationParam;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.converter.JdbcDriverConverter;
@@ -47,31 +49,62 @@ public class JdbcDriverController {
     private final JdbcDriverService driverService;
     private final JdbcDriverConverter converter;
 
+    @CliOperation(
+            name = "datasource.driver.list",
+            description = "列出已安装的 JDBC 驱动（始终包含内置 MySQL 驱动）及依赖数量。",
+            readOnly = true)
     @GetMapping
     @RequirePermission(PermissionEnum.JDBC_DRIVER_READ)
     public ListVo<JdbcDriverVo> findAll() {
         return new ListVo<>(queries.findAll().stream().map(converter::toVo).toList());
     }
 
+    @CliOperation(
+            name = "datasource.driver.get",
+            description = "按驱动 ID 读取 JDBC 驱动详情、候选驱动类及依赖清单。",
+            readOnly = true)
     @GetMapping("/{id}")
     @RequirePermission(PermissionEnum.JDBC_DRIVER_READ)
     public JdbcDriverVo findById(@PathVariable Integer id) {
         return converter.toVo(queries.requireById(id));
     }
 
+    @CliOperation(
+            name = "datasource.driver.install",
+            description = "从配置的 Maven 仓库按精确坐标解析并安装 JDBC 驱动及其运行时依赖；写入前需用户确认。",
+            constraints = {
+                "Maven 坐标格式为 groupId:artifactId:version，不支持版本范围或 SNAPSHOT",
+                "下载的驱动文件会写入后端驱动目录并保存驱动记录",
+                "坐标解析后无 java.sql.Driver 实现时安装失败并清理文件"
+            },
+            readOnly = false)
     @PostMapping
     @RequirePermission(PermissionEnum.JDBC_DRIVER_MANAGE)
-    public JdbcDriverVo install(@Valid @RequestBody JdbcDriverDto request) {
+    public JdbcDriverVo install(@Valid @CliOperationParam @RequestBody JdbcDriverDto request) {
         return converter.toVo(driverService.install(request));
     }
 
+    @CliOperation(
+            name = "datasource.driver.confirmClass",
+            description = "为包含多个候选驱动类的 JDBC 驱动选择并验证 java.sql.Driver 实现类；写入前需用户确认。",
+            constraints = {
+                "驱动状态必须为 PENDING_CONFIRM，driverClassName 必须属于候选驱动类列表",
+                "确认成功后驱动状态变为 READY"
+            },
+            readOnly = false)
     @PutMapping("/{id}/driver-class")
     @RequirePermission(PermissionEnum.JDBC_DRIVER_MANAGE)
     public JdbcDriverVo confirmDriverClass(
-            @PathVariable Integer id, @Valid @RequestBody JdbcDriverClassDto request) {
+            @PathVariable Integer id,
+            @Valid @CliOperationParam @RequestBody JdbcDriverClassDto request) {
         return converter.toVo(driverService.confirmDriverClass(id, request));
     }
 
+    @CliOperation(
+            name = "datasource.driver.delete",
+            description = "删除未被数据源引用的 JDBC 驱动并清理驱动文件及类加载器；写入前需用户确认。",
+            constraints = {"仍被数据源引用的驱动不能删除", "内置 MySQL 驱动为虚拟记录，不能通过该接口删除"},
+            readOnly = false)
     @DeleteMapping("/{id}")
     @RequirePermission(PermissionEnum.JDBC_DRIVER_MANAGE)
     public BooleanVo deleteById(@PathVariable Integer id) {
