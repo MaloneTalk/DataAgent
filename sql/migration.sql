@@ -1528,7 +1528,8 @@ CREATE TABLE IF NOT EXISTS `jdbc_driver` (
     `repository_url` VARCHAR(500) DEFAULT NULL COMMENT '解析使用的仓库地址',
     `driver_class_name` VARCHAR(500) DEFAULT NULL COMMENT 'java.sql.Driver 实现类',
     `candidate_driver_classes` TEXT DEFAULT NULL COMMENT '候选驱动类列表（逗号分隔）',
-    `status` VARCHAR(32) NOT NULL COMMENT '状态：PENDING_CONFIRM/READY/FAILED',
+    `status` VARCHAR(32) NOT NULL COMMENT '状态：INSTALLING/PENDING_CONFIRM/READY/FAILED',
+    `error_code` VARCHAR(64) DEFAULT NULL COMMENT '安装失败错误码',
     `error_message` TEXT DEFAULT NULL COMMENT '失败原因',
     `storage_dir` VARCHAR(500) DEFAULT NULL COMMENT '驱动文件目录',
     `description` TEXT DEFAULT NULL COMMENT '描述',
@@ -1583,6 +1584,20 @@ SET @migration_sql = IF(
     ),
     'SELECT 1',
     'ALTER TABLE `datasource` ADD COLUMN `schema_name` VARCHAR(255) DEFAULT NULL COMMENT ''PostgreSQL schema名称'' AFTER `database_name`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- 异步安装记录保留结构化错误码，便于前端区分坐标不存在、非 JDBC 驱动和仓库网络错误。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'jdbc_driver'
+          AND COLUMN_NAME = 'error_code'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `jdbc_driver` ADD COLUMN `error_code` VARCHAR(64) DEFAULT NULL COMMENT ''安装失败错误码'' AFTER `status`'
 );
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;

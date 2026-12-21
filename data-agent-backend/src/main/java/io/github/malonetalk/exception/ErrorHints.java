@@ -108,8 +108,19 @@ public final class ErrorHints {
     /** 由管理员安装 JDBC 驱动并重试。 */
     public static final String INSTALL_JDBC_DRIVER = "请联系管理员在 JDBC 驱动管理中安装所需驱动后再重试。";
 
-    /** 检查 Maven 坐标和仓库配置。 */
-    public static final String CHECK_JDBC_DRIVER_REPOSITORY = "请检查 Maven 坐标、仓库地址和网络连接后重试。";
+    /** 检查 Maven 坐标格式和版本范围。 */
+    public static final String CHECK_JDBC_DRIVER_COORDINATES =
+            "Maven 坐标格式应为 groupId:artifactId:version，且不支持版本范围或 SNAPSHOT。";
+
+    /** 检查坐标及仓库是否包含该制品。 */
+    public static final String CHECK_JDBC_DRIVER_ARTIFACT_NOT_FOUND =
+            "请检查 groupId、artifactId、version 是否正确，以及配置的仓库是否包含该制品。";
+
+    /** 检查网络和仓库服务后可重试。 */
+    public static final String CHECK_JDBC_DRIVER_REPOSITORY = "请检查仓库地址、网络连接和仓库服务状态后重试。";
+
+    /** 重新提交安装。 */
+    public static final String RETRY_JDBC_DRIVER_INSTALL = "请重新提交 JDBC 驱动安装。";
 
     /** 检查驱动 jar 内容或选择其他驱动版本。 */
     public static final String CHECK_JDBC_DRIVER_ARTIFACT =

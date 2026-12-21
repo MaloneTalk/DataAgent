@@ -52,7 +52,13 @@ const errors = {
     UNSUPPORTED_DATASOURCE_TYPE: 'This data source type is not supported',
     DATASOURCE_CONNECTION_FAILED: 'Datasource connection validation failed',
     JDBC_DRIVER_NOT_FOUND: 'The required JDBC driver is not installed',
-    JDBC_DRIVER_RESOLVE_FAILED: 'Failed to resolve the JDBC driver from the Maven repository',
+    JDBC_DRIVER_COORDINATES_INVALID: 'Invalid or unsupported Maven coordinates',
+    JDBC_DRIVER_ARTIFACT_NOT_FOUND:
+      'The Maven artifact was not found in the configured repositories',
+    JDBC_DRIVER_RESOLVE_FAILED:
+      'Failed to access the Maven repository. Check the network and retry.',
+    JDBC_DRIVER_INSTALL_INTERRUPTED:
+      'The JDBC driver installation was interrupted by a service restart. Retry.',
     JDBC_DRIVER_INVALID: 'The dependency is not a valid JDBC driver package',
     JDBC_DRIVER_CLASS_REQUIRED: 'Multiple JDBC driver classes were found; select one',
     JDBC_DRIVER_IN_USE: 'The JDBC driver is still used by data sources and cannot be deleted',

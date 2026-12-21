@@ -22,6 +22,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import io.github.malonetalk.infrastructure.datasource.BuiltinJdbcDriver;
 import io.opentelemetry.instrumentation.jdbc.datasource.JdbcTelemetry;
 import jakarta.annotation.PreDestroy;
 import javax.sql.DataSource;
@@ -41,7 +42,7 @@ public class DataSourceConfig {
     @Value("${spring.datasource.password:}")
     private String password;
 
-    @Value("${spring.datasource.driver-class-name:com.mysql.cj.jdbc.Driver}")
+    @Value("${spring.datasource.driver-class-name:" + BuiltinJdbcDriver.DRIVER_CLASS_NAME + "}")
     private String driverClassName;
 
     @Value("${spring.datasource.hikari.maximum-pool-size:10}")

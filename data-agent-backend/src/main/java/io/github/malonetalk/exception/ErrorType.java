@@ -168,11 +168,29 @@ public enum ErrorType {
             ErrorMessages.JDBC_DRIVER_NOT_FOUND,
             ErrorHints.INSTALL_JDBC_DRIVER),
 
+    JDBC_DRIVER_COORDINATES_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.JDBC_DRIVER_COORDINATES_INVALID,
+            ErrorMessages.JDBC_DRIVER_COORDINATES_INVALID,
+            ErrorHints.CHECK_JDBC_DRIVER_COORDINATES),
+
+    JDBC_DRIVER_ARTIFACT_NOT_FOUND(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.JDBC_DRIVER_ARTIFACT_NOT_FOUND,
+            ErrorMessages.JDBC_DRIVER_ARTIFACT_NOT_FOUND,
+            ErrorHints.CHECK_JDBC_DRIVER_ARTIFACT_NOT_FOUND),
+
     JDBC_DRIVER_RESOLVE_FAILED(
             ErrorStatusCodes.BAD_REQUEST,
             ErrorCode.JDBC_DRIVER_RESOLVE_FAILED,
             ErrorMessages.JDBC_DRIVER_RESOLVE_FAILED,
             ErrorHints.CHECK_JDBC_DRIVER_REPOSITORY),
+
+    JDBC_DRIVER_INSTALL_INTERRUPTED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.JDBC_DRIVER_INSTALL_INTERRUPTED,
+            ErrorMessages.JDBC_DRIVER_INSTALL_INTERRUPTED,
+            ErrorHints.RETRY_JDBC_DRIVER_INSTALL),
 
     JDBC_DRIVER_INVALID(
             ErrorStatusCodes.BAD_REQUEST,

@@ -98,22 +98,34 @@ const messages = {
   driver: {
     title: 'JDBC Driver Management',
     invalid: 'Invalid',
-    builtinName: 'MySQL (built-in)',
+    builtinName: '{name} (built-in)',
     add: 'Install JDBC Driver',
     backToDatasource: 'Back to Data Sources',
     confirm: 'Confirm Driver Class',
     repositoryTip:
       'Drivers and runtime dependencies are resolved from the configured Maven repositories (Maven Central by default).',
+    repositoryTipDescription:
+      'Presets only fill in common coordinates. You can skip them and enter Maven coordinates directly to install other JDBC drivers.',
     candidateTip:
       'This driver contains multiple JDBC implementations. Select the driver class to use.',
+    chooseExistingTip:
+      'Drivers for these coordinates are already installed. Select a driver class; choosing another candidate reuses downloaded artifacts and creates a new driver record.',
     installSuccess: 'JDBC driver installed',
+    installFailed: 'Failed to install JDBC driver',
+    alreadyInstalled: 'This JDBC driver is already installed. No need to install it again.',
+    installingTip: 'Resolving and downloading JDBC driver dependencies',
+    installingDescription:
+      'Keep this dialog open while the backend resolves and downloads the driver in the background.',
+    noCandidates: 'No usable java.sql.Driver implementation was detected',
     deleteConfirm: 'Are you sure you want to delete JDBC driver {name}?',
     fields: {
       preset: 'Common Drivers',
+      name: 'Driver Name',
       coordinates: 'Maven Coordinates',
     },
     placeholders: {
       preset: 'Select a driver preset (optional)',
+      name: 'Defaults to artifactId when empty',
       groupId: 'groupId, e.g. org.postgresql',
       artifactId: 'artifactId, e.g. postgresql',
       version: 'version, e.g. 42.7.10',
@@ -127,10 +139,12 @@ const messages = {
       name: 'Driver Name',
       coordinates: 'Maven Coordinates',
       driverClass: 'Driver Class',
+      description: 'Description',
       status: 'Status',
       artifacts: 'Artifacts',
     },
     status: {
+      INSTALLING: 'Installing',
       PENDING_CONFIRM: 'Driver class required',
       READY: 'Ready',
       FAILED: 'Failed',

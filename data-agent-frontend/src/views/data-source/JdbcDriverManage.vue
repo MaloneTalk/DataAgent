@@ -16,11 +16,12 @@
  -->
 
 <script setup lang="ts">
-  import { ref, onMounted } from 'vue';
+  import { ref, onMounted, onBeforeUnmount } from 'vue';
   import { useRouter } from 'vue-router';
   import { useI18n } from 'vue-i18n';
   import { ElMessage, ElMessageBox } from 'element-plus';
   import { deleteJdbcDriver, getJdbcDrivers, type JdbcDriver } from '@/api/jdbcDriver';
+  import { translateErrorCode } from '@/i18n/errorMessages';
   import JdbcDriverAddDialog from './components/JdbcDriverAddDialog.vue';
 
   const router = useRouter();
@@ -30,9 +31,26 @@
   const error = ref(false);
   const addVisible = ref(false);
   const selectedPending = ref<JdbcDriver>();
+  let pollTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const clearPoll = () => {
+    if (pollTimer) {
+      clearTimeout(pollTimer);
+      pollTimer = undefined;
+    }
+  };
+
+  const schedulePoll = () => {
+    clearPoll();
+    if (!list.value.some(driver => driver.status === 'INSTALLING')) return;
+    pollTimer = setTimeout(async () => {
+      await fetchList();
+      schedulePoll();
+    }, 1500);
+  };
 
   const fetchList = async () => {
-    loading.value = true;
+    if (list.value.length === 0) loading.value = true;
     error.value = false;
     try {
       list.value = await getJdbcDrivers();
@@ -40,6 +58,7 @@
       error.value = true;
     } finally {
       loading.value = false;
+      schedulePoll();
     }
   };
 
@@ -80,10 +99,17 @@
   const statusTagType = (status: JdbcDriver['status']) => {
     if (status === 'READY') return 'success';
     if (status === 'PENDING_CONFIRM') return 'warning';
+    if (status === 'INSTALLING') return 'info';
     return 'danger';
   };
 
+  const errorLabel = (driver: JdbcDriver) =>
+    translateErrorCode(driver.errorCode) ??
+    driver.errorMessage ??
+    t('datasource.driver.installFailed');
+
   onMounted(fetchList);
+  onBeforeUnmount(clearPoll);
 </script>
 
 <template>
@@ -109,7 +135,7 @@
     <el-table v-loading="loading" :data="list" style="width: 100%">
       <el-table-column :label="t('datasource.driver.columns.name')" min-width="150">
         <template #default="{ row }">
-          {{ row.id === 0 ? t('datasource.driver.builtinName') : row.name }}
+          {{ row.id === 0 ? t('datasource.driver.builtinName', { name: row.name }) : row.name }}
         </template>
       </el-table-column>
       <el-table-column :label="t('datasource.driver.columns.coordinates')" min-width="260">
@@ -122,19 +148,30 @@
         :label="t('datasource.driver.columns.driverClass')"
         min-width="240"
       />
-      <el-table-column :label="t('datasource.driver.columns.status')" width="130">
+      <el-table-column :label="t('datasource.driver.columns.status')" width="190">
         <template #default="{ row }">
-          <el-tag :type="statusTagType(row.status)">
+          <el-tooltip v-if="row.status === 'FAILED'" :content="errorLabel(row)" placement="top">
+            <el-tag :type="statusTagType(row.status)">
+              {{ t(`datasource.driver.status.${row.status}`) }}
+            </el-tag>
+          </el-tooltip>
+          <el-tag v-else :type="statusTagType(row.status)">
             {{ t(`datasource.driver.status.${row.status}`) }}
           </el-tag>
         </template>
       </el-table-column>
+      <el-table-column
+        prop="description"
+        :label="t('datasource.driver.columns.description')"
+        min-width="180"
+        show-overflow-tooltip
+      />
       <el-table-column :label="t('datasource.driver.columns.artifacts')" width="100">
         <template #default="{ row }">
           {{ row.artifacts.length }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="160" fixed="right">
+      <el-table-column :label="t('common.actions')" width="240" fixed="right">
         <template #default="{ row }">
           <template v-if="row.id !== 0">
             <el-button
@@ -147,6 +184,7 @@
               {{ t('datasource.driver.confirm') }}
             </el-button>
             <el-button
+              v-if="row.status !== 'INSTALLING'"
               v-permission="'data:jdbc-driver:manage'"
               type="danger"
               link

@@ -23,6 +23,7 @@ import io.github.malonetalk.enums.JdbcDriverStatus;
 import io.github.malonetalk.enums.Status;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.infrastructure.datasource.BuiltinJdbcDriver;
 import io.github.malonetalk.infrastructure.datasource.DataSourceType;
 import io.github.malonetalk.mapper.DatasourceMapper;
 import io.github.malonetalk.model.bo.DatasourceViewBo;
@@ -114,13 +115,15 @@ public class DatasourceQueryServiceImpl implements DatasourceQueryService {
 
     private DatasourceViewBo toView(DatasourcePo datasource, Map<Integer, JdbcDriverPo> drivers) {
         if (DatasourceSourceType.CSV.name().equals(datasource.getSourceType())) {
-            return new DatasourceViewBo(datasource, "MySQL", true);
+            return new DatasourceViewBo(datasource, DataSourceType.MYSQL.getDisplayName(), true);
         }
         Integer driverId = datasource.getDriverId();
-        if (driverId == null || driverId == 0) {
-            if (driverId != null || DataSourceType.MYSQL.getCode().equals(datasource.getType())) {
-                return new DatasourceViewBo(datasource, "MySQL", true);
-            }
+        if (BuiltinJdbcDriver.isBuiltinId(driverId)
+                || (driverId == null
+                        && BuiltinJdbcDriver.TEMPLATE.getCode().equals(datasource.getType()))) {
+            return new DatasourceViewBo(datasource, BuiltinJdbcDriver.NAME, true);
+        }
+        if (driverId == null) {
             return new DatasourceViewBo(datasource, null, false);
         }
         JdbcDriverPo driver = drivers.get(driverId);

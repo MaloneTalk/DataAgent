@@ -39,6 +39,7 @@ public class JdbcDriverPo extends BasePo {
     private String driverClassName;
     private String candidateDriverClasses;
     private String status;
+    private String errorCode;
     private String errorMessage;
     private String storageDir;
     private String description;
