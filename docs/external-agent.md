@@ -6,12 +6,12 @@ Data Agent 支持外部 Agent 通过 PAT 调用只读问数工具和语义层维
 
 | 能力 | 说明 |
 | --- | --- |
-| 个人访问令牌（PAT） | 用户自助创建、查看、吊销长期 Token；数据库只保存哈希和位掩码能力范围（1 问数、2 语义层维护） |
-| `access:pat:manage` 权限 | 控制个人设置中的 PAT 管理页面和接口 |
-| `/agent/**` REST 接口 | 校验 `User-Agent` 客户端版本并使用 PAT 鉴权，与 `/api/**` 的 JWT 会话完全隔离 |
+| 个人访问令牌（PAT） | 选择问数、语义层维护或两者，令牌明文仅在创建时显示一次 |
+| `access:pat:manage` 权限 | 控制「API 访问令牌」页面和令牌管理接口 |
+| 受保护的 REST 接口 | 校验 `User-Agent` 客户端版本并使用 PAT 鉴权，与 `/api/**` 的 JWT 会话完全隔离 |
 | `/agent/public/**` 只读接口 | 无需 PAT，提供问数/维护指南、最低 CLI 版本与能力列表 |
 | 问数工具 | 通过 `/agent/tools` 发现可用工具和参数，支持只读查询和指标选择确认 |
-| 语义维护动态暴露 | 通过 `@CliOperation` 把 Controller 维护接口暴露到独立的 `/agent/maintenance/**` 通道 |
+| 语义维护动态暴露 | 通过 `/agent/maintenance/operations` 查看可用操作、参数和读写属性 |
 | `data-agent-cli` | npm CLI，负责登录、工具发现、工具调用、session 和 trace |
 | `data-agent-cli skill-template` | 输出可保存到外部 Agent Skill 目录的 `SKILL.md` 内容 |
 | `@malone-talk/data-agent-dsh` | DeepSeek Harness 官方插件，提供配置页、动态工具、Skill 和导出能力 |
@@ -20,55 +20,39 @@ Data Agent 支持外部 Agent 通过 PAT 调用只读问数工具和语义层维
 
 检查结果的 `truncated`：为 `true` 时快照不完整，应缩小查询范围或调整聚合粒度后重新查询。快照绑定本次调用的用户与会话，不能跨会话复用。未截断快照可通过相同会话导出为 CSV：CLI 使用 `data-agent-cli export-result <result-id> --output result.csv`，或直接调用 `GET /agent/results/{resultId}/export`；导出不重新执行 SQL，导出后可在本地使用 Python 脚本分析。
 
-## 2. 接入架构
+## 2. 接口与令牌范围
 
-外部 Agent 通过 CLI 或直接发送 HTTP 请求访问 `/agent/**`：
+CLI、DSH 和直接 REST 调用使用同一套接口。先用 `GET /agent/public/meta` 查看最低版本和服务能力，再用 `GET /agent/health` 核对令牌。按任务选择对应的目录。
 
-```text
-外部 Agent -> CLI 或 HTTP -> /agent/tools/{name}
-    -> CLI 版本校验 -> PAT 认证 -> 工具适配器 -> 业务服务 -> JDBC / 快照
-
-外部 Agent -> CLI export-result -> /agent/results/{resultId}/export
-    -> 客户端版本校验 -> PAT 认证 -> 快照权限重验 -> CSV 流
-
-DSH 插件 -> /agent/tools、/agent/maintenance/operations、/agent/public/skill
-    -> 动态注册工具、Skill 和维护操作 -> /agent/tools/{name} -> 业务服务
-```
-
-主要组件：
-
-| 组件 | 作用 |
-| --- | --- |
-| `user_pat` / `/api/auth/pats` | PAT 创建、列表和吊销，仅保存哈希 |
-| `AgentAuthInterceptor` | 校验 `/agent/**` 的 `User-Agent` 客户端/DSH 版本和 PAT，加载用户并检查启用状态 |
-| `AgentToolController` | 提供 `/agent/health`、`/agent/tools`、`/agent/tools/{name}` |
-| `AgentMaintenanceController` | 提供 `/agent/maintenance/operations` 动态发现和调用维护操作 |
-| `AgentResultExportController` | 提供 `/agent/results/{resultId}/export`，按现有快照返回 CSV 流 |
-| `AgentPublicController` | 提供无需 PAT 的 `/agent/public/skill` 和 `/agent/public/meta` |
-| `DataAgentTool.cliToolMethods()` + `@CliTool` | 声明暴露为 REST 工具的方法；可同时标注 `@Tool`，或用 `@CliTool(name = ..., description = ...)` 独立声明仅外部可见工具 |
-| `AgentToolInvoker` | 通过 Spring 代理调用工具，保留方法级权限切面，返回 `ToolResultBo` |
-| `CliOperationRegistry` | 扫描 `@CliOperation` 方法，绑定 JSON 输入并通过 Spring 代理调用 Controller，保留 `@RequirePermission` 等切面 |
-
-工具适配器将工作委托给业务服务。固定权限由 `@RequirePermission` 检查，表列授权和 SQL 校验由 Service 执行；异常统一转换为工具失败结果，`success=false` 不会记成操作成功。
+| 接口 | 所需 PAT 范围 | 校验客户端版本 |
+| --- | --- | --- |
+| `GET /agent/public/meta` | 无需 PAT | 否 |
+| `GET /agent/public/skill` | 无需 PAT | 是 |
+| `GET /agent/health` | 任一有效 PAT | 是 |
+| `GET /agent/tools`、`POST /agent/tools/{name}` | 问数 | 是 |
+| `GET /agent/results/{resultId}/export` | 问数 | 是 |
+| `GET /agent/maintenance/operations`、`GET` 或 `POST /agent/maintenance/operations/{name}` | 语义层维护 | 是 |
 
 ## 3. 权限准备
 
-在「系统管理 → 角色管理」中给需要自助创建 PAT 的角色授予：
+超级管理员在「系统管理 → 角色管理」中给需要自助管理令牌的角色授予 `access:pat:manage`。这项权限只控制令牌管理。外部问数无需 `analysis:chat:use`，执行时仍会检查用户当前的角色权限和表列范围。
 
-```text
-access:pat:manage 访问令牌：管理
-```
+| 任务 | 角色权限 |
+| --- | --- |
+| 读取领域、表或字段结构 | `data:schema:read` |
+| 执行只读 SQL | `analysis:sql:execute` |
+| 读取指标口径并执行查询 | `semantic:metric:read` 和 `analysis:sql:execute`，还需能访问依赖表列 |
+| 导出已有快照 | `asset:export:create`，并通过来源权限复核 |
+| 维护数据源、JDBC 驱动或语义 | 按具体操作授予相应的[功能权限](permissions.md#权限目录) |
 
-超级管理员默认拥有该权限，但仍需要给普通角色显式授权。
-
-`access:pat:manage` 只允许管理令牌。读取数据源和语义还需 `data:schema:read`，查询需 `analysis:sql:execute`，指标口径需 `semantic:metric:read`，并配置对应数据源下的表或视图及可见列。导出已有快照为 CSV 还需 `asset:export:create`。维护入口按操作要求对应的 `data:datasource:*`、`data:jdbc-driver:read/manage`、`semantic:*` 等权限。仅调用外部只读工具不要求 `analysis:chat:use`。PAT 能力位掩码只隔离问数入口和维护入口，具体操作仍按用户当前角色权限在执行时重新检查；`/agent/health` 和目录可访问不代表操作一定可执行。
+若 `GET /agent/health` 成功，但目录请求返回 `403 FORBIDDEN`，先检查 PAT 是否勾选相应范围。若能读取目录但执行被拒绝，再检查角色权限和数据范围。
 
 ## 4. 创建 PAT
 
 登录 Web 后进入「API 访问令牌」页面（`/settings/tokens`）：
 
 1. 点击「新建令牌」。
-2. 填写名称，选择能力范围（问数、语义层维护，可同时选择，位掩码 1/2），选择有效期，默认 90 天。
+2. 填写名称，选择能力范围（问数、语义层维护，可同时选择，默认仅问数），选择有效期，默认 90 天。
 3. 创建成功后立即复制 Token。Token 只显示一次。
 
 每个用户最多保留 10 个未吊销且未过期的 PAT。
@@ -106,7 +90,7 @@ data-agent-cli auth login
 data-agent-cli auth login --token pat_xxx
 ```
 
-默认 Base URL 是 `http://localhost:8080`。服务部署在其他地址时：
+默认 Base URL 是后端地址 `http://localhost:8080`。仓库 Compose 的前端端口 `3000` 不转发 `/agent/` 请求。服务部署在其他地址时，请填写能访问 `/agent/` 的服务根地址。
 
 ```bash
 data-agent-cli auth login \
@@ -146,7 +130,7 @@ Agent 场景建议使用 `--json`，或确保 stdout 不是 TTY。stdout 输出�
 
 ### 直接调用 REST
 
-不使用 CLI 时，可直接发送 Bearer PAT；Base URL 使用服务根地址，不要追加 `/api`。客户端版本统一通过标准 `User-Agent` product token 传递：CLI 为 `data-agent-cli/<version>`，DSH 为 `data-agent-dsh/<pluginVersion> data-agent-cli/<cliVersion>`。版本号必须是 `major.minor.patch` 格式，预发布后缀按正式版本号比较，例如 `1.0.4-dev.xxx.1` 视为 `1.0.4`。所有 `/agent/**` 请求缺少或非法版本返回 `400 CLIENT_VERSION_INVALID`，低于最低版本返回 `426 CLIENT_VERSION_UNSUPPORTED`。最低版本由后端配置 `io.github.malonetalk.clients.min-cli-version`（环境变量 `CLI_MIN_VERSION`，默认 `1.0.4`）和 `io.github.malonetalk.clients.min-dsh-version`（环境变量 `DSH_MIN_VERSION`，默认 `0.9.0`）控制。CLI 会自动发送 `User-Agent`，直接调用 REST 时需要自行提供：
+Base URL 使用服务根地址，无需追加 `/api`。需要认证的接口使用 `Authorization: Bearer <PAT>`。CLI 与 DSH 自动发送 `User-Agent`，直接调用 REST 时请按[接口要求](#2-接口与令牌范围)提供客户端版本。以下示例使用 CLI 格式，请按服务返回的 `data.minVersion` 核对版本。
 
 ```bash
 export DATAAGENT_TOKEN="pat_替换为实际令牌"
@@ -170,29 +154,32 @@ curl -H "User-Agent: data-agent-cli/1.0.4" http://localhost:8080/agent/public/sk
 curl http://localhost:8080/agent/public/meta
 ```
 
-`GET /agent/public/skill` 的 `data.content` 是后端内置的问数工具工作流与参数说明片段；`GET /agent/public/meta` 按 `User-Agent` 返回对应客户端的最低版本（`data.minVersion`：CLI 返回最低 CLI 版本，DSH 返回最低 DSH 插件版本），`data.features` 是当前服务端支持的 CLI 能力列表（例如 `resultExport`、`semanticMaintenance`）。`data-agent-cli skill` 需要本地已登录（或设置 `DATAAGENT_TOKEN`），否则提示 Agent 向用户询问 Base URL 和 PAT 并代为执行 `auth login --base-url <url> --token <pat>`；登录后会把 CLI 本地固定的认证、工具发现、session 与输出约定和该服务端片段拼接输出。服务端不可用时 CLI 仍会输出本地部分，并追加服务不可用提示及排查建议。
+`GET /agent/public/skill` 的 `data.content` 提供工具使用指南。`GET /agent/public/meta` 按 `User-Agent` 返回对应客户端的最低版本 `data.minVersion` 和服务能力列表 `data.features`。版本比较使用 `major.minor.patch`，忽略预发布后缀。版本缺失或无法解析时返回 `400 CLIENT_VERSION_INVALID`，版本过低时返回 `426 CLIENT_VERSION_UNSUPPORTED`。
 
 客户端展示适配通过标准 `User-Agent` 的 product token 识别，不新增查询参数：包含 `data-agent-dsh/<version>` 时按 DSH 处理，`/agent/public/skill` 返回不含 CLI 命令的原生工具指南，`/agent/tools` 与 `/agent/maintenance/operations`（含 `/{name}`）按 DSH 命名约定返回 `clientName`（例如 `dataagent_preview_data`、`dataagent_confirm_metric_choice`、`dataagent_maintenance_datasource_create`）并改写描述中的工具引用；不含 DSH token 时按 CLI 处理，`clientName` 与原始 `name` 相同。`name` 仍是服务端调用标识，调用 `/agent/tools/{name}` 和 `/agent/maintenance/operations/{name}` 时继续使用 `name`。以上响应的 `Vary` 头为 `User-Agent`。
 
-DSH 请求的 `User-Agent` 同时携带 `data-agent-dsh/<pluginVersion>` 和 `data-agent-cli/<cliVersion>` 两个 product token，但服务端对 DSH 只校验 DSH 插件最低版本（默认 `0.9.0`），不校验其中的 CLI 版本（DSH 插件使用的 CLI 库版本由插件发布保证）；CLI 请求校验 `data-agent-cli` 最低版本（默认 `1.0.4`）。缺少或不可解析的对应版本返回 `400 CLIENT_VERSION_INVALID`，低于最低要求返回 `426 CLIENT_VERSION_UNSUPPORTED`。`/agent/**` 与 `/agent/public/skill` 都执行该版本校验。
+DSH 发送 `data-agent-dsh/<pluginVersion> data-agent-cli/<cliVersion>`，服务只校验插件版本。CLI 发送 `data-agent-cli/<version>`，服务校验 CLI 版本。
 
-导出已有快照时，直接 REST 调用为：
+导出时将 `RESULT_ID` 换成查询返回的 `result_id`，并沿用查询时的 `X-Session-Id`。
 
 ```bash
-curl -H "Authorization: Bearer ${DATAAGENT_TOKEN}" \
+RESULT_ID="替换为查询返回的结果标识"
+curl -fS -H "Authorization: Bearer $DATAAGENT_TOKEN" \
   -H "User-Agent: data-agent-cli/1.0.4" \
   -H "X-Session-Id: run-123" \
-  http://localhost:8080/agent/results/<resultId>/export \
+  "http://localhost:8080/agent/results/$RESULT_ID/export" \
   -o result.csv
 ```
 
 该接口只读取已有 `result_id` 快照，不接收 SQL、不重新查询数据库；要求结果属于当前用户和 `X-Session-Id`、当前来源权限仍有效、具备 `asset:export:create` 权限且 `truncated=false`。CLI 在旧服务端上遇到导出接口 404 时会结合 `/agent/public/meta` 的 `features` 判断是否支持 `resultExport`，缺失能力时提示升级服务端。
 
-接口返回统一 JSON 外层，工具调用的 `data` 包含 `text`、`metadata` 和 `traceId`。CLI/DSH 版本校验失败、PAT 鉴权失败、请求 JSON 无法解析等进入工具服务前的错误使用对应 HTTP 状态，响应包含数字 `code`、业务 `errorCode`、失败原因 `message` 和恢复建议 `hint`，并保留 `data` 字段。`/agent/health`、`/agent/tools` 的失败也使用这一 HTTP 错误结构。
+### 判断工具调用是否成功
 
-`POST /agent/tools/{name}` 进入工具服务后，会话上下文建立、工具查找、工具参数转换、风险检查和实际执行失败均返回结构化工具结果。HTTP 状态及外层 `code` 仍为 `200`，外层 `errorCode` 为 `null`；内层 `data.metadata` 包含错误的数字 `code`、业务 `errorCode`、`message`、`hint` 及 `success: false`。`data.text` 是相同四个错误字段组成的 JSON 字符串，使 Agent 模型也能读取失败原因与处理建议。
+除 CSV 下载外，接口返回统一 JSON 外层，工具调用的 `data` 包含 `text`、`metadata` 和 `traceId`。CLI/DSH 版本校验失败、PAT 鉴权失败、请求 JSON 无法解析等进入工具服务前的错误使用对应 HTTP 状态，响应包含数字 `code`、业务 `errorCode`、失败原因 `message` 和恢复建议 `hint`，并保留 `data` 字段。`/agent/health`、`/agent/tools` 的失败也使用这一 HTTP 错误结构。
 
-例如，已通过 PAT 鉴权但缺少必填工具参数时，HTTP 200 响应为：
+`POST /agent/tools/{name}` 进入工具执行阶段后，工具查找、工具参数转换、风险检查和实际执行失败均返回结构化工具结果。HTTP 状态及外层 `code` 仍为 `200`，外层 `errorCode` 为 `null`；内层 `data.metadata` 包含错误的数字 `code`、业务 `errorCode`、`message`、`hint` 及 `success: false`。`data.text` 是相同四个错误字段组成的 JSON 字符串，使 Agent 模型也能读取失败原因与处理建议。
+
+例如，使用具备问数范围的 PAT 调用 `preview_data` 时漏传 `sql`，HTTP 200 响应为：
 
 ```json
 {
@@ -200,12 +187,12 @@ curl -H "Authorization: Bearer ${DATAAGENT_TOKEN}" \
   "errorCode": null,
   "message": "success",
   "data": {
-    "text": "{\"code\":400,\"errorCode\":\"BAD_REQUEST\",\"message\":\"Missing parameter: sql\",\"hint\":\"Read the tool parameter schema and provide the required field: sql\"}",
+    "text": "{\"code\":400,\"errorCode\":\"TOOL_PARAMETER_MISSING\",\"message\":\"Missing parameter: sql\",\"hint\":\"请查看工具参数 schema，并提供必填字段：sql\"}",
     "metadata": {
       "code": 400,
-      "errorCode": "BAD_REQUEST",
+      "errorCode": "TOOL_PARAMETER_MISSING",
       "message": "Missing parameter: sql",
-      "hint": "Read the tool parameter schema and provide the required field: sql",
+      "hint": "请查看工具参数 schema，并提供必填字段：sql",
       "success": false
     },
     "traceId": null
@@ -215,9 +202,7 @@ curl -H "Authorization: Bearer ${DATAAGENT_TOKEN}" \
 
 客户端先处理 HTTP 错误，再检查工具结果的 `metadata.errorCode`，不能仅依据 HTTP 200 或外层 `code` 判断成功。CLI 保留这一判断并以退出码 `5` 表示工具失败。程序分支使用稳定业务码；`message` 用于展示失败原因，`hint` 用于决定如何修正调用，二者可能随具体场景变化。
 
-服务端分别通过 `ErrorStatusCodes`、`ErrorCode`、`ErrorMessages`、`ErrorHints` 维护这四个字段，由 `ErrorType` 选择可复用的场景模板，再通过统一的 `BusinessErrorBuilder` 组装。例如，工具缺少参数仍使用 `BAD_REQUEST`，但原因和建议包含具体字段名。业务代码使用通用 `BusinessException`，HTTP 与工具输出消费同一份错误描述；维护工具时的用法见 [错误定义与组装](architecture.md#错误定义与组装)。
-
-`tools describe` 从 `GET /agent/tools` 的目录中筛选工具和参数定义。
+参数缺失（`TOOL_PARAMETER_MISSING`）或类型不符（`TOOL_PARAMETER_INVALID`）时，用 `data-agent-cli tools describe <name>` 核对当前工具的必填字段和类型。工具不存在（`TOOL_NOT_FOUND`）时，重新读取 `GET /agent/tools` 目录。
 
 ### 查询指标口径与关联路径
 
@@ -274,12 +259,13 @@ CLI 会先解析 `--input` 中的 JSON。超出 JavaScript 安全整数范围的
 需要获取 `query_metrics` 或 `preview_data` 返回的完整有界快照时，使用相同 session 执行：
 
 ```bash
-data-agent-cli export-result <result-id> --output result.csv
+RESULT_ID="替换为查询返回的结果标识"
+data-agent-cli export-result "$RESULT_ID" --session-id analysis-1 --output result.csv
 ```
 
 该命令调用 PAT 接口 `GET /agent/results/{resultId}/export`（同样需要 `User-Agent` 客户端版本和 `X-Session-Id`），只读取已有快照并按既有 CSV 规则流式返回 `text/csv`，不重新执行 SQL。它会重新校验当前用户、会话归属、来源表列权限、导出权限和未截断状态；`truncated=true` 的快照会被拒绝。CLI 将响应流写入本地文件并在失败或中断时清理临时文件，不打印 CSV 内容。需要进一步分析时，由外部 Agent 在本地终端运行 Python 脚本读取导出的 CSV，只输出必要汇总结果。
 
-数据源「检查」、表关系图及指标「拆解」属于 Web 管理功能，操作见[语义层文档](semantic-layer.md)。指标图接口 `GET /api/metric/{id}/dependencies` 使用 Web JWT，返回图节点、边、直接使用方及定义版本；受限用户读取该图时，须配置可验证的来源表并具备全部依赖字段授权。PAT 不提供这些管理接口的访问权限。
+需要检查数据源连接或读取指标依赖时，在维护目录中查找相应操作，例如 `datasource.testExisting` 和 `metric.dependencies`。操作是否可用以当前服务返回的目录和用户权限为准。
 
 ### 语义层维护操作
 
@@ -292,7 +278,11 @@ data-agent-cli maintenance describe datasource.create
 data-agent-cli maintenance call datasource.create --input @datasource.json
 ```
 
-服务端启动时扫描 Controller 上带 `@CliOperation` 的方法并注册为维护操作，发现结果包含操作名、说明、是否只读和 JSON Schema 参数说明。直接 REST 调用使用 `GET /agent/maintenance/operations`、`GET /agent/maintenance/operations/{name}` 和 `POST /agent/maintenance/operations/{name}`，请求体为展开后的 JSON 对象（路径/查询参数和请求体 DTO 字段位于同一层）。写操作需要用户确认；密码等敏感参数应使用文件或 stdin 输入，不进入日志和回复。数据源与 JDBC 驱动维护操作包括 `datasource.*` 和 `datasource.driver.list/get/install/confirmClass/delete`；驱动安装需要访问配置的 Maven 仓库，`driver.install` 和 `driver.confirmClass` 可能需要用户确认。
+`maintenance list` 返回操作名、说明和读写属性。调用前用 `maintenance describe <name>` 核对参数。写操作需先向用户说明影响并取得确认。密码等敏感参数使用文件或 stdin 输入，不写入命令历史、日志或回复。
+
+例如新建数据源时，先通过 `datasource.driver.list` 查找可用驱动，按 `datasource.create` 的参数说明填写 `driverId`（内置 MySQL 为 `0`）和连接信息。创建成功的数据源默认停用，确认后再用 `datasource.activate` 启用。
+
+直接调用 REST 时，使用 `GET /agent/maintenance/operations` 获取目录，`GET /agent/maintenance/operations/{name}` 获取定义，再向 `POST /agent/maintenance/operations/{name}` 提交一个扁平 JSON 对象，路径、查询和请求体参数放在同一层。
 
 开发版 `data-agent-cli`（版本包含预发布后缀）支持 `--user-agent <value>` 临时覆盖请求头，可用于调试服务端的客户端适配，例如模拟 DSH：
 
@@ -350,11 +340,9 @@ data-agent-cli tools call get_tables \
   --input '{"datasource_id":1,"domains":["sales"]}'
 ```
 
-也可以设置 `DATAAGENT_SESSION_ID`。未提供时后端使用 `__default__` 默认会话。
+也可以设置 `DATAAGENT_SESSION_ID`。未提供时使用默认会话。CLI 将会话标识放入 `X-Session-Id`。外部调用按用户和会话分组，调用方自行保存上下文和编排工具。多数据源时显式传 `datasource_id`。
 
-CLI 将该值放入 `X-Session-Id`，后端生成 `CLIENT_<userId>_<外部ID>` 命名空间用于工具调用上下文。该标识用于外部调用分组，不创建 Web 聊天历史、不运行内置 ReAct 循环，也不与 `AGENTSCOPE_` 会话互通。调用方自行保存上下文和编排工具；多数据源时显式传 `datasource_id`。
-
-指标查询、用户确认、重读及后续 SQL 须保持同一 session；不同分析使用不同 session。DSH 插件使用 `dsh-<agentId>` 作为上述外部 session 标识。
+指标口径查找、用户确认、重读、查询和结果导出须保持同一 session；不同分析使用不同 session。DSH 插件使用 `dsh-<agentId>` 作为上述外部 session 标识。
 
 ## 9. 配置
 
@@ -384,10 +372,10 @@ Base URL 的解析顺序为 `--base-url` > 配置文件 > `DATAAGENT_BASE_URL` >
 ## 10. 安全与边界
 
 - PAT 只能访问需要鉴权的 `/agent/**` 接口，不能访问 `/api/**` 用户接口；`/agent/public/**` 不校验 PAT，仅提供公开指南、最低版本与能力列表。
-- 所有 `/agent/**` 和 `/agent/public/skill` 请求必须通过 `User-Agent` 提供合法的客户端版本；客户端低于后端最低版本时会被拒绝并提示升级。
+- 受保护的接口和 `/agent/public/skill` 必须通过 `User-Agent` 提供合法的客户端版本；客户端低于后端最低版本时会被拒绝并提示升级。
 - 工具内部仍会重新检查功能权限、数据源权限、表白名单和隐藏列。
 - CLI 不保存明文 Token 到日志或错误信息。
 - 配置文件以 0600 权限创建；Windows 的权限语义不同，应通过用户目录的访问控制保护本地配置。
 - DSH 插件的 PAT 保存在插件配置（secret 字段）或 `DATAAGENT_TOKEN` 环境变量中，不在日志、工具描述或助手回复中输出。
-- 外部接入范围为工具目录暴露的只读工具，以及基于已有 `result_id` 导出未截断快照 CSV。
+- 问数范围允许调用问数工具和导出未截断快照。语义层维护范围可用于修改配置，按实际需要授予。
 - `preview_data` 只允许 SELECT，不替代数据库自身的只读账号约束。

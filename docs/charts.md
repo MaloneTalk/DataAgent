@@ -1,6 +1,6 @@
 # 交互图表
 
-聊天中的 `generate_chart` 工具可以将本会话 `preview_data` 或 `execute_python` 的真实结果绘制成图表。聊天与报告统一使用 ECharts 6.1.0，支持柱状图、折线图、饼图、散点图，以及双轴组合图、堆叠柱状图、横向柱状图、热力图和瀑布图。
+聊天中的 `generate_chart` 工具可以将本会话 `query_metrics`、`preview_data` 或 `execute_python` 的真实结果绘制成图表。聊天与报告统一使用 ECharts 6.1.0，支持柱状图、折线图、饼图、散点图，以及双轴组合图、堆叠柱状图、横向柱状图、热力图和瀑布图。
 
 ## 使用方式
 
@@ -13,13 +13,13 @@
 - “把已计算的 cohort 留存率画成热力图，缺失月份留空。”
 - “按期初、新增、流失、期末的顺序画瀑布图。”
 
-Agent 先在 SQL 中完成聚合、筛选与排序，再使用返回的 `Result ID` 指定字段绘图。修改图表类型时可以复用本会话的同一份结果；修改统计口径或获取最新数据时应重新执行 SQL。绘图读取已保存的查询快照，不会重新查询数据库。
+已配置的指标先[确认口径并执行查询](semantic-layer.md#执行指标)，普通查询用只读 SQL 完成聚合、筛选与排序。绘图按 `result_id` 读取保存的快照。只改图表类型时可复用同一份结果，修改统计口径或获取最新数据时需重新查询。
 
-普通用户需要 `analysis:chat:use`、`data:schema:read`、`analysis:sql:execute` 及目标表或视图的访问权限；当前没有单独的图表权限点。绘图前会重新检查数据源范围、SQL 权限和表列权限。详见 [权限说明](permissions.md)。
+普通用户需要 `analysis:chat:use`、`data:schema:read`、`analysis:sql:execute` 及目标表或视图的访问权限；使用指标还需 `semantic:metric:read`。当前没有单独的图表权限点。绘图前会重新检查数据源范围、SQL 权限和表列权限。详见 [权限说明](permissions.md)。
 
 ## 工具参数
 
-以下是 Agent 调用 `generate_chart` 的参数示例；`result_id` 必须替换为本会话 `preview_data` 或 `execute_python` 返回的值，字段名必须与结果列名或别名完全一致：
+以下是 Agent 调用 `generate_chart` 的参数示例；`result_id` 必须替换为本会话 `query_metrics`、`preview_data` 或 `execute_python` 返回的值，字段名必须与结果列名或别名完全一致：
 
 ```json
 {
@@ -166,7 +166,7 @@ ECharts 的绘制方法可参考官方[堆叠柱状图](https://echarts.apache.o
 
 绘图结果必须非空且未截断，最多 2000 行。更大的结果先在 SQL 或 Python 中按业务维度聚合、筛选，再绘图；完整明细可用 `export_table` 从已有结果导出。不要只截取部分记录来绘制声称覆盖全量数据的图表。
 
-`preview_data` 保存受行数和文件大小限制的查询结果，返回 `result_id`、摘要及最多 100 行、16000 字符的预览。预览省略不代表快照被截断；以 `truncated` 为准。只有未截断快照才能作为 Python、图表、报告和导出的完整输入。
+`query_metrics` 和 `preview_data` 保存受行数和文件大小限制的查询结果，返回 `result_id`、摘要及最多 100 行、16000 字符的预览。预览省略不代表快照被截断；以 `truncated` 为准。只有未截断快照才能作为 Python、图表、报告和导出的完整输入。
 
 会话历史保存预览和结果引用，完整数据留在快照文件中。Python 结果在不超过 100 行且完整文本不超过 16000 字符时全部展示；否则导出完整文件，只返回摘要和下载链接。
 
@@ -211,7 +211,7 @@ analysis-results.directory/
 
 ```json
 {
-  "result_id": "<preview_data 或 execute_python 返回的 Result ID>",
+  "result_id": "<本会话未截断快照的 Result ID>",
   "title": "各区域销售额"
 }
 ```
@@ -237,7 +237,7 @@ Excel 将超过 15 位的整数和公式样式字符串作为文本写入；CSV 
 | 现象 | 处理方式 |
 | --- | --- |
 | 找不到或不可用的 Result ID | 确认引用来自当前会话且托管文件仍可访问；缺失或超限时重新查询 |
-| 结果被截断 | 按业务范围筛选或在 SQL 中聚合后重新调用 `preview_data`，确认快照未截断后再绘图；只省略预览行无需重新查询 |
+| 结果被截断 | 缩小指标查询范围或在普通 SQL 中聚合后重新查询，确认快照未截断后再绘图；只省略预览行无需重新查询 |
 | 维度重复 | 普通分类图按 `x_field` 和可选的 `series_field` 聚合；热力图按 `x_field` 与 `options.heatmapYField` 的双轴坐标聚合，并检查展示字符串是否重合 |
 | 指标不是数值 | 先在 SQL 中转换为数值；金额和百分号等展示文本不适合作为指标列 |
 | 系列超过 20 条 | 减少指标或分组数量 |

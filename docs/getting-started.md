@@ -13,26 +13,20 @@
 
 ### 环境变量配置
 
-以下 Docker 命令均从仓库根目录执行。先将 `docker/.env.example` 复制为 `docker/.env`：
+以下 Docker 命令均从仓库根目录执行。已有部署请保留 `docker/.env`，直接查看[升级步骤](#升级已有部署)。首次部署时复制配置示例。
 
 ```bash
 cp docker/.env.example docker/.env
 ```
 
-然后编辑 `docker/.env`，参考以下说明：
+在首次启动前编辑 `docker/.env`。
 
-**环境变量：**
+- `DB_PASSWORD` 是新建 MySQL 实例的 root 密码，默认值为 `root`。使用已有数据库时，填写该实例的实际密码。
+- `JWT_SECRET` 需至少 32 个 UTF-8 字节。可运行 `openssl rand -hex 32`，将输出保存为固定值。留空或过短时，后端会生成临时密钥，重启后需重新登录。
 
-```bash
-# 数据库密码（默认：root）
-DB_PASSWORD=
+> 示例 Compose 为开发调试启用了 JVM 远程调试。生产部署请在 `backend` 中删除 `JAVA_TOOL_OPTIONS` 调试配置和 `5005:5005` 端口映射，并检查 MySQL 和后端端口的开放范围。
 
-# JWT 密钥（默认：空，生产环境必须设置且 >= 32 字节）
-JWT_SECRET=
-
-```
-
-模型配置通过前端「资源管理 → 模型配置」页面维护：首次访问前端后按页面引导创建超级管理员并登录，再配置接入点和全局模型配置，普通用户也可以添加自己的私有模型。未配置并启用可用模型时 AI 问数不可用。
+模型配置通过前端「资源管理 → 模型配置」页面维护：首次访问前端后按页面引导创建超级管理员并登录，再配置接入点和全局模型配置，普通用户也可以添加自己的私有模型。内置聊天需要可用模型。[外部 Agent](external-agent.md) 自行推理，可直接使用 PAT 接入。
 
 ### 启动
 
@@ -43,7 +37,7 @@ docker compose -f docker/docker-compose.yml up -d
 首次启动会自动：
 
 - 拉取 MySQL、后端、前端官方镜像（`ghcr.io/malonetalk/data-agent-*`）
-- 由 MySQL 镜像内置的 `data_source.sql` 在全新数据卷上初始化数据库；已有数据卷需手动执行 `sql/migration.sql`
+- 由 MySQL 镜像内置的 `data_source.sql` 在全新数据卷上初始化数据库；已有数据卷按[升级已有部署](#升级已有部署)处理
 - 启动所有服务
 
 镜像默认使用 `dev`，可通过 `BACKEND_IMAGE_TAG`、`FRONTEND_IMAGE_TAG`、`MYSQL_IMAGE_TAG` 固定到具体版本或 `latest`。也可以只下载 `docker/docker-compose.yml`，在同目录 `.env` 中配置环境变量后直接执行 `docker compose up -d`，无需克隆仓库。
@@ -51,6 +45,25 @@ docker compose -f docker/docker-compose.yml up -d
 > 产品基础功能仍在快速迭代中，因此默认拉取 `dev` 镜像；1.0.0 正式发布后，默认镜像将切换为 `latest`。
 
 修改 `docker/.env` 后执行 `docker compose -f docker/docker-compose.yml up -d`，重新创建受影响的容器。
+
+### 升级已有部署
+
+MySQL 镜像只初始化新数据卷。升级时先备份元数据库及持久化目录，包括结果快照、CSV 上传文件和 JDBC 驱动。以下示例使用仓库自带的 MySQL 服务，在仓库根目录用 Bash 执行。请使用与目标后端版本配套的 [migration.sql](../sql/migration.sql)。如果只下载了 Compose 文件，请在原部署目录执行命令，将 `-f docker/docker-compose.yml` 改为 `-f docker-compose.yml`，并把脚本路径换成实际保存的位置。
+
+```bash
+docker compose -f docker/docker-compose.yml stop frontend backend
+docker compose -f docker/docker-compose.yml exec -T mysql \
+  sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root data_agent' < sql/migration.sql
+```
+
+如脚本报错，保持后端停止，排除冲突后重新执行脚本。迁移成功后拉取镜像并启动服务。
+
+```bash
+docker compose -f docker/docker-compose.yml pull
+docker compose -f docker/docker-compose.yml up -d
+```
+
+登录后检查「资源管理 → 数据源管理」。如果已有非 MySQL 数据源显示驱动无效，请先[安装对应驱动](configuration.md#4-查询数据源)，再编辑数据源选择该驱动，保存后重新测试连接。
 
 ### 从源码构建镜像（开发）
 
@@ -103,7 +116,7 @@ Grafana：http://localhost:3001（`admin` / `admin`），在 Explore 中分别�
 | MySQL | 5.7 或 8.x | 元数据库；SQL 脚本兼容 5.7，Docker 示例使用 8.0 |
 | Python | 3，命令为 `python3` | 仅 Python 分析工具需要，另安装 pandas、numpy、scipy |
 
-手动启动示例使用 Bash 的 `export`。Windows PowerShell 请使用 `$env:变量名 = "值"`，例如 `$env:JWT_SECRET = "至少32字节的随机字符串"`；SQL 导入可在 MySQL 客户端执行 `source sql/data_source.sql`（从仓库根目录打开客户端）。
+手动启动示例使用 Bash 的 `export`。Windows PowerShell 请使用 `$env:变量名 = "值"`，例如 `$env:JWT_SECRET = (openssl rand -hex 32)`；SQL 导入可在 MySQL 客户端执行 `source sql/data_source.sql`（从仓库根目录打开客户端）。
 
 ### 2. 准备元数据库
 
@@ -156,14 +169,14 @@ export DB_PASSWORD="你的密码"
 
 ```bash
 # JWT 密钥，生产环境必须设置且长度 ≥ 32 字节；留空则使用内存随机密钥（仅开发可用，重启后所有 token 失效）
-export JWT_SECRET="至少32字节的随机字符串"
+export JWT_SECRET="$(openssl rand -hex 32)"  # 本地开发示例，每次执行都会生成新值
 
 # JWT 过期时间（小时），默认 24
 export JWT_EXPIRATION_HOURS="24"
 
 ```
 
-> 空用户库首次启动不会自动创建 `admin`，也不再读取 `ADMIN_INIT_PASSWORD`。请打开前端按页面引导创建第一个超级管理员账号；系统已有用户后初始化接口会拒绝再次创建。`JWT_SECRET` 留空会导致重启后所有 JWT 失效，生产环境必须设置稳定密钥。
+> 空用户库首次启动时，请打开前端按页面引导创建第一个超级管理员账号；系统已有用户后初始化接口会拒绝再次创建。`JWT_SECRET` 留空或不足 32 个 UTF-8 字节会导致重启后所有 JWT 失效，生产环境必须设置稳定密钥。
 
 > 管理员创建或重置密码的用户首次登录必须先修改密码；改密或重置密码后旧 JWT 立即失效，前端会要求重新登录。登录失败按“用户名 + IP”限流（10 分钟内失败 5 次锁定 10 分钟），登录页会显示剩余尝试次数和锁定倒计时。升级到带 JWT 会话版本校验的版本后，缺少 `ver` 的旧 token 也会失效，需要重新登录；PAT 不受影响。
 
@@ -194,11 +207,13 @@ npm run dev
 
 ## 第一次提问
 
+下文使用简体中文菜单名。登录后可在页面顶部切换「简体中文」或「English」。首次访问按浏览器语言偏好选择，未匹配时默认简体中文。
+
 > **先分清两类数据库**：「数据源管理」里配置的是 **Agent 要连接、执行 SQL 数据分析的目标数据库**（你的业务库），不是第 2 步准备的元数据库 `data_agent`（后端存放语义层/数据源配置/会话的库）。元数据库在后端启动时通过环境变量 `DB_URL` 指定，不在页面上配置。
 
 1. 打开 http://localhost:3000；空库时按初始化页面创建第一个超级管理员账号并登录，在「资源管理 → 模型配置」中维护模型接入点和全局模型配置并测试连接。普通用户可以在「我的模型」中添加私有配置；没有任何可用模型时 AI 问数不可用。
 2. 在「资源管理 → 数据源管理」中新增业务库，点击「测试并保存」；仅连接通过后才创建，随后点击「激活」。列表中的「测试连接」可复测，「查看表」可确认数据库可见的表与视图，「表语义」可直达该源的语义配置。新建数据源默认禁用，查看物理表不会自动同步语义。内置 MySQL 驱动始终可用，其他驱动可先在「资源管理 → JDBC 驱动管理」通过常用驱动预设或 Maven 坐标安装；后端会按驱动自动识别 MySQL / PostgreSQL / Oracle / ClickHouse / SQL Server / 达梦 / OceanBase / SQLite，未识别的驱动按自定义模板手动填写连接 URL，PostgreSQL 可额外填写 schema。要分析本地文件，先按 [CSV 导入](csv-import.md) 配置并导入，等待任务 READY。
-3. 在「语义管理 → 表语义 → 同步表或视图」选择物理表或普通视图，再把相关表/列映射成业务语言；指标口径也在这里维护。可按业务配置计算方式、结果类型、单位、倍率和币种，例如分转元的倍率为 `0.01`，百分比的倍率为 `1`，只在展示时乘以100。完整规则见 [指标业务属性](semantic-layer.md#5-指标业务属性)。CSV 就绪表已自动同步，可直接完善语义。
+3. 在「语义管理 → 表语义 → 同步表或视图」选择物理表或普通视图，再把相关表/列映射成业务语言。进入「语义管理 → 指标口径」定义指标。可按业务配置计算方式、结果类型、单位、倍率和币种，例如分转元的倍率为 `0.01`，百分比的倍率为 `1`，只在展示时乘以100。完整规则见 [指标业务属性](semantic-layer.md#5-指标业务属性)。CSV 就绪表已自动同步，可直接完善语义。
 4. 进入聊天界面，在顶部选择模型和数据源，模型在会话创建后锁定；数据源留空表示全部可访问的启用数据源。输入类似：*"上个月各区域销售额是多少？请用柱状图展示。"*，观察流式回答、SQL 与图表。新会话 ID 由服务端分配，反问续接保持当轮数据源选择，见[会话协议](architecture.md#会话与数据源协议)。
 5. 在「资产管理 → 数据证据」查看回答涉及的 SQL 执行、指标、Python 和表列来源；报告与 CSV 导出也可在资产管理中查看。
 
@@ -217,7 +232,7 @@ npm run dev
 1. 在「表语义」同步参与分析的所有表列；确认一行代表什么，以及物理主键是否已读到。
 2. 在「语义管理 → 逻辑外键」配置并启用关系，明确一对一、一对多、多对一或多对多，按顺序配对复合键字段。例如订单指向客户通常是多对一；反向查询会改变基数。关系画布用于检查当前页的连线，Agent 可跨页寻找路径。
 3. 在「指标口径」先创建 SQL 基础指标，绑定已同步的「来源表」，填写度量、过滤和时间字段；再创建「引用公式」，用 `metric.sales_amount / metric.order_count` 等表达式组合基础指标。公式依赖必须属于同一来源表，倍率为 `1`。列表「拆解」可检查指标到基础指标、物理字段的依赖和直接使用方，详见 [配置示例](semantic-layer.md#配置示例)。
-4. 提问时明确指标、时间和分组，例如「按客户区域统计上个月销售额与客单价」。Agent 会先查指标口径，再以指标来源表查关联路径；若出现同名指标候选，按本次反问中的编号或完整 key 选择后继续。
+4. 提问时明确指标、时间和分组，例如「按客户区域统计上个月销售额与客单价」。遇到同名指标时，按本次反问中的编号或完整 key 选择。已配置指标按确认的口径执行，支持的维度、时间范围与比较方式见[执行指标](semantic-layer.md#执行指标)。
 
 JOIN 仅允许保持主表行粒度的多对一或一对一方向，且必须覆盖目标表的完整物理主键；一对多关系登记后仍不能直接用于该方向的查询。详细限制与被拒绝时的处理见 [多表查询操作与排障](semantic-layer.md#多表查询操作与排障)。
 
