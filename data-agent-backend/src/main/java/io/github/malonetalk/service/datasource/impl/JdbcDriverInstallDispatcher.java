@@ -17,7 +17,8 @@
  */
 package io.github.malonetalk.service.datasource.impl;
 
-import jakarta.annotation.Resource;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -29,9 +30,7 @@ import org.springframework.stereotype.Component;
 public class JdbcDriverInstallDispatcher {
 
     private final JdbcDriverInstallWorker worker;
-
-    @Resource(name = "jdbcDriverExecutor")
-    private ThreadPoolTaskExecutor executor;
+    private final ThreadPoolTaskExecutor executor = createExecutor();
 
     public void submit(
             Integer driverId, String coordinates, String driverClassName, Integer sourceDriverId) {
@@ -42,5 +41,26 @@ public class JdbcDriverInstallDispatcher {
             log.warn("Failed to submit JDBC driver install task: driverId={}", driverId, error);
             worker.markFailed(driverId, error);
         }
+    }
+
+    @PostConstruct
+    void initializeExecutor() {
+        executor.initialize();
+    }
+
+    @PreDestroy
+    void shutdownExecutor() {
+        executor.shutdown();
+    }
+
+    private static ThreadPoolTaskExecutor createExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(2);
+        executor.setQueueCapacity(16);
+        executor.setThreadNamePrefix("jdbc-driver-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(30);
+        return executor;
     }
 }
