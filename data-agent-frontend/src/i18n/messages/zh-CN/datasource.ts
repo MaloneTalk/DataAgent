@@ -103,6 +103,8 @@ const messages = {
     backToDatasource: '返回数据源',
     confirm: '确认驱动类',
     repositoryTip: '驱动将从配置的 Maven 仓库（默认 Maven Central）解析并下载运行时依赖。',
+    repositoryTipDescription:
+      '常用驱动预设仅用于快速填充坐标，也可直接填写 Maven 坐标安装其他 JDBC 驱动。',
     candidateTip: '该驱动包含多个 JDBC 实现类，请选择用于连接的数据源驱动类。',
     installSuccess: 'JDBC 驱动安装成功',
     installFailed: 'JDBC 驱动安装失败',

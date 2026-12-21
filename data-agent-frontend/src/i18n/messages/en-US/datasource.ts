@@ -104,6 +104,8 @@ const messages = {
     confirm: 'Confirm Driver Class',
     repositoryTip:
       'Drivers and runtime dependencies are resolved from the configured Maven repositories (Maven Central by default).',
+    repositoryTipDescription:
+      'Presets only fill in common coordinates. You can skip them and enter Maven coordinates directly to install other JDBC drivers.',
     candidateTip:
       'This driver contains multiple JDBC implementations. Select the driver class to use.',
     installSuccess: 'JDBC driver installed',

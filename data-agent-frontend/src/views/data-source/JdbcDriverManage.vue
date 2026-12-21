@@ -148,7 +148,7 @@
         :label="t('datasource.driver.columns.driverClass')"
         min-width="240"
       />
-      <el-table-column :label="t('datasource.driver.columns.status')" width="130">
+      <el-table-column :label="t('datasource.driver.columns.status')" width="190">
         <template #default="{ row }">
           <el-tooltip v-if="row.status === 'FAILED'" :content="errorLabel(row)" placement="top">
             <el-tag :type="statusTagType(row.status)">
@@ -171,7 +171,7 @@
           {{ row.artifacts.length }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="160" fixed="right">
+      <el-table-column :label="t('common.actions')" width="240" fixed="right">
         <template #default="{ row }">
           <template v-if="row.id !== 0">
             <el-button

@@ -300,6 +300,7 @@
         :closable="false"
         show-icon
         :title="t('datasource.driver.repositoryTip')"
+        :description="t('datasource.driver.repositoryTipDescription')"
         class="dialog-tip"
       />
       <el-alert
