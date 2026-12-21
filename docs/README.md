@@ -4,12 +4,12 @@
 
 | 你要做什么 | 文档 |
 | --- | --- |
-| 启动前后端、完成首次提问 | [快速开始](getting-started.md) |
+| 部署或升级服务、完成首次提问 | [快速开始](getting-started.md) |
 | 配置模型、JDBC 驱动、数据源、Skill 与 MCP | [配置](configuration.md) |
 | 理解分层、会话、快照与请求流程 | [架构](architecture.md) |
-| 配置角色、功能权限、表列范围 | [权限](permissions.md) |
+| 复制角色、配置权限与表列范围、查看变更日志 | [权限](permissions.md) |
 | 导入 CSV、恢复或删除任务 | [CSV 导入](csv-import.md) |
-| 维护表列语义、JOIN 关系与指标 | [语义层](semantic-layer.md) |
+| 维护表列语义、JOIN 关系与指标，按口径查询 | [语义层](semantic-layer.md) |
 | 生成图表、查看结果或排查限制 | [图表](charts.md) |
 | 使用 PAT、REST、CLI 或 DSH 插件接入外部 Agent | [外部 Agent](external-agent.md) |
 | 安装和配置 DeepSeek Harness 插件 | [DSH 插件](../data-agent-dsh/README.md) |

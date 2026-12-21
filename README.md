@@ -23,26 +23,14 @@
 
 ### Docker Compose 部署
 
-无需克隆仓库，下载单文件 Compose 配置即可：
+首次部署时，在空目录下载 Compose 配置和环境变量示例即可。已有部署请先看[升级步骤](docs/getting-started.md#升级已有部署)，保留原有的 `.env` 和卷配置。
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/MaloneTalk/DataAgent/main/docker/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/MaloneTalk/DataAgent/main/docker/.env.example -o .env
 ```
 
-在同目录创建 `.env`；生产环境建议设置 `JWT_SECRET`。首次启动后打开前端，按页面引导创建第一个超级管理员账号。模型和 JDBC 驱动可在服务启动后通过前端「资源管理」中的页面维护，无需重启。完整配置项见 [`docker/.env.example`](docker/.env.example)，也可以直接下载示例后重命名为 `.env` 再编辑：
-
-```bash
-curl -fsSLO https://raw.githubusercontent.com/MaloneTalk/DataAgent/main/docker/.env.example
-mv .env.example .env
-```
-
-或者先写入最小配置：
-
-```bash
-cat > .env <<'EOF'
-JWT_SECRET=至少32字节的随机字符串
-EOF
-```
+首次部署前设置 `DB_PASSWORD` 和 `JWT_SECRET`。示例默认使用数据库密码 `root`，并开放 JVM 远程调试端口 `5005`。生产部署请删除后端的 `JAVA_TOOL_OPTIONS` 调试配置和 `5005:5005` 端口映射。密钥生成方式见[环境变量配置](docs/getting-started.md#环境变量配置)。
 
 启动服务：
 
@@ -50,7 +38,7 @@ EOF
 docker compose up -d
 ```
 
-首次启动会拉取 `ghcr.io/malonetalk/data-agent-{mysql,backend,frontend}` 镜像（默认 `dev`），并由 MySQL 镜像在全新数据卷上初始化数据库；已有数据卷升级请按文档手动执行 `sql/migration.sql`。镜像版本可通过 `BACKEND_IMAGE_TAG`、`FRONTEND_IMAGE_TAG`、`MYSQL_IMAGE_TAG` 固定，例如 `latest` 或具体版本号。
+首次启动会拉取 `ghcr.io/malonetalk/data-agent-{mysql,backend,frontend}` 镜像（默认 `dev`），并由 MySQL 镜像在全新数据卷上初始化数据库。镜像版本可通过 `BACKEND_IMAGE_TAG`、`FRONTEND_IMAGE_TAG`、`MYSQL_IMAGE_TAG` 固定，例如 `latest` 或具体版本号。
 
 > 产品基础功能仍在快速迭代中，因此默认拉取 `dev` 镜像；1.0.0 正式发布后，默认镜像将切换为 `latest`。
 
@@ -58,11 +46,22 @@ docker compose up -d
 - 后端：http://localhost:8080
 - 首次访问前端时按页面引导创建第一个超级管理员账号，之后使用该账号登录
 
-登录后先在「资源管理 → 模型配置」中维护模型接入点和模型配置并测试连接，在「资源管理 → JDBC 驱动管理」安装所需 JDBC 驱动，再在「资源管理 → 数据源管理」接入并激活业务库（新建数据源默认禁用），在「语义管理」同步表或普通视图并维护指标口径，然后在聊天页选择模型和数据源并提问。例如：*"上个月各区域销售额是多少？请用柱状图展示。"* 权限配置见[权限说明](docs/permissions.md)，模型、数据源与语义配置见[配置文档](docs/configuration.md)与[语义层指南](docs/semantic-layer.md)。
+登录后按以下步骤完成第一次提问。
 
-#### DataAgent SKILL
+1. 在「资源管理 → 模型配置」创建模型接入点和模型配置，测试连接。
+2. 在「资源管理 → 数据源管理」接入业务库并激活。MySQL 驱动已内置，其他数据库请先在「JDBC 驱动管理」中安装驱动。
+3. 在「语义管理 → 表语义」同步表或普通视图。需要按业务指标查询时，在「指标口径」维护定义。
+4. 在聊天页选择模型和数据源，试着提问「上个月各区域销售额是多少？请用柱状图展示。」
 
-本地 Agent 安装好 Skill 和 CLI 后，将 Data Agent 服务通过 Docker Compose 或其他方式部署在本机、内网其他机器或远程服务器上（不建议直接部署在公网），登录前端页面创建用户 PAT，即可通过本地 Agent 进行问数操作。
+详细步骤见[第一次提问](docs/getting-started.md#第一次提问)。多人使用时，按[权限说明](docs/permissions.md)配置角色和表列范围。
+
+### 外部 Agent 接入
+
+外部 Agent 自行完成推理，使用 Data Agent 的问数或语义层维护能力。创建 PAT 时按需选择范围，具体操作还需相应角色权限。详见[外部接入指南](docs/external-agent.md)。
+
+#### DataAgent Skill
+
+在前端「API 访问令牌」创建 PAT 后，使用 CLI 和 Skill 将本地 Agent 连接到已部署的服务。
 
 可将下面这段提示词发送给其他 Agent （比如 OpenCode、Codex 等等）来完成 DataAgent Skill 安装或升级：
 
@@ -91,16 +90,17 @@ DeepSeek Harness 用户无需手动安装 CLI 或 Skill：在 DSH 的「插件�
 - **普通视图分析**：表与普通视图统一同步和维护语义，展示 `TABLE` / `VIEW` 类型，并按对象及输出列分别授权。
 - **数据源连接检查**：新增时测试通过后保存，支持复测已保存连接、实时查看表与视图，并直接进入该源的表语义配置，见 [数据源配置](docs/configuration.md#测试连接与查看物理对象)。
 - **多表关联路径**：按已配置关系寻找带中间表、字段配对与基数的候选路径，执行前校验连接方向和目标主键，返回具体阻断原因与修改提示，见 [多表查询](docs/semantic-layer.md#多表查询操作与排障)。
-- **指标公式与依赖拆解**：SQL 基础指标可绑定来源表，派生指标用 `metric.key` 组合计算；可查看指标到字段的依赖和直接使用方，同名指标需明确选择，见 [指标依赖](docs/semantic-layer.md#7-指标依赖拆解)。
+- **指标查询与依赖拆解**：SQL 基础指标可绑定来源表，派生指标用 `metric.key` 组合计算；可查看指标到字段的依赖和直接使用方，同名指标需明确选择。确认口径后可按维度筛选、分组、按时间分桶，或计算同比和月环比。见[执行指标](docs/semantic-layer.md#执行指标)。
 - **CSV 导入分析**：将 CSV 导入独立 MySQL 托管库，自动同步语义，提供任务进度、失败恢复与删除；需先配置专用读写连接，见 [CSV 导入](docs/csv-import.md)。
 - **交互图表**：根据 SQL 或 Python 结果生成柱状、折线、饼图、散点、双轴组合、堆叠柱状、横向柱状、热力和瀑布图，支持参考线、数据缩放与历史回放；聊天和报告统一使用 ECharts 6.1.0，见 [图表使用指南](docs/charts.md)。
+- **中英文界面**：在页面顶部切换简体中文和 English，浏览器会记住选择。
 - **会话式分析**：SSE 流式回答，会话历史可追溯、可调试。
-- **角色与数据权限**：按功能权限点授权，表白名单与隐藏列黑名单同时作用于语义工具、SQL 查询和导出；会话与资产按归属隔离。
-- **账号安全与初始化**：空库首次访问通过页面引导创建超级管理员；登录失败按“用户名 + IP”限流并显示剩余次数/锁定倒计时；管理员创建或重置密码的用户首次登录必须改密；改密或重置密码通过 JWT 会话版本使旧 token 立即失效。
+- **角色与数据权限**：按功能权限点授权，表白名单与隐藏列黑名单同时作用于语义工具、SQL 查询和导出；会话与资产按归属隔离。支持复制角色、套用功能权限预设和查看权限变更日志。
+- **账号安全与初始化**：空库首次访问通过页面引导创建超级管理员，支持批量创建用户和邀请码注册；登录失败按“用户名 + IP”限流并显示剩余次数/锁定倒计时；管理员创建或重置密码的用户首次登录必须改密；改密或重置密码通过 JWT 会话版本使旧 token 立即失效。
 - **资产与数据证据**：内置报表、CSV 导出与数据证据视图，记录回答涉及的 SQL、指标、Python 执行及表列来源。
 - **Skill 系统**：从文件系统 / Git / Nacos 多源加载可复用的查询流程（"已验证查询模式"）。
 - **MCP 配置管理（开发中）**：提供外部 MCP Server 的配置增删改查与启停状态管理；当前尚未将外部 MCP 工具接入 Agent 工具箱。
-- **外部 Agent 接入**：本地 Agent 安装 CLI 与 DataAgent Skill 后，将服务通过 Docker Compose 或其他方式部署在本机、内网或远程环境（不建议部署在公网），登录前端创建用户 PAT 后即可通过本地 Agent 问数；CLI 可直接通过 npm 安装 `data-agent-cli`，并通过 `data-agent-cli skill-template` 输出可保存到 Codex、Cursor、OpenCode 等 Skill 目录的 `SKILL.md`。DeepSeek Harness 可直接从 npm 安装官方插件 `@malone-talk/data-agent-dsh`。
+- **外部 Agent 接入**：通过 [CLI](data-agent-cli/README.md)（`@malone-talk/data-agent-cli`）、[DSH 插件](data-agent-dsh/README.md) 或 REST 发现并调用问数工具、维护语义层、导出未截断的结果快照。
 - **可观测性（OpenTelemetry）**：HTTP、Agent、LLM、工具与 JDBC 调用统一走 OTel trace；标准 OTLP 导出，可接入任意 OTel 后端（Jaeger / Tempo / SigNoz / Langfuse 等），仓库自带 Grafana LGTM 本地示例。
 
 ## 💡 核心设计
@@ -174,7 +174,7 @@ docker compose -f docker-compose.observability.yml up -d
 | [docs/semantic-layer.md](docs/semantic-layer.md) | 语义同步、关联路径、指标公式与依赖拆解 |
 | [docs/permissions.md](docs/permissions.md) | 角色功能权限、表列数据范围与资产归属 |
 | [docs/csv-import.md](docs/csv-import.md) | CSV 托管库配置、导入、恢复与删除 |
-| [docs/charts.md](docs/charts.md) | SQL 结果绘图、字段映射与限制 |
+| [docs/charts.md](docs/charts.md) | 指标、SQL 和 Python 结果绘图、字段映射与限制 |
 | [docs/skills.md](docs/skills.md) | Skill 编写、加载路径与生效方式 |
 | [docs/external-agent.md](docs/external-agent.md) | PAT、REST 工具、CLI、DSH 插件与外部 Skill |
 | [data-agent-dsh/README.md](data-agent-dsh/README.md) | DeepSeek Harness 插件安装、配置与工具说明 |

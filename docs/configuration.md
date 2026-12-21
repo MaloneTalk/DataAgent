@@ -92,7 +92,7 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 
 > **驱动权限**：查看驱动需要 `data:jdbc-driver:read`，安装、确认驱动类和删除需要 `data:jdbc-driver:manage`；`datasource-admin` 预设已包含这两项权限。数据源维护角色也需要驱动只读权限，以便在编辑数据源时选择驱动。
 
-升级已有元数据库需执行 `sql/migration.sql`，其中包含 `jdbc_driver`、`jdbc_driver_artifact` 表以及 `datasource.driver_id`、`datasource.schema_name`、`jdbc_driver.error_code` 等字段。服务重启时遗留的 `INSTALLING` 记录会由启动恢复流程标记为 `FAILED`。
+[升级已有部署](getting-started.md#升级已有部署)时，迁移脚本会创建驱动相关表并增加 `datasource.driver_id`、`datasource.schema_name` 列。已有 MySQL 和 CSV 数据源可继续使用内置驱动。其他未绑定驱动的数据源会显示 `driverValid=false`，需安装并绑定对应驱动后重新测试连接。
 
 `export_table(result_id, title)` 从本会话未截断的查询或 Python 快照生成 CSV，不重新查询数据库。导出行数上限由 `analysis-results.max-rows` 控制，默认 10000 行。CSV 作为同一 Result ID 的附件保存到文件目录，不写数据库。
 
@@ -107,7 +107,7 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 ### 数据源接口与会话范围
 
 - 新增数据源时点击「测试并保存」，连接成功后才创建；新建数据源默认停用，激活后才能分析。聊天页顶部支持多选数据源，留空时使用全部可访问的启用数据源；请求通过 `datasourceIds` 传递范围，反问续接保持当轮选择并重新校验权限。
-- 创建和更新时 `name`、`driverId` 必填，`type` 由后端根据驱动自动识别；可选字段未传或为 `null` 时保留原值，可选字符串可用 `""` 清空，密码传空字符串仍保留原密码。编辑保存不自动测试连接，会将 `testStatus` 清为未测试；请保存后点击「测试连接」。更新、删除会清理该源的连接池缓存。
+- 创建和更新时 `name`、`driverId` 必填，内置 MySQL 传 `driverId: 0`，`type` 由后端根据驱动自动识别；可选字段未传或为 `null` 时保留原值，可选字符串可用 `""` 清空，密码传空字符串仍保留原密码。编辑保存不自动测试连接，会将 `testStatus` 清为未测试；请保存后点击「测试连接」。更新、删除会清理该源的连接池缓存。
 - 删除为逻辑删除，保留语义及会话数据源范围。已选择的数据源被删除或撤权后，后续工具调用会拒绝；可在下一条消息中调整数据源选择。
 - 数据源创建、更新、删除与启停接口返回 `data: { "value": true }`；列表与摘要选项的 `data` 仍是数组，字段查询仍是表名到列名数组的映射。读取接口不返回密码。
 - `GET /api/jdbc-driver` 返回已安装驱动列表（始终包含内置 MySQL）；`GET /api/datasource` 的返回项包含 `driverName` / `driverValid` 展示字段。
@@ -180,13 +180,13 @@ Docker 后端工作目录为 `/app`，镜像已复制 `/app/skills`，默认 `./
 
 | 配置键 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `jwt.secret` | `JWT_SECRET` | 空 | JWT 签名密钥。**生产环境必须设置且长度 ≥ 32 字节**；留空则使用内存随机密钥（仅开发环境可用，每次重启 token 全部失效）。 |
+| `jwt.secret` | `JWT_SECRET` | 空 | JWT 签名密钥。**生产环境必须设置且长度 ≥ 32 字节**；留空或不足 32 个 UTF-8 字节时会使用临时随机密钥，重启后旧 JWT 失效。 |
 | `jwt.expiration-hours` | `JWT_EXPIRATION_HOURS` | `24` | Token 过期时间（小时）。 |
 
 对应环境变量写法：
 
 ```bash
-export JWT_SECRET="至少32字节的随机字符串建议用openssl生成"
+export JWT_SECRET="$(openssl rand -hex 32)"  # 每次执行都会生成新密钥，生产部署应固定保存并复用
 export JWT_EXPIRATION_HOURS="24"
 ```
 
@@ -194,7 +194,6 @@ export JWT_EXPIRATION_HOURS="24"
 
 ### 首次初始化超级管理员
 
-- 后端启动时不会自动创建 `admin` 账号，也不再读取 `ADMIN_INIT_PASSWORD`。
 - `GET /api/auth/setup-status` 公开返回 `{ initialized: boolean }`，表示 `sys_user` 是否已有用户。
 - `sys_user` 为空时，前端自动引导到初始化页，通过 `POST /api/auth/setup` 提交 `{ username, password, displayName }` 创建第一个超级管理员（`role_id=0`、`is_super_admin=1`、`must_change_password=0`）；创建成功后跳转登录页，不自动签发 token。
 - 初始化接口用进程内互斥锁保护“检查用户为空 + 创建”，单实例下并发请求只会成功一个；已有用户后返回 `SYSTEM_ALREADY_INITIALIZED`。其他用户管理入口仍不能创建超级管理员。
@@ -217,8 +216,8 @@ export JWT_EXPIRATION_HOURS="24"
 
 - JWT 在 `sub` 中保存用户 ID，在 `ver` 中保存 `token_version`。`AuthInterceptor` 每次请求校验账号启用状态、会话版本和强制改密标记；`ver` 缺失、非法或与数据库不一致均返回 `UNAUTHORIZED`。升级到版本校验后旧 token 缺少 `ver` 会失效，需要重新登录。
 - 禁用用户由每次请求的账号状态检查立即失效；改密或重置密码通过 `token_version` 使旧 JWT 立即失效。PAT 认证路径不校验 JWT 版本，改密码不影响 PAT。
-- `AuthInterceptor` 负责 `/api/**` 的 JWT 认证、身份建立和清理；登录、邀请码注册、初始化状态/初始化接口允许匿名访问。`@LoginRequired` 声明只需登录的接口，`allowWhenPasswordChangeRequired` 默认 `false`，方法级声明优先于类级；固定功能权限仍由 `@RequirePermission` 和方法切面校验，未声明策略的接口默认拒绝。
-- 外部 Agent 使用 PAT 访问 `/agent/**`，所有请求还需通过 `User-Agent` 携带客户端版本；由 `AgentAuthInterceptor` 校验客户端/DSH 版本、令牌及用户状态。Web JWT 与 PAT 的访问范围隔离。PAT 管理接口 `/api/auth/pats` 仍使用 JWT 和 `access:pat:manage` 权限。有效期、CLI 与 REST 调用见 [external-agent.md](external-agent.md)。
+- `AuthInterceptor` 负责 `/api/**` 的 JWT 认证、身份建立和清理；登录、邀请码注册、初始化状态、初始化及版本查询（`GET /api/version`）允许匿名访问。`@LoginRequired` 声明只需登录的接口，`allowWhenPasswordChangeRequired` 默认 `false`，方法级声明优先于类级；固定功能权限仍由 `@RequirePermission` 和方法切面校验，未声明策略的接口默认拒绝。
+- 外部 Agent 访问受保护的 `/agent/**` 接口时，通过 `User-Agent` 携带客户端版本，并使用 Bearer PAT。`/agent/public/skill` 仅校验版本，`/agent/public/meta` 无需认证或版本校验。PAT 管理接口 `/api/auth/pats` 使用 JWT 和 `access:pat:manage` 权限。详见[接口与令牌范围](external-agent.md#2-接口与令牌范围)。
 - 「系统管理」中可配置角色功能权限、表白名单与隐藏列黑名单，再为用户分配一个角色。Agent 语义工具、SQL 查询、导出与相关管理操作均执行后端权限校验；权限变更在后续请求和敏感工具调用时重新读取，不写入 JWT。`GET /api/auth/me` 返回当前用户、角色、超级管理员标记、强制改密标记与有效权限编码，前端据此控制路由和按钮。完整授权规则见 [permissions.md](permissions.md)。
 
 ### 用户管理、批量创建与邀请码注册
@@ -235,6 +234,7 @@ export JWT_EXPIRATION_HOURS="24"
 - 生产环境必须设置长度不少于 32 字节的 `JWT_SECRET`；留空只适合本地开发。
 - 登录限流保存在单实例内存中，多实例部署时各实例独立计数；登录成功日志包含 IP 与 UA，请按部署环境控制日志访问权限。
 - 目标数据源的连接信息会保存在元数据库中，请限制元数据库账号、网络与备份访问权限。
+- 仓库的 Compose 示例默认启用 JVM 远程调试。生产部署请删除 `backend` 的 `JAVA_TOOL_OPTIONS` 调试配置和 `5005:5005` 映射。
 
 ## 9. 可观测性（OpenTelemetry）
 
@@ -269,7 +269,7 @@ export JWT_EXPIRATION_HOURS="24"
 
 ## 11. 图表
 
-图表复用本会话未截断的 SQL 或 Python 快照，聊天与报告使用 ECharts 渲染。Python 分析需另行准备运行环境。
+图表复用本会话未截断的指标查询、SQL 或 Python 快照，聊天与报告使用 ECharts 渲染。后端镜像已包含 Python 及分析依赖，源码运行时需自行安装。
 
 | 配置键 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -277,5 +277,7 @@ export JWT_EXPIRATION_HOURS="24"
 | `analysis-results.max-rows` | `10000` | 查询、Python 快照及表格导出的行数上限，最大可设 `50000` |
 | `analysis-results.max-bytes` | `67108864` | 结果文件大小限制，默认 64 MiB，最大可设 256 MiB |
 | `analysis-results.python-command` | `python3` | Python 可执行命令 |
+
+仓库 Compose 将结果目录固定为 `/app/analysis-results` 并挂载持久卷。行数可在 `.env` 设置 `ANALYSIS_RESULTS_MAX_ROWS`。如需设置 `ANALYSIS_RESULTS_MAX_BYTES` 或 `ANALYSIS_RESULTS_PYTHON_COMMAND`，还需在 `backend.environment` 中传入对应变量。
 
 快照按会话保存，不自动过期或定时清理；备份需包含整个结果目录。展示限制、下载参数和图表用法见[图表与结果](charts.md)。
