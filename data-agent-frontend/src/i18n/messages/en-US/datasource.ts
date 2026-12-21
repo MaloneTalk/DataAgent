@@ -98,7 +98,7 @@ const messages = {
   driver: {
     title: 'JDBC Driver Management',
     invalid: 'Invalid',
-    builtinName: 'MySQL (built-in)',
+    builtinName: '{name} (built-in)',
     add: 'Install JDBC Driver',
     backToDatasource: 'Back to Data Sources',
     confirm: 'Confirm Driver Class',
@@ -112,6 +112,7 @@ const messages = {
       'Drivers for these coordinates are already installed. Select a driver class; choosing another candidate reuses downloaded artifacts and creates a new driver record.',
     installSuccess: 'JDBC driver installed',
     installFailed: 'Failed to install JDBC driver',
+    alreadyInstalled: 'This JDBC driver is already installed. No need to install it again.',
     installingTip: 'Resolving and downloading JDBC driver dependencies',
     installingDescription:
       'Keep this dialog open while the backend resolves and downloads the driver in the background.',

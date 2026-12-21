@@ -22,6 +22,7 @@ import io.github.malonetalk.annotation.OperationLog;
 import io.github.malonetalk.enums.JdbcDriverStatus;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.infrastructure.datasource.BuiltinJdbcDriver;
 import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverArtifactStore;
 import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverClassLoaderManager;
 import io.github.malonetalk.mapper.DatasourceMapper;
@@ -111,8 +112,9 @@ public class JdbcDriverServiceImpl implements JdbcDriverService {
                 }
             }
         }
+        JdbcDriverBo result = queries.requireById(driverId);
         dispatcher.submit(driverId, coordinates, requestedClass, sourceDriverId);
-        return queries.requireById(driverId);
+        return result;
     }
 
     @Override
@@ -155,6 +157,11 @@ public class JdbcDriverServiceImpl implements JdbcDriverService {
     @Override
     @OperationLog(value = "jdbcDriver.delete", resourceId = "#id")
     public void deleteById(Integer id) {
+        if (BuiltinJdbcDriver.isBuiltinId(id)) {
+            throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
+                    .message("内置 " + BuiltinJdbcDriver.NAME + " 驱动不能删除")
+                    .toException();
+        }
         JdbcDriverPo driver = queries.requireById(id).driver();
         if (JdbcDriverStatus.INSTALLING.name().equals(driver.getStatus())) {
             throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)

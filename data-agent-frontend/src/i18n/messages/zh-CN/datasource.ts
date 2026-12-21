@@ -98,7 +98,7 @@ const messages = {
   driver: {
     title: 'JDBC 驱动管理',
     invalid: '无效',
-    builtinName: 'MySQL（内置）',
+    builtinName: '{name}（内置）',
     add: '安装 JDBC 驱动',
     backToDatasource: '返回数据源',
     confirm: '确认驱动类',
@@ -106,10 +106,10 @@ const messages = {
     repositoryTipDescription:
       '常用驱动预设仅用于快速填充坐标，也可直接填写 Maven 坐标安装其他 JDBC 驱动。',
     candidateTip: '该驱动包含多个 JDBC 实现类，请选择用于连接的数据源驱动类。',
-    chooseExistingTip:
-      '该 Maven 坐标已安装驱动，请选择要使用的驱动类；选择其他候选类会复用已下载依赖并新增驱动记录。',
+    chooseExistingTip: '该坐标已安装驱动，请选择驱动类；选择其他候选类会复用依赖并新增驱动记录。',
     installSuccess: 'JDBC 驱动安装成功',
     installFailed: 'JDBC 驱动安装失败',
+    alreadyInstalled: '该 JDBC 驱动已安装，请勿重复安装。',
     installingTip: '正在解析并下载 JDBC 驱动依赖',
     installingDescription: '安装完成前请保持页面打开，后端正在后台解析并下载驱动。',
     noCandidates: '未检测到可用的 java.sql.Driver 驱动类',

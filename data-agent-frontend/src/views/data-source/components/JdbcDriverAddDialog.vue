@@ -43,6 +43,7 @@
   const selectedDriverClass = ref(props.driver?.candidateDriverClasses[0] ?? '');
   const choosingExisting = ref(false);
   const installError = ref('');
+  const installWarning = ref('');
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
   const installing = computed(() => currentDriver.value?.status === 'INSTALLING');
 
@@ -208,6 +209,7 @@
     if (loading.value || !formRef.value) return;
     clearFieldErrors();
     installError.value = '';
+    installWarning.value = '';
     const valid = await formRef.value.validate().catch(() => false);
     if (!valid) return;
     loading.value = true;
@@ -223,6 +225,11 @@
         choosingExisting.value = true;
         selectedDriverClass.value = '';
         emit('saved');
+        return;
+      }
+      if (driver.status === 'READY') {
+        loading.value = false;
+        installWarning.value = t('datasource.driver.alreadyInstalled');
         return;
       }
       if (driver.status === 'INSTALLING') {
@@ -258,6 +265,13 @@
         coordinates: `${currentDriver.value.groupId}:${currentDriver.value.artifactId}:${currentDriver.value.version}`,
         driverClassName: selectedDriverClass.value,
       });
+      if (driver.status === 'READY') {
+        loading.value = false;
+        choosingExisting.value = false;
+        currentDriver.value = undefined;
+        installWarning.value = t('datasource.driver.alreadyInstalled');
+        return;
+      }
       if (driver.status === 'INSTALLING') {
         emit('saved');
       }
@@ -333,6 +347,14 @@
         show-icon
         :title="t('datasource.driver.repositoryTip')"
         :description="t('datasource.driver.repositoryTipDescription')"
+        class="dialog-tip"
+      />
+      <el-alert
+        v-if="installWarning"
+        type="warning"
+        :closable="false"
+        show-icon
+        :title="installWarning"
         class="dialog-tip"
       />
       <el-alert

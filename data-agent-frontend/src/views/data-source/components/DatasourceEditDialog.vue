@@ -68,7 +68,9 @@
   );
   const showSchema = computed(() => templateCode.value === 'postgresql');
   const driverLabel = (driver: JdbcDriver) =>
-    driver.id === 0 ? t('datasource.driver.builtinName') : `${driver.name} (${driver.version})`;
+    driver.id === 0
+      ? t('datasource.driver.builtinName', { name: driver.name })
+      : `${driver.name} (${driver.version})`;
 
   const rules = computed<FormRules>(() => ({
     name: [{ required: true, message: t('datasource.validation.nameRequired'), trigger: 'blur' }],

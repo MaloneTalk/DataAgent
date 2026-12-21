@@ -94,6 +94,20 @@ class JdbcDriverQueryServiceImplTest {
     }
 
     @Test
+    void builtinMysqlCoordinatesResolveToBuiltinDriver() {
+        when(driverMapper.selectList(any())).thenReturn(List.of());
+        JdbcDriverPo builtin = service.requireById(0).driver();
+
+        var drivers =
+                service.findByCoordinates(
+                        builtin.getGroupId(), builtin.getArtifactId(), builtin.getVersion());
+
+        assertEquals(1, drivers.size());
+        assertEquals(0, drivers.get(0).getId());
+        assertEquals("com.mysql.cj.jdbc.Driver", drivers.get(0).getDriverClassName());
+    }
+
+    @Test
     void resolvesTemplateFromDriverClassName() {
         JdbcDriverPo postgres = new JdbcDriverPo();
         postgres.setId(2);

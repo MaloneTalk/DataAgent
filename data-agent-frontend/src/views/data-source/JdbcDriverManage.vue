@@ -135,7 +135,7 @@
     <el-table v-loading="loading" :data="list" style="width: 100%">
       <el-table-column :label="t('datasource.driver.columns.name')" min-width="150">
         <template #default="{ row }">
-          {{ row.id === 0 ? t('datasource.driver.builtinName') : row.name }}
+          {{ row.id === 0 ? t('datasource.driver.builtinName', { name: row.name }) : row.name }}
         </template>
       </el-table-column>
       <el-table-column :label="t('datasource.driver.columns.coordinates')" min-width="260">

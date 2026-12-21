@@ -11,7 +11,7 @@
 | `spring.datasource.url` | `jdbc:mysql://localhost:3306/data_agent?...` | 支持 `${DB_URL:...}` 环境变量覆盖 |
 | `spring.datasource.username` | `root` | 支持 `${DB_USERNAME:...}` |
 | `spring.datasource.password` | `root` | 支持 `${DB_PASSWORD:...}` |
-| `spring.datasource.driver-class-name` | `com.mysql.cj.jdbc.Driver` | MySQL 驱动 |
+| `spring.datasource.driver-class-name` | `com.mysql.cj.jdbc.Driver` | 元数据库 JDBC 驱动类，需与 `BuiltinJdbcDriver` 保持一致 |
 
 建库使用 `sql/data_source.sql`，数据库更新使用 `sql/migration.sql`，操作步骤集中在[准备元数据库](getting-started.md#2-准备元数据库)。CSV 物理库和账号需另行配置，见 [CSV 导入](csv-import.md)；表、视图与指标配置见[语义层](semantic-layer.md)。
 
@@ -71,7 +71,7 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 
 驱动管理行为：
 
-- 内置 MySQL 驱动始终显示在列表首位（`id=0`），供元数据库、CSV 导入和 MySQL 数据源使用，不能被删除；其他驱动安装在外部目录，Docker Compose 已挂载 `data-agent-jdbc-drivers` 卷到 `/app/jdbc-drivers`；
+- 内置 MySQL 驱动始终显示在列表首位（`id=0`），供元数据库、CSV 导入和 MySQL 数据源使用，不能被删除；按内置 MySQL 的实际坐标和版本再次安装会复用该内置驱动并提示已安装，安装其他 MySQL 版本或与其他内置驱动不同的版本仍作为独立版本处理；其他驱动安装在外部目录，Docker Compose 已挂载 `data-agent-jdbc-drivers` 卷到 `/app/jdbc-drivers`；
 - 前端安装弹窗提供 MySQL、PostgreSQL、Oracle、ClickHouse、SQL Server、达梦、OceanBase、SQLite 的常用坐标预设，也可以直接填写 `groupId`、`artifactId`、`version`；仅支持精确版本，不支持版本范围、`LATEST` 或 SNAPSHOT；
 - 安装时可填写自定义驱动名称，留空默认使用 `artifactId`；描述字段会保存并在驱动列表展示；
 - 安装是异步任务：`POST /api/jdbc-driver` 立即返回 `INSTALLING` 记录，后端线程池通过 Maven Resolver 解析完整运行时依赖（排除 test/provided/optional），记录依赖清单和 SHA-256，并扫描 `java.sql.Driver` 实现类；单个候选自动就绪，多个候选时变为 `PENDING_CONFIRM` 等待管理员确认，未找到驱动类或安装失败时变为 `FAILED`、记录 `errorCode`/`errorMessage` 并清理文件；

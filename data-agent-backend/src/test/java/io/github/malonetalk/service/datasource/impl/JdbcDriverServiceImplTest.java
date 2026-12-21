@@ -135,6 +135,25 @@ class JdbcDriverServiceImplTest {
     }
 
     @Test
+    void reusesBuiltinMysqlWhenInstallingMatchingCoordinates() {
+        var builtin = new JdbcDriverBo(new JdbcDriverPo(), List.of(), "mysql");
+        builtin.driver().setId(0);
+        builtin.driver().setStatus("READY");
+        builtin.driver().setDriverClassName("com.mysql.cj.jdbc.Driver");
+        builtin.driver().setCandidateDriverClasses("com.mysql.cj.jdbc.Driver");
+        when(queries.findByCoordinates("com.mysql", "mysql-connector-j", "9.6.0"))
+                .thenReturn(List.of(builtin.driver()));
+        when(queries.requireById(0)).thenReturn(builtin);
+
+        var result =
+                service.install(
+                        new JdbcDriverDto("com.mysql:mysql-connector-j:9.6.0", null, null, ""));
+
+        assertSame(builtin, result);
+        verifyNoInteractions(dispatcher, driverMapper, store, classLoaderManager);
+    }
+
+    @Test
     void rejectsUnknownCandidateDriverClass() {
         JdbcDriverPo driver = new JdbcDriverPo();
         driver.setId(5);

@@ -50,14 +50,13 @@ public class DynamicDataSourceManager {
     private static final long IDLE_TIMEOUT = 300000L;
     private static final long CONNECTION_TIMEOUT = 10000L;
     private static final long MAX_LIFETIME = 600000L;
-    private static final String BUILTIN_MYSQL_DRIVER = "com.mysql.cj.jdbc.Driver";
 
     private final ConcurrentHashMap<Integer, HikariDataSource> dataSourcePool =
             new ConcurrentHashMap<>();
     private final JdbcTelemetry jdbcTelemetry;
     private final JdbcDriverClassLoaderManager driverClassLoaders;
 
-    private volatile Driver builtinMysqlDriver;
+    private volatile Driver builtinDriver;
 
     public DataSource getOrCreateDataSource(DatasourcePo datasource) {
         HikariDataSource pool =
@@ -132,27 +131,27 @@ public class DynamicDataSourceManager {
             LoadedJdbcDriver loaded = driverClassLoaders.load(driverId);
             return loaded.driver();
         }
-        if (driverId != null && driverId == 0) {
-            return builtinMysqlDriver();
+        if (BuiltinJdbcDriver.isBuiltinId(driverId)) {
+            return builtinDriver();
         }
-        if (driverId == null && type == DataSourceType.MYSQL) {
-            return builtinMysqlDriver();
+        if (driverId == null && type == BuiltinJdbcDriver.TEMPLATE) {
+            return builtinDriver();
         }
         throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_NOT_FOUND)
                 .message("该数据源未绑定 JDBC 驱动，请先在 JDBC 驱动管理中安装并选择驱动")
                 .toException();
     }
 
-    private Driver builtinMysqlDriver() {
-        Driver driver = builtinMysqlDriver;
+    private Driver builtinDriver() {
+        Driver driver = builtinDriver;
         if (driver == null) {
             synchronized (this) {
-                driver = builtinMysqlDriver;
+                driver = builtinDriver;
                 if (driver == null) {
                     try {
                         driver =
                                 (Driver)
-                                        Class.forName(BUILTIN_MYSQL_DRIVER)
+                                        Class.forName(BuiltinJdbcDriver.DRIVER_CLASS_NAME)
                                                 .getDeclaredConstructor()
                                                 .newInstance();
                     } catch (Throwable e) {
@@ -161,7 +160,7 @@ public class DynamicDataSourceManager {
                                 .cause(e)
                                 .toException();
                     }
-                    builtinMysqlDriver = driver;
+                    builtinDriver = driver;
                 }
             }
         }
