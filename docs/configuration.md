@@ -74,7 +74,8 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 
 - `mysql`、`postgresql`、`oracle`、`clickhouse`、`sqlserver`、`dameng`、`oceanbase`、`sqlite` 为内置 URL 模板，可填写 host/port/database 自动生成连接 URL（SQLite 仍需直接填写 `connectionUrl`）；
 - `custom` 模板不会自动拼接 URL，必须手动填写完整 `connectionUrl`；
-- URL 模板只影响连接 URL、测试 URL 生成及少量方言行为，驱动类由已安装的 JDBC 驱动提供。
+- URL 模板只影响连接 URL、测试 URL 生成及少量方言行为，驱动类由已安装的 JDBC 驱动提供；
+- PostgreSQL 数据源可填写可选的 `schemaName`，后端会合并为连接 URL 的 `currentSchema` 参数，留空时使用数据库账号默认 `search_path`。
 
 > **驱动权限**：查看驱动需要 `data:jdbc-driver:read`，安装、确认驱动类和删除需要 `data:jdbc-driver:manage`；`datasource-admin` 预设已包含这两项权限。
 

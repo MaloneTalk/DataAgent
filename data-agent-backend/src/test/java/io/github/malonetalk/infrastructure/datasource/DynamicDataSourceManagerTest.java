@@ -84,4 +84,28 @@ class DynamicDataSourceManagerTest {
             assertEquals(-1, disconnected.get(2, TimeUnit.SECONDS));
         }
     }
+
+    @Test
+    void postgresSchemaIsMergedIntoJdbcUrl() {
+        DatasourcePo ds = new DatasourcePo();
+        ds.setType("postgresql");
+        ds.setHost("localhost");
+        ds.setPort(5432);
+        ds.setDatabaseName("demo");
+        ds.setSchemaName("analytics");
+
+        assertEquals(
+                "jdbc:postgresql://localhost:5432/demo?currentSchema=analytics",
+                manager.resolveJdbcUrl(ds, DataSourceType.POSTGRESQL));
+
+        ds.setConnectionUrl("jdbc:postgresql://localhost:5432/demo?ssl=true&currentSchema=old");
+        assertEquals(
+                "jdbc:postgresql://localhost:5432/demo?ssl=true&currentSchema=analytics",
+                manager.resolveJdbcUrl(ds, DataSourceType.POSTGRESQL));
+
+        ds.setSchemaName(" ");
+        assertEquals(
+                "jdbc:postgresql://localhost:5432/demo?ssl=true&currentSchema=old",
+                manager.resolveJdbcUrl(ds, DataSourceType.POSTGRESQL));
+    }
 }

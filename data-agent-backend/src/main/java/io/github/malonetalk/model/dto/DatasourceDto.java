@@ -29,6 +29,7 @@ public record DatasourceDto(
         @JsonPropertyDescription("主机地址；SQLite 无需填写") String host,
         @JsonPropertyDescription("端口；SQLite 无需填写") Integer port,
         @JsonPropertyDescription("数据库名；SQLite 无需填写") String databaseName,
+        @JsonPropertyDescription("PostgreSQL schema；留空使用默认 search_path") String schemaName,
         @JsonPropertyDescription("用户名") String username,
         @JsonPropertyDescription("密码；更新时留空表示保留原密码") String password,
         @JsonPropertyDescription("连接URL（可选）；SQLite 填写 jdbc:sqlite:/path/to/db")

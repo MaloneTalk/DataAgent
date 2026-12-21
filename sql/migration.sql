@@ -1573,3 +1573,17 @@ SET @migration_sql = IF(
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
+
+-- PostgreSQL 数据源可选 schema，通过 currentSchema 参数生效。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datasource'
+          AND COLUMN_NAME = 'schema_name'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `datasource` ADD COLUMN `schema_name` VARCHAR(255) DEFAULT NULL COMMENT ''PostgreSQL schema名称'' AFTER `database_name`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;

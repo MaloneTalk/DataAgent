@@ -36,6 +36,7 @@
     host: '',
     port: undefined as number | undefined,
     databaseName: '',
+    schemaName: '',
     username: '',
     password: '',
     connectionUrl: '',
@@ -65,6 +66,7 @@
       form.driverId !== undefined &&
       (templateCode.value === 'custom' || templateCode.value === 'sqlite'),
   );
+  const showSchema = computed(() => templateCode.value === 'postgresql');
   const driverLabel = (driver: JdbcDriver) =>
     driver.id === 0 ? t('datasource.driver.builtinName') : `${driver.name} (${driver.version})`;
 
@@ -117,6 +119,7 @@
       host: row.host,
       port: row.port,
       databaseName: row.databaseName,
+      schemaName: row.schemaName ?? '',
       username: row.username,
       password: '',
       connectionUrl: row.connectionUrl,
@@ -219,6 +222,17 @@
         <el-input
           v-model="form.databaseName"
           :placeholder="t('datasource.placeholders.databaseName')"
+        />
+      </el-form-item>
+      <el-form-item
+        v-if="showSchema"
+        :label="t('datasource.fields.schemaName')"
+        prop="schemaName"
+        :error="fieldErrors.schemaName"
+      >
+        <el-input
+          v-model="form.schemaName"
+          :placeholder="t('datasource.placeholders.schemaName')"
         />
       </el-form-item>
       <el-form-item

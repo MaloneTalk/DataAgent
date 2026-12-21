@@ -26,9 +26,13 @@ import io.github.malonetalk.infrastructure.jdbc.driver.LoadedJdbcDriver;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.opentelemetry.instrumentation.jdbc.datasource.JdbcTelemetry;
 import jakarta.annotation.PreDestroy;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.Driver;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.sql.DataSource;
@@ -199,22 +203,48 @@ public class DynamicDataSourceManager {
         return config;
     }
 
-    private String resolveJdbcUrl(DatasourcePo datasource, DataSourceType type) {
+    String resolveJdbcUrl(DatasourcePo datasource, DataSourceType type) {
+        String jdbcUrl;
         if (datasource.getConnectionUrl() != null && !datasource.getConnectionUrl().isBlank()) {
-            return datasource.getConnectionUrl();
+            jdbcUrl = datasource.getConnectionUrl();
+        } else {
+            if (type == DataSourceType.CUSTOM || type == DataSourceType.SQLITE) {
+                throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                        .message("该数据源模板必须填写 connectionUrl")
+                        .toException();
+            }
+            if (datasource.getHost() == null || datasource.getPort() == null) {
+                throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                        .message("请填写主机、端口、数据库名，或直接填写 connectionUrl")
+                        .toException();
+            }
+            jdbcUrl =
+                    type.buildJdbcUrl(
+                            datasource.getHost(),
+                            datasource.getPort(),
+                            datasource.getDatabaseName());
         }
-        if (type == DataSourceType.CUSTOM || type == DataSourceType.SQLITE) {
-            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
-                    .message("该数据源模板必须填写 connectionUrl")
-                    .toException();
+        if (type == DataSourceType.POSTGRESQL
+                && datasource.getSchemaName() != null
+                && !datasource.getSchemaName().isBlank()) {
+            jdbcUrl =
+                    withQueryParameter(jdbcUrl, "currentSchema", datasource.getSchemaName().trim());
         }
-        if (datasource.getHost() == null || datasource.getPort() == null) {
-            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
-                    .message("请填写主机、端口、数据库名，或直接填写 connectionUrl")
-                    .toException();
+        return jdbcUrl;
+    }
+
+    private static String withQueryParameter(String jdbcUrl, String key, String value) {
+        String[] parts = jdbcUrl.split("\\?", 2);
+        List<String> parameters = new ArrayList<>();
+        if (parts.length == 2) {
+            for (String parameter : parts[1].split("&")) {
+                if (!parameter.isEmpty() && !parameter.split("=", 2)[0].equals(key)) {
+                    parameters.add(parameter);
+                }
+            }
         }
-        return type.buildJdbcUrl(
-                datasource.getHost(), datasource.getPort(), datasource.getDatabaseName());
+        parameters.add(key + "=" + URLEncoder.encode(value, StandardCharsets.UTF_8));
+        return parts[0] + "?" + String.join("&", parameters);
     }
 
     public void removeDataSource(Integer datasourceId) {
