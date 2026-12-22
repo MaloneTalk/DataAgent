@@ -43,6 +43,15 @@ public class JdbcDriverInstallDispatcher {
         }
     }
 
+    public void submitUploaded(Integer driverId) {
+        try {
+            executor.execute(() -> worker.installUploaded(driverId));
+        } catch (RuntimeException error) {
+            log.warn("Failed to submit uploaded JDBC driver task: driverId={}", driverId, error);
+            worker.markFailed(driverId, error);
+        }
+    }
+
     @PostConstruct
     void initializeExecutor() {
         executor.initialize();

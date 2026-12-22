@@ -1522,9 +1522,11 @@ DEALLOCATE PREPARE migration_statement;
 CREATE TABLE IF NOT EXISTS `jdbc_driver` (
     `id` INT(11) NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `name` VARCHAR(255) DEFAULT NULL COMMENT '驱动名称',
-    `group_id` VARCHAR(255) NOT NULL COMMENT 'Maven groupId',
-    `artifact_id` VARCHAR(255) NOT NULL COMMENT 'Maven artifactId',
-    `version` VARCHAR(100) NOT NULL COMMENT 'Maven version',
+    `source_type` VARCHAR(20) NOT NULL DEFAULT 'MAVEN' COMMENT '来源：MAVEN/UPLOAD',
+    `original_file_name` VARCHAR(500) DEFAULT NULL COMMENT '上传原始文件名',
+    `group_id` VARCHAR(255) DEFAULT NULL COMMENT 'Maven groupId',
+    `artifact_id` VARCHAR(255) DEFAULT NULL COMMENT 'Maven artifactId',
+    `version` VARCHAR(100) DEFAULT NULL COMMENT 'Maven version',
     `repository_url` VARCHAR(500) DEFAULT NULL COMMENT '解析使用的仓库地址',
     `driver_class_name` VARCHAR(500) DEFAULT NULL COMMENT 'java.sql.Driver 实现类',
     `candidate_driver_classes` TEXT DEFAULT NULL COMMENT '候选驱动类列表（逗号分隔）',
@@ -1545,9 +1547,9 @@ CREATE TABLE IF NOT EXISTS `jdbc_driver` (
 CREATE TABLE IF NOT EXISTS `jdbc_driver_artifact` (
     `id` INT(11) NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `driver_id` INT(11) NOT NULL COMMENT 'JDBC驱动ID',
-    `group_id` VARCHAR(255) NOT NULL COMMENT 'Maven groupId',
-    `artifact_id` VARCHAR(255) NOT NULL COMMENT 'Maven artifactId',
-    `version` VARCHAR(100) NOT NULL COMMENT 'Maven version',
+    `group_id` VARCHAR(255) DEFAULT NULL COMMENT 'Maven groupId',
+    `artifact_id` VARCHAR(255) DEFAULT NULL COMMENT 'Maven artifactId',
+    `version` VARCHAR(100) DEFAULT NULL COMMENT 'Maven version',
     `classifier` VARCHAR(100) DEFAULT NULL COMMENT 'Maven classifier',
     `extension` VARCHAR(32) NOT NULL DEFAULT 'jar' COMMENT '文件扩展名',
     `file_name` VARCHAR(500) NOT NULL COMMENT '驱动目录内文件名',
@@ -1598,6 +1600,59 @@ SET @migration_sql = IF(
     ),
     'SELECT 1',
     'ALTER TABLE `jdbc_driver` ADD COLUMN `error_code` VARCHAR(64) DEFAULT NULL COMMENT ''安装失败错误码'' AFTER `status`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- 支持上传自定义 JDBC 驱动包：来源与原始文件名；上传驱动没有 Maven 坐标。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'jdbc_driver'
+          AND COLUMN_NAME = 'source_type'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `jdbc_driver` ADD COLUMN `source_type` VARCHAR(20) NOT NULL DEFAULT ''MAVEN'' COMMENT ''来源：MAVEN/UPLOAD'' AFTER `name`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'jdbc_driver'
+          AND COLUMN_NAME = 'original_file_name'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `jdbc_driver` ADD COLUMN `original_file_name` VARCHAR(500) DEFAULT NULL COMMENT ''上传原始文件名'' AFTER `source_type`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'jdbc_driver'
+          AND COLUMN_NAME = 'group_id' AND IS_NULLABLE = 'NO'
+    ),
+    'ALTER TABLE `jdbc_driver` MODIFY COLUMN `group_id` VARCHAR(255) DEFAULT NULL COMMENT ''Maven groupId'', MODIFY COLUMN `artifact_id` VARCHAR(255) DEFAULT NULL COMMENT ''Maven artifactId'', MODIFY COLUMN `version` VARCHAR(100) DEFAULT NULL COMMENT ''Maven version''',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'jdbc_driver_artifact'
+          AND COLUMN_NAME = 'group_id' AND IS_NULLABLE = 'NO'
+    ),
+    'ALTER TABLE `jdbc_driver_artifact` MODIFY COLUMN `group_id` VARCHAR(255) DEFAULT NULL COMMENT ''Maven groupId'', MODIFY COLUMN `artifact_id` VARCHAR(255) DEFAULT NULL COMMENT ''Maven artifactId'', MODIFY COLUMN `version` VARCHAR(100) DEFAULT NULL COMMENT ''Maven version''',
+    'SELECT 1'
 );
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;

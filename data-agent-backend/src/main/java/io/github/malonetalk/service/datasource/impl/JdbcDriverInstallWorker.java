@@ -26,6 +26,7 @@ import io.github.malonetalk.exception.ExceptionResponseMapper;
 import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverArtifactStore;
 import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverClassLoaderManager;
 import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverInspector;
+import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverUploadExtractor;
 import io.github.malonetalk.infrastructure.jdbc.driver.MavenJdbcDriverResolver;
 import io.github.malonetalk.mapper.JdbcDriverArtifactMapper;
 import io.github.malonetalk.mapper.JdbcDriverMapper;
@@ -53,6 +54,7 @@ public class JdbcDriverInstallWorker {
     private final MavenJdbcDriverResolver resolver;
     private final JdbcDriverArtifactStore store;
     private final JdbcDriverInspector inspector;
+    private final JdbcDriverUploadExtractor uploadExtractor;
     private final JdbcDriverClassLoaderManager classLoaderManager;
     private final ExceptionResponseMapper exceptionResponses;
     private final PlatformTransactionManager transactionManager;
@@ -78,6 +80,28 @@ public class JdbcDriverInstallWorker {
                             + " durationMs={}",
                     driverId,
                     coordinates,
+                    driver.getStatus(),
+                    driver.getDriverClassName(),
+                    (System.nanoTime() - startedAt) / 1_000_000);
+        } catch (Throwable error) {
+            logFailure(driverId, error, startedAt);
+            failInstallation(driverId, error);
+        }
+    }
+
+    public void installUploaded(Integer driverId) {
+        long startedAt = System.nanoTime();
+        JdbcDriverPo driver = driverMapper.selectById(driverId);
+        if (driver == null) {
+            return;
+        }
+        try {
+            installFromUpload(driver);
+            log.info(
+                    "Uploaded JDBC driver installed: driverId={}, fileName={}, status={},"
+                            + " driverClass={}, durationMs={}",
+                    driverId,
+                    driver.getOriginalFileName(),
                     driver.getStatus(),
                     driver.getDriverClassName(),
                     (System.nanoTime() - startedAt) / 1_000_000);
@@ -196,6 +220,63 @@ public class JdbcDriverInstallWorker {
                                 })
                         .toList();
         persistSuccess(driver, artifacts);
+    }
+
+    private void installFromUpload(JdbcDriverPo driver) {
+        Integer driverId = driver.getId();
+        String originalFileName = driver.getOriginalFileName();
+        String lower =
+                originalFileName == null ? "" : originalFileName.toLowerCase(java.util.Locale.ROOT);
+        String extension = lower.endsWith(".zip") ? "zip" : "jar";
+        Path uploadFile = store.uploadFilePath(driverId, extension);
+        if (!java.nio.file.Files.isRegularFile(uploadFile)) {
+            throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_INVALID)
+                    .message("上传的 JDBC 驱动包文件不存在")
+                    .toException();
+        }
+        Path libDirectory = store.prepareLibDirectory(driverId);
+        driver.setStorageDir(store.driverDirectory(driverId).toString());
+        List<io.github.malonetalk.model.bo.JdbcDriverArtifactBo> extracted =
+                uploadExtractor.extract(uploadFile, originalFileName, libDirectory);
+        List<String> candidates = inspector.inspect(libDirectory);
+        if (candidates.isEmpty()) {
+            throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_INVALID)
+                    .message("上传的驱动包中未找到 java.sql.Driver 实现")
+                    .toException();
+        }
+        driver.setRepositoryUrl(null);
+        driver.setCandidateDriverClasses(String.join(",", candidates));
+        List<JdbcDriverArtifactPo> artifacts =
+                extracted.stream()
+                        .map(
+                                artifact -> {
+                                    JdbcDriverArtifactPo po = converter.toArtifactPo(artifact);
+                                    po.setDriverId(driverId);
+                                    return po;
+                                })
+                        .toList();
+        if (candidates.size() == 1) {
+            String selectedClass = candidates.get(0);
+            driver.setDriverClassName(selectedClass);
+            driver.setStatus(JdbcDriverStatus.READY.name());
+            store.writeDescriptor(
+                    driverId,
+                    selectedClass,
+                    artifacts.stream().map(JdbcDriverArtifactPo::getFileName).toList());
+        } else {
+            driver.setStatus(JdbcDriverStatus.PENDING_CONFIRM.name());
+        }
+        driver.setErrorCode(null);
+        driver.setErrorMessage(null);
+        persistSuccess(driver, artifacts);
+        try {
+            store.deleteUploadDirectory(driverId);
+        } catch (Throwable cleanupError) {
+            log.warn(
+                    "Failed to delete uploaded JDBC driver source file: driverId={}",
+                    driverId,
+                    cleanupError);
+        }
     }
 
     private void persistSuccess(JdbcDriverPo driver, List<JdbcDriverArtifactPo> artifacts) {

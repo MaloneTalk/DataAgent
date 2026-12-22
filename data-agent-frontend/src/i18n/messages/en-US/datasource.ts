@@ -100,6 +100,14 @@ const messages = {
     invalid: 'Invalid',
     builtinName: '{name} (built-in)',
     add: 'Install JDBC Driver',
+    upload: 'Upload Driver Package',
+    modes: {
+      maven: 'Maven Repository',
+      upload: 'Upload Package',
+    },
+    uploadTipTitle: 'Upload a self-contained JDBC driver package',
+    uploadTipDescription:
+      'Supports .jar or .zip bundles containing the driver jar and its dependencies. Complex authentication is handled inside the driver and can be configured through connection URL parameters or environment variables. Uploaded jars execute inside the backend JVM; restrict this action to administrators.',
     backToDatasource: 'Back to Data Sources',
     confirm: 'Confirm Driver Class',
     repositoryTip:
@@ -113,12 +121,15 @@ const messages = {
     installSuccess: 'JDBC driver installed',
     installFailed: 'Failed to install JDBC driver',
     alreadyInstalled: 'This JDBC driver is already installed. No need to install it again.',
+    confirmPermissionRequired:
+      'Confirming a candidate driver class requires JDBC driver manage permission.',
     installingTip: 'Resolving and downloading JDBC driver dependencies',
     installingDescription:
       'Keep this dialog open while the backend resolves and downloads the driver in the background.',
     noCandidates: 'No usable java.sql.Driver implementation was detected',
     deleteConfirm: 'Are you sure you want to delete JDBC driver {name}?',
     fields: {
+      file: 'Driver File',
       preset: 'Common Drivers',
       name: 'Driver Name',
       coordinates: 'Maven Coordinates',
@@ -126,6 +137,7 @@ const messages = {
     placeholders: {
       preset: 'Select a driver preset (optional)',
       name: 'Defaults to artifactId when empty',
+      uploadName: 'Defaults to file name when empty',
       groupId: 'groupId, e.g. org.postgresql',
       artifactId: 'artifactId, e.g. postgresql',
       version: 'version, e.g. 42.7.10',
@@ -134,14 +146,21 @@ const messages = {
       groupIdRequired: 'Please enter groupId',
       artifactIdRequired: 'Please enter artifactId',
       versionRequired: 'Please enter version',
+      fileTypeRequired: 'Only .jar or .zip files are supported',
     },
     columns: {
       name: 'Driver Name',
-      coordinates: 'Maven Coordinates',
+      source: 'Source',
+      coordinates: 'Maven Coordinates / File',
       driverClass: 'Driver Class',
       description: 'Description',
       status: 'Status',
       artifacts: 'Artifacts',
+    },
+    source: {
+      BUILTIN: 'Built-in',
+      MAVEN: 'Maven',
+      UPLOAD: 'Uploaded',
     },
     status: {
       INSTALLING: 'Installing',

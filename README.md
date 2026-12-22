@@ -85,7 +85,7 @@ DeepSeek Harness 用户无需手动安装 CLI 或 Skill：在 DSH 的「插件�
 - **多数据源与运行时 JDBC 驱动**：连接与元数据读取基于 JDBC 标准 API，内置连接模板覆盖 MySQL / PostgreSQL / Oracle / ClickHouse / SQL Server / 达梦 / OceanBase / SQLite 及自定义模板；MySQL 驱动始终内置，其他驱动可在「JDBC 驱动管理」中按 Maven 坐标安装并通过隔离类加载器加载。实际查询还受目标库方言和 SQL 授权支持范围约束。
 - **同一会话多数据源**：聊天页支持多选数据源，通过 `datasourceIds` 限定范围；未选择时使用当前用户所有可访问的启用数据源，工具按 `datasource_id` 执行。
 
-  > 内置 MySQL 驱动始终可用；其他 JDBC 驱动可在「JDBC 驱动管理」中通过前端常见驱动预设或手填 Maven 坐标安装，无需重新构建后端。连接模板由所选驱动类名自动识别，PostgreSQL 支持指定 schema；驱动目录与仓库配置见 [docs/configuration.md](docs/configuration.md#4-查询数据源)。
+  > 内置 MySQL 驱动始终可用；其他 JDBC 驱动可在「JDBC 驱动管理」中通过前端常见驱动预设或手填 Maven 坐标安装，也可以上传自包含的自定义 JDBC 驱动/认证包，无需重新构建后端。连接模板由所选驱动类名自动识别，PostgreSQL 支持指定 schema；驱动目录与仓库配置见 [docs/configuration.md](docs/configuration.md#4-查询数据源)。
 - **语义层**：按领域组织表、列、关系与指标口径，LLM 通过工具查找业务问题对应的数据对象。
 - **普通视图分析**：表与普通视图统一同步和维护语义，展示 `TABLE` / `VIEW` 类型，并按对象及输出列分别授权。
 - **数据源连接检查**：新增时测试通过后保存，支持复测已保存连接、实时查看表与视图，并直接进入该源的表语义配置，见 [数据源配置](docs/configuration.md#测试连接与查看物理对象)。

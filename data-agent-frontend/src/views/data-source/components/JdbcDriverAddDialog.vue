@@ -18,20 +18,26 @@
 <script setup lang="ts">
   import { ref, reactive, computed, onBeforeUnmount } from 'vue';
   import { useI18n } from 'vue-i18n';
+  import { useUserStore } from '@/stores/user';
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
   import {
     confirmJdbcDriverClass,
     getJdbcDriver,
     installJdbcDriver,
+    uploadJdbcDriver,
     type JdbcDriver,
   } from '@/api/jdbcDriver';
   import { translateErrorCode } from '@/i18n/errorMessages';
   import { useFieldErrors } from '@/composables/useFieldErrors';
 
-  const props = defineProps<{ driver?: JdbcDriver }>();
+  const props = defineProps<{ driver?: JdbcDriver; initialMode?: 'maven' | 'upload' }>();
   const dialogVisible = defineModel<boolean>({ required: true });
   const emit = defineEmits<{ saved: [] }>();
   const { t } = useI18n();
+  const userStore = useUserStore();
+  const canManage = computed(() => userStore.hasPermission('data:jdbc-driver:manage'));
+  const canUpload = computed(() => userStore.hasPermission('data:jdbc-driver:upload'));
+  const mode = ref<'maven' | 'upload'>(props.initialMode ?? 'maven');
   const formRef = ref<FormInstance>();
   const loading = ref(false);
   const currentDriver = ref<JdbcDriver | undefined>(
@@ -171,6 +177,11 @@
     version: '',
     description: '',
   });
+  const uploadForm = reactive({
+    name: '',
+    description: '',
+  });
+  const uploadFile = ref<File>();
   const selectedPreset = ref('');
   const applyPreset = (key: string) => {
     const preset = driverPresets.find(item => item.key === key);
@@ -239,6 +250,38 @@
     } catch (error) {
       loading.value = false;
       applyFieldErrors(error);
+    }
+  };
+
+  const handleFileChange = (event: Event) => {
+    const input = event.target as { files?: { [index: number]: File } | null } | null;
+    uploadFile.value = input?.files?.[0];
+  };
+
+  const handleUploadSubmit = async () => {
+    if (loading.value || !uploadFile.value) return;
+    installError.value = '';
+    installWarning.value = '';
+    if (
+      !uploadFile.value.name.toLowerCase().endsWith('.jar') &&
+      !uploadFile.value.name.toLowerCase().endsWith('.zip')
+    ) {
+      installError.value = t('datasource.driver.validation.fileTypeRequired');
+      return;
+    }
+    loading.value = true;
+    try {
+      const driver = await uploadJdbcDriver({
+        file: uploadFile.value,
+        name: uploadForm.name.trim() || undefined,
+        description: uploadForm.description,
+      });
+      if (driver.status === 'INSTALLING') {
+        emit('saved');
+      }
+      handleDriverStatus(driver);
+    } catch {
+      loading.value = false;
     }
   };
 
@@ -339,16 +382,16 @@
         :title="t('datasource.driver.noCandidates')"
         class="dialog-tip"
       />
-    </template>
-    <template v-else>
       <el-alert
-        type="info"
+        v-if="currentDriver.status === 'PENDING_CONFIRM' && !canManage"
+        type="error"
         :closable="false"
         show-icon
-        :title="t('datasource.driver.repositoryTip')"
-        :description="t('datasource.driver.repositoryTipDescription')"
+        :title="t('datasource.driver.confirmPermissionRequired')"
         class="dialog-tip"
       />
+    </template>
+    <template v-else>
       <el-alert
         v-if="installWarning"
         type="warning"
@@ -365,58 +408,112 @@
         :title="installError"
         class="dialog-tip"
       />
-      <el-form ref="formRef" :model="form" :rules="rules" :disabled="loading" label-width="auto">
-        <el-form-item :label="t('datasource.driver.fields.preset')">
-          <el-select
-            v-model="selectedPreset"
-            clearable
-            :placeholder="t('datasource.driver.placeholders.preset')"
-            @change="applyPreset"
-          >
-            <el-option
-              v-for="preset in driverPresets"
-              :key="preset.key"
-              :label="preset.label"
-              :value="preset.key"
+      <el-radio-group v-if="!props.driver" v-model="mode" class="mode-switch">
+        <el-radio-button v-if="canManage" value="maven">
+          {{ t('datasource.driver.modes.maven') }}
+        </el-radio-button>
+        <el-radio-button v-if="canUpload" value="upload">
+          {{ t('datasource.driver.modes.upload') }}
+        </el-radio-button>
+      </el-radio-group>
+      <template v-if="mode === 'maven'">
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          :title="t('datasource.driver.repositoryTip')"
+          :description="t('datasource.driver.repositoryTipDescription')"
+          class="dialog-tip"
+        />
+        <el-form ref="formRef" :model="form" :rules="rules" :disabled="loading" label-width="auto">
+          <el-form-item :label="t('datasource.driver.fields.preset')">
+            <el-select
+              v-model="selectedPreset"
+              clearable
+              :placeholder="t('datasource.driver.placeholders.preset')"
+              @change="applyPreset"
+            >
+              <el-option
+                v-for="preset in driverPresets"
+                :key="preset.key"
+                :label="preset.label"
+                :value="preset.key"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item :label="t('datasource.driver.fields.name')" prop="name">
+            <el-input v-model="form.name" :placeholder="t('datasource.driver.placeholders.name')" />
+          </el-form-item>
+          <el-form-item :label="t('datasource.driver.fields.coordinates')" required>
+            <div class="coordinates-row">
+              <el-form-item prop="groupId" :error="fieldErrors.groupId">
+                <el-input
+                  v-model="form.groupId"
+                  :placeholder="t('datasource.driver.placeholders.groupId')"
+                />
+              </el-form-item>
+              <span class="coordinates-separator">:</span>
+              <el-form-item prop="artifactId" :error="fieldErrors.artifactId">
+                <el-input
+                  v-model="form.artifactId"
+                  :placeholder="t('datasource.driver.placeholders.artifactId')"
+                />
+              </el-form-item>
+              <span class="coordinates-separator">:</span>
+              <el-form-item prop="version" :error="fieldErrors.version">
+                <el-input
+                  v-model="form.version"
+                  :placeholder="t('datasource.driver.placeholders.version')"
+                />
+              </el-form-item>
+            </div>
+          </el-form-item>
+          <el-form-item :label="t('datasource.fields.description')" prop="description">
+            <el-input
+              v-model="form.description"
+              type="textarea"
+              :rows="2"
+              :placeholder="t('datasource.placeholders.description')"
             />
-          </el-select>
-        </el-form-item>
-        <el-form-item :label="t('datasource.driver.fields.name')" prop="name">
-          <el-input v-model="form.name" :placeholder="t('datasource.driver.placeholders.name')" />
-        </el-form-item>
-        <el-form-item :label="t('datasource.driver.fields.coordinates')" required>
-          <div class="coordinates-row">
-            <el-form-item prop="groupId" :error="fieldErrors.groupId">
-              <el-input
-                v-model="form.groupId"
-                :placeholder="t('datasource.driver.placeholders.groupId')"
-              />
-            </el-form-item>
-            <span class="coordinates-separator">:</span>
-            <el-form-item prop="artifactId" :error="fieldErrors.artifactId">
-              <el-input
-                v-model="form.artifactId"
-                :placeholder="t('datasource.driver.placeholders.artifactId')"
-              />
-            </el-form-item>
-            <span class="coordinates-separator">:</span>
-            <el-form-item prop="version" :error="fieldErrors.version">
-              <el-input
-                v-model="form.version"
-                :placeholder="t('datasource.driver.placeholders.version')"
-              />
-            </el-form-item>
-          </div>
-        </el-form-item>
-        <el-form-item :label="t('datasource.fields.description')" prop="description">
-          <el-input
-            v-model="form.description"
-            type="textarea"
-            :rows="2"
-            :placeholder="t('datasource.placeholders.description')"
-          />
-        </el-form-item>
-      </el-form>
+          </el-form-item>
+        </el-form>
+      </template>
+      <template v-else>
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          :title="t('datasource.driver.uploadTipTitle')"
+          :description="t('datasource.driver.uploadTipDescription')"
+          class="dialog-tip"
+        />
+        <el-form :model="uploadForm" :disabled="loading" label-width="auto">
+          <el-form-item :label="t('datasource.driver.fields.name')">
+            <el-input
+              v-model="uploadForm.name"
+              :placeholder="t('datasource.driver.placeholders.uploadName')"
+            />
+          </el-form-item>
+          <el-form-item :label="t('datasource.driver.fields.file')" required>
+            <input
+              type="file"
+              accept=".jar,.zip"
+              class="upload-input"
+              :disabled="loading"
+              @change="handleFileChange"
+            />
+            <span v-if="uploadFile" class="upload-file-name">{{ uploadFile.name }}</span>
+          </el-form-item>
+          <el-form-item :label="t('datasource.fields.description')">
+            <el-input
+              v-model="uploadForm.description"
+              type="textarea"
+              :rows="2"
+              :placeholder="t('datasource.placeholders.description')"
+            />
+          </el-form-item>
+        </el-form>
+      </template>
     </template>
 
     <template #footer>
@@ -436,12 +533,17 @@
         v-else-if="currentDriver && currentDriver.status === 'PENDING_CONFIRM'"
         type="primary"
         :loading="loading"
-        :disabled="!selectedDriverClass"
+        :disabled="!selectedDriverClass || !canManage"
         @click="handleConfirm"
       >
         {{ t('datasource.driver.confirm') }}
       </el-button>
-      <el-button v-else-if="!installing" type="primary" :loading="loading" @click="handleSubmit">
+      <el-button
+        v-else-if="!installing"
+        type="primary"
+        :loading="loading"
+        @click="mode === 'upload' ? handleUploadSubmit() : handleSubmit()"
+      >
         {{ t('common.confirm') }}
       </el-button>
     </template>
@@ -451,6 +553,20 @@
 <style scoped>
   .dialog-tip {
     margin-bottom: 16px;
+  }
+
+  .mode-switch {
+    margin-bottom: 16px;
+  }
+
+  .upload-input {
+    color: var(--app-text-secondary);
+  }
+
+  .upload-file-name {
+    margin-left: 10px;
+    color: var(--app-text-muted);
+    font-size: 13px;
   }
 
   .coordinates-row {

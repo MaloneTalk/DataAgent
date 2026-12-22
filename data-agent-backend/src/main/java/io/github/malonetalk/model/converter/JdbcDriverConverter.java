@@ -46,6 +46,8 @@ public interface JdbcDriverConverter {
         return new JdbcDriverVo(
                 d.getId(),
                 d.getName(),
+                d.getSourceType(),
+                d.getOriginalFileName(),
                 d.getGroupId(),
                 d.getArtifactId(),
                 d.getVersion(),

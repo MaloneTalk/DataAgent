@@ -19,6 +19,7 @@ package io.github.malonetalk.service.datasource.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.annotation.OperationLog;
+import io.github.malonetalk.enums.JdbcDriverSourceType;
 import io.github.malonetalk.enums.JdbcDriverStatus;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
@@ -36,13 +37,20 @@ import io.github.malonetalk.model.po.JdbcDriverArtifactPo;
 import io.github.malonetalk.model.po.JdbcDriverPo;
 import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import io.github.malonetalk.service.datasource.JdbcDriverService;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
 @Slf4j
 @Service
@@ -118,6 +126,82 @@ public class JdbcDriverServiceImpl implements JdbcDriverService {
     }
 
     @Override
+    @OperationLog(value = "jdbcDriver.upload", resourceId = "#result.driver().id()")
+    public JdbcDriverBo upload(MultipartFile file, String name, String description) {
+        String originalFileName = file == null ? null : file.getOriginalFilename();
+        if (file == null
+                || file.isEmpty()
+                || originalFileName == null
+                || originalFileName.isBlank()) {
+            throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_INVALID)
+                    .message("请选择要上传的 JDBC 驱动 jar 或 zip 文件")
+                    .toException();
+        }
+        if (originalFileName.length() > 255) {
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("驱动文件名不能超过 255 个字符")
+                    .toException();
+        }
+        String lowerName = originalFileName.toLowerCase(Locale.ROOT);
+        String extension;
+        if (lowerName.endsWith(".jar")) {
+            extension = "jar";
+        } else if (lowerName.endsWith(".zip")) {
+            extension = "zip";
+        } else {
+            throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_INVALID)
+                    .message("仅支持上传 .jar 或 .zip 格式的 JDBC 驱动包")
+                    .toException();
+        }
+        if (name != null && name.trim().length() > 255) {
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("驱动名称不能超过 255 个字符")
+                    .toException();
+        }
+        String baseName = originalFileName.substring(0, originalFileName.lastIndexOf('.'));
+        JdbcDriverPo driver = new JdbcDriverPo();
+        driver.setName(resolveName(name, baseName));
+        driver.setSourceType(JdbcDriverSourceType.UPLOAD.name());
+        driver.setOriginalFileName(originalFileName);
+        driver.setStatus(JdbcDriverStatus.INSTALLING.name());
+        driver.setDescription(description);
+        driver.setStorageDir("pending");
+        driverMapper.insert(driver);
+        Integer driverId = driver.getId();
+        try {
+            Path target = store.uploadFilePath(driverId, extension);
+            try (InputStream input = file.getInputStream()) {
+                Files.copy(input, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException | RuntimeException e) {
+            cleanupUploadFailure(driverId);
+            if (e instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_STORAGE_FAILED)
+                    .message("保存上传的 JDBC 驱动包失败")
+                    .cause(e)
+                    .toException();
+        }
+        JdbcDriverBo result = queries.requireById(driverId);
+        dispatcher.submitUploaded(driverId);
+        return result;
+    }
+
+    private void cleanupUploadFailure(Integer driverId) {
+        classLoaderManager.close(driverId);
+        driverMapper.deleteById(driverId);
+        try {
+            store.deleteDriverDirectory(driverId);
+        } catch (RuntimeException cleanupError) {
+            log.warn(
+                    "Failed to cleanup uploaded JDBC driver files: driverId={}",
+                    driverId,
+                    cleanupError);
+        }
+    }
+
+    @Override
     public JdbcDriverBo confirmDriverClass(Integer id, JdbcDriverClassDto request) {
         JdbcDriverBo current = queries.requireById(id);
         JdbcDriverPo driver = current.driver();
@@ -188,6 +272,7 @@ public class JdbcDriverServiceImpl implements JdbcDriverService {
     private Integer insertDriver(JdbcDriverDto request, String[] parts, String requestedClass) {
         JdbcDriverPo driver = new JdbcDriverPo();
         driver.setName(resolveName(request.name(), parts[1]));
+        driver.setSourceType(JdbcDriverSourceType.MAVEN.name());
         driver.setGroupId(parts[0]);
         driver.setArtifactId(parts[1]);
         driver.setVersion(parts[2]);

@@ -33,9 +33,11 @@ export interface JdbcDriverArtifact {
 export interface JdbcDriver {
   id: number;
   name: string;
-  groupId: string;
-  artifactId: string;
-  version: string;
+  sourceType?: 'MAVEN' | 'UPLOAD' | null;
+  originalFileName?: string | null;
+  groupId?: string | null;
+  artifactId?: string | null;
+  version?: string | null;
   repositoryUrl?: string | null;
   driverClassName?: string | null;
   templateCode?: string | null;
@@ -65,6 +67,16 @@ export function installJdbcDriver(data: {
   description?: string;
 }) {
   return request.post<ApiResponse<JdbcDriver>>('/jdbc-driver', data).then(res => res.data.data);
+}
+
+export function uploadJdbcDriver(data: { file: File; name?: string; description?: string }) {
+  const form = new FormData();
+  form.append('file', data.file);
+  if (data.name) form.append('name', data.name);
+  if (data.description) form.append('description', data.description);
+  return request
+    .post<ApiResponse<JdbcDriver>>('/jdbc-driver/upload', form, { timeout: 120000 })
+    .then(res => res.data.data);
 }
 
 export function confirmJdbcDriverClass(id: number, driverClassName: string) {

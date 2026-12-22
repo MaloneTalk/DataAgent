@@ -22,6 +22,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverClassLoaderManager;
+import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverThreadContext;
 import io.github.malonetalk.infrastructure.jdbc.driver.LoadedJdbcDriver;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.opentelemetry.instrumentation.jdbc.datasource.JdbcTelemetry;
@@ -88,8 +89,15 @@ public class DynamicDataSourceManager {
 
         // Hikari 初始化连接池时会加载并实例化驱动；将加载失败转译为可操作的业务提示。
         try {
-            Driver driver = resolveDriver(datasource, type);
-            HikariConfig config = getHikariConfig(datasource, jdbcUrl, type, inspection, driver);
+            ResolvedDriver resolved = resolveDriver(datasource, type);
+            HikariConfig config =
+                    getHikariConfig(
+                            datasource,
+                            jdbcUrl,
+                            type,
+                            inspection,
+                            resolved.driver(),
+                            resolved.classLoader());
 
             log.info(
                     "Creating datasource pool for [{}] type={} url={}",
@@ -97,12 +105,28 @@ public class DynamicDataSourceManager {
                     type.getCode(),
                     jdbcUrl);
 
-            return new HikariDataSource(config);
+            return JdbcDriverThreadContext.call(
+                    resolved.classLoader(), () -> new HikariDataSource(config));
         } catch (RuntimeException e) {
             throw translateInitializationFailure(type, e);
         } catch (Error e) {
             throw translateInitializationFailure(type, e);
         }
+    }
+
+    /** 在驱动隔离类加载器的线程上下文下执行 JDBC 操作，统一恢复原 TCCL。 */
+    public <T> T withDriverClassLoader(
+            DatasourcePo datasource, java.util.function.Supplier<T> action) {
+        ClassLoader classLoader = driverClassLoader(datasource);
+        return JdbcDriverThreadContext.call(classLoader, action);
+    }
+
+    private ClassLoader driverClassLoader(DatasourcePo datasource) {
+        Integer driverId = datasource.getDriverId();
+        if (driverId != null && driverId > 0) {
+            return driverClassLoaders.load(driverId).classLoader();
+        }
+        return null;
     }
 
     /** 区分驱动加载失败与连接失败，驱动异常交由全局错误映射处理。 */
@@ -125,17 +149,15 @@ public class DynamicDataSourceManager {
         throw new RuntimeException("Unexpected datasource initialization failure", exception);
     }
 
-    private Driver resolveDriver(DatasourcePo datasource, DataSourceType type) {
+    private ResolvedDriver resolveDriver(DatasourcePo datasource, DataSourceType type) {
         Integer driverId = datasource.getDriverId();
         if (driverId != null && driverId > 0) {
             LoadedJdbcDriver loaded = driverClassLoaders.load(driverId);
-            return loaded.driver();
+            return new ResolvedDriver(loaded.driver(), loaded.classLoader());
         }
-        if (BuiltinJdbcDriver.isBuiltinId(driverId)) {
-            return builtinDriver();
-        }
-        if (driverId == null && type == BuiltinJdbcDriver.TEMPLATE) {
-            return builtinDriver();
+        if (BuiltinJdbcDriver.isBuiltinId(driverId)
+                || (driverId == null && type == BuiltinJdbcDriver.TEMPLATE)) {
+            return new ResolvedDriver(builtinDriver(), null);
         }
         throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_NOT_FOUND)
                 .message("该数据源未绑定 JDBC 驱动，请先在 JDBC 驱动管理中安装并选择驱动")
@@ -172,7 +194,8 @@ public class DynamicDataSourceManager {
             String jdbcUrl,
             DataSourceType type,
             boolean inspection,
-            Driver driver) {
+            Driver driver,
+            ClassLoader driverClassLoader) {
         HikariConfig config = new HikariConfig();
         Properties properties = new Properties();
         if (datasource.getUsername() != null) {
@@ -191,7 +214,8 @@ public class DynamicDataSourceManager {
             jdbcUrl = type.inspectionJdbcUrl(jdbcUrl);
             type.getInspectionTimeouts().forEach(properties::setProperty);
         }
-        config.setDataSource(new DriverConnectionDataSource(driver, jdbcUrl, properties));
+        config.setDataSource(
+                new DriverConnectionDataSource(driver, jdbcUrl, properties, driverClassLoader));
 
         config.setMaximumPoolSize(inspection ? 1 : MAX_POOL_SIZE);
         config.setMinimumIdle(MIN_IDLE);
@@ -265,4 +289,6 @@ public class DynamicDataSourceManager {
                 });
         dataSourcePool.clear();
     }
+
+    private record ResolvedDriver(Driver driver, ClassLoader classLoader) {}
 }

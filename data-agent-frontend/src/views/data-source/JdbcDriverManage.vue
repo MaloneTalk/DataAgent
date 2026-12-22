@@ -31,6 +31,7 @@
   const error = ref(false);
   const addVisible = ref(false);
   const selectedPending = ref<JdbcDriver>();
+  const addMode = ref<'maven' | 'upload'>('maven');
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
 
   const clearPoll = () => {
@@ -81,8 +82,9 @@
     }
   };
 
-  const openAdd = () => {
+  const openAdd = (mode: 'maven' | 'upload' = 'maven') => {
     selectedPending.value = undefined;
+    addMode.value = mode;
     addVisible.value = true;
   };
 
@@ -120,7 +122,14 @@
         <el-button @click="router.push('/data-source')">
           {{ t('datasource.driver.backToDatasource') }}
         </el-button>
-        <el-button v-permission="'data:jdbc-driver:manage'" type="primary" @click="openAdd">
+        <el-button v-permission="'data:jdbc-driver:upload'" @click="openAdd('upload')">
+          {{ t('datasource.driver.upload') }}
+        </el-button>
+        <el-button
+          v-permission="'data:jdbc-driver:manage'"
+          type="primary"
+          @click="openAdd('maven')"
+        >
           {{ t('datasource.driver.add') }}
         </el-button>
       </div>
@@ -133,6 +142,19 @@
       class="driver-tip"
     />
     <el-table v-loading="loading" :data="list" style="width: 100%">
+      <el-table-column :label="t('datasource.driver.columns.source')" width="100">
+        <template #default="{ row }">
+          <el-tag v-if="row.id === 0" type="info" size="small">
+            {{ t('datasource.driver.source.BUILTIN') }}
+          </el-tag>
+          <el-tag v-else-if="row.sourceType === 'UPLOAD'" type="warning" size="small">
+            {{ t('datasource.driver.source.UPLOAD') }}
+          </el-tag>
+          <el-tag v-else type="info" size="small">
+            {{ t('datasource.driver.source.MAVEN') }}
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column :label="t('datasource.driver.columns.name')" min-width="150">
         <template #default="{ row }">
           {{ row.id === 0 ? t('datasource.driver.builtinName', { name: row.name }) : row.name }}
@@ -140,7 +162,8 @@
       </el-table-column>
       <el-table-column :label="t('datasource.driver.columns.coordinates')" min-width="260">
         <template #default="{ row }">
-          {{ row.groupId }}:{{ row.artifactId }}:{{ row.version }}
+          <span v-if="row.sourceType === 'UPLOAD'">{{ row.originalFileName || '-' }}</span>
+          <span v-else>{{ row.groupId }}:{{ row.artifactId }}:{{ row.version }}</span>
         </template>
       </el-table-column>
       <el-table-column
@@ -204,6 +227,7 @@
       v-if="addVisible"
       v-model="addVisible"
       :driver="selectedPending"
+      :initial-mode="addMode"
       @saved="handleSaved"
     />
   </div>

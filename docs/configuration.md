@@ -78,7 +78,9 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 - 前端安装弹窗和驱动列表会自动轮询安装中状态；常见失败原因区分坐标格式错误、仓库中不存在该制品、仓库网络/服务失败、非 JDBC 驱动包等错误码；
 - 同一 Maven 坐标包含多个 `java.sql.Driver` 实现时可共存多条驱动记录：先安装一个驱动类后，再次提交同一坐标并指定 `driverClassName` 会复用已下载依赖、复制到独立驱动目录并创建新驱动记录；删除单个驱动不影响其他驱动类；
 - 驱动 jar 使用独立 `URLClassLoader` 隔离加载：JDBC API、JDK 和日志类父优先，驱动自身依赖子优先；删除未被数据源引用的驱动时会关闭连接池/类加载器并注销 `DriverManager` 中的驱动；
-- 删除仍被数据源引用的驱动会返回冲突错误；升级驱动通过安装新版本并在数据源中切换实现。
+- 删除仍被数据源引用的驱动会返回冲突错误；升级驱动通过安装新版本并在数据源中切换实现；
+- 支持管理员上传自包含的 `.jar` 或 `.zip` 驱动包（zip 内包含驱动 jar 及其依赖 jar）：用于封装 Kerberos、Azure AD、OCI 等复杂认证逻辑的自定义 JDBC 驱动。上传包不解析 Maven 传递依赖，认证配置由驱动内部通过连接 URL 参数或环境变量读取；上传文件会保存在外部驱动目录，记录来源 `UPLOAD`、原始文件名和 SHA-256。上传 jar 会在后端 JVM 内执行，需限制为管理员并记录操作日志。
+- 上传接口为 `POST /api/jdbc-driver/upload`（multipart：`file`、可选 `name`/`description`），需要独立的 `data:jdbc-driver:upload` 权限；Maven 安装、确认驱动类、删除仍需要 `data:jdbc-driver:manage`。
 
 对应接口：`GET /api/jdbc-driver`（列表，始终包含内置 MySQL）、`GET /api/jdbc-driver/{id}`、`POST /api/jdbc-driver`（安装）、`PUT /api/jdbc-driver/{id}/driver-class`（确认候选驱动类）、`DELETE /api/jdbc-driver/{id}`（删除）。CLI 维护操作为 `datasource.driver.list/get/install/confirmClass/delete`。
 
@@ -90,7 +92,7 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 - PostgreSQL 数据源可填写可选的 `schemaName`，后端会合并为连接 URL 的 `currentSchema` 参数（已有 `connectionUrl` 中的其他参数会保留，已有 `currentSchema` 会被覆盖）；留空时使用数据库账号默认 `search_path`；
 - 数据源列表返回 `driverName` / `driverValid` 用于展示绑定驱动；`driverId=0`、CSV 托管数据源和 MySQL 默认源显示 `MySQL`，驱动记录不存在或未就绪显示为无效。
 
-> **驱动权限**：查看驱动需要 `data:jdbc-driver:read`，安装、确认驱动类和删除需要 `data:jdbc-driver:manage`；`datasource-admin` 预设已包含这两项权限。数据源维护角色也需要驱动只读权限，以便在编辑数据源时选择驱动。
+> **驱动权限**：查看驱动需要 `data:jdbc-driver:read`，从 Maven 安装、确认驱动类和删除需要 `data:jdbc-driver:manage`，上传驱动包需要独立的 `data:jdbc-driver:upload`；`datasource-admin` 预设包含 `read/manage`，上传权限需要显式授予。数据源维护角色也需要驱动只读权限，以便在编辑数据源时选择驱动。
 
 [升级已有部署](getting-started.md#升级已有部署)时，迁移脚本会创建驱动相关表并增加 `datasource.driver_id`、`datasource.schema_name` 列。已有 MySQL 和 CSV 数据源可继续使用内置驱动。其他未绑定驱动的数据源会显示 `driverValid=false`，需安装并绑定对应驱动后重新测试连接。
 

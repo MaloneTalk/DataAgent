@@ -20,6 +20,7 @@ package io.github.malonetalk.service.datasource.impl;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -38,9 +39,13 @@ import io.github.malonetalk.model.dto.JdbcDriverClassDto;
 import io.github.malonetalk.model.dto.JdbcDriverDto;
 import io.github.malonetalk.model.po.JdbcDriverPo;
 import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockMultipartFile;
 
 class JdbcDriverServiceImplTest {
 
@@ -195,5 +200,41 @@ class JdbcDriverServiceImplTest {
 
         assertEquals(ErrorCode.JDBC_DRIVER_IN_USE, ex.getErrorCode());
         verifyNoInteractions(classLoaderManager, store, artifactMapper, driverMapper);
+    }
+
+    @Test
+    void uploadCreatesInstallingRecordAndSavesSourceFile(@TempDir Path tempDir) throws Exception {
+        when(driverMapper.insert(any(JdbcDriverPo.class)))
+                .thenAnswer(
+                        invocation -> {
+                            JdbcDriverPo po = invocation.getArgument(0);
+                            po.setId(31);
+                            return 1;
+                        });
+        Path target = tempDir.resolve("source.jar");
+        when(store.uploadFilePath(31, "jar")).thenReturn(target);
+        JdbcDriverPo installing = new JdbcDriverPo();
+        installing.setId(31);
+        installing.setSourceType("UPLOAD");
+        installing.setOriginalFileName("custom-driver.jar");
+        installing.setStatus("INSTALLING");
+        when(queries.requireById(31)).thenReturn(new JdbcDriverBo(installing, List.of(), "custom"));
+        MockMultipartFile file =
+                new MockMultipartFile(
+                        "file",
+                        "custom-driver.jar",
+                        "application/java-archive",
+                        new byte[] {1, 2, 3});
+
+        JdbcDriverBo result = service.upload(file, "Custom", "desc");
+
+        assertEquals(31, result.driver().getId());
+        assertTrue(Files.isRegularFile(target));
+        var inserted = ArgumentCaptor.forClass(JdbcDriverPo.class);
+        verify(driverMapper).insert(inserted.capture());
+        assertEquals("UPLOAD", inserted.getValue().getSourceType());
+        assertEquals("custom-driver.jar", inserted.getValue().getOriginalFileName());
+        assertEquals("INSTALLING", inserted.getValue().getStatus());
+        verify(dispatcher).submitUploaded(31);
     }
 }

@@ -32,6 +32,8 @@ public class JdbcDriverPo extends BasePo {
     private Integer id;
 
     private String name;
+    private String sourceType;
+    private String originalFileName;
     private String groupId;
     private String artifactId;
     private String version;

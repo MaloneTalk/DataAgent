@@ -18,6 +18,7 @@
 package io.github.malonetalk.service.datasource.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import io.github.malonetalk.enums.JdbcDriverSourceType;
 import io.github.malonetalk.enums.JdbcDriverStatus;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
@@ -150,6 +151,7 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
         JdbcDriverPo driver = new JdbcDriverPo();
         driver.setId(BuiltinJdbcDriver.ID);
         driver.setName(BuiltinJdbcDriver.NAME);
+        driver.setSourceType(JdbcDriverSourceType.MAVEN.name());
         driver.setGroupId(BuiltinJdbcDriver.GROUP_ID);
         driver.setArtifactId(BuiltinJdbcDriver.ARTIFACT_ID);
         driver.setVersion(BuiltinJdbcDriver.version());

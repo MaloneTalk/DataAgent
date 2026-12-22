@@ -100,6 +100,14 @@ const messages = {
     invalid: '无效',
     builtinName: '{name}（内置）',
     add: '安装 JDBC 驱动',
+    upload: '上传驱动包',
+    modes: {
+      maven: 'Maven 仓库',
+      upload: '上传驱动包',
+    },
+    uploadTipTitle: '上传自包含的 JDBC 驱动包',
+    uploadTipDescription:
+      '支持 .jar 或 .zip（zip 内可包含驱动 jar 及其依赖 jar）。复杂认证逻辑由驱动内部处理，可通过连接 URL 参数或环境变量配置。上传 jar 会在后端 JVM 内执行，请仅由管理员操作。',
     backToDatasource: '返回数据源',
     confirm: '确认驱动类',
     repositoryTip: '驱动将从配置的 Maven 仓库（默认 Maven Central）解析并下载运行时依赖。',
@@ -110,11 +118,14 @@ const messages = {
     installSuccess: 'JDBC 驱动安装成功',
     installFailed: 'JDBC 驱动安装失败',
     alreadyInstalled: '该 JDBC 驱动已安装，请勿重复安装。',
+    confirmPermissionRequired:
+      '确认候选驱动类需要 JDBC 驱动管理权限，请联系管理员或授予 manage 权限。',
     installingTip: '正在解析并下载 JDBC 驱动依赖',
     installingDescription: '安装完成前请保持页面打开，后端正在后台解析并下载驱动。',
     noCandidates: '未检测到可用的 java.sql.Driver 驱动类',
     deleteConfirm: '确定要删除 JDBC 驱动 {name} 吗？',
     fields: {
+      file: '驱动文件',
       preset: '常用驱动',
       name: '驱动名称',
       coordinates: 'Maven 坐标',
@@ -122,6 +133,7 @@ const messages = {
     placeholders: {
       preset: '选择驱动预设（可选）',
       name: '留空默认使用 artifactId',
+      uploadName: '留空默认使用文件名',
       groupId: 'groupId，如 org.postgresql',
       artifactId: 'artifactId，如 postgresql',
       version: 'version，如 42.7.10',
@@ -130,14 +142,21 @@ const messages = {
       groupIdRequired: '请输入 groupId',
       artifactIdRequired: '请输入 artifactId',
       versionRequired: '请输入 version',
+      fileTypeRequired: '仅支持 .jar 或 .zip 文件',
     },
     columns: {
       name: '驱动名称',
-      coordinates: 'Maven 坐标',
+      source: '来源',
+      coordinates: 'Maven 坐标 / 文件',
       driverClass: '驱动类',
       description: '描述',
       status: '状态',
       artifacts: '依赖数',
+    },
+    source: {
+      BUILTIN: '内置',
+      MAVEN: 'Maven',
+      UPLOAD: '上传',
     },
     status: {
       INSTALLING: '安装中',
