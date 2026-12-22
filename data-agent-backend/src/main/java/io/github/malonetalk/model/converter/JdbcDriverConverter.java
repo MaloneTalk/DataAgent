@@ -59,6 +59,11 @@ public interface JdbcDriverConverter {
                 d.getErrorCode(),
                 d.getErrorMessage(),
                 d.getDescription(),
+                bo.artifacts().stream()
+                        .mapToLong(
+                                artifact -> artifact.fileSize() == null ? 0L : artifact.fileSize())
+                        .sum(),
+                bo.usageCount(),
                 bo.artifacts().stream().map(this::toArtifactVo).toList(),
                 d.getCreatorId(),
                 d.getCreateTime(),

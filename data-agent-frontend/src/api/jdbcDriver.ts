@@ -46,6 +46,8 @@ export interface JdbcDriver {
   errorCode?: string | null;
   errorMessage?: string | null;
   description?: string | null;
+  sizeBytes: number;
+  usageCount: number;
   artifacts: JdbcDriverArtifact[];
   creatorId?: number;
   createTime?: string;

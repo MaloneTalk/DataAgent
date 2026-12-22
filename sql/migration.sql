@@ -1657,3 +1657,17 @@ SET @migration_sql = IF(
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
+
+-- datasource.driver_id 用于驱动使用计数和删除前引用校验，避免扫描整张数据源表。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datasource'
+          AND INDEX_NAME = 'idx_datasource_driver'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `datasource` ADD KEY `idx_datasource_driver` (`driver_id`)'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;

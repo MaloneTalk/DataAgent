@@ -30,9 +30,11 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.infrastructure.datasource.DataSourceType;
+import io.github.malonetalk.mapper.DatasourceMapper;
 import io.github.malonetalk.mapper.JdbcDriverArtifactMapper;
 import io.github.malonetalk.mapper.JdbcDriverMapper;
 import io.github.malonetalk.model.converter.JdbcDriverConverter;
+import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.JdbcDriverArtifactPo;
 import io.github.malonetalk.model.po.JdbcDriverPo;
 import java.util.List;
@@ -45,9 +47,13 @@ class JdbcDriverQueryServiceImplTest {
 
     private final JdbcDriverMapper driverMapper = mock(JdbcDriverMapper.class);
     private final JdbcDriverArtifactMapper artifactMapper = mock(JdbcDriverArtifactMapper.class);
+    private final DatasourceMapper datasourceMapper = mock(DatasourceMapper.class);
     private final JdbcDriverQueryServiceImpl service =
             new JdbcDriverQueryServiceImpl(
-                    driverMapper, artifactMapper, Mappers.getMapper(JdbcDriverConverter.class));
+                    driverMapper,
+                    artifactMapper,
+                    datasourceMapper,
+                    Mappers.getMapper(JdbcDriverConverter.class));
 
     @BeforeEach
     void setUpTableInfo() {
@@ -55,11 +61,13 @@ class JdbcDriverQueryServiceImplTest {
         MapperBuilderAssistant assistant = new MapperBuilderAssistant(configuration, "");
         TableInfoHelper.initTableInfo(assistant, JdbcDriverPo.class);
         TableInfoHelper.initTableInfo(assistant, JdbcDriverArtifactPo.class);
+        TableInfoHelper.initTableInfo(assistant, DatasourcePo.class);
     }
 
     @Test
     void emptyDriverListFallsBackToBuiltinMysql() {
         when(driverMapper.selectList(any())).thenReturn(List.of());
+        when(datasourceMapper.selectList(any())).thenReturn(List.of());
 
         var drivers = service.findAll();
 
@@ -83,6 +91,7 @@ class JdbcDriverQueryServiceImplTest {
         postgres.setStatus("READY");
         when(driverMapper.selectList(any())).thenReturn(List.of(postgres));
         when(artifactMapper.selectList(any())).thenReturn(List.of());
+        when(datasourceMapper.selectList(any())).thenReturn(List.of());
 
         var drivers = service.findAll();
 
@@ -96,6 +105,7 @@ class JdbcDriverQueryServiceImplTest {
     @Test
     void builtinMysqlCoordinatesResolveToBuiltinDriver() {
         when(driverMapper.selectList(any())).thenReturn(List.of());
+        when(datasourceMapper.selectCount(any())).thenReturn(0L);
         JdbcDriverPo builtin = service.requireById(0).driver();
 
         var drivers =

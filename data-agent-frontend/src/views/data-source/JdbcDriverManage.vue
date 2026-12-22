@@ -119,6 +119,21 @@
     driver.errorMessage ??
     t('datasource.driver.installFailed');
 
+  const formatSize = (bytes?: number) => {
+    if (!bytes || bytes <= 0) return '0 B';
+    const units = ['KiB', 'MiB', 'GiB', 'TiB'];
+    let value = bytes;
+    let unit = '';
+    for (const current of units) {
+      if (value < 1024) break;
+      value /= 1024;
+      unit = current;
+    }
+    if (!unit) return `${bytes} B`;
+    const digits = value >= 10 ? 1 : 2;
+    return `${Number(value.toFixed(digits))} ${unit}`;
+  };
+
   onMounted(fetchList);
   onBeforeUnmount(clearPoll);
 </script>
@@ -195,9 +210,14 @@
         min-width="180"
         show-overflow-tooltip
       />
-      <el-table-column :label="t('datasource.driver.columns.artifacts')" width="100">
+      <el-table-column :label="t('datasource.driver.columns.size')" width="120">
         <template #default="{ row }">
-          {{ row.artifacts.length }}
+          {{ formatSize(row.sizeBytes) }}
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('datasource.driver.columns.usageCount')" width="130">
+        <template #default="{ row }">
+          {{ row.usageCount ?? 0 }}
         </template>
       </el-table-column>
       <el-table-column :label="t('common.actions')" width="240" fixed="right">

@@ -150,7 +150,8 @@ const messages = {
       driverClass: '驱动类',
       description: '描述',
       status: '状态',
-      artifacts: '依赖数',
+      size: '占用空间',
+      usageCount: '使用数据源数',
     },
     source: {
       BUILTIN: '内置',

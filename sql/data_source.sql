@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS `datasource` (
     `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否已删除',
     `create_time` DATETIME DEFAULT NULL COMMENT '创建时间',
     `update_time` DATETIME DEFAULT NULL COMMENT '更新时间',
-    PRIMARY KEY (`id`)
+    PRIMARY KEY (`id`),
+    KEY `idx_datasource_driver` (`driver_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数据源表';
 
 CREATE TABLE IF NOT EXISTS `jdbc_driver` (

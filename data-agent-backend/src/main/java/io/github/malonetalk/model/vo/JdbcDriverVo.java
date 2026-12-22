@@ -36,6 +36,8 @@ public record JdbcDriverVo(
         String errorCode,
         String errorMessage,
         String description,
+        long sizeBytes,
+        long usageCount,
         List<JdbcDriverArtifactVo> artifacts,
         Long creatorId,
         LocalDateTime createTime,

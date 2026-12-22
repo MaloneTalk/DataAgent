@@ -155,7 +155,8 @@ const messages = {
       driverClass: 'Driver Class',
       description: 'Description',
       status: 'Status',
-      artifacts: 'Artifacts',
+      size: 'Disk Usage',
+      usageCount: 'Datasources Using',
     },
     source: {
       BUILTIN: 'Built-in',

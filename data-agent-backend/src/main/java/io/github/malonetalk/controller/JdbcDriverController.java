@@ -54,7 +54,7 @@ public class JdbcDriverController {
 
     @CliOperation(
             name = "datasource.driver.list",
-            description = "列出已安装的 JDBC 驱动（始终包含内置 MySQL 驱动）及依赖数量。",
+            description = "列出已安装的 JDBC 驱动（始终包含内置 MySQL 驱动）及磁盘占用、数据源使用数量。",
             readOnly = true)
     @GetMapping
     @RequirePermission(PermissionEnum.JDBC_DRIVER_READ)

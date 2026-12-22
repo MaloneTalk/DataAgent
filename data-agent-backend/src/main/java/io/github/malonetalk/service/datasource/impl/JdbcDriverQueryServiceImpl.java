@@ -24,15 +24,19 @@ import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.infrastructure.datasource.BuiltinJdbcDriver;
 import io.github.malonetalk.infrastructure.datasource.DataSourceType;
+import io.github.malonetalk.mapper.DatasourceMapper;
 import io.github.malonetalk.mapper.JdbcDriverArtifactMapper;
 import io.github.malonetalk.mapper.JdbcDriverMapper;
 import io.github.malonetalk.model.bo.JdbcDriverBo;
 import io.github.malonetalk.model.converter.JdbcDriverConverter;
+import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.JdbcDriverArtifactPo;
 import io.github.malonetalk.model.po.JdbcDriverPo;
 import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -43,6 +47,7 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
 
     private final JdbcDriverMapper driverMapper;
     private final JdbcDriverArtifactMapper artifactMapper;
+    private final DatasourceMapper datasourceMapper;
     private final JdbcDriverConverter converter;
 
     @Override
@@ -51,9 +56,10 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
                 driverMapper.selectList(
                         Wrappers.<JdbcDriverPo>lambdaQuery()
                                 .orderByDesc(JdbcDriverPo::getCreateTime));
-        List<JdbcDriverBo> result = new java.util.ArrayList<>();
-        result.add(builtinDriver());
+        List<JdbcDriverBo> result = new ArrayList<>();
+        result.add(builtinDriver(0L));
         if (drivers.isEmpty()) {
+            result.set(0, builtinDriver(usageCount(BuiltinJdbcDriver.ID)));
             return List.copyOf(result);
         }
         List<Integer> ids = drivers.stream().map(JdbcDriverPo::getId).toList();
@@ -61,6 +67,8 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
                 artifactMapper.selectList(
                         Wrappers.<JdbcDriverArtifactPo>lambdaQuery()
                                 .in(JdbcDriverArtifactPo::getDriverId, ids));
+        Map<Integer, Long> usageCounts = usageCounts();
+        result.set(0, builtinDriver(usageCounts.getOrDefault(BuiltinJdbcDriver.ID, 0L)));
         drivers.stream()
                 .map(
                         driver ->
@@ -70,7 +78,8 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
                                                 .filter(a -> driver.getId().equals(a.getDriverId()))
                                                 .map(converter::toArtifactBo)
                                                 .toList(),
-                                        templateCode(driver)))
+                                        templateCode(driver),
+                                        usageCounts.getOrDefault(driver.getId(), 0L)))
                 .forEach(result::add);
         return List.copyOf(result);
     }
@@ -78,7 +87,7 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
     @Override
     public JdbcDriverBo requireById(Integer id) {
         if (BuiltinJdbcDriver.isBuiltinId(id)) {
-            return builtinDriver();
+            return builtinDriver(usageCount(BuiltinJdbcDriver.ID));
         }
         JdbcDriverPo driver = driverMapper.selectById(id);
         if (driver == null) {
@@ -94,7 +103,8 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
         return new JdbcDriverBo(
                 driver,
                 artifacts.stream().map(converter::toArtifactBo).toList(),
-                templateCode(driver));
+                templateCode(driver),
+                usageCount(id));
     }
 
     @Override
@@ -108,7 +118,7 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
     public List<JdbcDriverPo> findByCoordinates(String groupId, String artifactId, String version) {
         List<JdbcDriverPo> result = new ArrayList<>();
         if (BuiltinJdbcDriver.matchesCoordinates(groupId, artifactId, version)) {
-            result.add(builtinDriver().driver());
+            result.add(builtinDriver(0L).driver());
         }
         result.addAll(
                 driverMapper.selectList(
@@ -147,7 +157,7 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
     }
 
     /** 始终返回内置驱动，保证默认驱动不会被已安装的其他驱动挤掉。 */
-    private JdbcDriverBo builtinDriver() {
+    private JdbcDriverBo builtinDriver(long usageCount) {
         JdbcDriverPo driver = new JdbcDriverPo();
         driver.setId(BuiltinJdbcDriver.ID);
         driver.setName(BuiltinJdbcDriver.NAME);
@@ -159,7 +169,28 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
         driver.setCandidateDriverClasses(BuiltinJdbcDriver.DRIVER_CLASS_NAME);
         driver.setStatus(JdbcDriverStatus.READY.name());
         driver.setDescription(BuiltinJdbcDriver.DESCRIPTION);
-        return new JdbcDriverBo(driver, List.of(), templateCode(driver));
+        return new JdbcDriverBo(driver, List.of(), templateCode(driver), usageCount);
+    }
+
+    private Map<Integer, Long> usageCounts() {
+        Map<Integer, Long> counts = new HashMap<>();
+        List<DatasourcePo> datasources =
+                datasourceMapper.selectList(
+                        Wrappers.<DatasourcePo>lambdaQuery().select(DatasourcePo::getDriverId));
+        for (DatasourcePo datasource : datasources) {
+            if (datasource.getDriverId() != null) {
+                counts.merge(datasource.getDriverId(), 1L, Long::sum);
+            }
+        }
+        return counts;
+    }
+
+    private long usageCount(Integer driverId) {
+        Long count =
+                datasourceMapper.selectCount(
+                        Wrappers.<DatasourcePo>lambdaQuery()
+                                .eq(DatasourcePo::getDriverId, driverId));
+        return count == null ? 0L : count;
     }
 
     private String templateCode(JdbcDriverPo driver) {
