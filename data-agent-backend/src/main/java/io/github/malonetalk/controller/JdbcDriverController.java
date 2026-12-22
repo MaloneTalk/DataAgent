@@ -31,6 +31,7 @@ import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import io.github.malonetalk.service.datasource.JdbcDriverService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,7 +39,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequiredArgsConstructor
@@ -51,7 +54,7 @@ public class JdbcDriverController {
 
     @CliOperation(
             name = "datasource.driver.list",
-            description = "列出已安装的 JDBC 驱动（始终包含内置 MySQL 驱动）及依赖数量。",
+            description = "列出配置的内置 JDBC 驱动和已安装的 JDBC 驱动，以及磁盘占用、数据源使用数量。",
             readOnly = true)
     @GetMapping
     @RequirePermission(PermissionEnum.JDBC_DRIVER_READ)
@@ -86,6 +89,15 @@ public class JdbcDriverController {
         return converter.toVo(driverService.install(request));
     }
 
+    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @RequirePermission(PermissionEnum.JDBC_DRIVER_UPLOAD)
+    public JdbcDriverVo upload(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false) String description) {
+        return converter.toVo(driverService.upload(file, name, description));
+    }
+
     @CliOperation(
             name = "datasource.driver.confirmClass",
             description = "为包含多个候选驱动类的 JDBC 驱动选择并验证 java.sql.Driver 实现类；写入前需用户确认。",
@@ -105,7 +117,7 @@ public class JdbcDriverController {
     @CliOperation(
             name = "datasource.driver.delete",
             description = "删除未被数据源引用的 JDBC 驱动并清理驱动文件及类加载器；写入前需用户确认。",
-            constraints = {"仍被数据源引用的驱动不能删除", "内置 MySQL 驱动为虚拟记录，不能通过该接口删除"},
+            constraints = {"仍被数据源引用的驱动不能删除", "内置驱动为配置的虚拟记录，不能通过该接口删除"},
             readOnly = false)
     @DeleteMapping("/{id}")
     @RequirePermission(PermissionEnum.JDBC_DRIVER_MANAGE)

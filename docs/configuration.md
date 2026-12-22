@@ -11,7 +11,7 @@
 | `spring.datasource.url` | `jdbc:mysql://localhost:3306/data_agent?...` | 支持 `${DB_URL:...}` 环境变量覆盖 |
 | `spring.datasource.username` | `root` | 支持 `${DB_USERNAME:...}` |
 | `spring.datasource.password` | `root` | 支持 `${DB_PASSWORD:...}` |
-| `spring.datasource.driver-class-name` | `com.mysql.cj.jdbc.Driver` | 元数据库 JDBC 驱动类，需与 `BuiltinJdbcDriver` 保持一致 |
+| `spring.datasource.driver-class-name` | `com.mysql.cj.jdbc.Driver` | 元数据库 JDBC 驱动类，需与默认内置 MySQL 驱动配置保持一致 |
 
 建库使用 `sql/data_source.sql`，数据库更新使用 `sql/migration.sql`，操作步骤集中在[准备元数据库](getting-started.md#2-准备元数据库)。CSV 物理库和账号需另行配置，见 [CSV 导入](csv-import.md)；表、视图与指标配置见[语义层](semantic-layer.md)。
 
@@ -60,27 +60,41 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 
 「数据源管理」中配置的是 **Agent 连接并执行 SQL 数据分析的目标数据库**（你的业务库），与后端自身使用的元数据库（MySQL `data_agent`，见上文第 1 节）是两回事：元数据库由环境变量 `DB_URL` 指定，目标数据源在页面或 API 中配置。
 
-后端默认只内置 MySQL 驱动（用于元数据库与 CSV 导入）。其他 JDBC 驱动通过「资源管理 → JDBC 驱动管理」按 Maven 坐标安装，后端使用 Maven Resolver 从配置的仓库解析并下载完整运行时依赖，保存到外部目录。
+后端默认通过 `jdbc-drivers.builtins` 配置内置 MySQL 驱动（用于元数据库与 CSV 导入），可以在该列表中配置多个内置驱动；内置驱动列表只读取应用配置，不扫描 classpath 自动发现。其他 JDBC 驱动通过「资源管理 → JDBC 驱动管理」按 Maven 坐标安装，后端使用 Maven Resolver 从配置的仓库解析并下载完整运行时依赖，保存到外部目录。
 
 | 配置 | 说明 |
 | --- | --- |
 | `jdbc-drivers.directory` / `JDBC_DRIVERS_DIRECTORY` | 驱动 jar 存储目录，默认 `.local/jdbc-drivers`；Docker 部署需挂载持久化卷 |
+| `jdbc-drivers.builtins[].id` | 内置驱动固定 ID，必须为负数，避免与数据库自增驱动 ID 冲突；默认 MySQL 为 `-1` |
+| `jdbc-drivers.builtins[].name` | 内置驱动显示名称 |
+| `jdbc-drivers.builtins[].driver-class-name` | 内置 JDBC 驱动类 |
+| `jdbc-drivers.builtins[].group-id` / `artifact-id` / `version` | 内置驱动 Maven 坐标，用于列表展示和安装冲突识别 |
+| `jdbc-drivers.builtins[].description` | 内置驱动描述 |
 | `jdbc-drivers.repositories[].id` | 仓库标识，省略时按顺序生成 |
 | `jdbc-drivers.repositories[].url` | Maven 仓库地址，默认 `https://repo.maven.apache.org/maven2`，可追加内网 Nexus、Artifactory 或 `file://` 仓库 |
 | `jdbc-drivers.repositories[].username/password` | 私有仓库认证信息，建议通过环境变量注入 |
+| `jdbc-drivers.upload.max-zip-entries` / `JDBC_DRIVER_UPLOAD_MAX_ZIP_ENTRIES` | 上传 zip 允许的最大条目数，默认 500 |
+| `jdbc-drivers.upload.max-jars` / `JDBC_DRIVER_UPLOAD_MAX_JARS` | 上传 zip 允许的最大 jar 数量，默认 200 |
+| `jdbc-drivers.upload.max-uncompressed-bytes` / `JDBC_DRIVER_UPLOAD_MAX_UNCOMPRESSED_BYTES` | 上传 zip 解压后最大总字节数，默认 512 MiB |
+
+默认 `application.properties` 只配置 MySQL 内置驱动。如需增加内置 PostgreSQL 等其他驱动，先在 `pom.xml` 引入对应 JDBC 驱动依赖，再在 `jdbc-drivers.builtins` 中按索引追加配置（例如 `jdbc-drivers.builtins[1].id=-2`）。每个内置驱动的 ID 必须唯一且为负数，驱动类、名称和 Maven 坐标由配置提供，不扫描 classpath 自动发现。`.properties` 文件按 ISO-8859-1 读取，配置值包含中文等非 ASCII 字符时需写成 `\uXXXX` 转义形式。
 
 驱动管理行为：
 
-- 内置 MySQL 驱动始终显示在列表首位（`id=0`），供元数据库、CSV 导入和 MySQL 数据源使用，不能被删除；按内置 MySQL 的实际坐标和版本再次安装会复用该内置驱动并提示已安装，安装其他 MySQL 版本或与其他内置驱动不同的版本仍作为独立版本处理；其他驱动安装在外部目录，Docker Compose 已挂载 `data-agent-jdbc-drivers` 卷到 `/app/jdbc-drivers`；
+- `jdbc-drivers.builtins` 配置的内置驱动按配置顺序显示在列表前部，ID 必须为负数（默认 MySQL 为 `-1`），不能被删除；按内置驱动的实际坐标和版本再次安装会复用该内置驱动并提示已安装，安装其他版本仍作为独立版本处理；其他驱动安装在外部目录，Docker Compose 已挂载 `data-agent-jdbc-drivers` 卷到 `/app/jdbc-drivers`；
 - 前端安装弹窗提供 MySQL、PostgreSQL、Oracle、ClickHouse、SQL Server、达梦、OceanBase、SQLite 的常用坐标预设，也可以直接填写 `groupId`、`artifactId`、`version`；仅支持精确版本，不支持版本范围、`LATEST` 或 SNAPSHOT；
 - 安装时可填写自定义驱动名称，留空默认使用 `artifactId`；描述字段会保存并在驱动列表展示；
 - 安装是异步任务：`POST /api/jdbc-driver` 立即返回 `INSTALLING` 记录，后端线程池通过 Maven Resolver 解析完整运行时依赖（排除 test/provided/optional），记录依赖清单和 SHA-256，并扫描 `java.sql.Driver` 实现类；单个候选自动就绪，多个候选时变为 `PENDING_CONFIRM` 等待管理员确认，未找到驱动类或安装失败时变为 `FAILED`、记录 `errorCode`/`errorMessage` 并清理文件；
 - 前端安装弹窗和驱动列表会自动轮询安装中状态；常见失败原因区分坐标格式错误、仓库中不存在该制品、仓库网络/服务失败、非 JDBC 驱动包等错误码；
 - 同一 Maven 坐标包含多个 `java.sql.Driver` 实现时可共存多条驱动记录：先安装一个驱动类后，再次提交同一坐标并指定 `driverClassName` 会复用已下载依赖、复制到独立驱动目录并创建新驱动记录；删除单个驱动不影响其他驱动类；
 - 驱动 jar 使用独立 `URLClassLoader` 隔离加载：JDBC API、JDK 和日志类父优先，驱动自身依赖子优先；删除未被数据源引用的驱动时会关闭连接池/类加载器并注销 `DriverManager` 中的驱动；
-- 删除仍被数据源引用的驱动会返回冲突错误；升级驱动通过安装新版本并在数据源中切换实现。
+- 删除仍被数据源引用的驱动会返回冲突错误；升级驱动通过安装新版本并在数据源中切换实现；
+- 支持管理员上传自包含的 `.jar` 或 `.zip` 驱动包（zip 内包含驱动 jar 及其依赖 jar）：用于封装 Kerberos、Azure AD、OCI 等复杂认证逻辑的自定义 JDBC 驱动。上传包不解析 Maven 传递依赖，认证配置由驱动内部通过连接 URL 参数或环境变量读取；上传文件会保存在外部驱动目录，记录来源 `UPLOAD`、原始文件名和 SHA-256。上传 jar 会在后端 JVM 内执行，需限制为管理员并记录操作日志。
+- 上传接口为 `POST /api/jdbc-driver/upload`（multipart：`file`、可选 `name`/`description`），需要独立的 `data:jdbc-driver:upload` 权限；Maven 安装、确认驱动类、删除仍需要 `data:jdbc-driver:manage`。
 
-对应接口：`GET /api/jdbc-driver`（列表，始终包含内置 MySQL）、`GET /api/jdbc-driver/{id}`、`POST /api/jdbc-driver`（安装）、`PUT /api/jdbc-driver/{id}/driver-class`（确认候选驱动类）、`DELETE /api/jdbc-driver/{id}`（删除）。CLI 维护操作为 `datasource.driver.list/get/install/confirmClass/delete`。
+通常应优先使用 Maven 坐标安装官方标准驱动。只有在驱动需要封装 Kerberos、Azure AD、OCI 等特殊认证，或需要企业内部连接逻辑时，才建议自行按 JDBC 标准实现 `java.sql.Driver` 并打包为自包含 jar/zip 上传。这样驱动维护与后端版本解耦，后续合并后端代码更新时不需要再次修改源码或重新构建镜像；认证参数通过 JDBC URL 参数、环境变量或 JVM 系统属性传入。
+
+对应接口：`GET /api/jdbc-driver`（列表，始终包含已配置的内置驱动）、`GET /api/jdbc-driver/{id}`、`POST /api/jdbc-driver`（安装）、`PUT /api/jdbc-driver/{id}/driver-class`（确认候选驱动类）、`DELETE /api/jdbc-driver/{id}`（删除）。CLI 维护操作为 `datasource.driver.list/get/install/confirmClass/delete`。
 
 数据源配置只需选择已安装的 JDBC 驱动，后端根据驱动类名自动识别连接模板，请求中不再传 `type`；未识别的驱动按自定义模板处理：
 
@@ -88,11 +102,11 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 - `custom` 模板不会自动拼接 URL，必须手动填写完整 `connectionUrl`；
 - URL 模板只影响连接 URL、测试 URL 生成及少量方言行为，驱动类由已安装的 JDBC 驱动提供；
 - PostgreSQL 数据源可填写可选的 `schemaName`，后端会合并为连接 URL 的 `currentSchema` 参数（已有 `connectionUrl` 中的其他参数会保留，已有 `currentSchema` 会被覆盖）；留空时使用数据库账号默认 `search_path`；
-- 数据源列表返回 `driverName` / `driverValid` 用于展示绑定驱动；`driverId=0`、CSV 托管数据源和 MySQL 默认源显示 `MySQL`，驱动记录不存在或未就绪显示为无效。
+- 数据源列表返回 `driverName` / `driverValid` 用于展示绑定驱动；绑定内置驱动的数据源（默认 MySQL 为 `driverId=-1`）、CSV 托管数据源显示对应名称，驱动记录不存在或未就绪显示为无效。
 
-> **驱动权限**：查看驱动需要 `data:jdbc-driver:read`，安装、确认驱动类和删除需要 `data:jdbc-driver:manage`；`datasource-admin` 预设已包含这两项权限。数据源维护角色也需要驱动只读权限，以便在编辑数据源时选择驱动。
+> **驱动权限**：查看驱动需要 `data:jdbc-driver:read`，从 Maven 安装、确认驱动类和删除需要 `data:jdbc-driver:manage`，上传驱动包需要独立的 `data:jdbc-driver:upload`；`datasource-admin` 预设包含 `read/manage`，上传权限需要显式授予。数据源维护角色也需要驱动只读权限，以便在编辑数据源时选择驱动。
 
-[升级已有部署](getting-started.md#升级已有部署)时，迁移脚本会创建驱动相关表并增加 `datasource.driver_id`、`datasource.schema_name` 列。已有 MySQL 和 CSV 数据源可继续使用内置驱动。其他未绑定驱动的数据源会显示 `driverValid=false`，需安装并绑定对应驱动后重新测试连接。
+[升级已有部署](getting-started.md#升级已有部署)时，迁移脚本会创建驱动相关表、增加 `datasource.driver_id`、`datasource.schema_name` 列，并将旧版 `driver_id=0` 的默认内置 MySQL 引用迁移为 `-1`。已有 MySQL 和 CSV 数据源可继续使用内置驱动。其他未绑定驱动的数据源会显示 `driverValid=false`，需安装并绑定对应驱动后重新测试连接。
 
 `export_table(result_id, title)` 从本会话未截断的查询或 Python 快照生成 CSV，不重新查询数据库。导出行数上限由 `analysis-results.max-rows` 控制，默认 10000 行。CSV 作为同一 Result ID 的附件保存到文件目录，不写数据库。
 
@@ -107,10 +121,10 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 ### 数据源接口与会话范围
 
 - 新增数据源时点击「测试并保存」，连接成功后才创建；新建数据源默认停用，激活后才能分析。聊天页顶部支持多选数据源，留空时使用全部可访问的启用数据源；请求通过 `datasourceIds` 传递范围，反问续接保持当轮选择并重新校验权限。
-- 创建和更新时 `name`、`driverId` 必填，内置 MySQL 传 `driverId: 0`，`type` 由后端根据驱动自动识别；可选字段未传或为 `null` 时保留原值，可选字符串可用 `""` 清空，密码传空字符串仍保留原密码。编辑保存不自动测试连接，会将 `testStatus` 清为未测试；请保存后点击「测试连接」。更新、删除会清理该源的连接池缓存。
+- 创建和更新时 `name`、`driverId` 必填，默认内置 MySQL 传 `driverId: -1`，具体内置驱动 ID 以配置和驱动列表为准，`type` 由后端根据驱动自动识别；可选字段未传或为 `null` 时保留原值，可选字符串可用 `""` 清空，密码传空字符串仍保留原密码。编辑保存不自动测试连接，会将 `testStatus` 清为未测试；请保存后点击「测试连接」。更新、删除会清理该源的连接池缓存。
 - 删除为逻辑删除，保留语义及会话数据源范围。已选择的数据源被删除或撤权后，后续工具调用会拒绝；可在下一条消息中调整数据源选择。
 - 数据源创建、更新、删除与启停接口返回 `data: { "value": true }`；列表与摘要选项的 `data` 仍是数组，字段查询仍是表名到列名数组的映射。读取接口不返回密码。
-- `GET /api/jdbc-driver` 返回已安装驱动列表（始终包含内置 MySQL）；`GET /api/datasource` 的返回项包含 `driverName` / `driverValid` 展示字段。
+- `GET /api/jdbc-driver` 返回已配置内置驱动和已安装驱动列表；`GET /api/datasource` 的返回项包含 `driverName` / `driverValid` 展示字段。
 - `GET /api/datasource/options` 供聊天、表语义、逻辑外键与指标页面共享，按表授权过滤，只含 `id`、`name`、`type`、`status`。
 - `GET /api/datasource/{id}/objects` 返回已同步对象的 `tableName` 与 `objectType`，`/{id}/columns` 返回列信息，均用于角色数据范围配置，要求 `sys:role:grant`。
 

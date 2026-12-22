@@ -17,6 +17,8 @@
  */
 package io.github.malonetalk.properties;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,6 +40,21 @@ public class JdbcDriverProperties {
                             new Repository(
                                     "central", "https://repo.maven.apache.org/maven2", "", "")));
 
+    @Valid private Upload upload = new Upload();
+
+    @Valid private List<BuiltinDriver> builtins = new ArrayList<>();
+
+    @Data
+    public static class BuiltinDriver {
+        private Integer id;
+        private String name;
+        private String driverClassName;
+        private String groupId;
+        private String artifactId;
+        private String version;
+        private String description;
+    }
+
     @Data
     public static class Repository {
         private String id;
@@ -53,5 +70,17 @@ public class JdbcDriverProperties {
             this.username = username;
             this.password = password;
         }
+    }
+
+    @Data
+    public static class Upload {
+        @Min(1)
+        private int maxZipEntries = 500;
+
+        @Min(1)
+        private int maxJars = 200;
+
+        @Min(1)
+        private long maxUncompressedBytes = 512L * 1024 * 1024;
     }
 }

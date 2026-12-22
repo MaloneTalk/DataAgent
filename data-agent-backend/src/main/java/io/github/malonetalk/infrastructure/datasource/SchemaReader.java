@@ -48,6 +48,11 @@ public class SchemaReader {
     private final JdbcColumnMetadataConverter columnMetadataConverter;
 
     public List<PhysicalTableInfo> getTables(DatasourcePo datasource) {
+        return dynamicDataSourceManager.withDriverClassLoader(
+                datasource, () -> getTablesInternal(datasource));
+    }
+
+    private List<PhysicalTableInfo> getTablesInternal(DatasourcePo datasource) {
         javax.sql.DataSource ds = dynamicDataSourceManager.getOrCreateDataSource(datasource);
 
         try (Connection conn = ds.getConnection()) {
@@ -64,6 +69,12 @@ public class SchemaReader {
 
     private List<PhysicalColumnInfo> readTableSchema(
             DatasourcePo datasource, String tableName, boolean view) {
+        return dynamicDataSourceManager.withDriverClassLoader(
+                datasource, () -> readTableSchemaInternal(datasource, tableName, view));
+    }
+
+    private List<PhysicalColumnInfo> readTableSchemaInternal(
+            DatasourcePo datasource, String tableName, boolean view) {
         javax.sql.DataSource ds = dynamicDataSourceManager.getOrCreateDataSource(datasource);
 
         try (Connection conn = ds.getConnection()) {
@@ -77,6 +88,15 @@ public class SchemaReader {
     }
 
     public Map<String, Set<String>> getTableColumnNames(
+            DatasourcePo datasource, Collection<String> tableNames) {
+        if (tableNames == null || tableNames.isEmpty()) {
+            return Map.of();
+        }
+        return dynamicDataSourceManager.withDriverClassLoader(
+                datasource, () -> getTableColumnNamesInternal(datasource, tableNames));
+    }
+
+    private Map<String, Set<String>> getTableColumnNamesInternal(
             DatasourcePo datasource, Collection<String> tableNames) {
         if (tableNames == null || tableNames.isEmpty()) {
             return Map.of();

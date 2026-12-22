@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.properties.JdbcDriverProperties;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.instrumentation.jdbc.datasource.JdbcTelemetry;
 import java.net.ServerSocket;
@@ -36,7 +37,23 @@ import org.junit.jupiter.api.Timeout;
 class DynamicDataSourceManagerTest {
 
     private final DynamicDataSourceManager manager =
-            new DynamicDataSourceManager(JdbcTelemetry.create(OpenTelemetry.noop()), null);
+            new DynamicDataSourceManager(
+                    JdbcTelemetry.create(OpenTelemetry.noop()),
+                    null,
+                    new BuiltinJdbcDriverRegistry(mysqlProperties()));
+
+    private static JdbcDriverProperties mysqlProperties() {
+        JdbcDriverProperties properties = new JdbcDriverProperties();
+        JdbcDriverProperties.BuiltinDriver mysql = new JdbcDriverProperties.BuiltinDriver();
+        mysql.setId(-1);
+        mysql.setName("MySQL");
+        mysql.setDriverClassName("com.mysql.cj.jdbc.Driver");
+        mysql.setGroupId("com.mysql");
+        mysql.setArtifactId("mysql-connector-j");
+        mysql.setVersion("9.6.0");
+        properties.setBuiltins(java.util.List.of(mysql));
+        return properties;
+    }
 
     @Test
     void missingDriverYieldsActionableBusinessException() {

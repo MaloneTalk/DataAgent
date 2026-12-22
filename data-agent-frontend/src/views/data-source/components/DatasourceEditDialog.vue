@@ -67,10 +67,15 @@
       (templateCode.value === 'custom' || templateCode.value === 'sqlite'),
   );
   const showSchema = computed(() => templateCode.value === 'postgresql');
-  const driverLabel = (driver: JdbcDriver) =>
-    driver.id === 0
-      ? t('datasource.driver.builtinName', { name: driver.name })
-      : `${driver.name} (${driver.version})`;
+  const driverLabel = (driver: JdbcDriver) => {
+    if (driver.id < 0) {
+      return t('datasource.driver.builtinName', { name: driver.name });
+    }
+    if (driver.sourceType === 'UPLOAD' || !driver.version) {
+      return driver.name;
+    }
+    return `${driver.name} (${driver.version})`;
+  };
 
   const rules = computed<FormRules>(() => ({
     name: [{ required: true, message: t('datasource.validation.nameRequired'), trigger: 'blur' }],

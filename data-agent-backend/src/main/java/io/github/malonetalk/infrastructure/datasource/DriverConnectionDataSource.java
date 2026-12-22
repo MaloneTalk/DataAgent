@@ -32,19 +32,22 @@ final class DriverConnectionDataSource implements DataSource {
     private final Driver driver;
     private final String jdbcUrl;
     private final Properties properties;
+    private final ClassLoader driverClassLoader;
 
-    DriverConnectionDataSource(Driver driver, String jdbcUrl, Properties properties) {
+    DriverConnectionDataSource(
+            Driver driver, String jdbcUrl, Properties properties, ClassLoader driverClassLoader) {
         this.driver = driver;
         this.jdbcUrl = jdbcUrl;
         this.properties = new Properties();
         if (properties != null) {
             this.properties.putAll(properties);
         }
+        this.driverClassLoader = driverClassLoader;
     }
 
     @Override
     public Connection getConnection() throws SQLException {
-        return driver.connect(jdbcUrl, copyProperties(properties));
+        return connect(copyProperties(properties));
     }
 
     @Override
@@ -56,7 +59,22 @@ final class DriverConnectionDataSource implements DataSource {
         if (password != null) {
             props.setProperty("password", password);
         }
-        return driver.connect(jdbcUrl, props);
+        return connect(props);
+    }
+
+    private Connection connect(Properties props) throws SQLException {
+        Thread thread = Thread.currentThread();
+        ClassLoader previous = thread.getContextClassLoader();
+        if (driverClassLoader != null) {
+            thread.setContextClassLoader(driverClassLoader);
+        }
+        try {
+            return driver.connect(jdbcUrl, props);
+        } finally {
+            if (driverClassLoader != null) {
+                thread.setContextClassLoader(previous);
+            }
+        }
     }
 
     private Properties copyProperties(Properties source) {

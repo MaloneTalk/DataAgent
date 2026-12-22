@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS `datasource` (
     `id` INT(11) NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `name` VARCHAR(255) DEFAULT NULL COMMENT '数据源名称',
     `type` VARCHAR(50) DEFAULT NULL COMMENT '数据源连接模板',
-    `driver_id` INT(11) DEFAULT NULL COMMENT 'JDBC驱动ID',
+    `driver_id` INT(11) DEFAULT NULL COMMENT 'JDBC驱动ID（内置驱动使用负数ID）',
     `source_type` VARCHAR(20) NOT NULL DEFAULT 'DATABASE' COMMENT '来源：DATABASE/CSV',
     `host` VARCHAR(255) DEFAULT NULL COMMENT '主机地址',
     `port` INT(11) DEFAULT NULL COMMENT '端口号',
@@ -20,15 +20,18 @@ CREATE TABLE IF NOT EXISTS `datasource` (
     `is_deleted` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否已删除',
     `create_time` DATETIME DEFAULT NULL COMMENT '创建时间',
     `update_time` DATETIME DEFAULT NULL COMMENT '更新时间',
-    PRIMARY KEY (`id`)
+    PRIMARY KEY (`id`),
+    KEY `idx_datasource_driver` (`driver_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数据源表';
 
 CREATE TABLE IF NOT EXISTS `jdbc_driver` (
     `id` INT(11) NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `name` VARCHAR(255) DEFAULT NULL COMMENT '驱动名称',
-    `group_id` VARCHAR(255) NOT NULL COMMENT 'Maven groupId',
-    `artifact_id` VARCHAR(255) NOT NULL COMMENT 'Maven artifactId',
-    `version` VARCHAR(100) NOT NULL COMMENT 'Maven version',
+    `source_type` VARCHAR(20) NOT NULL DEFAULT 'MAVEN' COMMENT '来源：MAVEN/UPLOAD',
+    `original_file_name` VARCHAR(500) DEFAULT NULL COMMENT '上传原始文件名',
+    `group_id` VARCHAR(255) DEFAULT NULL COMMENT 'Maven groupId',
+    `artifact_id` VARCHAR(255) DEFAULT NULL COMMENT 'Maven artifactId',
+    `version` VARCHAR(100) DEFAULT NULL COMMENT 'Maven version',
     `repository_url` VARCHAR(500) DEFAULT NULL COMMENT '解析使用的仓库地址',
     `driver_class_name` VARCHAR(500) DEFAULT NULL COMMENT 'java.sql.Driver 实现类',
     `candidate_driver_classes` TEXT DEFAULT NULL COMMENT '候选驱动类列表（逗号分隔）',
@@ -49,9 +52,9 @@ CREATE TABLE IF NOT EXISTS `jdbc_driver` (
 CREATE TABLE IF NOT EXISTS `jdbc_driver_artifact` (
     `id` INT(11) NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `driver_id` INT(11) NOT NULL COMMENT 'JDBC驱动ID',
-    `group_id` VARCHAR(255) NOT NULL COMMENT 'Maven groupId',
-    `artifact_id` VARCHAR(255) NOT NULL COMMENT 'Maven artifactId',
-    `version` VARCHAR(100) NOT NULL COMMENT 'Maven version',
+    `group_id` VARCHAR(255) DEFAULT NULL COMMENT 'Maven groupId',
+    `artifact_id` VARCHAR(255) DEFAULT NULL COMMENT 'Maven artifactId',
+    `version` VARCHAR(100) DEFAULT NULL COMMENT 'Maven version',
     `classifier` VARCHAR(100) DEFAULT NULL COMMENT 'Maven classifier',
     `extension` VARCHAR(32) NOT NULL DEFAULT 'jar' COMMENT '文件扩展名',
     `file_name` VARCHAR(500) NOT NULL COMMENT '驱动目录内文件名',
