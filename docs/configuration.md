@@ -82,6 +82,8 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 - 支持管理员上传自包含的 `.jar` 或 `.zip` 驱动包（zip 内包含驱动 jar 及其依赖 jar）：用于封装 Kerberos、Azure AD、OCI 等复杂认证逻辑的自定义 JDBC 驱动。上传包不解析 Maven 传递依赖，认证配置由驱动内部通过连接 URL 参数或环境变量读取；上传文件会保存在外部驱动目录，记录来源 `UPLOAD`、原始文件名和 SHA-256。上传 jar 会在后端 JVM 内执行，需限制为管理员并记录操作日志。
 - 上传接口为 `POST /api/jdbc-driver/upload`（multipart：`file`、可选 `name`/`description`），需要独立的 `data:jdbc-driver:upload` 权限；Maven 安装、确认驱动类、删除仍需要 `data:jdbc-driver:manage`。
 
+通常应优先使用 Maven 坐标安装官方标准驱动。只有在驱动需要封装 Kerberos、Azure AD、OCI 等特殊认证，或需要企业内部连接逻辑时，才建议自行按 JDBC 标准实现 `java.sql.Driver` 并打包为自包含 jar/zip 上传。这样驱动维护与后端版本解耦，后续合并后端代码更新时不需要再次修改源码或重新构建镜像；认证参数通过 JDBC URL 参数、环境变量或 JVM 系统属性传入。
+
 对应接口：`GET /api/jdbc-driver`（列表，始终包含内置 MySQL）、`GET /api/jdbc-driver/{id}`、`POST /api/jdbc-driver`（安装）、`PUT /api/jdbc-driver/{id}/driver-class`（确认候选驱动类）、`DELETE /api/jdbc-driver/{id}`（删除）。CLI 维护操作为 `datasource.driver.list/get/install/confirmClass/delete`。
 
 数据源配置只需选择已安装的 JDBC 驱动，后端根据驱动类名自动识别连接模板，请求中不再传 `type`；未识别的驱动按自定义模板处理：

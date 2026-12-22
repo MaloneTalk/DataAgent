@@ -138,7 +138,8 @@
       type="info"
       :closable="false"
       show-icon
-      :title="t('datasource.driver.repositoryTip')"
+      :title="t('datasource.driver.managementTipTitle')"
+      :description="t('datasource.driver.managementTipDescription')"
       class="driver-tip"
     />
     <el-table v-loading="loading" :data="list" style="width: 100%">
