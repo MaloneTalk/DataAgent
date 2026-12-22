@@ -38,6 +38,7 @@
   const mavenVisible = ref(false);
   const uploadVisible = ref(false);
   const runtimeExtensionEnabled = ref(false);
+  const runtimeExtensionLoaded = ref(false);
   const selectedPending = ref<JdbcDriver>();
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -137,6 +138,8 @@
       runtimeExtensionEnabled.value = await getJdbcDriverRuntimeExtension();
     } catch {
       runtimeExtensionEnabled.value = false;
+    } finally {
+      runtimeExtensionLoaded.value = true;
     }
   };
 
@@ -193,11 +196,24 @@
       </div>
     </div>
     <el-alert
-      type="info"
+      v-if="runtimeExtensionLoaded"
+      :type="runtimeExtensionEnabled ? 'info' : 'warning'"
       :closable="false"
       show-icon
-      :title="t('datasource.driver.managementTipTitle')"
-      :description="t('datasource.driver.managementTipDescription')"
+      :title="
+        t(
+          runtimeExtensionEnabled
+            ? 'datasource.driver.managementTipTitle'
+            : 'datasource.driver.runtimeExtensionDisabledTitle',
+        )
+      "
+      :description="
+        t(
+          runtimeExtensionEnabled
+            ? 'datasource.driver.managementTipDescription'
+            : 'datasource.driver.runtimeExtensionDisabledDescription',
+        )
+      "
       class="driver-tip"
     />
     <el-table v-loading="loading" :data="list" style="width: 100%">
