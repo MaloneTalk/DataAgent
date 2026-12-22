@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.properties.JdbcDriverProperties;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -33,7 +34,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 class JdbcDriverUploadExtractorTest {
 
-    private final JdbcDriverUploadExtractor extractor = new JdbcDriverUploadExtractor();
+    private final JdbcDriverUploadExtractor extractor =
+            new JdbcDriverUploadExtractor(new JdbcDriverProperties());
 
     @Test
     void extractsSingleJarWithChecksum(@TempDir Path tempDir) throws Exception {
@@ -76,6 +78,34 @@ class JdbcDriverUploadExtractorTest {
         assertEquals(1, artifacts.size());
         assertEquals("driver-one.jar", artifacts.get(0).fileName());
         assertTrue(Files.isRegularFile(lib.resolve("driver-one.jar")));
+    }
+
+    @Test
+    void rejectsZipExceedingConfiguredJarLimit(@TempDir Path tempDir) throws Exception {
+        Path jarEntry = tempDir.resolve("inside.jar");
+        JdbcDriverTestSupport.writeJar(
+                jarEntry,
+                Map.of(
+                        JdbcDriverTestSupport.classNameEntry(FakeJdbcDriver.class),
+                        JdbcDriverTestSupport.classBytes(FakeJdbcDriver.class)));
+        Path bundle = tempDir.resolve("bundle.zip");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(bundle))) {
+            for (String name : new String[] {"lib/driver-one.jar", "lib/driver-two.jar"}) {
+                zip.putNextEntry(new ZipEntry(name));
+                zip.write(Files.readAllBytes(jarEntry));
+                zip.closeEntry();
+            }
+        }
+        JdbcDriverProperties properties = new JdbcDriverProperties();
+        properties.getUpload().setMaxJars(1);
+        JdbcDriverUploadExtractor limited = new JdbcDriverUploadExtractor(properties);
+        Path lib = tempDir.resolve("lib");
+        Files.createDirectories(lib);
+
+        BusinessException ex =
+                assertThrows(
+                        BusinessException.class, () -> limited.extract(bundle, "bundle.zip", lib));
+        assertEquals(ErrorCode.JDBC_DRIVER_INVALID, ex.getErrorCode());
     }
 
     @Test

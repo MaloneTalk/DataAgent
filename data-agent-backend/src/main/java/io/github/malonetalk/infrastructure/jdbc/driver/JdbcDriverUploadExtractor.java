@@ -20,6 +20,7 @@ package io.github.malonetalk.infrastructure.jdbc.driver;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.JdbcDriverArtifactBo;
+import io.github.malonetalk.properties.JdbcDriverProperties;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -38,15 +39,15 @@ import java.util.Set;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /** 解压上传的 JDBC 驱动 jar/zip 到驱动 lib 目录，并校验 jar 完整性。 */
 @Component
+@RequiredArgsConstructor
 public class JdbcDriverUploadExtractor {
 
-    private static final int MAX_ZIP_ENTRIES = 500;
-    private static final int MAX_JARS = 200;
-    private static final long MAX_UNCOMPRESSED_BYTES = 512L * 1024 * 1024;
+    private final JdbcDriverProperties properties;
 
     public List<JdbcDriverArtifactBo> extract(
             Path uploadFile, String originalFileName, Path libDirectory) {
@@ -81,8 +82,11 @@ public class JdbcDriverUploadExtractor {
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
                 entryCount++;
-                if (entryCount > MAX_ZIP_ENTRIES) {
-                    throw invalid("驱动 zip 包含过多文件，最多允许 " + MAX_ZIP_ENTRIES + " 个条目");
+                if (entryCount > properties.getUpload().getMaxZipEntries()) {
+                    throw invalid(
+                            "驱动 zip 包含过多文件，最多允许 "
+                                    + properties.getUpload().getMaxZipEntries()
+                                    + " 个条目");
                 }
                 if (entry.isDirectory()) {
                     continue;
@@ -92,13 +96,20 @@ public class JdbcDriverUploadExtractor {
                         || !normalizedName.toLowerCase(Locale.ROOT).endsWith(".jar")) {
                     continue;
                 }
-                if (artifacts.size() >= MAX_JARS) {
-                    throw invalid("驱动 zip 中 jar 数量超过限制，最多允许 " + MAX_JARS + " 个");
+                if (artifacts.size() >= properties.getUpload().getMaxJars()) {
+                    throw invalid(
+                            "驱动 zip 中 jar 数量超过限制，最多允许 "
+                                    + properties.getUpload().getMaxJars()
+                                    + " 个");
                 }
                 String fileName = safeJarName(normalizedName, usedNames);
                 usedNames.add(fileName);
                 Path target = libDirectory.resolve(fileName);
-                long copied = copyLimited(zip, target, MAX_UNCOMPRESSED_BYTES - totalBytes);
+                long copied =
+                        copyLimited(
+                                zip,
+                                target,
+                                properties.getUpload().getMaxUncompressedBytes() - totalBytes);
                 totalBytes += copied;
                 validateJar(target);
                 artifacts.add(describeJar(target, fileName));

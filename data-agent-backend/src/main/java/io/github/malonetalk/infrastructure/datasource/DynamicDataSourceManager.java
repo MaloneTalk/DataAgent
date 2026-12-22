@@ -22,7 +22,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverClassLoaderManager;
-import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverThreadContext;
+import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverThreadContextWrapper;
 import io.github.malonetalk.infrastructure.jdbc.driver.LoadedJdbcDriver;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.opentelemetry.instrumentation.jdbc.datasource.JdbcTelemetry;
@@ -105,7 +105,7 @@ public class DynamicDataSourceManager {
                     type.getCode(),
                     jdbcUrl);
 
-            return JdbcDriverThreadContext.call(
+            return JdbcDriverThreadContextWrapper.call(
                     resolved.classLoader(), () -> new HikariDataSource(config));
         } catch (RuntimeException e) {
             throw translateInitializationFailure(type, e);
@@ -118,7 +118,7 @@ public class DynamicDataSourceManager {
     public <T> T withDriverClassLoader(
             DatasourcePo datasource, java.util.function.Supplier<T> action) {
         ClassLoader classLoader = driverClassLoader(datasource);
-        return JdbcDriverThreadContext.call(classLoader, action);
+        return JdbcDriverThreadContextWrapper.call(classLoader, action);
     }
 
     private ClassLoader driverClassLoader(DatasourcePo datasource) {

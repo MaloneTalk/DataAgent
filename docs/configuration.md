@@ -68,6 +68,9 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 | `jdbc-drivers.repositories[].id` | 仓库标识，省略时按顺序生成 |
 | `jdbc-drivers.repositories[].url` | Maven 仓库地址，默认 `https://repo.maven.apache.org/maven2`，可追加内网 Nexus、Artifactory 或 `file://` 仓库 |
 | `jdbc-drivers.repositories[].username/password` | 私有仓库认证信息，建议通过环境变量注入 |
+| `jdbc-drivers.upload.max-zip-entries` / `JDBC_DRIVER_UPLOAD_MAX_ZIP_ENTRIES` | 上传 zip 允许的最大条目数，默认 500 |
+| `jdbc-drivers.upload.max-jars` / `JDBC_DRIVER_UPLOAD_MAX_JARS` | 上传 zip 允许的最大 jar 数量，默认 200 |
+| `jdbc-drivers.upload.max-uncompressed-bytes` / `JDBC_DRIVER_UPLOAD_MAX_UNCOMPRESSED_BYTES` | 上传 zip 解压后最大总字节数，默认 512 MiB |
 
 驱动管理行为：
 

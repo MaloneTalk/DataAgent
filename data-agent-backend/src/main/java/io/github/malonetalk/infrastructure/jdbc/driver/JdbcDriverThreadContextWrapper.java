@@ -20,9 +20,9 @@ package io.github.malonetalk.infrastructure.jdbc.driver;
 import java.util.function.Supplier;
 
 /** 在驱动隔离类加载器下执行操作，并在结束时恢复线程上下文类加载器。 */
-public final class JdbcDriverThreadContext {
+public final class JdbcDriverThreadContextWrapper {
 
-    private JdbcDriverThreadContext() {}
+    private JdbcDriverThreadContextWrapper() {}
 
     public static <T> T call(ClassLoader classLoader, Supplier<T> action) {
         if (classLoader == null) {

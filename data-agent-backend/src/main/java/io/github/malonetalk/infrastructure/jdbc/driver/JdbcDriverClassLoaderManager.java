@@ -83,7 +83,7 @@ public class JdbcDriverClassLoaderManager {
                         urls, JdbcDriverClassLoaderManager.class.getClassLoader());
         try {
             Driver driver =
-                    JdbcDriverThreadContext.call(
+                    JdbcDriverThreadContextWrapper.call(
                             classLoader,
                             () -> {
                                 try {
