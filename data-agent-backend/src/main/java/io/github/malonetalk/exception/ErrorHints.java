@@ -119,6 +119,10 @@ public final class ErrorHints {
     /** 检查网络和仓库服务后可重试。 */
     public static final String CHECK_JDBC_DRIVER_REPOSITORY = "请检查仓库地址、网络连接和仓库服务状态后重试。";
 
+    /** JDBC 驱动运行时扩展已关闭时只能使用内置驱动。 */
+    public static final String ENABLE_JDBC_DRIVER_RUNTIME_EXTENSION =
+            "请联系管理员在应用配置中开启 JDBC 驱动运行时扩展，或改用已配置的内置驱动。";
+
     /** 重新提交安装。 */
     public static final String RETRY_JDBC_DRIVER_INSTALL = "请重新提交 JDBC 驱动安装。";
 

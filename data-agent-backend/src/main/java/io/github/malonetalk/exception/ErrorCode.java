@@ -133,6 +133,9 @@ public enum ErrorCode {
     /** JDBC 驱动文件存储读写失败。 */
     JDBC_DRIVER_STORAGE_FAILED,
 
+    /** 当前部署已禁用 JDBC 驱动运行时扩展。 */
+    JDBC_DRIVER_RUNTIME_EXTENSION_DISABLED,
+
     /** 逻辑关系类型非法或不受支持。 */
     INVALID_RELATION_TYPE,
 

@@ -20,7 +20,12 @@
   import { useRouter } from 'vue-router';
   import { useI18n } from 'vue-i18n';
   import { ElMessage, ElMessageBox } from 'element-plus';
-  import { deleteJdbcDriver, getJdbcDrivers, type JdbcDriver } from '@/api/jdbcDriver';
+  import {
+    deleteJdbcDriver,
+    getJdbcDriverRuntimeExtension,
+    getJdbcDrivers,
+    type JdbcDriver,
+  } from '@/api/jdbcDriver';
   import { translateErrorCode } from '@/i18n/errorMessages';
   import JdbcDriverMavenDialog from './components/JdbcDriverMavenDialog.vue';
   import JdbcDriverUploadDialog from './components/JdbcDriverUploadDialog.vue';
@@ -32,6 +37,7 @@
   const error = ref(false);
   const mavenVisible = ref(false);
   const uploadVisible = ref(false);
+  const runtimeExtensionEnabled = ref(false);
   const selectedPending = ref<JdbcDriver>();
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -126,6 +132,14 @@
     return 'danger';
   };
 
+  const loadRuntimeExtension = async () => {
+    try {
+      runtimeExtensionEnabled.value = await getJdbcDriverRuntimeExtension();
+    } catch {
+      runtimeExtensionEnabled.value = false;
+    }
+  };
+
   const errorLabel = (driver: JdbcDriver) =>
     translateErrorCode(driver.errorCode) ??
     driver.errorMessage ??
@@ -146,7 +160,10 @@
     return `${Number(value.toFixed(digits))} ${unit}`;
   };
 
-  onMounted(fetchList);
+  onMounted(() => {
+    void fetchList();
+    void loadRuntimeExtension();
+  });
   onBeforeUnmount(clearPoll);
 </script>
 
@@ -158,10 +175,19 @@
         <el-button @click="router.push('/data-source')">
           {{ t('datasource.driver.backToDatasource') }}
         </el-button>
-        <el-button v-permission="'data:jdbc-driver:upload'" @click="openUpload">
+        <el-button
+          v-if="runtimeExtensionEnabled"
+          v-permission="'data:jdbc-driver:upload'"
+          @click="openUpload"
+        >
           {{ t('datasource.driver.upload') }}
         </el-button>
-        <el-button v-permission="'data:jdbc-driver:manage'" type="primary" @click="openMaven">
+        <el-button
+          v-if="runtimeExtensionEnabled"
+          v-permission="'data:jdbc-driver:manage'"
+          type="primary"
+          @click="openMaven"
+        >
           {{ t('datasource.driver.add') }}
         </el-button>
       </div>
@@ -235,7 +261,7 @@
       <el-table-column :label="t('common.actions')" width="240" fixed="right">
         <template #default="{ row }">
           <el-button
-            v-if="row.id >= 0 && row.status === 'PENDING_CONFIRM'"
+            v-if="runtimeExtensionEnabled && row.id >= 0 && row.status === 'PENDING_CONFIRM'"
             v-permission="'data:jdbc-driver:manage'"
             type="primary"
             link

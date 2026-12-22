@@ -54,6 +54,12 @@ export interface JdbcDriver {
   updateTime?: string;
 }
 
+export function getJdbcDriverRuntimeExtension() {
+  return request
+    .get<ApiResponse<BooleanVo>>('/jdbc-driver/runtime-extension')
+    .then(res => res.data.data.value);
+}
+
 export function getJdbcDrivers() {
   return request.get<ApiResponse<JdbcDriver[]>>('/jdbc-driver').then(res => res.data.data);
 }
