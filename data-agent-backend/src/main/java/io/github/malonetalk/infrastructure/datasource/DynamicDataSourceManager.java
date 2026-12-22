@@ -24,6 +24,7 @@ import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverClassLoaderManager;
 import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverThreadContextWrapper;
 import io.github.malonetalk.infrastructure.jdbc.driver.LoadedJdbcDriver;
+import io.github.malonetalk.model.bo.BuiltinJdbcDriverBo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.opentelemetry.instrumentation.jdbc.datasource.JdbcTelemetry;
 import jakarta.annotation.PreDestroy;
@@ -34,6 +35,7 @@ import java.sql.Driver;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 import javax.sql.DataSource;
@@ -54,10 +56,10 @@ public class DynamicDataSourceManager {
 
     private final ConcurrentHashMap<Integer, HikariDataSource> dataSourcePool =
             new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Driver> builtinDrivers = new ConcurrentHashMap<>();
     private final JdbcTelemetry jdbcTelemetry;
     private final JdbcDriverClassLoaderManager driverClassLoaders;
-
-    private volatile Driver builtinDriver;
+    private final BuiltinJdbcDriverRegistry builtinRegistry;
 
     public DataSource getOrCreateDataSource(DatasourcePo datasource) {
         HikariDataSource pool =
@@ -155,38 +157,34 @@ public class DynamicDataSourceManager {
             LoadedJdbcDriver loaded = driverClassLoaders.load(driverId);
             return new ResolvedDriver(loaded.driver(), loaded.classLoader());
         }
-        if (BuiltinJdbcDriver.isBuiltinId(driverId)
-                || (driverId == null && type == BuiltinJdbcDriver.TEMPLATE)) {
-            return new ResolvedDriver(builtinDriver(), null);
+        Optional<BuiltinJdbcDriverBo> builtin = builtinRegistry.findById(driverId);
+        if (builtin.isEmpty() && driverId == null) {
+            builtin = builtinRegistry.findByTemplate(type);
+        }
+        if (builtin.isPresent()) {
+            return new ResolvedDriver(builtinDriver(builtin.get()), null);
         }
         throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_NOT_FOUND)
                 .message("该数据源未绑定 JDBC 驱动，请先在 JDBC 驱动管理中安装并选择驱动")
                 .toException();
     }
 
-    private Driver builtinDriver() {
-        Driver driver = builtinDriver;
-        if (driver == null) {
-            synchronized (this) {
-                driver = builtinDriver;
-                if (driver == null) {
+    private Driver builtinDriver(BuiltinJdbcDriverBo builtin) {
+        return builtinDrivers.computeIfAbsent(
+                builtin.driverClassName(),
+                driverClassName -> {
                     try {
-                        driver =
-                                (Driver)
-                                        Class.forName(BuiltinJdbcDriver.DRIVER_CLASS_NAME)
-                                                .getDeclaredConstructor()
-                                                .newInstance();
+                        return (Driver)
+                                Class.forName(driverClassName)
+                                        .getDeclaredConstructor()
+                                        .newInstance();
                     } catch (Throwable e) {
                         throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_NOT_FOUND)
-                                .message("内置 MySQL JDBC 驱动加载失败")
+                                .message("内置 " + builtin.name() + " JDBC 驱动加载失败")
                                 .cause(e)
                                 .toException();
                     }
-                    builtinDriver = driver;
-                }
-            }
-        }
-        return driver;
+                });
     }
 
     private static HikariConfig getHikariConfig(

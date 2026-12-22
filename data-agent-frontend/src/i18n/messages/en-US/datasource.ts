@@ -128,6 +128,10 @@ const messages = {
       'Keep this dialog open while the backend resolves and downloads the driver in the background.',
     noCandidates: 'No usable java.sql.Driver implementation was detected',
     deleteConfirm: 'Are you sure you want to delete JDBC driver {name}?',
+    deleteDisabledBuiltin: 'Built-in drivers cannot be deleted',
+    deleteDisabledInstalling: 'Cannot delete a driver while it is installing',
+    deleteDisabledInUse:
+      'Cannot delete this driver while {count} data source(s) are still using it',
     fields: {
       file: 'Driver File',
       preset: 'Common Drivers',

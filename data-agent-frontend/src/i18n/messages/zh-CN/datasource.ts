@@ -123,6 +123,9 @@ const messages = {
     installingDescription: '安装完成前请保持页面打开，后端正在后台解析并下载驱动。',
     noCandidates: '未检测到可用的 java.sql.Driver 驱动类',
     deleteConfirm: '确定要删除 JDBC 驱动 {name} 吗？',
+    deleteDisabledBuiltin: '内置驱动不能删除',
+    deleteDisabledInstalling: '驱动正在安装中，无法删除',
+    deleteDisabledInUse: '仍有 {count} 个数据源使用该驱动，无法删除',
     fields: {
       file: '驱动文件',
       preset: '常用驱动',

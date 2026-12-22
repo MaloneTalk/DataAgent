@@ -68,7 +68,7 @@
   );
   const showSchema = computed(() => templateCode.value === 'postgresql');
   const driverLabel = (driver: JdbcDriver) => {
-    if (driver.id === 0) {
+    if (driver.id < 0) {
       return t('datasource.driver.builtinName', { name: driver.name });
     }
     if (driver.sourceType === 'UPLOAD' || !driver.version) {

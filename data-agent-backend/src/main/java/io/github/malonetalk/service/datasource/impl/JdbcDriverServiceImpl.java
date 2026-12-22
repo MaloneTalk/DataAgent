@@ -23,12 +23,13 @@ import io.github.malonetalk.enums.JdbcDriverSourceType;
 import io.github.malonetalk.enums.JdbcDriverStatus;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
-import io.github.malonetalk.infrastructure.datasource.BuiltinJdbcDriver;
+import io.github.malonetalk.infrastructure.datasource.BuiltinJdbcDriverRegistry;
 import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverArtifactStore;
 import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverClassLoaderManager;
 import io.github.malonetalk.mapper.DatasourceMapper;
 import io.github.malonetalk.mapper.JdbcDriverArtifactMapper;
 import io.github.malonetalk.mapper.JdbcDriverMapper;
+import io.github.malonetalk.model.bo.BuiltinJdbcDriverBo;
 import io.github.malonetalk.model.bo.JdbcDriverBo;
 import io.github.malonetalk.model.dto.JdbcDriverClassDto;
 import io.github.malonetalk.model.dto.JdbcDriverDto;
@@ -64,6 +65,7 @@ public class JdbcDriverServiceImpl implements JdbcDriverService {
     private final JdbcDriverArtifactStore store;
     private final JdbcDriverClassLoaderManager classLoaderManager;
     private final JdbcDriverInstallDispatcher dispatcher;
+    private final BuiltinJdbcDriverRegistry builtinDrivers;
 
     private final Object installLock = new Object();
 
@@ -241,9 +243,10 @@ public class JdbcDriverServiceImpl implements JdbcDriverService {
     @Override
     @OperationLog(value = "jdbcDriver.delete", resourceId = "#id")
     public void deleteById(Integer id) {
-        if (BuiltinJdbcDriver.isBuiltinId(id)) {
+        Optional<BuiltinJdbcDriverBo> builtin = builtinDrivers.findById(id);
+        if (builtin.isPresent()) {
             throw BusinessErrorBuilder.forType(ErrorType.DATA_CONFLICT)
-                    .message("内置 " + BuiltinJdbcDriver.NAME + " 驱动不能删除")
+                    .message("内置 " + builtin.get().name() + " 驱动不能删除")
                     .toException();
         }
         JdbcDriverPo driver = queries.requireById(id).driver();

@@ -42,6 +42,19 @@ public class JdbcDriverProperties {
 
     @Valid private Upload upload = new Upload();
 
+    @Valid private List<BuiltinDriver> builtins = new ArrayList<>();
+
+    @Data
+    public static class BuiltinDriver {
+        private Integer id;
+        private String name;
+        private String driverClassName;
+        private String groupId;
+        private String artifactId;
+        private String version;
+        private String description;
+    }
+
     @Data
     public static class Repository {
         private String id;

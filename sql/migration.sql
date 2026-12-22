@@ -1671,3 +1671,6 @@ SET @migration_sql = IF(
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
+
+-- 内置驱动改为负数 ID；旧版默认内置 MySQL 使用 0，迁移到默认内置驱动 -1。
+UPDATE `datasource` SET `driver_id` = -1 WHERE `driver_id` = 0;

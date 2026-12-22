@@ -54,7 +54,7 @@ public class JdbcDriverController {
 
     @CliOperation(
             name = "datasource.driver.list",
-            description = "列出已安装的 JDBC 驱动（始终包含内置 MySQL 驱动）及磁盘占用、数据源使用数量。",
+            description = "列出配置的内置 JDBC 驱动和已安装的 JDBC 驱动，以及磁盘占用、数据源使用数量。",
             readOnly = true)
     @GetMapping
     @RequirePermission(PermissionEnum.JDBC_DRIVER_READ)
@@ -117,7 +117,7 @@ public class JdbcDriverController {
     @CliOperation(
             name = "datasource.driver.delete",
             description = "删除未被数据源引用的 JDBC 驱动并清理驱动文件及类加载器；写入前需用户确认。",
-            constraints = {"仍被数据源引用的驱动不能删除", "内置 MySQL 驱动为虚拟记录，不能通过该接口删除"},
+            constraints = {"仍被数据源引用的驱动不能删除", "内置驱动为配置的虚拟记录，不能通过该接口删除"},
             readOnly = false)
     @DeleteMapping("/{id}")
     @RequirePermission(PermissionEnum.JDBC_DRIVER_MANAGE)

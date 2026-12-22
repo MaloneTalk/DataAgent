@@ -29,6 +29,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.infrastructure.datasource.BuiltinJdbcDriverRegistry;
 import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverArtifactStore;
 import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverClassLoaderManager;
 import io.github.malonetalk.mapper.DatasourceMapper;
@@ -57,6 +58,7 @@ class JdbcDriverServiceImplTest {
     private final JdbcDriverClassLoaderManager classLoaderManager =
             mock(JdbcDriverClassLoaderManager.class);
     private final JdbcDriverInstallDispatcher dispatcher = mock(JdbcDriverInstallDispatcher.class);
+    private final BuiltinJdbcDriverRegistry builtinDrivers = mock(BuiltinJdbcDriverRegistry.class);
     private final JdbcDriverServiceImpl service =
             new JdbcDriverServiceImpl(
                     driverMapper,
@@ -65,7 +67,8 @@ class JdbcDriverServiceImplTest {
                     queries,
                     store,
                     classLoaderManager,
-                    dispatcher);
+                    dispatcher,
+                    builtinDrivers);
 
     @Test
     void reusesExistingReadyDriverForSameCoordinates() {
@@ -142,13 +145,13 @@ class JdbcDriverServiceImplTest {
     @Test
     void reusesBuiltinMysqlWhenInstallingMatchingCoordinates() {
         var builtin = new JdbcDriverBo(new JdbcDriverPo(), List.of(), "mysql");
-        builtin.driver().setId(0);
+        builtin.driver().setId(-1);
         builtin.driver().setStatus("READY");
         builtin.driver().setDriverClassName("com.mysql.cj.jdbc.Driver");
         builtin.driver().setCandidateDriverClasses("com.mysql.cj.jdbc.Driver");
         when(queries.findByCoordinates("com.mysql", "mysql-connector-j", "9.6.0"))
                 .thenReturn(List.of(builtin.driver()));
-        when(queries.requireById(0)).thenReturn(builtin);
+        when(queries.requireById(-1)).thenReturn(builtin);
 
         var result =
                 service.install(

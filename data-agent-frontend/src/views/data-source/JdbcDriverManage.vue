@@ -64,6 +64,18 @@
     }
   };
 
+  const deleteDisabled = (driver: JdbcDriver) =>
+    driver.id < 0 || driver.status === 'INSTALLING' || (driver.usageCount ?? 0) > 0;
+
+  const deleteDisabledReason = (driver: JdbcDriver) => {
+    if (driver.id < 0) return t('datasource.driver.deleteDisabledBuiltin');
+    if (driver.status === 'INSTALLING') return t('datasource.driver.deleteDisabledInstalling');
+    if ((driver.usageCount ?? 0) > 0) {
+      return t('datasource.driver.deleteDisabledInUse', { count: driver.usageCount });
+    }
+    return '';
+  };
+
   const handleDelete = async (driver: JdbcDriver) => {
     try {
       await ElMessageBox.confirm(
@@ -165,7 +177,7 @@
     <el-table v-loading="loading" :data="list" style="width: 100%">
       <el-table-column :label="t('datasource.driver.columns.source')" width="100">
         <template #default="{ row }">
-          <el-tag v-if="row.id === 0" type="info" size="small">
+          <el-tag v-if="row.id < 0" type="info" size="small">
             {{ t('datasource.driver.source.BUILTIN') }}
           </el-tag>
           <el-tag v-else-if="row.sourceType === 'UPLOAD'" type="warning" size="small">
@@ -178,7 +190,7 @@
       </el-table-column>
       <el-table-column :label="t('datasource.driver.columns.name')" min-width="150">
         <template #default="{ row }">
-          {{ row.id === 0 ? t('datasource.driver.builtinName', { name: row.name }) : row.name }}
+          {{ row.id < 0 ? t('datasource.driver.builtinName', { name: row.name }) : row.name }}
         </template>
       </el-table-column>
       <el-table-column :label="t('datasource.driver.columns.coordinates')" min-width="260">
@@ -222,26 +234,25 @@
       </el-table-column>
       <el-table-column :label="t('common.actions')" width="240" fixed="right">
         <template #default="{ row }">
-          <template v-if="row.id !== 0">
-            <el-button
-              v-if="row.status === 'PENDING_CONFIRM'"
-              v-permission="'data:jdbc-driver:manage'"
-              type="primary"
-              link
-              @click="openConfirm(row)"
-            >
-              {{ t('datasource.driver.confirm') }}
-            </el-button>
-            <el-button
-              v-if="row.status !== 'INSTALLING'"
-              v-permission="'data:jdbc-driver:manage'"
-              type="danger"
-              link
-              @click="handleDelete(row)"
-            >
-              {{ t('common.delete') }}
-            </el-button>
-          </template>
+          <el-button
+            v-if="row.id >= 0 && row.status === 'PENDING_CONFIRM'"
+            v-permission="'data:jdbc-driver:manage'"
+            type="primary"
+            link
+            @click="openConfirm(row)"
+          >
+            {{ t('datasource.driver.confirm') }}
+          </el-button>
+          <el-button
+            v-permission="'data:jdbc-driver:manage'"
+            type="danger"
+            link
+            :disabled="deleteDisabled(row)"
+            :title="deleteDisabledReason(row)"
+            @click="handleDelete(row)"
+          >
+            {{ t('common.delete') }}
+          </el-button>
         </template>
       </el-table-column>
     </el-table>
