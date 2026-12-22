@@ -101,13 +101,9 @@ const messages = {
     builtinName: '{name} (built-in)',
     add: 'Install JDBC Driver',
     upload: 'Upload Driver Package',
-    modes: {
-      maven: 'Maven Repository',
-      upload: 'Upload Package',
-    },
     uploadTipTitle: 'Upload a self-contained JDBC driver package',
     uploadTipDescription:
-      'Supports .jar or .zip bundles containing the driver jar and its dependencies. Use this for custom JDBC drivers that encapsulate special authentication, without modifying backend source code or rebuilding. Configure authentication through connection URL parameters or environment variables. Uploaded jars execute inside the backend JVM; restrict this action to administrators.',
+      'Supports .jar or .zip bundles containing the driver jar and its dependencies. Use this for custom JDBC drivers that encapsulate special authentication, without modifying backend source code or rebuilding. Configure authentication through connection URL parameters or environment variables. Uploaded drivers execute inside the backend JVM; please upload trusted jar files.',
     backToDatasource: 'Back to Data Sources',
     confirm: 'Confirm Driver Class',
     managementTipTitle:
@@ -117,7 +113,7 @@ const messages = {
     repositoryTip:
       'Drivers and runtime dependencies are resolved from the configured Maven repositories (Maven Central by default).',
     repositoryTipDescription:
-      'Presets only fill in common coordinates. You can skip them and enter Maven coordinates directly, or switch to Upload Package for special authentication needs.',
+      'Presets only fill in common coordinates. You can skip them and enter Maven coordinates directly; use Upload Driver Package for special authentication needs.',
     candidateTip:
       'This driver contains multiple JDBC implementations. Select the driver class to use.',
     chooseExistingTip:

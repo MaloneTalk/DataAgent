@@ -101,13 +101,9 @@ const messages = {
     builtinName: '{name}（内置）',
     add: '安装 JDBC 驱动',
     upload: '上传驱动包',
-    modes: {
-      maven: 'Maven 仓库',
-      upload: '上传驱动包',
-    },
     uploadTipTitle: '上传自包含的 JDBC 驱动包',
     uploadTipDescription:
-      '支持 .jar 或 .zip（zip 内可包含驱动 jar 及其依赖 jar）。适合封装特殊认证的 JDBC 驱动实现，无需修改后端源码和重新构建；认证参数通过连接 URL 参数或环境变量配置。上传 jar 会在后端 JVM 内执行，请仅由管理员操作。',
+      '支持 .jar 或 .zip（zip 内可包含驱动 jar 及其依赖 jar）。适合封装特殊认证的 JDBC 驱动实现，无需修改后端源码和重新构建；认证参数通过连接 URL 参数或环境变量配置。上传的驱动会在后端 JVM 内执行，请上传受信任的 jar 包。',
     backToDatasource: '返回数据源',
     confirm: '确认驱动类',
     managementTipTitle: '通常直接安装标准 JDBC 驱动，特殊需求可上传自定义驱动包',
@@ -115,7 +111,7 @@ const messages = {
       '优先通过常用预设或 Maven 坐标安装标准驱动；如果驱动需要封装特殊认证或内部逻辑，可按 JDBC 标准打成自包含 jar/zip 上传，无需修改后端源码或重新构建镜像。',
     repositoryTip: '驱动将从配置的 Maven 仓库（默认 Maven Central）解析并下载运行时依赖。',
     repositoryTipDescription:
-      '常用驱动预设仅用于快速填充坐标，也可直接填写 Maven 坐标安装其他 JDBC 驱动；特殊认证等需求可切换到「上传驱动包」。',
+      '常用驱动预设仅用于快速填充坐标，也可直接填写 Maven 坐标安装其他 JDBC 驱动；特殊认证等需求请使用「上传驱动包」。',
     candidateTip: '该驱动包含多个 JDBC 实现类，请选择用于连接的数据源驱动类。',
     chooseExistingTip: '该坐标已安装驱动，请选择驱动类；选择其他候选类会复用依赖并新增驱动记录。',
     installSuccess: 'JDBC 驱动安装成功',

@@ -22,16 +22,17 @@
   import { ElMessage, ElMessageBox } from 'element-plus';
   import { deleteJdbcDriver, getJdbcDrivers, type JdbcDriver } from '@/api/jdbcDriver';
   import { translateErrorCode } from '@/i18n/errorMessages';
-  import JdbcDriverAddDialog from './components/JdbcDriverAddDialog.vue';
+  import JdbcDriverMavenDialog from './components/JdbcDriverMavenDialog.vue';
+  import JdbcDriverUploadDialog from './components/JdbcDriverUploadDialog.vue';
 
   const router = useRouter();
   const { t } = useI18n();
   const list = ref<JdbcDriver[]>([]);
   const loading = ref(false);
   const error = ref(false);
-  const addVisible = ref(false);
+  const mavenVisible = ref(false);
+  const uploadVisible = ref(false);
   const selectedPending = ref<JdbcDriver>();
-  const addMode = ref<'maven' | 'upload'>('maven');
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
 
   const clearPoll = () => {
@@ -82,15 +83,23 @@
     }
   };
 
-  const openAdd = (mode: 'maven' | 'upload' = 'maven') => {
+  const openMaven = () => {
     selectedPending.value = undefined;
-    addMode.value = mode;
-    addVisible.value = true;
+    mavenVisible.value = true;
+  };
+
+  const openUpload = () => {
+    selectedPending.value = undefined;
+    uploadVisible.value = true;
   };
 
   const openConfirm = (driver: JdbcDriver) => {
     selectedPending.value = driver;
-    addVisible.value = true;
+    if (driver.sourceType === 'UPLOAD') {
+      uploadVisible.value = true;
+    } else {
+      mavenVisible.value = true;
+    }
   };
 
   const handleSaved = async () => {
@@ -122,14 +131,10 @@
         <el-button @click="router.push('/data-source')">
           {{ t('datasource.driver.backToDatasource') }}
         </el-button>
-        <el-button v-permission="'data:jdbc-driver:upload'" @click="openAdd('upload')">
+        <el-button v-permission="'data:jdbc-driver:upload'" @click="openUpload">
           {{ t('datasource.driver.upload') }}
         </el-button>
-        <el-button
-          v-permission="'data:jdbc-driver:manage'"
-          type="primary"
-          @click="openAdd('maven')"
-        >
+        <el-button v-permission="'data:jdbc-driver:manage'" type="primary" @click="openMaven">
           {{ t('datasource.driver.add') }}
         </el-button>
       </div>
@@ -224,11 +229,16 @@
       {{ t('datasource.loadFailed') }}
       <el-button type="primary" link @click="fetchList">{{ t('datasource.clickRetry') }}</el-button>
     </div>
-    <JdbcDriverAddDialog
-      v-if="addVisible"
-      v-model="addVisible"
+    <JdbcDriverMavenDialog
+      v-if="mavenVisible"
+      v-model="mavenVisible"
       :driver="selectedPending"
-      :initial-mode="addMode"
+      @saved="handleSaved"
+    />
+    <JdbcDriverUploadDialog
+      v-if="uploadVisible"
+      v-model="uploadVisible"
+      :driver="selectedPending"
       @saved="handleSaved"
     />
   </div>
