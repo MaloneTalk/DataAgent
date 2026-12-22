@@ -77,7 +77,7 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 | `jdbc-drivers.upload.max-jars` / `JDBC_DRIVER_UPLOAD_MAX_JARS` | 上传 zip 允许的最大 jar 数量，默认 200 |
 | `jdbc-drivers.upload.max-uncompressed-bytes` / `JDBC_DRIVER_UPLOAD_MAX_UNCOMPRESSED_BYTES` | 上传 zip 解压后最大总字节数，默认 512 MiB |
 
-默认 `application.properties` 只配置 MySQL 内置驱动。如需增加内置 PostgreSQL 等其他驱动，先在 `pom.xml` 引入对应 JDBC 驱动依赖，再在 `jdbc-drivers.builtins` 中按索引追加配置（例如 `jdbc-drivers.builtins[1].id=-2`）。每个内置驱动的 ID 必须唯一且为负数，驱动类、名称和 Maven 坐标由配置提供，不扫描 classpath 自动发现。
+默认 `application.properties` 只配置 MySQL 内置驱动。如需增加内置 PostgreSQL 等其他驱动，先在 `pom.xml` 引入对应 JDBC 驱动依赖，再在 `jdbc-drivers.builtins` 中按索引追加配置（例如 `jdbc-drivers.builtins[1].id=-2`）。每个内置驱动的 ID 必须唯一且为负数，驱动类、名称和 Maven 坐标由配置提供，不扫描 classpath 自动发现。`.properties` 文件按 ISO-8859-1 读取，配置值包含中文等非 ASCII 字符时需写成 `\uXXXX` 转义形式。
 
 驱动管理行为：
 
