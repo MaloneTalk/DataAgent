@@ -21,12 +21,15 @@ import io.github.malonetalk.annotation.CliOperation;
 import io.github.malonetalk.annotation.CliOperationParam;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.converter.JdbcDriverConverter;
 import io.github.malonetalk.model.dto.JdbcDriverClassDto;
 import io.github.malonetalk.model.dto.JdbcDriverDto;
 import io.github.malonetalk.model.vo.BooleanVo;
 import io.github.malonetalk.model.vo.JdbcDriverVo;
 import io.github.malonetalk.model.vo.ListVo;
+import io.github.malonetalk.properties.JdbcDriverProperties;
 import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import io.github.malonetalk.service.datasource.JdbcDriverService;
 import jakarta.validation.Valid;
@@ -51,6 +54,7 @@ public class JdbcDriverController {
     private final JdbcDriverQueryService queries;
     private final JdbcDriverService driverService;
     private final JdbcDriverConverter converter;
+    private final JdbcDriverProperties properties;
 
     @CliOperation(
             name = "datasource.driver.list",
@@ -72,6 +76,12 @@ public class JdbcDriverController {
         return converter.toVo(queries.requireById(id));
     }
 
+    @GetMapping("/runtime-extension")
+    @RequirePermission(PermissionEnum.JDBC_DRIVER_READ)
+    public BooleanVo runtimeExtension() {
+        return new BooleanVo(properties.isRuntimeExtensionEnabled());
+    }
+
     @CliOperation(
             name = "datasource.driver.install",
             description =
@@ -86,6 +96,7 @@ public class JdbcDriverController {
     @PostMapping
     @RequirePermission(PermissionEnum.JDBC_DRIVER_MANAGE)
     public JdbcDriverVo install(@Valid @CliOperationParam @RequestBody JdbcDriverDto request) {
+        requireRuntimeExtensionEnabled();
         return converter.toVo(driverService.install(request));
     }
 
@@ -95,6 +106,7 @@ public class JdbcDriverController {
             @RequestParam("file") MultipartFile file,
             @RequestParam(required = false) String name,
             @RequestParam(required = false) String description) {
+        requireRuntimeExtensionEnabled();
         return converter.toVo(driverService.upload(file, name, description));
     }
 
@@ -111,6 +123,7 @@ public class JdbcDriverController {
     public JdbcDriverVo confirmDriverClass(
             @PathVariable Integer id,
             @Valid @CliOperationParam @RequestBody JdbcDriverClassDto request) {
+        requireRuntimeExtensionEnabled();
         return converter.toVo(driverService.confirmDriverClass(id, request));
     }
 
@@ -124,5 +137,13 @@ public class JdbcDriverController {
     public BooleanVo deleteById(@PathVariable Integer id) {
         driverService.deleteById(id);
         return BooleanVo.TRUE;
+    }
+
+    private void requireRuntimeExtensionEnabled() {
+        if (!properties.isRuntimeExtensionEnabled()) {
+            throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_RUNTIME_EXTENSION_DISABLED)
+                    .message("当前部署已禁用 JDBC 驱动运行时扩展，仅可使用内置驱动")
+                    .toException();
+        }
     }
 }

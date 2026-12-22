@@ -65,6 +65,7 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 | 配置 | 说明 |
 | --- | --- |
 | `jdbc-drivers.directory` / `JDBC_DRIVERS_DIRECTORY` | 驱动 jar 存储目录，默认 `.local/jdbc-drivers`；Docker 部署需挂载持久化卷 |
+| `jdbc-drivers.runtime-extension-enabled` / `JDBC_DRIVER_RUNTIME_EXTENSION_ENABLED` | 是否允许运行时扩展 JDBC 驱动，默认 `true`；设为 `false` 时禁止 Maven 安装、上传驱动包及确认候选驱动类，仅可使用配置的内置驱动 |
 | `jdbc-drivers.builtins[].id` | 内置驱动固定 ID，必须为负数，避免与数据库自增驱动 ID 冲突；默认 MySQL 为 `-1` |
 | `jdbc-drivers.builtins[].name` | 内置驱动显示名称 |
 | `jdbc-drivers.builtins[].driver-class-name` | 内置 JDBC 驱动类 |
@@ -89,6 +90,7 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 - 同一 Maven 坐标包含多个 `java.sql.Driver` 实现时可共存多条驱动记录：先安装一个驱动类后，再次提交同一坐标并指定 `driverClassName` 会复用已下载依赖、复制到独立驱动目录并创建新驱动记录；删除单个驱动不影响其他驱动类；
 - 驱动 jar 使用独立 `URLClassLoader` 隔离加载：JDBC API、JDK 和日志类父优先，驱动自身依赖子优先；删除未被数据源引用的驱动时会关闭连接池/类加载器并注销 `DriverManager` 中的驱动；
 - 删除仍被数据源引用的驱动会返回冲突错误；升级驱动通过安装新版本并在数据源中切换实现；
+- `jdbc-drivers.runtime-extension-enabled=false` 时，`POST /api/jdbc-driver`、`POST /api/jdbc-driver/upload` 和 `PUT /api/jdbc-driver/{id}/driver-class` 返回 `JDBC_DRIVER_RUNTIME_EXTENSION_DISABLED`；已安装的外部驱动记录和文件保留，页面隐藏安装和上传按钮；可通过 `GET /api/jdbc-driver/runtime-extension` 查询当前开关状态；
 - 支持管理员上传自包含的 `.jar` 或 `.zip` 驱动包（zip 内包含驱动 jar 及其依赖 jar）：用于封装 Kerberos、Azure AD、OCI 等复杂认证逻辑的自定义 JDBC 驱动。上传包不解析 Maven 传递依赖，认证配置由驱动内部通过连接 URL 参数或环境变量读取；上传文件会保存在外部驱动目录，记录来源 `UPLOAD`、原始文件名和 SHA-256。上传 jar 会在后端 JVM 内执行，需限制为管理员并记录操作日志。
 - 上传接口为 `POST /api/jdbc-driver/upload`（multipart：`file`、可选 `name`/`description`），需要独立的 `data:jdbc-driver:upload` 权限；Maven 安装、确认驱动类、删除仍需要 `data:jdbc-driver:manage`。
 

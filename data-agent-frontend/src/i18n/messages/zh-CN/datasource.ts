@@ -107,6 +107,9 @@ const messages = {
     backToDatasource: '返回数据源',
     confirm: '确认驱动类',
     managementTipTitle: '通常直接安装标准 JDBC 驱动，特殊需求可上传自定义驱动包',
+    runtimeExtensionDisabledTitle: 'JDBC 驱动运行时扩展已被禁用',
+    runtimeExtensionDisabledDescription:
+      '当前应用程序策略已禁用运行时的 JDBC 驱动扩展，仅可使用配置的内置驱动；如需安装或上传驱动，请联系管理员开启运行时扩展开关。',
     managementTipDescription:
       '优先通过常用预设或 Maven 坐标安装标准驱动；如果驱动需要封装特殊认证或内部逻辑，可按 JDBC 标准打成自包含 jar/zip 上传，无需修改后端源码或重新构建镜像。',
     repositoryTip: '驱动将从配置的 Maven 仓库（默认 Maven Central）解析并下载运行时依赖。',

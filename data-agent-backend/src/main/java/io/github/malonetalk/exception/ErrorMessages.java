@@ -151,6 +151,10 @@ public final class ErrorMessages {
     public static final String JDBC_DRIVER_STORAGE_FAILED =
             "Failed to read or write JDBC driver files.";
 
+    /** 当前部署已禁用 JDBC 驱动运行时扩展。 */
+    public static final String JDBC_DRIVER_RUNTIME_EXTENSION_DISABLED =
+            "JDBC driver runtime extension is disabled in this deployment.";
+
     /** 逻辑关系类型非法或不受支持。 */
     public static final String INVALID_RELATION_TYPE = "Relation type is invalid.";
 

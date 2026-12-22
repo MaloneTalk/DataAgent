@@ -67,6 +67,7 @@ services:
       ANALYSIS_RESULTS_MAX_ROWS: ${ANALYSIS_RESULTS_MAX_ROWS:-10000}
 
       JDBC_DRIVERS_DIRECTORY: /app/jdbc-drivers
+      JDBC_DRIVER_RUNTIME_EXTENSION_ENABLED: ${JDBC_DRIVER_RUNTIME_EXTENSION_ENABLED:-true}
 
       # OpenTelemetry（可选）：配合 docker/observability 的 Grafana LGTM 栈查看 trace/metrics/logs
       TRACING_OTLP_EXPORT_ENABLED: ${TRACING_OTLP_EXPORT_ENABLED:-false}

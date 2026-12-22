@@ -108,6 +108,9 @@ const messages = {
     confirm: 'Confirm Driver Class',
     managementTipTitle:
       'Install standard JDBC drivers directly; upload a custom package for special requirements',
+    runtimeExtensionDisabledTitle: 'JDBC driver runtime extension is disabled',
+    runtimeExtensionDisabledDescription:
+      'The application policy disables runtime JDBC driver extension. Only configured built-in drivers are available; contact an administrator to enable runtime extension if you need to install or upload drivers.',
     managementTipDescription:
       'Prefer presets or Maven coordinates for standard drivers. If a driver must encapsulate special authentication or internal logic, package it as a self-contained JDBC jar/zip and upload it without modifying backend source code or rebuilding images.',
     repositoryTip:
