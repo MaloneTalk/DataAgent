@@ -62,10 +62,10 @@ public class EnvelopeEncryption {
         this.masterKey = decoded;
     }
 
-    /** 加密明文；{@code null} 原样返回（部分字段允许为空，如无 API Key 的本地模型）。 */
+    /** 加密明文；{@code null} 或空串原样返回（部分字段允许为空，如无 API Key 的本地模型）。 */
     public String encrypt(String plaintext) {
-        if (plaintext == null) {
-            return null;
+        if (plaintext == null || plaintext.isEmpty()) {
+            return plaintext;
         }
         byte[] dek = randomBytes(DEK_BYTES);
         byte[] dataNonce = randomBytes(NONCE_BYTES);

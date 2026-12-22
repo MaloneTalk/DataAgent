@@ -94,10 +94,9 @@ public class DynamicDataSourceManager {
             HikariConfig config = getHikariConfig(datasource, jdbcUrl, type, inspection, driver);
 
             log.info(
-                    "Creating datasource pool for [{}] type={} url={}",
+                    "Creating datasource pool for [{}] type={}",
                     datasource.getName(),
-                    type.getCode(),
-                    jdbcUrl);
+                    type.getCode());
 
             return new HikariDataSource(config);
         } catch (RuntimeException e) {
