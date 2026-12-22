@@ -24,6 +24,7 @@ import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverClassLoaderManager;
 import io.github.malonetalk.infrastructure.jdbc.driver.LoadedJdbcDriver;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.utils.EnvelopeEncryption;
 import io.opentelemetry.instrumentation.jdbc.datasource.JdbcTelemetry;
 import jakarta.annotation.PreDestroy;
 import java.net.URLEncoder;
@@ -55,6 +56,7 @@ public class DynamicDataSourceManager {
             new ConcurrentHashMap<>();
     private final JdbcTelemetry jdbcTelemetry;
     private final JdbcDriverClassLoaderManager driverClassLoaders;
+    private final EnvelopeEncryption encryption;
 
     private volatile Driver builtinDriver;
 
@@ -167,7 +169,7 @@ public class DynamicDataSourceManager {
         return driver;
     }
 
-    private static HikariConfig getHikariConfig(
+    private HikariConfig getHikariConfig(
             DatasourcePo datasource,
             String jdbcUrl,
             DataSourceType type,
@@ -179,7 +181,8 @@ public class DynamicDataSourceManager {
             properties.setProperty("user", datasource.getUsername());
         }
         if (datasource.getPassword() != null) {
-            properties.setProperty("password", datasource.getPassword());
+            // 库中密码为密文，连接前还原；明文（如连接测试传入）幂等返回原值。
+            properties.setProperty("password", encryption.decrypt(datasource.getPassword()));
         }
         if (!inspection && type == DataSourceType.MYSQL) {
             // Positive fetchSize alone still buffers the entire result in Connector/J.

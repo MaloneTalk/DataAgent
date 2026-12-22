@@ -1122,7 +1122,7 @@ CREATE TABLE IF NOT EXISTS `model_config` (
     `owner_user_id` INT NOT NULL DEFAULT 0 COMMENT '所有者用户ID；0表示全局共享配置',
     `endpoint_id` INT NOT NULL COMMENT '模型接入点ID',
     `model_name` VARCHAR(128) NOT NULL COMMENT '模型名称',
-    `api_key` VARCHAR(500) DEFAULT NULL COMMENT 'API密钥（明文存储）',
+    `api_key` TEXT DEFAULT NULL COMMENT 'API密钥（信封加密后的密文）',
     `thinking_enabled` TINYINT(1) DEFAULT NULL COMMENT '思考开关；仅支持该能力的Provider使用',
     `status` VARCHAR(32) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE/INACTIVE',
     `description` VARCHAR(500) DEFAULT NULL COMMENT '描述',
@@ -1513,6 +1513,34 @@ SET @migration_sql = IF(
     ),
     'SELECT 1',
     'ALTER TABLE `sys_user` ADD COLUMN `token_version` INT NOT NULL DEFAULT 0 COMMENT ''JWT会话版本，改密或重置密码时递增'' AFTER `must_change_password`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- 信封加密：数据源密码与模型 API Key 改为密文存储，字段扩容为 TEXT（仅当仍为 varchar 时执行，可重跑）。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datasource'
+          AND COLUMN_NAME = 'password'
+          AND DATA_TYPE = 'varchar'
+    ),
+    'ALTER TABLE `datasource` MODIFY COLUMN `password` TEXT DEFAULT NULL COMMENT ''密码（信封加密后的密文）''',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'model_config'
+          AND COLUMN_NAME = 'api_key'
+          AND DATA_TYPE = 'varchar'
+    ),
+    'ALTER TABLE `model_config` MODIFY COLUMN `api_key` TEXT DEFAULT NULL COMMENT ''API密钥（信封加密后的密文）''',
+    'SELECT 1'
 );
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;

@@ -20,10 +20,12 @@ package io.github.malonetalk.infrastructure.datasource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.utils.EnvelopeEncryption;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.instrumentation.jdbc.datasource.JdbcTelemetry;
 import java.net.ServerSocket;
@@ -36,7 +38,8 @@ import org.junit.jupiter.api.Timeout;
 class DynamicDataSourceManagerTest {
 
     private final DynamicDataSourceManager manager =
-            new DynamicDataSourceManager(JdbcTelemetry.create(OpenTelemetry.noop()), null);
+            new DynamicDataSourceManager(
+                    JdbcTelemetry.create(OpenTelemetry.noop()), null, mock(EnvelopeEncryption.class));
 
     @Test
     void missingDriverYieldsActionableBusinessException() {

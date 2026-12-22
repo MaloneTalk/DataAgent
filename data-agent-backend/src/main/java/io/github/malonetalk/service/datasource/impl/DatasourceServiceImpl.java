@@ -33,6 +33,7 @@ import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.DatasourceService;
 import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
+import io.github.malonetalk.utils.EnvelopeEncryption;
 import java.sql.SQLException;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +49,7 @@ public class DatasourceServiceImpl implements DatasourceService {
     private final DynamicDataSourceManager dynamicDataSourceManager;
     private final DatasourceConverter converter;
     private final JdbcDriverQueryService jdbcDrivers;
+    private final EnvelopeEncryption encryption;
 
     /** 写操作复用基础查询，不让只读调用方依赖连接管理和写入流程。 */
     private final DatasourceQueryService queries;
@@ -75,6 +77,8 @@ public class DatasourceServiceImpl implements DatasourceService {
                     .toException();
         }
         datasource.setTestStatus(DatasourceTestStatus.SUCCESS.name());
+        // 密码入库前以信封加密；连接测试阶段仍使用请求明文。
+        datasource.setPassword(encryption.encrypt(datasource.getPassword()));
         requireOperationSuccess(
                 dataSourceMapper.insert(datasource), "Failed to save the datasource.");
     }
@@ -90,7 +94,7 @@ public class DatasourceServiceImpl implements DatasourceService {
         // 与旧接口保持一致：null 不覆盖已有字段，空密码表示继续使用原密码。
         Optional.ofNullable(request.password())
                 .filter(password -> !password.isEmpty())
-                .ifPresent(datasource::setPassword);
+                .ifPresent(password -> datasource.setPassword(encryption.encrypt(password)));
         datasource.setTestStatus(null);
         requireOperationSuccess(
                 dataSourceMapper.update(

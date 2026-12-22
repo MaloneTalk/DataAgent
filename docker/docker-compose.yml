@@ -57,6 +57,9 @@ services:
       JWT_SECRET: ${JWT_SECRET:-}
       JWT_EXPIRATION_HOURS: ${JWT_EXPIRATION_HOURS:-24}
 
+      # 信封加密主密钥：加密数据源密码和模型 API Key（32 字节随机值的 Base64 编码）
+      DATA_AGENT_MASTER_KEY: ${DATA_AGENT_MASTER_KEY:-}
+
       CSV_DATASOURCE_ID: ${CSV_DATASOURCE_ID:-0}
       CSV_IMPORT_DIRECTORY: /app/csv-imports
       CSV_WRITER_URL: ${CSV_WRITER_URL:-}

@@ -35,6 +35,7 @@ import io.github.malonetalk.service.model.ModelEndpointService;
 import io.github.malonetalk.spi.model.ModelConfigBo;
 import io.github.malonetalk.spi.model.ModelFactory;
 import io.github.malonetalk.spi.model.ModelProviderDescriptorBo;
+import io.github.malonetalk.utils.EnvelopeEncryption;
 import io.github.malonetalk.utils.LogValueUtils;
 import java.util.List;
 import java.util.Map;
@@ -61,6 +62,7 @@ public class ModelConfigServiceImpl implements ModelConfigService {
     private final ModelFactory modelFactory;
     private final ModelConfigConverter converter;
     private final ModelConnectionTester connectionTester;
+    private final EnvelopeEncryption encryption;
 
     @Override
     public List<ModelConfigItemBo> listShared() {
@@ -197,7 +199,8 @@ public class ModelConfigServiceImpl implements ModelConfigService {
         config.setOwnerUserId(ownerUserId);
         config.setEndpointId(endpoint.getId());
         config.setModelName(request.modelName().strip());
-        config.setApiKey(apiKey);
+        // apiKey 来自请求明文，入库前以信封加密。
+        config.setApiKey(encryption.encrypt(apiKey));
         config.setThinkingEnabled(Boolean.TRUE.equals(request.thinkingEnabled()));
         config.setStatus(Status.ACTIVE.getCode());
         config.setDescription(trimToNull(request.description()));
@@ -215,15 +218,14 @@ public class ModelConfigServiceImpl implements ModelConfigService {
         ModelConfigPo config = requireScoped(id, ownerUserId);
         ModelEndpointPo endpoint = endpointService.requireEnabled(request.endpointId());
         requireUniqueName(ownerUserId, request.name().strip(), Optional.of(id));
-        String apiKey =
-                StringUtils.hasText(request.apiKey())
-                        ? request.apiKey().strip()
-                        : config.getApiKey();
+        boolean apiKeyProvided = StringUtils.hasText(request.apiKey());
+        String apiKey = apiKeyProvided ? request.apiKey().strip() : config.getApiKey();
         validateApiKey(endpoint, apiKey);
         config.setName(request.name().strip());
         config.setEndpointId(endpoint.getId());
         config.setModelName(request.modelName().strip());
-        config.setApiKey(apiKey);
+        // 仅当请求提供了新的明文 apiKey 时加密；未提供则沿用已加密的旧值，避免二次加密。
+        config.setApiKey(apiKeyProvided ? encryption.encrypt(apiKey) : apiKey);
         config.setThinkingEnabled(Boolean.TRUE.equals(request.thinkingEnabled()));
         config.setDescription(trimToNull(request.description()));
         requireSuccess(configMapper.updateById(config), "Failed to update model configuration.");
@@ -265,6 +267,8 @@ public class ModelConfigServiceImpl implements ModelConfigService {
             ModelConfigPo saved = requireScoped(request.configId(), ownerUserId);
             apiKey = saved.getApiKey();
         }
+        // 幂等解密：请求明文原样返回，库中密文还原；之后才用于连接测试与校验。
+        apiKey = encryption.decrypt(apiKey);
         validateApiKey(endpoint, apiKey);
         ModelConfigBo config =
                 ModelConfigBo.builder()

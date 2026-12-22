@@ -48,6 +48,7 @@ import io.github.malonetalk.service.datasource.DatasourceService;
 import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import io.github.malonetalk.service.datasource.impl.DatasourceQueryServiceImpl;
 import io.github.malonetalk.service.datasource.impl.DatasourceServiceImpl;
+import io.github.malonetalk.utils.EnvelopeEncryption;
 import java.sql.SQLException;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,6 +68,7 @@ class DatasourceServiceImplTest {
                     manager,
                     Mappers.getMapper(DatasourceConverter.class),
                     jdbcDrivers,
+                    mock(EnvelopeEncryption.class),
                     queryService);
     private final DatasourceDto request =
             DatasourceDto.builder().name("test").driverId(1).host("localhost").port(3306).build();
