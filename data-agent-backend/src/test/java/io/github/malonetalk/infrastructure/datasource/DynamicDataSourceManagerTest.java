@@ -39,7 +39,9 @@ class DynamicDataSourceManagerTest {
 
     private final DynamicDataSourceManager manager =
             new DynamicDataSourceManager(
-                    JdbcTelemetry.create(OpenTelemetry.noop()), null, mock(EnvelopeEncryption.class));
+                    JdbcTelemetry.create(OpenTelemetry.noop()),
+                    null,
+                    mock(EnvelopeEncryption.class));
 
     @Test
     void missingDriverYieldsActionableBusinessException() {

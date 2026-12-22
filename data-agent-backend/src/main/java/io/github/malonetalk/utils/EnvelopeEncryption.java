@@ -71,7 +71,10 @@ public class EnvelopeEncryption {
         byte[] dataNonce = randomBytes(NONCE_BYTES);
         byte[] dekNonce = randomBytes(NONCE_BYTES);
         byte[] ciphertext =
-                gcmEncrypt(new SecretKeySpec(dek, "AES"), dataNonce, plaintext.getBytes(StandardCharsets.UTF_8));
+                gcmEncrypt(
+                        new SecretKeySpec(dek, "AES"),
+                        dataNonce,
+                        plaintext.getBytes(StandardCharsets.UTF_8));
         byte[] encryptedDek = gcmEncrypt(new SecretKeySpec(masterKey, "AES"), dekNonce, dek);
         return PREFIX
                 + b64(encryptedDek)
