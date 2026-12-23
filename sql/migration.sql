@@ -1518,47 +1518,6 @@ PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
 
--- 凭证加密：数据源密码、连接 URL 与模型 API Key 改为密文存储，字段扩容为 TEXT（仅当仍为 varchar 时执行，可重跑）。
-SET @migration_sql = IF(
-    EXISTS(
-        SELECT 1 FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datasource'
-          AND COLUMN_NAME = 'password'
-          AND DATA_TYPE = 'varchar'
-    ),
-    'ALTER TABLE `datasource` MODIFY COLUMN `password` TEXT DEFAULT NULL COMMENT ''密码（加密存储）''',
-    'SELECT 1'
-);
-PREPARE migration_statement FROM @migration_sql;
-EXECUTE migration_statement;
-DEALLOCATE PREPARE migration_statement;
-SET @migration_sql = IF(
-    EXISTS(
-        SELECT 1 FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datasource'
-          AND COLUMN_NAME = 'connection_url'
-          AND DATA_TYPE = 'varchar'
-    ),
-    'ALTER TABLE `datasource` MODIFY COLUMN `connection_url` TEXT DEFAULT NULL COMMENT ''连接URL（加密存储）''',
-    'SELECT 1'
-);
-PREPARE migration_statement FROM @migration_sql;
-EXECUTE migration_statement;
-DEALLOCATE PREPARE migration_statement;
-SET @migration_sql = IF(
-    EXISTS(
-        SELECT 1 FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'model_config'
-          AND COLUMN_NAME = 'api_key'
-          AND DATA_TYPE = 'varchar'
-    ),
-    'ALTER TABLE `model_config` MODIFY COLUMN `api_key` TEXT DEFAULT NULL COMMENT ''API密钥（加密存储）''',
-    'SELECT 1'
-);
-PREPARE migration_statement FROM @migration_sql;
-EXECUTE migration_statement;
-DEALLOCATE PREPARE migration_statement;
-
 -- JDBC 驱动管理：驱动由 Maven 仓库解析安装，数据源通过 driver_id 绑定。
 CREATE TABLE IF NOT EXISTS `jdbc_driver` (
     `id` INT(11) NOT NULL AUTO_INCREMENT COMMENT '主键ID',
@@ -1715,3 +1674,44 @@ DEALLOCATE PREPARE migration_statement;
 
 -- 内置驱动改为负数 ID；旧版默认内置 MySQL 使用 0，迁移到默认内置驱动 -1。
 UPDATE `datasource` SET `driver_id` = -1 WHERE `driver_id` = 0;
+
+-- 凭证加密：数据源密码、连接 URL 与模型 API Key 改为密文存储，字段扩容为 TEXT（仅当仍为 varchar 时执行，可重跑）。
+SET @migration_sql = IF(
+        EXISTS(
+            SELECT 1 FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datasource'
+              AND COLUMN_NAME = 'password'
+              AND DATA_TYPE = 'varchar'
+        ),
+        'ALTER TABLE `datasource` MODIFY COLUMN `password` TEXT DEFAULT NULL COMMENT ''密码（加密存储）''',
+        'SELECT 1'
+                     );
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+SET @migration_sql = IF(
+        EXISTS(
+            SELECT 1 FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datasource'
+              AND COLUMN_NAME = 'connection_url'
+              AND DATA_TYPE = 'varchar'
+        ),
+        'ALTER TABLE `datasource` MODIFY COLUMN `connection_url` TEXT DEFAULT NULL COMMENT ''连接URL（加密存储）''',
+        'SELECT 1'
+                     );
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+SET @migration_sql = IF(
+        EXISTS(
+            SELECT 1 FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'model_config'
+              AND COLUMN_NAME = 'api_key'
+              AND DATA_TYPE = 'varchar'
+        ),
+        'ALTER TABLE `model_config` MODIFY COLUMN `api_key` TEXT DEFAULT NULL COMMENT ''API密钥（加密存储）''',
+        'SELECT 1'
+                     );
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;

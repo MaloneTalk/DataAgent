@@ -18,6 +18,7 @@
 package io.github.malonetalk.properties;
 
 import io.github.malonetalk.annotation.Base64Encoded;
+import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -36,6 +37,7 @@ import org.springframework.validation.annotation.Validated;
 public class EncryptionProperties {
 
     /** 32 字节随机值的 Base64 编码；为空时后端启动失败（fail-closed）。 */
+    @NotBlank
     @Base64Encoded(bytes = 32, message = "DATA_AGENT_MASTER_KEY 必须是 32 字节随机值的 Base64 编码")
     private String masterKey = "";
 }
