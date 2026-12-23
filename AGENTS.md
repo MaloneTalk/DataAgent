@@ -101,6 +101,7 @@
 - 可以执行与修改相关的编译、类型检查、格式检查及静态检查。不要把编译通过描述为测试通过。
 - 前端 CI 以 `.github/workflows/frontend.yml` 为准：Node 22，执行 `npm ci`、`npm run lint:check`、`npm run format:check`、`npm run build`。
 - 提交使用英文 Conventional Commit。用户要求提交时提交当前授权改动，不擅自 push。
+- 禁止在 Commit 信息中添加 `Co-Authored-By` 标注 AI 模型；提交的代码由开发者负责，作者归属应为实际开发者。
 - 不提交密钥、凭证或生成产物，保留许可证要求。
 
 ## CLI 版本与发布
