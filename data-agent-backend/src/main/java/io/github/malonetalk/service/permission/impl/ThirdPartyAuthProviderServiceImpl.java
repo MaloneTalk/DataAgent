@@ -1,0 +1,307 @@
+/*
+ * Copyright (C) 2026 github.com/MaloneTalk
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * limitations under the License.
+ */
+package io.github.malonetalk.service.permission.impl;
+
+import io.github.malonetalk.enums.Status;
+import io.github.malonetalk.enums.ThirdPartyAuthAdapterType;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.mapper.SysUserIdentityMapper;
+import io.github.malonetalk.mapper.ThirdPartyAuthProviderMapper;
+import io.github.malonetalk.model.bo.ThirdPartyAuthProviderBo;
+import io.github.malonetalk.model.bo.ThirdPartyProviderBo;
+import io.github.malonetalk.model.converter.ThirdPartyAuthProviderConverter;
+import io.github.malonetalk.model.dto.ThirdPartyAuthProviderRequest;
+import io.github.malonetalk.model.po.ThirdPartyAuthProviderPo;
+import io.github.malonetalk.properties.ThirdPartyAuthProperties;
+import io.github.malonetalk.service.permission.ThirdPartyAuthProviderService;
+import io.github.malonetalk.spi.identity.ThirdPartyAuthAdapterRegistry;
+import io.github.malonetalk.spi.identity.ThirdPartyAuthContextBo;
+import io.github.malonetalk.utils.CredentialEncryptor;
+import io.github.malonetalk.utils.LogValueUtils;
+import java.net.URI;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+
+@Service
+@AllArgsConstructor
+@Slf4j
+public class ThirdPartyAuthProviderServiceImpl implements ThirdPartyAuthProviderService {
+
+    private static final String TOKEN_FORMAT_FORM = "FORM";
+    private static final String TOKEN_FORMAT_JSON = "JSON";
+    private static final String AUTH_METHOD_POST = "CLIENT_SECRET_POST";
+    private static final String AUTH_METHOD_BASIC = "CLIENT_SECRET_BASIC";
+    private final ThirdPartyAuthProviderMapper providerMapper;
+    private final SysUserIdentityMapper identityMapper;
+    private final ThirdPartyAuthProviderConverter converter;
+    private final CredentialEncryptor encryption;
+    private final ThirdPartyAuthProperties properties;
+    private final ThirdPartyAuthAdapterRegistry adapterRegistry;
+
+    @Override
+    public List<ThirdPartyAuthProviderBo> findAll() {
+        return providerMapper.selectAllOrdered().stream().map(this::toBo).toList();
+    }
+
+    @Override
+    public ThirdPartyAuthProviderBo requireById(Integer id) {
+        return toBo(requirePoById(id));
+    }
+
+    @Transactional
+    @Override
+    public ThirdPartyAuthProviderBo create(ThirdPartyAuthProviderRequest request) {
+        String code = normalizeCode(request.code());
+        if (providerMapper.selectByCode(code) != null) {
+            throw BusinessErrorBuilder.forType(ErrorType.THIRD_PARTY_PROVIDER_CODE_ALREADY_EXISTS)
+                    .toException();
+        }
+        validateRequest(request, true);
+        ThirdPartyAuthAdapterType adapter = resolveAdapter(request.adapter(), null);
+        ThirdPartyAuthProviderPo provider = converter.toPo(request);
+        provider.setCode(code);
+        provider.setAdapter(adapter.name());
+        provider.setStatus(Status.ACTIVE.getCode());
+        provider.setClientSecret(encryption.encrypt(request.clientSecret().strip()));
+        requireSuccess(providerMapper.insert(provider), "Failed to create provider.");
+        log.info(
+                "Third-party auth provider created: providerId={}, provider={}",
+                provider.getId(),
+                LogValueUtils.identifier(provider.getCode()));
+        return toBo(provider);
+    }
+
+    @Transactional
+    @Override
+    public ThirdPartyAuthProviderBo update(Integer id, ThirdPartyAuthProviderRequest request) {
+        ThirdPartyAuthProviderPo provider = requirePoById(id);
+        String requestedCode = normalizeCode(request.code());
+        if (!provider.getCode().equals(requestedCode)) {
+            throw BusinessErrorBuilder.forType(ErrorType.THIRD_PARTY_PROVIDER_CODE_IMMUTABLE)
+                    .toException();
+        }
+        validateRequest(request, false);
+        provider.setAdapter(resolveAdapter(request.adapter(), provider.getAdapter()).name());
+        converter.applyEditableFields(request, provider);
+        if (StringUtils.hasText(request.clientSecret())) {
+            provider.setClientSecret(encryption.encrypt(request.clientSecret().strip()));
+        }
+        requireSuccess(providerMapper.updateById(provider), "Failed to update provider.");
+        log.info(
+                "Third-party auth provider updated: providerId={}, provider={}",
+                id,
+                LogValueUtils.identifier(provider.getCode()));
+        return toBo(provider);
+    }
+
+    @Transactional
+    @Override
+    public void updateStatus(Integer id, Status status) {
+        ThirdPartyAuthProviderPo provider = requirePoById(id);
+        provider.setStatus(status.getCode());
+        requireSuccess(providerMapper.updateById(provider), "Failed to update provider status.");
+        log.info(
+                "Third-party auth provider status updated: providerId={}, provider={}, status={}",
+                id,
+                LogValueUtils.identifier(provider.getCode()),
+                status.getCode());
+    }
+
+    @Transactional
+    @Override
+    public void deleteById(Integer id) {
+        ThirdPartyAuthProviderPo provider = requirePoById(id);
+        if (identityMapper.countByProvider(provider.getCode()) > 0) {
+            throw BusinessErrorBuilder.forType(ErrorType.THIRD_PARTY_PROVIDER_IN_USE).toException();
+        }
+        requireSuccess(providerMapper.deleteById(id), "Failed to delete provider.");
+        log.info(
+                "Third-party auth provider deleted: providerId={}, provider={}",
+                id,
+                LogValueUtils.identifier(provider.getCode()));
+    }
+
+    @Override
+    public List<ThirdPartyProviderBo> findEnabledProviders() {
+        return providerMapper.selectEnabled().stream().map(converter::toPublicProviderBo).toList();
+    }
+
+    @Override
+    public ThirdPartyAuthContextBo requireEnabledConfig(String provider) {
+        ThirdPartyAuthProviderPo po = requireEnabledPo(provider, false);
+        return toAuthContext(po);
+    }
+
+    @Override
+    public ThirdPartyAuthContextBo lockEnabledConfig(String provider) {
+        ThirdPartyAuthProviderPo po = requireEnabledPo(provider, true);
+        return toAuthContext(po);
+    }
+
+    @Override
+    public String resolveDisplayName(String provider) {
+        String code = normalizeProvider(provider);
+        ThirdPartyAuthProviderPo po = providerMapper.selectByCode(code);
+        return po == null || !StringUtils.hasText(po.getDisplayName()) ? code : po.getDisplayName();
+    }
+
+    @Override
+    public void lockProvider(String provider) {
+        providerMapper.lockByCode(normalizeProvider(provider));
+    }
+
+    private ThirdPartyAuthProviderPo requireEnabledPo(String provider, boolean lock) {
+        String code = normalizeProvider(provider);
+        ThirdPartyAuthProviderPo po =
+                lock ? providerMapper.lockByCode(code) : providerMapper.selectByCode(code);
+        if (po == null || !Status.ACTIVE.getCode().equals(po.getStatus())) {
+            throw BusinessErrorBuilder.forType(ErrorType.THIRD_PARTY_PROVIDER_NOT_FOUND)
+                    .toException();
+        }
+        return po;
+    }
+
+    private ThirdPartyAuthContextBo toAuthContext(ThirdPartyAuthProviderPo po) {
+        String callbackUrl = callbackUrl(po.getCode());
+        if (!StringUtils.hasText(callbackUrl)) {
+            throw BusinessErrorBuilder.forType(ErrorType.THIRD_PARTY_PROVIDER_CONFIG_INVALID)
+                    .message("第三方登录外部访问地址 public-base-url 未配置")
+                    .toException();
+        }
+        String secret =
+                encryption.decrypt(
+                        po.getClientSecret(), ErrorType.THIRD_PARTY_CLIENT_SECRET_INVALID);
+        return converter.toAuthContext(po, secret, callbackUrl);
+    }
+
+    private ThirdPartyAuthAdapterType resolveAdapter(String requested, String current) {
+        String value =
+                StringUtils.hasText(requested)
+                        ? requested
+                        : StringUtils.hasText(current) ? current : null;
+        ThirdPartyAuthAdapterType adapter =
+                value == null
+                        ? ThirdPartyAuthAdapterType.STANDARD_OAUTH2
+                        : ThirdPartyAuthAdapterType.fromCode(value)
+                                .orElseThrow(() -> configInvalid("adapter 不支持：" + value));
+        if (adapterRegistry.find(adapter).isEmpty()) {
+            throw configInvalid("adapter 未注册：" + adapter.name());
+        }
+        return adapter;
+    }
+
+    private ThirdPartyAuthProviderPo requirePoById(Integer id) {
+        return Optional.ofNullable(providerMapper.selectById(id))
+                .orElseThrow(
+                        () ->
+                                BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
+                                        .message("第三方登录平台不存在")
+                                        .toException());
+    }
+
+    private ThirdPartyAuthProviderBo toBo(ThirdPartyAuthProviderPo po) {
+        return converter.toBo(po, callbackUrl(po.getCode()));
+    }
+
+    private String callbackUrl(String code) {
+        String base = properties.getPublicBaseUrl();
+        if (!StringUtils.hasText(base)) {
+            return "";
+        }
+        String normalized = base.strip();
+        while (normalized.endsWith("/")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        return normalized + "/api/auth/oauth/" + code + "/callback";
+    }
+
+    private void validateRequest(ThirdPartyAuthProviderRequest request, boolean requireSecret) {
+        validateUrl(request.authorizationUri(), "authorizationUri");
+        validateUrl(request.tokenUri(), "tokenUri");
+        validateUrl(request.userInfoUri(), "userInfoUri");
+        if (requireSecret && !StringUtils.hasText(request.clientSecret())) {
+            throw configInvalid("clientSecret 不能为空");
+        }
+        String format = normalizeOptional(request.tokenRequestFormat(), TOKEN_FORMAT_FORM);
+        if (!TOKEN_FORMAT_FORM.equals(format) && !TOKEN_FORMAT_JSON.equals(format)) {
+            throw configInvalid("tokenRequestFormat 只能为 FORM 或 JSON");
+        }
+        String authMethod = normalizeOptional(request.tokenAuthMethod(), AUTH_METHOD_POST);
+        if (!AUTH_METHOD_POST.equals(authMethod) && !AUTH_METHOD_BASIC.equals(authMethod)) {
+            throw configInvalid("tokenAuthMethod 只能为 CLIENT_SECRET_POST 或 CLIENT_SECRET_BASIC");
+        }
+        requireText(request.subjectFields(), "subjectFields");
+    }
+
+    private void validateUrl(String value, String field) {
+        if (!StringUtils.hasText(value)) {
+            throw configInvalid(field + " 不能为空");
+        }
+        try {
+            URI uri = URI.create(value.strip());
+            String scheme = uri.getScheme();
+            if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+                throw new IllegalArgumentException("Unsupported scheme");
+            }
+            if (!StringUtils.hasText(uri.getHost())) {
+                throw new IllegalArgumentException("Missing host");
+            }
+        } catch (IllegalArgumentException exception) {
+            throw configInvalid(field + " 必须是合法的 http 或 https 地址");
+        }
+    }
+
+    private void requireText(String value, String field) {
+        if (!StringUtils.hasText(value)) {
+            throw configInvalid(field + " 不能为空");
+        }
+    }
+
+    private String normalizeOptional(String value, String defaultValue) {
+        return StringUtils.hasText(value) ? value.strip().toUpperCase(Locale.ROOT) : defaultValue;
+    }
+
+    private String normalizeCode(String code) {
+        return code == null ? "" : code.strip().toLowerCase(Locale.ROOT);
+    }
+
+    private String normalizeProvider(String provider) {
+        return provider == null ? "" : provider.strip().toLowerCase(Locale.ROOT);
+    }
+
+    private RuntimeException configInvalid(String message) {
+        return BusinessErrorBuilder.forType(ErrorType.THIRD_PARTY_PROVIDER_CONFIG_INVALID)
+                .message(message)
+                .toException();
+    }
+
+    private void requireSuccess(int affectedRows, String message) {
+        if (affectedRows == 0) {
+            throw BusinessErrorBuilder.forType(ErrorType.OPERATION_FAILED)
+                    .message(message)
+                    .toException();
+        }
+    }
+}

@@ -20,7 +20,12 @@
   import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
-  import { fetchSetupStatus } from '@/api/auth';
+  import {
+    fetchSetupStatus,
+    fetchThirdPartyProviders,
+    thirdPartyLoginUrl,
+    type ThirdPartyProvider,
+  } from '@/api/auth';
   import { ApiError } from '@/api/request';
   import { useUserStore } from '@/stores/user';
   import { useI18n } from 'vue-i18n';
@@ -38,6 +43,7 @@
   });
   const errorMessage = ref('');
   const lockedSeconds = ref(0);
+  const thirdPartyProviders = ref<ThirdPartyProvider[]>([]);
   let countdownTimer: number | undefined;
 
   interface LoginAttemptDetails {
@@ -84,11 +90,21 @@
       const status = await fetchSetupStatus();
       if (!status.initialized) {
         await router.replace('/setup');
+        return;
       }
     } catch {
       // 状态查询失败时保留登录页，由请求层提示错误。
     }
+    try {
+      thirdPartyProviders.value = await fetchThirdPartyProviders();
+    } catch {
+      // 第三方平台列表加载失败不影响本地账号登录。
+    }
   });
+
+  function loginWithThirdParty(provider: ThirdPartyProvider) {
+    window.location.href = thirdPartyLoginUrl(provider.provider);
+  }
 
   async function onSubmit() {
     if (!formRef.value || lockedSeconds.value > 0) return;
@@ -177,6 +193,22 @@
           {{ loading ? t('layout.login.submitting') : t('layout.login.submit') }}
         </el-button>
       </el-form>
+      <template v-if="thirdPartyProviders.length > 0">
+        <div class="login-divider">
+          <span>{{ t('layout.login.thirdPartyDivider') }}</span>
+        </div>
+        <div class="third-party-buttons">
+          <el-button
+            v-for="provider in thirdPartyProviders"
+            :key="provider.provider"
+            class="third-party-button"
+            size="large"
+            @click="loginWithThirdParty(provider)"
+          >
+            {{ t('layout.login.thirdParty', { provider: provider.displayName }) }}
+          </el-button>
+        </div>
+      </template>
       <div class="login-link">
         <el-button link type="primary" @click="router.push('/register')">
           {{ t('layout.login.registerLink') }}
@@ -226,6 +258,33 @@
   .login-submit {
     width: 100%;
     margin-top: 8px;
+  }
+
+  .login-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 18px 0 12px;
+    color: var(--app-text-muted);
+    font-size: 12px;
+  }
+
+  .login-divider::before,
+  .login-divider::after {
+    flex: 1;
+    height: 1px;
+    background: var(--app-border);
+    content: '';
+  }
+
+  .third-party-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .third-party-button {
+    width: 100%;
   }
 
   .login-link {

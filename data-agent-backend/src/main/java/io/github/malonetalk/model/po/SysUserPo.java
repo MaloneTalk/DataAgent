@@ -24,7 +24,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
-/** 系统用户。身份源抽象字段（idp_type/idp_user_id）本轮登录仅用 LOCAL，外部身份源对接后置。 */
+/** 系统用户；账号统一为本地账号，第三方登录仅作为绑定能力。 */
 @Data
 @EqualsAndHashCode(callSuper = true)
 @TableName("sys_user")
@@ -41,8 +41,6 @@ public class SysUserPo extends BasePo {
     @TableField("is_super_admin")
     private Boolean superAdmin;
 
-    private String idpType;
-    private String idpUserId;
     private Integer status;
     private Boolean mustChangePassword;
     private Integer tokenVersion;

@@ -208,7 +208,7 @@ public enum ErrorCode {
     /** 修改密码时当前密码不正确。 */
     INVALID_OLD_PASSWORD,
 
-    /** 外部身份源用户不支持重置密码。 */
+    /** 缺少本地密码哈希的账号不支持重置密码。 */
     PASSWORD_RESET_UNSUPPORTED,
 
     /** 邀请码无效、已禁用、已过期或使用次数已耗尽。 */
@@ -338,7 +338,46 @@ public enum ErrorCode {
     PASSWORD_CHANGE_REQUIRED,
 
     /** 系统已完成首次初始化，不能再次创建初始超级管理员。 */
-    SYSTEM_ALREADY_INITIALIZED;
+    SYSTEM_ALREADY_INITIALIZED,
+
+    /** 第三方登录平台不存在或未启用。 */
+    THIRD_PARTY_PROVIDER_NOT_FOUND,
+
+    /** 第三方登录平台标识已被占用。 */
+    THIRD_PARTY_PROVIDER_CODE_ALREADY_EXISTS,
+
+    /** 第三方登录平台标识创建后不可修改。 */
+    THIRD_PARTY_PROVIDER_CODE_IMMUTABLE,
+
+    /** 第三方登录平台仍被用户绑定，不能删除。 */
+    THIRD_PARTY_PROVIDER_IN_USE,
+
+    /** 第三方登录平台配置不完整或格式无效。 */
+    THIRD_PARTY_PROVIDER_CONFIG_INVALID,
+
+    /** 已保存的第三方客户端密钥无法解密。 */
+    THIRD_PARTY_CLIENT_SECRET_INVALID,
+
+    /** 第三方授权 state 无效、已过期或已使用。 */
+    THIRD_PARTY_AUTH_STATE_INVALID,
+
+    /** 第三方平台授权或用户信息请求失败。 */
+    THIRD_PARTY_AUTH_FAILED,
+
+    /** 用户在第三方平台取消了授权。 */
+    THIRD_PARTY_AUTH_DENIED,
+
+    /** 第三方账号尚未绑定本地账号。 */
+    THIRD_PARTY_ACCOUNT_NOT_BOUND,
+
+    /** 该第三方身份已绑定到其他本地账号。 */
+    THIRD_PARTY_IDENTITY_ALREADY_BOUND,
+
+    /** 当前本地账号已绑定该平台，需要先解绑再绑定其他身份。 */
+    THIRD_PARTY_PROVIDER_ALREADY_BOUND,
+
+    /** 一次性登录交换码无效、已过期或已使用。 */
+    THIRD_PARTY_EXCHANGE_CODE_INVALID;
 
     /** 返回既有对外业务码；枚举名称属于兼容契约，不应随展示文案改名。 */
     public String getCode() {

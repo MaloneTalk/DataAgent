@@ -100,7 +100,8 @@ const errors = {
     DOMAIN_IN_USE: 'The domain is still referenced by tables and cannot be deleted.',
     USERNAME_ALREADY_EXISTS: 'The username is already taken. Please choose another one.',
     INVALID_OLD_PASSWORD: 'The current password is incorrect',
-    PASSWORD_RESET_UNSUPPORTED: 'Password reset is not supported for external identity users',
+    PASSWORD_RESET_UNSUPPORTED:
+      'Password reset is not supported for accounts without a local password hash',
     INVITE_CODE_INVALID: 'The invite code is invalid or expired. Please check and try again.',
     INVITE_CODE_USAGE_CONFLICT: 'The invite code is being used. Please try again later.',
     METRIC_CLARIFICATION_REQUIRED: 'Metric selection requires clarification first',
@@ -152,6 +153,26 @@ const errors = {
     ACCOUNT_DISABLED: 'The account is disabled. Please contact an administrator',
     PASSWORD_CHANGE_REQUIRED: 'Please change your password before continuing.',
     SYSTEM_ALREADY_INITIALIZED: 'The system has already been initialized. Please sign in.',
+    THIRD_PARTY_PROVIDER_NOT_FOUND: 'This third-party sign-in provider is not available',
+    THIRD_PARTY_PROVIDER_CODE_ALREADY_EXISTS: 'The provider code is already in use',
+    THIRD_PARTY_PROVIDER_CODE_IMMUTABLE: 'The provider code cannot be changed after creation',
+    THIRD_PARTY_PROVIDER_IN_USE:
+      'This provider still has user bindings. Unbind them first or disable the provider.',
+    THIRD_PARTY_PROVIDER_CONFIG_INVALID: 'The third-party provider configuration is invalid',
+    THIRD_PARTY_CLIENT_SECRET_INVALID:
+      'The saved client secret cannot be read. Save the secret again.',
+    THIRD_PARTY_AUTH_STATE_INVALID:
+      'The third-party authorization state is invalid or expired. Please try again.',
+    THIRD_PARTY_AUTH_FAILED: 'Third-party authentication failed. Please try again later.',
+    THIRD_PARTY_AUTH_DENIED: 'Third-party authorization was cancelled',
+    THIRD_PARTY_ACCOUNT_NOT_BOUND:
+      'This third-party account is not bound to a local account. Sign in with your local account and bind it first.',
+    THIRD_PARTY_IDENTITY_ALREADY_BOUND:
+      'This third-party account is already bound to another local account',
+    THIRD_PARTY_PROVIDER_ALREADY_BOUND:
+      'Your account already has a binding for this provider. Unbind it before binding another account.',
+    THIRD_PARTY_EXCHANGE_CODE_INVALID:
+      'The third-party sign-in exchange code is invalid or expired. Please sign in again.',
   },
 };
 

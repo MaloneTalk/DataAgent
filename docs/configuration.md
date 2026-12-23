@@ -233,9 +233,30 @@ export JWT_EXPIRATION_HOURS="24"
 
 - JWT 在 `sub` 中保存用户 ID，在 `ver` 中保存 `token_version`。`AuthInterceptor` 每次请求校验账号启用状态、会话版本和强制改密标记；`ver` 缺失、非法或与数据库不一致均返回 `UNAUTHORIZED`。升级到版本校验后旧 token 缺少 `ver` 会失效，需要重新登录。
 - 禁用用户由每次请求的账号状态检查立即失效；改密或重置密码通过 `token_version` 使旧 JWT 立即失效。PAT 认证路径不校验 JWT 版本，改密码不影响 PAT。
-- `AuthInterceptor` 负责 `/api/**` 的 JWT 认证、身份建立和清理；登录、邀请码注册、初始化状态、初始化及版本查询（`GET /api/version`）允许匿名访问。`@LoginRequired` 声明只需登录的接口，`allowWhenPasswordChangeRequired` 默认 `false`，方法级声明优先于类级；固定功能权限仍由 `@RequirePermission` 和方法切面校验，未声明策略的接口默认拒绝。
+- `AuthInterceptor` 负责 `/api/**` 的 JWT 认证、身份建立和清理；登录、邀请码注册、初始化状态、初始化、第三方登录平台列表、第三方登录授权与回调、一次性交换码换 token 以及版本查询（`GET /api/version`）允许匿名访问。`@LoginRequired` 声明只需登录的接口，`allowWhenPasswordChangeRequired` 默认 `false`，方法级声明优先于类级；固定功能权限仍由 `@RequirePermission` 和方法切面校验，未声明策略的接口默认拒绝。
 - 外部 Agent 访问受保护的 `/agent/**` 接口时，通过 `User-Agent` 携带客户端版本，并使用 Bearer PAT。`/agent/public/skill` 仅校验版本，`/agent/public/meta` 无需认证或版本校验。PAT 管理接口 `/api/auth/pats` 使用 JWT 和 `access:pat:manage` 权限。详见[接口与令牌范围](external-agent.md#2-接口与令牌范围)。
 - 「系统管理」中可配置角色功能权限、表白名单与隐藏列黑名单，再为用户分配一个角色。Agent 语义工具、SQL 查询、导出与相关管理操作均执行后端权限校验；权限变更在后续请求和敏感工具调用时重新读取，不写入 JWT。`GET /api/auth/me` 返回当前用户、角色、超级管理员标记、强制改密标记与有效权限编码，前端据此控制路由和按钮。完整授权规则见 [permissions.md](permissions.md)。
+
+### 第三方标准 OAuth2 绑定登录
+
+第三方账号只作为本地账号的绑定方式，不替代本地账号。本地账号始终保留用户名密码，可绑定多个第三方平台；同一第三方身份只能绑定一个本地账号，同一本地账号每个平台保留一条有效绑定。解绑后仍可使用本地密码登录。
+
+- 数据表：`sys_user_identity` 保存 `(user_id, provider, external_user_id, external_display_name)` 及审计字段，使用逻辑删除保留解绑历史，不在数据库建立唯一约束；唯一性由 `ThirdPartyIdentityService` 在事务内锁定 `third_party_auth_provider` 配置行（`SELECT ... FOR UPDATE`）后检查并插入，避免并发重复绑定。`third_party_auth_provider` 由管理员维护标准 OAuth2 平台配置，`client_secret` 使用 `CredentialEncryptor` 加密保存。旧版 `sys_user.idp_type/idp_user_id` 字段由 `sql/migration.sql` 清理。
+- 标准 OAuth2 实现：`StandardOAuth2Client` 使用 Spring Security `spring-security-oauth2-core` 的 `OAuth2AuthorizationRequest`、`OAuth2AccessToken`、`OAuth2AccessTokenResponse`、`ClientAuthenticationMethod`、`AuthorizationGrantType` 模型，HTTP 调用使用现有 `RestClient`；只支持授权码模式和 userinfo 身份获取，不支持 OIDC/id_token。配置项覆盖端点、客户端凭据、scopes、token 请求格式（FORM/JSON）、客户端认证方式、token 参数名映射（兼容钉钉的 `clientId/clientSecret/grantType` 以及不发送 `redirect_uri`）、access token 字段路径、userinfo token header/prefix 以及用户标识/昵称字段路径。userinfo 的嵌套路径使用点号分隔，多个候选字段用逗号或空格分隔并按顺序取首个非空值。
+- 回调地址：由全局 `third-party-auth.public-base-url`（环境变量 `THIRD_PARTY_AUTH_PUBLIC_BASE_URL`）与平台 `code` 自动生成 `{publicBaseUrl}/api/auth/oauth/{code}/callback`，不再由管理员逐平台填写。`code` 创建后不可修改。管理员在后台复制回调地址到第三方平台应用配置即可。
+- 管理员配置接口：`/api/sys/third-party-auth` 提供列表、详情、创建、更新、启用、停用和删除；读取需要 `sys:third-party-auth:read`，管理需要 `sys:third-party-auth:manage`。删除仍存在用户绑定的平台返回 `THIRD_PARTY_PROVIDER_IN_USE`；`client_secret` 更新时留空保留原密文，接口永不返回明文。前端「系统管理 → 第三方登录」提供 GitHub、飞书、钉钉模板及自定义标准 OAuth2 配置，模板只预填表单字段，不提交到后端。
+- 协议适配器：平台配置表含 `adapter` 字段，默认 `STANDARD_OAUTH2`。核心流程通过 `ThirdPartyAuthAdapterRegistry` 按 `adapter` 分派，适配器只负责授权跳转和回调身份解析；回调接口把全部查询参数和一次性 state 附加属性交给适配器，因此后续企业微信、CAS、SAML 等非标准流程可实现 `ThirdPartyAuthAdapter` 接入，而不改动绑定、交换码和 JWT 主流程。当前内置适配器仅标准 OAuth2。
+- 用户接口：`GET /api/auth/providers` 返回启用平台；`GET /api/auth/oauth/{provider}/login` 发起登录授权；`POST /api/auth/oauth/{provider}/bind` 由已登录用户发起绑定并返回授权地址；`GET /api/auth/oauth/{provider}/callback` 处理回调，登录成功后重定向到前端 `/oauth/callback?code=...`，由 `POST /api/auth/oauth/exchange` 换取现有格式 JWT；绑定成功后重定向到 `/settings/bindings`。`GET /api/auth/bindings` 和 `DELETE /api/auth/bindings/{provider}` 需要登录。长期 JWT 不放入 URL，第三方 access token 不持久化。
+- 绑定冲突返回 `THIRD_PARTY_IDENTITY_ALREADY_BOUND`（第三方身份已绑定其他账号）或 `THIRD_PARTY_PROVIDER_ALREADY_BOUND`（当前账号已有该平台绑定）；未绑定第三方账号登录返回 `THIRD_PARTY_ACCOUNT_NOT_BOUND`；state 和一次性交换码失效分别返回 `THIRD_PARTY_AUTH_STATE_INVALID`、`THIRD_PARTY_EXCHANGE_CODE_INVALID`；平台不可用返回 `THIRD_PARTY_PROVIDER_NOT_FOUND`。
+- 当前 state 和一次性交换码保存在单实例内存中，TTL 由 `third-party-auth.state-ttl`（默认 10 分钟）和 `third-party-auth.exchange-code-ttl`（默认 2 分钟）控制，HTTP 请求超时由 `connect-timeout` / `read-timeout` 控制；多实例部署需要把状态存储改为共享存储。
+
+| 配置键/环境变量 | 说明 |
+| --- | --- |
+| `third-party-auth.public-base-url` / `THIRD_PARTY_AUTH_PUBLIC_BASE_URL` | 前端与 `/api` 的同源外部访问基地址，用于生成 OAuth2 回调地址和前端跳转地址；Docker Compose 默认 `http://localhost:3000`，生产环境改为实际域名 |
+| `third-party-auth.state-ttl` / `THIRD_PARTY_AUTH_STATE_TTL` | 授权 state 有效期，默认 `10m` |
+| `third-party-auth.exchange-code-ttl` / `THIRD_PARTY_AUTH_EXCHANGE_CODE_TTL` | 一次性登录交换码有效期，默认 `2m` |
+| `third-party-auth.connect-timeout` / `THIRD_PARTY_AUTH_CONNECT_TIMEOUT` | 访问第三方端点连接超时，默认 `5s` |
+| `third-party-auth.read-timeout` / `THIRD_PARTY_AUTH_READ_TIMEOUT` | 访问第三方端点读取超时，默认 `15s` |
 
 ### 用户管理、批量创建与邀请码注册
 

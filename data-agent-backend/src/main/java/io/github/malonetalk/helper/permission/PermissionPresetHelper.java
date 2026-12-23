@@ -110,7 +110,9 @@ public final class PermissionPresetHelper {
                                     PermissionEnum.SYS_ROLE_READ,
                                     PermissionEnum.SYS_ROLE_CREATE,
                                     PermissionEnum.SYS_ROLE_UPDATE,
-                                    PermissionEnum.SYS_ROLE_DELETE)),
+                                    PermissionEnum.SYS_ROLE_DELETE,
+                                    PermissionEnum.SYS_THIRD_PARTY_AUTH_READ,
+                                    PermissionEnum.SYS_THIRD_PARTY_AUTH_MANAGE)),
                     new PermissionPresetBo(
                             "resource-admin",
                             "资源管理员",

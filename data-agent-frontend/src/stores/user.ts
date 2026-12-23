@@ -18,7 +18,13 @@
 
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
-import { fetchMe, login as loginApi, type LoginRequest, type UserInfoResponse } from '@/api/auth';
+import {
+  fetchMe,
+  login as loginApi,
+  type LoginRequest,
+  type LoginResponse,
+  type UserInfoResponse,
+} from '@/api/auth';
 
 const TOKEN_KEY = 'token';
 
@@ -38,11 +44,15 @@ export const useUserStore = defineStore('user', () => {
     userInfo.value = await fetchMe();
   }
 
-  async function login(payload: LoginRequest) {
-    const result = await loginApi(payload);
+  function applyLoginResult(result: LoginResponse) {
     token.value = result.token;
     localStorage.setItem(TOKEN_KEY, result.token);
     userInfo.value = result.user;
+  }
+
+  async function login(payload: LoginRequest) {
+    const result = await loginApi(payload);
+    applyLoginResult(result);
     return result;
   }
 
@@ -58,5 +68,15 @@ export const useUserStore = defineStore('user', () => {
     localStorage.removeItem('userInfo'); // 清理旧版本保存的权限快照。
   }
 
-  return { token, userInfo, isLoggedIn, hasPermission, refreshPermissions, login, logout, restore };
+  return {
+    token,
+    userInfo,
+    isLoggedIn,
+    hasPermission,
+    refreshPermissions,
+    applyLoginResult,
+    login,
+    logout,
+    restore,
+  };
 });

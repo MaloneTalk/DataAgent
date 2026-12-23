@@ -25,6 +25,7 @@
     InfoCircleOutlined,
     KeyOutlined,
     LogoutOutlined,
+    UserOutlined,
   } from '@ant-design/icons-vue';
   import { ElMessageBox } from 'element-plus';
   import { useRouter } from 'vue-router';
@@ -91,6 +92,10 @@
     router.push('/settings/tokens');
   }
 
+  function onOpenBindings() {
+    router.push('/settings/bindings');
+  }
+
   function onLocaleChange(locale: AppLocale) {
     localeStore.setLocale(locale);
   }
@@ -140,6 +145,15 @@
         <BulbOutlined v-if="themeStore.mode === 'light'" class="btn-icon" />
         <BulbFilled v-else class="btn-icon" />
         <span class="btn-label">{{ themeToggleText }}</span>
+      </button>
+      <button
+        v-if="showAccount"
+        class="logout-btn"
+        :title="t('layout.header.bindingsTitle')"
+        @click="onOpenBindings"
+      >
+        <UserOutlined class="btn-icon" />
+        <span class="btn-label">{{ t('layout.header.bindings') }}</span>
       </button>
       <button
         v-if="showAccount"

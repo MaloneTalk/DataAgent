@@ -72,6 +72,23 @@ export interface SetupAdminRequest {
   displayName: string;
 }
 
+export interface ThirdPartyProvider {
+  provider: string;
+  displayName: string;
+}
+
+export interface UserIdentity {
+  id: number;
+  provider: string;
+  providerDisplayName: string;
+  externalDisplayName: string | null;
+  createTime: string;
+}
+
+export interface ThirdPartyAuthorizeResponse {
+  authorizeUrl: string;
+}
+
 export function login(payload: LoginRequest) {
   return request
     .post<ApiResponse<LoginResponse>>('/auth/login', payload)
@@ -104,4 +121,38 @@ export function changePassword(payload: ChangePasswordRequest) {
   return request
     .post<ApiResponse<BooleanVo>>('/auth/change-password', payload)
     .then(res => res.data.data);
+}
+
+export function fetchThirdPartyProviders() {
+  return request
+    .get<ApiResponse<ThirdPartyProvider[]>>('/auth/providers')
+    .then(res => res.data.data);
+}
+
+export function thirdPartyLoginUrl(provider: string) {
+  return `/api/auth/oauth/${encodeURIComponent(provider)}/login`;
+}
+
+export function exchangeThirdPartyCode(code: string) {
+  return request
+    .post<ApiResponse<LoginResponse>>('/auth/oauth/exchange', { code })
+    .then(res => res.data.data);
+}
+
+export function fetchUserIdentities() {
+  return request.get<ApiResponse<UserIdentity[]>>('/auth/bindings').then(res => res.data.data);
+}
+
+export function bindThirdPartyAccount(provider: string) {
+  return request
+    .post<
+      ApiResponse<ThirdPartyAuthorizeResponse>
+    >(`/auth/oauth/${encodeURIComponent(provider)}/bind`)
+    .then(res => res.data.data);
+}
+
+export function unbindThirdPartyAccount(provider: string) {
+  return request
+    .delete<ApiResponse<BooleanVo>>(`/auth/bindings/${encodeURIComponent(provider)}`)
+    .then(res => res.data.data.value);
 }

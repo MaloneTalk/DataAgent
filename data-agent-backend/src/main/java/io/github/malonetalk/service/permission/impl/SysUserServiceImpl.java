@@ -85,6 +85,11 @@ public class SysUserServiceImpl implements SysUserService {
     }
 
     @Override
+    public SysUserBo findById(Integer userId) {
+        return userConverter.toBo(sysUserMapper.selectById(userId));
+    }
+
+    @Override
     public IPage<SysUserBo> page(UserPageQuery query) {
         int current = PageQueryUtils.resolvePage(query.page());
         int size = PageQueryUtils.resolvePageSize(query.pageSize());
@@ -200,7 +205,7 @@ public class SysUserServiceImpl implements SysUserService {
         protectAdmin(actor, user);
         if (user.getPasswordHash() == null) {
             throw BusinessErrorBuilder.forType(ErrorType.PASSWORD_RESET_UNSUPPORTED)
-                    .message("外部身份源用户无法重置密码")
+                    .message("账号缺少本地密码哈希，无法重置密码")
                     .toException();
         }
         updatePassword(user, newPassword, true);
@@ -282,7 +287,6 @@ public class SysUserServiceImpl implements SysUserService {
         user.setSuperAdmin(false);
         user.setMustChangePassword(mustChangePassword);
         user.setTokenVersion(0);
-        user.setIdpType("LOCAL");
         user.setStatus(1);
         return user;
     }
@@ -299,7 +303,6 @@ public class SysUserServiceImpl implements SysUserService {
                 sysUserMapper.selectList(
                         Wrappers.<SysUserPo>lambdaQuery()
                                 .select(SysUserPo::getUsername)
-                                .eq(SysUserPo::getIdpType, "LOCAL")
                                 .in(SysUserPo::getUsername, usernames));
         if (!existing.isEmpty()) {
             throw duplicateUsername(existing.get(0).getUsername());
@@ -314,9 +317,7 @@ public class SysUserServiceImpl implements SysUserService {
 
     private SysUserPo selectLocalByUsername(String username) {
         return sysUserMapper.selectOne(
-                Wrappers.<SysUserPo>lambdaQuery()
-                        .eq(SysUserPo::getUsername, username)
-                        .eq(SysUserPo::getIdpType, "LOCAL"));
+                Wrappers.<SysUserPo>lambdaQuery().eq(SysUserPo::getUsername, username));
     }
 
     private SysUserPo requireUser(Integer id) {

@@ -84,6 +84,28 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         return new LoginBo(token, userInfo(converter.toContextBoFromBo(user)));
     }
 
+    /** 第三方身份已绑定到本地账号时签发同样格式的 JWT；账号禁用时拒绝，不增加密码失败计数。 */
+    @Override
+    public LoginBo loginByThirdParty(
+            Integer userId, String provider, String clientIp, String userAgent) {
+        SysUserBo user = users.findById(userId);
+        if (user == null) {
+            throw BusinessErrorBuilder.forType(ErrorType.UNAUTHORIZED).toException();
+        }
+        if (!Integer.valueOf(1).equals(user.getStatus())) {
+            throw BusinessErrorBuilder.forType(ErrorType.ACCOUNT_DISABLED).toException();
+        }
+        int tokenVersion = user.getTokenVersion() == null ? 0 : user.getTokenVersion();
+        String token = jwtUtil.generate(user.getId(), tokenVersion);
+        log.info(
+                "Third-party login succeeded: userId={}, provider={}, ip={}, userAgent={}",
+                user.getId(),
+                LogValueUtils.identifier(provider),
+                LogValueUtils.identifier(clientIp),
+                LogValueUtils.identifier(userAgent));
+        return new LoginBo(token, userInfo(converter.toContextBoFromBo(user)));
+    }
+
     /** 记录一次登录失败，达到阈值后以限流错误返回锁定倒计时。 */
     private LoginAttemptException loginFailure(String attemptKey, ErrorType failureType) {
         LoginAttemptLimiter.FailureOutcome outcome = loginAttemptLimiter.recordFailure(attemptKey);

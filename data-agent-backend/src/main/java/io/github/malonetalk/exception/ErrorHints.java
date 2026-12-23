@@ -42,8 +42,8 @@ public final class ErrorHints {
     /** 修改密码时原密码不正确。 */
     public static final String INVALID_OLD_PASSWORD = "请输入正确的当前密码。";
 
-    /** 外部身份源账号不支持重置密码。 */
-    public static final String PASSWORD_RESET_UNSUPPORTED = "请通过外部身份源管理该账号的密码。";
+    /** 缺少本地密码哈希的账号不支持重置密码。 */
+    public static final String PASSWORD_RESET_UNSUPPORTED = "该账号缺少本地密码哈希，请联系管理员检查账号数据。";
 
     /** 邀请码无效、已禁用、已过期或使用次数已耗尽时重新确认邀请码。 */
     public static final String INVITE_CODE_INVALID = "请确认邀请码是否有效、已启用且未过期；如需帮助请联系管理员。";
@@ -352,4 +352,48 @@ public final class ErrorHints {
 
     /** 系统已初始化时使用已有账号登录，不能再次创建超级管理员。 */
     public static final String SYSTEM_ALREADY_INITIALIZED = "请使用已创建的管理员账号登录。";
+
+    /** 第三方平台不可用时检查配置或选择其他登录方式。 */
+    public static final String THIRD_PARTY_PROVIDER_NOT_FOUND = "请检查服务端第三方登录配置，或使用用户名密码登录。";
+
+    /** 平台标识重复时更换编码。 */
+    public static final String THIRD_PARTY_PROVIDER_CODE_ALREADY_EXISTS = "请更换未被使用的平台标识后重新提交。";
+
+    /** 平台标识不可修改时使用原编码。 */
+    public static final String THIRD_PARTY_PROVIDER_CODE_IMMUTABLE = "平台标识创建后不可修改，如需使用其他标识请新建平台配置。";
+
+    /** 平台仍有绑定时先解绑或改为停用。 */
+    public static final String THIRD_PARTY_PROVIDER_IN_USE = "请先解除该平台下所有用户绑定，或将该平台停用。";
+
+    /** 配置无效时修正必填字段和 URL。 */
+    public static final String THIRD_PARTY_PROVIDER_CONFIG_INVALID =
+            "请检查平台配置的必填字段、URL 协议和参数名称后重新提交。";
+
+    /** 密钥无法解密时检查主密钥并重新保存 client secret。 */
+    public static final String THIRD_PARTY_CLIENT_SECRET_INVALID =
+            "请确认 DATA_AGENT_MASTER_KEY 未发生变化，并重新保存该平台的 client secret。";
+
+    /** 授权状态失效时重新发起登录或绑定。 */
+    public static final String THIRD_PARTY_AUTH_STATE_INVALID = "请返回登录页或账号绑定页后重新发起授权。";
+
+    /** 第三方平台请求失败时稍后重试或检查平台配置。 */
+    public static final String THIRD_PARTY_AUTH_FAILED = "请稍后重试；若持续失败，请联系管理员检查第三方平台配置和网络。";
+
+    /** 用户拒绝授权时重新发起并同意授权。 */
+    public static final String THIRD_PARTY_AUTH_DENIED = "如需继续，请重新发起授权并同意平台授权。";
+
+    /** 未绑定账号时先使用本地账号登录后绑定。 */
+    public static final String THIRD_PARTY_ACCOUNT_NOT_BOUND =
+            "请先使用本地账号登录，在账号绑定中绑定该第三方账号后再使用第三方登录。";
+
+    /** 已绑定其他账号时先在原账号解绑。 */
+    public static final String THIRD_PARTY_IDENTITY_ALREADY_BOUND =
+            "该第三方账号已绑定其他本地账号，请先在原账号中解绑，或联系管理员处理。";
+
+    /** 当前账号已有平台绑定时先解绑。 */
+    public static final String THIRD_PARTY_PROVIDER_ALREADY_BOUND =
+            "当前账号已绑定该平台，请先解绑原绑定后再绑定新的第三方账号。";
+
+    /** 交换码失效时重新发起第三方登录。 */
+    public static final String THIRD_PARTY_EXCHANGE_CODE_INVALID = "请返回登录页重新发起第三方登录。";
 }

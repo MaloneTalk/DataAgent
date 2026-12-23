@@ -96,7 +96,11 @@ export function handleUnauthorized(message: string) {
 }
 
 function isCredentialEndpoint(url?: string) {
-  return url === '/auth/login' || url?.endsWith('/auth/login') === true;
+  return (
+    url === '/auth/login' ||
+    url?.endsWith('/auth/login') === true ||
+    url?.endsWith('/auth/oauth/exchange') === true
+  );
 }
 
 service.interceptors.response.use(
