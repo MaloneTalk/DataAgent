@@ -104,8 +104,11 @@ const layout = {
     attemptsRemaining: '用户名或密码错误，还可尝试 {count} 次',
     lockedCountdown: '登录失败次数过多，请 {seconds} 秒后再试',
     registerLink: '使用邀请码注册',
-    thirdPartyDivider: '或使用第三方账号登录',
     thirdParty: '使用 {provider} 登录',
+    thirdPartyEntry: '第三方账号登录',
+    thirdPartyTitle: '第三方账号登录',
+    thirdPartySubtitle: '请选择要使用的第三方登录平台',
+    backToPassword: '返回账号登录',
   },
   oauthCallback: {
     processing: '正在完成第三方登录...',

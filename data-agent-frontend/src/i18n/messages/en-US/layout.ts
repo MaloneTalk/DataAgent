@@ -104,8 +104,11 @@ const layout = {
     attemptsRemaining: 'Incorrect username or password. {count} attempts remaining.',
     lockedCountdown: 'Too many failed attempts. Try again in {seconds} seconds.',
     registerLink: 'Register with an invite code',
-    thirdPartyDivider: 'Or continue with',
     thirdParty: 'Sign in with {provider}',
+    thirdPartyEntry: 'Sign in with third-party account',
+    thirdPartyTitle: 'Third-party Sign In',
+    thirdPartySubtitle: 'Choose a third-party provider to continue',
+    backToPassword: 'Back to account sign in',
   },
   oauthCallback: {
     processing: 'Completing third-party sign in...',
