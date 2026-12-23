@@ -254,6 +254,7 @@ public class ThirdPartyAuthProviderServiceImpl implements ThirdPartyAuthProvider
         validateUrl(request.authorizationUri(), "authorizationUri");
         validateUrl(request.tokenUri(), "tokenUri");
         validateUrl(request.userInfoUri(), "userInfoUri");
+        validateIconUrl(request.iconUrl());
         if (requireSecret && !StringUtils.hasText(request.clientSecret())) {
             throw configInvalid("clientSecret 不能为空");
         }
@@ -354,6 +355,26 @@ public class ThirdPartyAuthProviderServiceImpl implements ThirdPartyAuthProvider
             normalized = normalized.substring(1, normalized.length() - 1);
         }
         return normalized;
+    }
+
+    private void validateIconUrl(String value) {
+        if (!StringUtils.hasText(value)) {
+            return;
+        }
+        String trimmed = value.strip();
+        if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+            return;
+        }
+        try {
+            URI uri = URI.create(trimmed);
+            String scheme = uri.getScheme();
+            if ((!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))
+                    || !StringUtils.hasText(uri.getHost())) {
+                throw new IllegalArgumentException("Unsupported icon url");
+            }
+        } catch (IllegalArgumentException exception) {
+            throw configInvalid("iconUrl 必须是合法的 http/https 地址或站内路径");
+        }
     }
 
     private void requireText(String value, String field) {

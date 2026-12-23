@@ -341,6 +341,7 @@ CREATE TABLE IF NOT EXISTS `third_party_auth_provider` (
     `id`                         INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `code`                       VARCHAR(32) NOT NULL COMMENT '平台稳定标识，创建后不可修改',
     `display_name`               VARCHAR(64) NOT NULL COMMENT '平台显示名称',
+    `icon_url`                   VARCHAR(512) DEFAULT NULL COMMENT '平台图标地址',
     `status`                     VARCHAR(16) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE/INACTIVE',
     `adapter`                    VARCHAR(32) NOT NULL DEFAULT 'STANDARD_OAUTH2' COMMENT '认证适配器类型',
     `authorization_uri`          VARCHAR(1000) NOT NULL COMMENT 'OAuth2 授权地址',

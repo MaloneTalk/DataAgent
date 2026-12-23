@@ -17,4 +17,5 @@
  */
 package io.github.malonetalk.model.vo;
 
-public record ThirdPartyProviderVo(String provider, String displayName) implements BaseVo {}
+public record ThirdPartyProviderVo(String provider, String displayName, String iconUrl)
+        implements BaseVo {}

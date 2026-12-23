@@ -1830,3 +1830,17 @@ SET @migration_sql = IF(
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
+
+-- 第三方登录平台图标地址，用于登录页和账号绑定页展示平台图标。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'third_party_auth_provider'
+          AND COLUMN_NAME = 'icon_url'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `third_party_auth_provider` ADD COLUMN `icon_url` VARCHAR(512) DEFAULT NULL COMMENT ''平台图标地址'' AFTER `display_name`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;

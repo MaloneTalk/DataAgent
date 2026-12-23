@@ -17,4 +17,4 @@
  */
 package io.github.malonetalk.model.bo;
 
-public record ThirdPartyProviderBo(String provider, String displayName) {}
+public record ThirdPartyProviderBo(String provider, String displayName, String iconUrl) {}

@@ -155,11 +155,25 @@
     />
 
     <el-table v-loading="loading" :data="providers" style="width: 100%">
-      <el-table-column
-        prop="displayName"
-        :label="t('system.thirdPartyAuth.displayName')"
-        min-width="140"
-      />
+      <el-table-column :label="t('system.thirdPartyAuth.displayName')" min-width="160">
+        <template #default="{ row }">
+          <div class="provider-cell">
+            <img
+              v-if="row.iconUrl"
+              :src="row.iconUrl"
+              :alt="row.displayName"
+              class="provider-icon"
+              loading="lazy"
+              referrerpolicy="no-referrer"
+              @error="row.iconUrl = null"
+            />
+            <span v-else class="provider-icon provider-icon-fallback">
+              {{ row.displayName.slice(0, 1).toUpperCase() }}
+            </span>
+            <span>{{ row.displayName }}</span>
+          </div>
+        </template>
+      </el-table-column>
       <el-table-column :label="t('system.thirdPartyAuth.code')" min-width="120">
         <template #default="{ row }">
           <code>{{ row.code }}</code>
@@ -219,6 +233,29 @@
 <style scoped>
   .provider-tip {
     margin-bottom: 16px;
+  }
+
+  .provider-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .provider-icon {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    object-fit: contain;
+  }
+
+  .provider-icon-fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--app-bg-hover);
+    color: var(--app-text-secondary);
+    font-size: 11px;
+    font-weight: 600;
   }
 
   .callback-cell {

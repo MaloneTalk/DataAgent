@@ -29,6 +29,7 @@ export interface ThirdPartyAuthTemplate {
 export const defaultProviderForm: ThirdPartyAuthForm = {
   code: '',
   displayName: '',
+  iconUrl: '',
   authorizationUri: '',
   tokenUri: '',
   userInfoUri: '',
@@ -56,6 +57,7 @@ export const thirdPartyAuthTemplates: ThirdPartyAuthTemplate[] = [
     labelKey: 'system.thirdPartyAuth.templates.github',
     fields: {
       code: 'github',
+      iconUrl: '/oauth-icons/github.svg',
       authorizationUri: 'https://github.com/login/oauth/authorize',
       tokenUri: 'https://github.com/login/oauth/access_token',
       userInfoUri: 'https://api.github.com/user',
@@ -81,6 +83,7 @@ export const thirdPartyAuthTemplates: ThirdPartyAuthTemplate[] = [
     labelKey: 'system.thirdPartyAuth.templates.feishu',
     fields: {
       code: 'feishu',
+      iconUrl: '/oauth-icons/feishu.svg',
       authorizationUri: 'https://accounts.feishu.cn/open-apis/authen/v1/authorize',
       tokenUri: 'https://accounts.feishu.cn/oauth/v3/token',
       userInfoUri: 'https://open.feishu.cn/open-apis/authen/v1/user_info',
@@ -106,6 +109,7 @@ export const thirdPartyAuthTemplates: ThirdPartyAuthTemplate[] = [
     labelKey: 'system.thirdPartyAuth.templates.dingtalk',
     fields: {
       code: 'dingtalk',
+      iconUrl: '/oauth-icons/dingtalk.svg',
       authorizationUri: 'https://login.dingtalk.com/oauth2/auth',
       tokenUri: 'https://api.dingtalk.com/v1.0/oauth2/userAccessToken',
       userInfoUri: 'https://api.dingtalk.com/v1.0/contact/users/me',

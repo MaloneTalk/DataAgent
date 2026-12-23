@@ -323,6 +323,8 @@ const messages = {
     codePattern: '只能包含小写字母、数字、下划线和短横线，长度不超过 32',
     codePlaceholder: '例如 github / feishu / dingtalk',
     displayName: '显示名称',
+    iconUrl: '平台图标',
+    iconUrlPlaceholder: '例如 /oauth-icons/github.svg',
     displayNameRequired: '请输入显示名称',
     status: '状态',
     callbackUrl: '回调地址',
@@ -357,6 +359,7 @@ const messages = {
     help: {
       template: '选择预置模板可自动填充平台地址、参数名和字段路径，创建后仍可修改。',
       code: '平台唯一编码，创建后不可修改；同时决定回调路径 /api/auth/oauth/{code}/callback。',
+      iconUrl: '可选，平台图标地址；支持 http/https 地址或站内路径，留空则使用默认占位。',
       displayName: '登录页按钮和账号绑定页展示的平台名称。',
       callbackUrl: '由系统公网访问地址和平台标识自动生成；请复制到第三方开放平台回调配置中。',
       clientId: '第三方应用分配的 Client ID；飞书通常是 App ID。',

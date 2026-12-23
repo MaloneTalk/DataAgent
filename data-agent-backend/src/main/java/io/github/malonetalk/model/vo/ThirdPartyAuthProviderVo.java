@@ -23,6 +23,7 @@ public record ThirdPartyAuthProviderVo(
         Integer id,
         String code,
         String displayName,
+        String iconUrl,
         String status,
         String adapter,
         String authorizationUri,

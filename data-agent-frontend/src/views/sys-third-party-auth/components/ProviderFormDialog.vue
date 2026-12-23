@@ -142,6 +142,7 @@
       Object.assign(form, {
         code: provider.code,
         displayName: provider.displayName,
+        iconUrl: provider.iconUrl ?? '',
         authorizationUri: provider.authorizationUri,
         tokenUri: provider.tokenUri,
         userInfoUri: provider.userInfoUri,
@@ -355,6 +356,23 @@
           {{ t('system.thirdPartyAuth.clearClientSecret') }}
         </el-checkbox>
       </el-form-item>
+      <el-form-item prop="iconUrl">
+        <template #label>
+          <span class="form-label">
+            {{ t('system.thirdPartyAuth.iconUrl') }}
+            <HelpTip>{{ t('system.thirdPartyAuth.help.iconUrl') }}</HelpTip>
+          </span>
+        </template>
+        <el-input
+          v-model="form.iconUrl"
+          maxlength="512"
+          :placeholder="t('system.thirdPartyAuth.iconUrlPlaceholder')"
+        >
+          <template #prefix>
+            <img v-if="form.iconUrl" :src="form.iconUrl" alt="" class="icon-preview" />
+          </template>
+        </el-input>
+      </el-form-item>
       <el-form-item prop="authorizationUri">
         <template #label>
           <span class="form-label">
@@ -526,6 +544,13 @@
 </template>
 
 <style scoped>
+  .icon-preview {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    object-fit: contain;
+  }
+
   .secret-clear-checkbox {
     display: flex;
     margin-top: 6px;

@@ -29,6 +29,7 @@ public record ThirdPartyAuthProviderRequest(
                         message = "code 只能包含小写字母、数字、下划线和短横线，长度不超过 32")
                 String code,
         @NotBlank(message = "displayName 不能为空") @Size(max = 64) String displayName,
+        @Size(max = 512) String iconUrl,
         @NotBlank(message = "authorizationUri 不能为空") @Size(max = 1000) String authorizationUri,
         @NotBlank(message = "tokenUri 不能为空") @Size(max = 1000) String tokenUri,
         @NotBlank(message = "userInfoUri 不能为空") @Size(max = 1000) String userInfoUri,

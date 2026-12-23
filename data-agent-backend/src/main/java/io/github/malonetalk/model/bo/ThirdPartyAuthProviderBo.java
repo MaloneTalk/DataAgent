@@ -26,6 +26,7 @@ public record ThirdPartyAuthProviderBo(
         Integer id,
         String code,
         String displayName,
+        String iconUrl,
         String status,
         ThirdPartyAuthAdapterType adapter,
         String authorizationUri,

@@ -26,6 +26,7 @@ export interface ThirdPartyAuthProvider {
   id: number;
   code: string;
   displayName: string;
+  iconUrl: string | null;
   status: ThirdPartyAuthStatus;
   adapter: string;
   authorizationUri: string;
@@ -54,6 +55,7 @@ export interface ThirdPartyAuthProvider {
 export interface ThirdPartyAuthProviderRequest {
   code: string;
   displayName: string;
+  iconUrl: string;
   authorizationUri: string;
   tokenUri: string;
   userInfoUri: string;

@@ -106,6 +106,10 @@
     window.location.href = thirdPartyLoginUrl(provider.provider);
   }
 
+  function onProviderIconError(provider: ThirdPartyProvider) {
+    provider.iconUrl = '';
+  }
+
   async function onSubmit() {
     if (!formRef.value || lockedSeconds.value > 0) return;
     const valid = await formRef.value.validate().catch(() => false);
@@ -205,6 +209,18 @@
             size="large"
             @click="loginWithThirdParty(provider)"
           >
+            <img
+              v-if="provider.iconUrl"
+              :src="provider.iconUrl"
+              :alt="provider.displayName"
+              class="third-party-icon"
+              loading="lazy"
+              referrerpolicy="no-referrer"
+              @error="onProviderIconError(provider)"
+            />
+            <span v-else class="third-party-icon third-party-icon-fallback">
+              {{ provider.displayName.slice(0, 1).toUpperCase() }}
+            </span>
             {{ t('layout.login.thirdParty', { provider: provider.displayName }) }}
           </el-button>
         </div>
@@ -285,6 +301,24 @@
 
   .third-party-button {
     width: 100%;
+  }
+
+  .third-party-icon {
+    width: 18px;
+    height: 18px;
+    margin-right: 8px;
+    border-radius: 4px;
+    object-fit: contain;
+  }
+
+  .third-party-icon-fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--app-bg-hover);
+    color: var(--app-text-secondary);
+    font-size: 11px;
+    font-weight: 600;
   }
 
   .login-link {

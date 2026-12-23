@@ -75,6 +75,7 @@ export interface SetupAdminRequest {
 export interface ThirdPartyProvider {
   provider: string;
   displayName: string;
+  iconUrl: string | null;
 }
 
 export interface UserIdentity {

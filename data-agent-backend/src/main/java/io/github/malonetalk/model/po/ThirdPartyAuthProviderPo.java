@@ -34,6 +34,7 @@ public class ThirdPartyAuthProviderPo extends BasePo {
 
     private String code;
     private String displayName;
+    private String iconUrl;
     private String status;
     private String adapter;
     private String authorizationUri;

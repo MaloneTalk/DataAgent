@@ -331,6 +331,8 @@ const messages = {
     codePattern: 'Use lowercase letters, digits, underscores or hyphens, up to 32 characters',
     codePlaceholder: 'e.g. github / feishu / dingtalk',
     displayName: 'Display Name',
+    iconUrl: 'Provider Icon',
+    iconUrlPlaceholder: 'e.g. /oauth-icons/github.svg',
     displayNameRequired: 'Please enter display name',
     status: 'Status',
     callbackUrl: 'Callback URL',
@@ -368,6 +370,8 @@ const messages = {
       template:
         'Selecting a preset fills endpoints, parameter names and field mappings automatically; everything remains editable after creation.',
       code: 'Unique provider code; immutable after creation and used in the callback path /api/auth/oauth/{code}/callback.',
+      iconUrl:
+        'Optional icon URL; supports http/https URLs or same-site paths. Leave blank for a fallback placeholder.',
       displayName: 'Provider name shown on the sign-in button and account bindings page.',
       callbackUrl:
         'Generated from the public base URL and provider code; copy it into the third-party provider console.',

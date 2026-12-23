@@ -50,6 +50,7 @@
     const rows = providers.value.map(provider => ({
       provider: provider.provider,
       displayName: provider.displayName,
+      iconUrl: provider.iconUrl ?? '',
       bindable: true,
     }));
     identities.value.forEach(identity => {
@@ -57,6 +58,7 @@
         rows.push({
           provider: identity.provider,
           displayName: identity.providerDisplayName || identity.provider,
+          iconUrl: '',
           bindable: false,
         });
       }
@@ -151,7 +153,21 @@
     <el-table v-loading="loading" :data="providerRows" style="width: 100%">
       <el-table-column :label="t('system.identity.provider')" min-width="180">
         <template #default="{ row }">
-          <span>{{ row.displayName }}</span>
+          <div class="provider-cell">
+            <img
+              v-if="row.iconUrl"
+              :src="row.iconUrl"
+              :alt="row.displayName"
+              class="provider-icon"
+              loading="lazy"
+              referrerpolicy="no-referrer"
+              @error="row.iconUrl = ''"
+            />
+            <span v-else class="provider-icon provider-icon-fallback">
+              {{ row.displayName.slice(0, 1).toUpperCase() }}
+            </span>
+            <span>{{ row.displayName }}</span>
+          </div>
         </template>
       </el-table-column>
       <el-table-column :label="t('system.identity.boundAccount')" min-width="200">
@@ -202,6 +218,29 @@
 <style scoped>
   .identity-tip {
     margin-bottom: 16px;
+  }
+
+  .provider-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .provider-icon {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    object-fit: contain;
+  }
+
+  .provider-icon-fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--app-bg-hover);
+    color: var(--app-text-secondary);
+    font-size: 11px;
+    font-weight: 600;
   }
 
   .unbound-text {

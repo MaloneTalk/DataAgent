@@ -62,6 +62,7 @@ public class ThirdPartyAuthProviderConverter {
     public void applyEditableFields(
             ThirdPartyAuthProviderRequest request, ThirdPartyAuthProviderPo po) {
         po.setDisplayName(request.displayName().strip());
+        po.setIconUrl(trimToNull(request.iconUrl()));
         po.setAuthorizationUri(request.authorizationUri().strip());
         po.setTokenUri(request.tokenUri().strip());
         po.setUserInfoUri(request.userInfoUri().strip());
@@ -100,6 +101,7 @@ public class ThirdPartyAuthProviderConverter {
                 .id(po.getId())
                 .code(po.getCode())
                 .displayName(po.getDisplayName())
+                .iconUrl(po.getIconUrl())
                 .status(po.getStatus())
                 .adapter(parseAdapter(po.getAdapter()))
                 .authorizationUri(po.getAuthorizationUri())
@@ -131,6 +133,7 @@ public class ThirdPartyAuthProviderConverter {
                 bo.id(),
                 bo.code(),
                 bo.displayName(),
+                bo.iconUrl(),
                 bo.status(),
                 bo.adapter() == null ? "" : bo.adapter().name(),
                 bo.authorizationUri(),
@@ -157,11 +160,11 @@ public class ThirdPartyAuthProviderConverter {
     }
 
     public ThirdPartyProviderBo toPublicProviderBo(ThirdPartyAuthProviderPo po) {
-        return new ThirdPartyProviderBo(po.getCode(), po.getDisplayName());
+        return new ThirdPartyProviderBo(po.getCode(), po.getDisplayName(), po.getIconUrl());
     }
 
     public ThirdPartyProviderVo toPublicProviderVo(ThirdPartyProviderBo bo) {
-        return new ThirdPartyProviderVo(bo.provider(), bo.displayName());
+        return new ThirdPartyProviderVo(bo.provider(), bo.displayName(), bo.iconUrl());
     }
 
     public ThirdPartyAuthContextBo toAuthContext(
