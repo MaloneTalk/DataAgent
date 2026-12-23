@@ -164,6 +164,16 @@ const errors = {
     THIRD_PARTY_AUTH_STATE_INVALID:
       'The third-party authorization state is invalid or expired. Please try again.',
     THIRD_PARTY_AUTH_FAILED: 'Third-party authentication failed. Please try again later.',
+    THIRD_PARTY_AUTH_PERMISSION_DENIED:
+      'The third-party provider app lacks the required permissions. Contact an administrator to check the provider permissions.',
+    THIRD_PARTY_AUTH_CLIENT_INVALID:
+      'The third-party provider client configuration is invalid. Contact an administrator to check the Client ID, Secret, and callback URL.',
+    THIRD_PARTY_AUTH_CODE_INVALID:
+      'The third-party authorization code is invalid or expired. Please start sign-in again.',
+    THIRD_PARTY_AUTH_SCOPE_INVALID:
+      'The third-party provider scope configuration is invalid. Contact an administrator to check the scopes.',
+    THIRD_PARTY_AUTH_REQUEST_INVALID:
+      'The third-party authorization request is invalid. Contact an administrator to check the provider configuration.',
     THIRD_PARTY_AUTH_DENIED: 'Third-party authorization was cancelled',
     THIRD_PARTY_ACCOUNT_NOT_BOUND:
       'This third-party account is not bound to a local account. Sign in with your local account and bind it first.',

@@ -23,6 +23,7 @@ import io.github.malonetalk.enums.ThirdPartyAuthAdapterType;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.oauth.OAuth2FieldPathHelper;
+import io.github.malonetalk.helper.oauth.ThirdPartyAuthErrorHelper;
 import io.github.malonetalk.properties.ThirdPartyAuthProperties;
 import io.github.malonetalk.spi.identity.ThirdPartyAuthAdapter;
 import io.github.malonetalk.spi.identity.ThirdPartyAuthContextBo;
@@ -50,6 +51,7 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /** 标准 OAuth2 授权码适配器；协议数据使用 Spring OAuth2 core 模型，平台差异全部来自配置。 */
@@ -176,8 +178,12 @@ public class StandardOAuth2Adapter implements ThirdPartyAuthAdapter {
         }
 
         JsonNode response = executeJson(request, config.provider());
-        if (!textAt(response, "error").isBlank()) {
-            throw authFailed("第三方平台拒绝了授权码换取令牌请求。", null);
+        String responseError = textAt(response, "error");
+        if (!responseError.isBlank()) {
+            ErrorType errorType =
+                    ThirdPartyAuthErrorHelper.resolve(responseError, null)
+                            .orElse(ErrorType.THIRD_PARTY_AUTH_FAILED);
+            throw authFailed(errorType, authFailedMessage(errorType, "第三方平台拒绝了授权码换取令牌请求。"), null);
         }
         String accessToken =
                 OAuth2FieldPathHelper.firstText(response, config.tokenAccessTokenField());
@@ -185,7 +191,11 @@ public class StandardOAuth2Adapter implements ThirdPartyAuthAdapter {
             accessToken = textAt(response, "access_token");
         }
         if (accessToken.isBlank()) {
-            throw authFailed("第三方令牌响应缺少 access_token。", null);
+            ErrorType errorType =
+                    ThirdPartyAuthErrorHelper.resolve(extractErrorCode(response), null)
+                            .orElse(ErrorType.THIRD_PARTY_AUTH_FAILED);
+            throw authFailed(
+                    errorType, authFailedMessage(errorType, "第三方令牌响应缺少 access_token。"), null);
         }
         return OAuth2AccessTokenResponse.withToken(accessToken)
                 .tokenType(OAuth2AccessToken.TokenType.BEARER)
@@ -223,6 +233,18 @@ public class StandardOAuth2Adapter implements ThirdPartyAuthAdapter {
             return objectMapper.readTree(body);
         } catch (io.github.malonetalk.exception.BusinessException exception) {
             throw exception;
+        } catch (RestClientResponseException exception) {
+            ErrorType errorType =
+                    ThirdPartyAuthErrorHelper.resolve(
+                                    extractErrorCode(exception.getResponseBodyAsString()),
+                                    exception.getStatusCode().value())
+                            .orElse(ErrorType.THIRD_PARTY_AUTH_FAILED);
+            throw authFailed(
+                    errorType,
+                    authFailedMessage(
+                            errorType,
+                            "第三方平台请求失败：" + (StringUtils.hasText(provider) ? provider : "-")),
+                    exception);
         } catch (Exception exception) {
             throw authFailed(
                     "第三方平台请求失败：" + (StringUtils.hasText(provider) ? provider : "-"), exception);
@@ -304,12 +326,50 @@ public class StandardOAuth2Adapter implements ThirdPartyAuthAdapter {
     }
 
     private RuntimeException authFailed(String message, Throwable cause) {
-        var builder =
-                BusinessErrorBuilder.forType(ErrorType.THIRD_PARTY_AUTH_FAILED).message(message);
+        return authFailed(ErrorType.THIRD_PARTY_AUTH_FAILED, message, cause);
+    }
+
+    private RuntimeException authFailed(ErrorType type, String message, Throwable cause) {
+        var builder = BusinessErrorBuilder.forType(type).message(message);
         if (cause != null) {
             builder.cause(cause);
         }
         return builder.toException();
+    }
+
+    private String authFailedMessage(ErrorType type, String fallback) {
+        return switch (type) {
+            case THIRD_PARTY_AUTH_PERMISSION_DENIED -> "第三方平台应用权限不足。";
+            case THIRD_PARTY_AUTH_CLIENT_INVALID -> "第三方平台客户端配置无效。";
+            case THIRD_PARTY_AUTH_CODE_INVALID -> "第三方授权码无效或已过期。";
+            case THIRD_PARTY_AUTH_SCOPE_INVALID -> "第三方平台授权范围配置无效。";
+            case THIRD_PARTY_AUTH_REQUEST_INVALID -> "第三方平台授权请求无效。";
+            case THIRD_PARTY_AUTH_DENIED -> "第三方平台取消了授权。";
+            default -> fallback;
+        };
+    }
+
+    private String extractErrorCode(String body) {
+        if (!StringUtils.hasText(body)) {
+            return "";
+        }
+        try {
+            return extractErrorCode(objectMapper.readTree(body));
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private String extractErrorCode(JsonNode node) {
+        String error = textAt(node, "error");
+        if (StringUtils.hasText(error)) {
+            return error;
+        }
+        String code = textAt(node, "code");
+        if (StringUtils.hasText(code) && !"0".equals(code)) {
+            return code;
+        }
+        return textAt(node, "errorCode");
     }
 
     private record OAuth2Config(

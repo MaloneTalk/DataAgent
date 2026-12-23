@@ -110,7 +110,7 @@ export const thirdPartyAuthTemplates: ThirdPartyAuthTemplate[] = [
     fields: {
       code: 'dingtalk',
       iconUrl: '/oauth-icons/dingtalk.svg',
-      authorizationUri: 'https://login.dingtalk.com/oauth2/auth',
+      authorizationUri: 'https://login.dingtalk.com/oauth2/auth?prompt=consent',
       tokenUri: 'https://api.dingtalk.com/v1.0/oauth2/userAccessToken',
       userInfoUri: 'https://api.dingtalk.com/v1.0/contact/users/me',
       scopes: 'openid',

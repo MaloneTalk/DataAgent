@@ -364,6 +364,21 @@ public enum ErrorCode {
     /** 第三方平台授权或用户信息请求失败。 */
     THIRD_PARTY_AUTH_FAILED,
 
+    /** 第三方平台应用缺少接口或数据权限。 */
+    THIRD_PARTY_AUTH_PERMISSION_DENIED,
+
+    /** 第三方平台客户端凭证或回调地址配置无效。 */
+    THIRD_PARTY_AUTH_CLIENT_INVALID,
+
+    /** 第三方授权码无效、已过期或已使用。 */
+    THIRD_PARTY_AUTH_CODE_INVALID,
+
+    /** 第三方平台授权范围配置无效。 */
+    THIRD_PARTY_AUTH_SCOPE_INVALID,
+
+    /** 第三方平台授权请求参数或配置无效。 */
+    THIRD_PARTY_AUTH_REQUEST_INVALID,
+
     /** 用户在第三方平台取消了授权。 */
     THIRD_PARTY_AUTH_DENIED,
 

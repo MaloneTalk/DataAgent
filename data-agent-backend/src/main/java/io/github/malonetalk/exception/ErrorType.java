@@ -737,6 +737,41 @@ public enum ErrorType {
             ErrorMessages.THIRD_PARTY_AUTH_FAILED,
             ErrorHints.THIRD_PARTY_AUTH_FAILED),
 
+    /** 第三方平台应用缺少接口或数据权限。 */
+    THIRD_PARTY_AUTH_PERMISSION_DENIED(
+            ErrorStatusCodes.BAD_GATEWAY,
+            ErrorCode.THIRD_PARTY_AUTH_PERMISSION_DENIED,
+            ErrorMessages.THIRD_PARTY_AUTH_PERMISSION_DENIED,
+            ErrorHints.THIRD_PARTY_AUTH_PERMISSION_DENIED),
+
+    /** 第三方平台客户端配置无效。 */
+    THIRD_PARTY_AUTH_CLIENT_INVALID(
+            ErrorStatusCodes.BAD_GATEWAY,
+            ErrorCode.THIRD_PARTY_AUTH_CLIENT_INVALID,
+            ErrorMessages.THIRD_PARTY_AUTH_CLIENT_INVALID,
+            ErrorHints.THIRD_PARTY_AUTH_CLIENT_INVALID),
+
+    /** 第三方授权码无效或已过期。 */
+    THIRD_PARTY_AUTH_CODE_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.THIRD_PARTY_AUTH_CODE_INVALID,
+            ErrorMessages.THIRD_PARTY_AUTH_CODE_INVALID,
+            ErrorHints.THIRD_PARTY_AUTH_CODE_INVALID),
+
+    /** 第三方平台授权范围配置无效。 */
+    THIRD_PARTY_AUTH_SCOPE_INVALID(
+            ErrorStatusCodes.BAD_GATEWAY,
+            ErrorCode.THIRD_PARTY_AUTH_SCOPE_INVALID,
+            ErrorMessages.THIRD_PARTY_AUTH_SCOPE_INVALID,
+            ErrorHints.THIRD_PARTY_AUTH_SCOPE_INVALID),
+
+    /** 第三方平台授权请求无效。 */
+    THIRD_PARTY_AUTH_REQUEST_INVALID(
+            ErrorStatusCodes.BAD_GATEWAY,
+            ErrorCode.THIRD_PARTY_AUTH_REQUEST_INVALID,
+            ErrorMessages.THIRD_PARTY_AUTH_REQUEST_INVALID,
+            ErrorHints.THIRD_PARTY_AUTH_REQUEST_INVALID),
+
     /** 用户取消第三方授权。 */
     THIRD_PARTY_AUTH_DENIED(
             ErrorStatusCodes.BAD_REQUEST,

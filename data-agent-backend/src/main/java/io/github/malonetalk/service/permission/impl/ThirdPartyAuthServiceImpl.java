@@ -22,6 +22,7 @@ import io.github.malonetalk.enums.ThirdPartyAuthAdapterType;
 import io.github.malonetalk.enums.ThirdPartyAuthPurpose;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.helper.oauth.ThirdPartyAuthErrorHelper;
 import io.github.malonetalk.model.bo.LoginBo;
 import io.github.malonetalk.model.bo.ThirdPartyCallbackResultBo;
 import io.github.malonetalk.model.bo.ThirdPartyProviderBo;
@@ -117,9 +118,14 @@ public class ThirdPartyAuthServiceImpl implements ThirdPartyAuthService {
         }
         String error = callbackParameters == null ? null : callbackParameters.get("error");
         if (!isBlank(error)) {
-            throw BusinessErrorBuilder.forType(ErrorType.THIRD_PARTY_AUTH_DENIED)
-                    .message("第三方平台取消了授权。")
-                    .toException();
+            ErrorType errorType =
+                    ThirdPartyAuthErrorHelper.resolve(error, null)
+                            .orElse(ErrorType.THIRD_PARTY_AUTH_DENIED);
+            BusinessErrorBuilder builder = BusinessErrorBuilder.forType(errorType);
+            if (errorType == ErrorType.THIRD_PARTY_AUTH_DENIED) {
+                builder.message("第三方平台取消了授权。");
+            }
+            throw builder.toException();
         }
         ThirdPartyAuthContextBo context =
                 providerService.requireEnabledConfig(stateData.provider());

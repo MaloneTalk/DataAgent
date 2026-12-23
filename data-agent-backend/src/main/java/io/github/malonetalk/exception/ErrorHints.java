@@ -379,6 +379,22 @@ public final class ErrorHints {
     /** 第三方平台请求失败时稍后重试或检查平台配置。 */
     public static final String THIRD_PARTY_AUTH_FAILED = "请稍后重试；若持续失败，请联系管理员检查第三方平台配置和网络。";
 
+    /** 第三方平台权限不足时由管理员开通接口权限。 */
+    public static final String THIRD_PARTY_AUTH_PERMISSION_DENIED = "请管理员在第三方平台控制台开通相应用户信息接口权限后重试。";
+
+    /** 客户端配置无效时检查凭证和回调地址。 */
+    public static final String THIRD_PARTY_AUTH_CLIENT_INVALID =
+            "请管理员检查第三方平台的 Client ID、Client Secret 和回调地址配置。";
+
+    /** 授权码失效时重新发起授权。 */
+    public static final String THIRD_PARTY_AUTH_CODE_INVALID = "请返回登录页或账号绑定页重新发起授权。";
+
+    /** 授权范围配置无效时检查 Scopes。 */
+    public static final String THIRD_PARTY_AUTH_SCOPE_INVALID = "请管理员检查第三方平台的授权范围（scope）配置。";
+
+    /** 授权请求无效时检查授权地址和参数。 */
+    public static final String THIRD_PARTY_AUTH_REQUEST_INVALID = "请管理员检查第三方平台的授权地址和参数配置。";
+
     /** 用户拒绝授权时重新发起并同意授权。 */
     public static final String THIRD_PARTY_AUTH_DENIED = "如需继续，请重新发起授权并同意平台授权。";
 

@@ -408,6 +408,26 @@ public final class ErrorMessages {
     /** 第三方平台认证失败。 */
     public static final String THIRD_PARTY_AUTH_FAILED = "Third-party authentication failed.";
 
+    /** 第三方平台应用权限不足。 */
+    public static final String THIRD_PARTY_AUTH_PERMISSION_DENIED =
+            "The third-party provider app lacks the required permissions.";
+
+    /** 第三方平台客户端配置无效。 */
+    public static final String THIRD_PARTY_AUTH_CLIENT_INVALID =
+            "The third-party provider client configuration is invalid.";
+
+    /** 第三方授权码无效或已过期。 */
+    public static final String THIRD_PARTY_AUTH_CODE_INVALID =
+            "The third-party authorization code is invalid or expired.";
+
+    /** 第三方平台授权范围配置无效。 */
+    public static final String THIRD_PARTY_AUTH_SCOPE_INVALID =
+            "The third-party provider scope configuration is invalid.";
+
+    /** 第三方平台授权请求无效。 */
+    public static final String THIRD_PARTY_AUTH_REQUEST_INVALID =
+            "The third-party authorization request is invalid.";
+
     /** 用户取消第三方授权。 */
     public static final String THIRD_PARTY_AUTH_DENIED = "Third-party authorization was denied.";
 
