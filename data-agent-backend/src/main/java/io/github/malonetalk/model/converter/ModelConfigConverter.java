@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.model.converter;
 
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.AvailableModelBo;
 import io.github.malonetalk.model.bo.ModelConfigItemBo;
 import io.github.malonetalk.model.bo.ModelTestResultBo;
@@ -30,13 +31,18 @@ import io.github.malonetalk.model.vo.ModelProviderVo;
 import io.github.malonetalk.model.vo.ModelTestResultVo;
 import io.github.malonetalk.spi.model.ModelConfigBo;
 import io.github.malonetalk.spi.model.ModelProviderDescriptorBo;
+import io.github.malonetalk.utils.CredentialEncryptor;
 import java.util.Objects;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 /** 模型配置与接入点的字段组装；只做结构转换和密钥存在性判断，不访问服务或 Mapper。 */
 @Component
+@RequiredArgsConstructor
 public class ModelConfigConverter {
+
+    private final CredentialEncryptor encryption;
 
     public ModelEndpointResponse toEndpointResponse(ModelEndpointPo po) {
         return new ModelEndpointResponse(
@@ -94,7 +100,8 @@ public class ModelConfigConverter {
                 .provider(endpoint.getProvider())
                 .modelName(config.getModelName())
                 .baseUrl(endpoint.getBaseUrl())
-                .apiKey(config.getApiKey())
+                // apiKey 库中为密文，交给模型调用前还原为明文。
+                .apiKey(encryption.decrypt(config.getApiKey(), ErrorType.MODEL_API_KEY_INVALID))
                 .thinkingEnabled(config.getThinkingEnabled())
                 .build();
     }

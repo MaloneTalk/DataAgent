@@ -52,6 +52,7 @@
 - 批量写入使用 MyBatis-Plus 提供的批量 API（如 `BaseMapper.insert(Collection)` / `saveBatch`），避免在循环中逐条调用 Mapper 产生多次 IO；不要为绕过审计字段填充而手写 SQL 或 XML。
 - 历史代码中仍存在手写 SQL、XML 和循环逐条写入；开发新功能或修复问题需要改动相关模块时，顺手将本次实际涉及路径上的这类问题改用 MyBatis-Plus 与批量 API，不做与当前需求无关的全量清理。
 - 元数据库 SQL 兼容 MySQL 5.7，不使用窗口函数、CTE 或其他 MySQL 8 专有语法。
+- `sql/migration.sql` 相对 `main` 分支只允许追加，不允许修改或删除已有内容，确保已发布的迁移保持幂等可追溯。
 - 数据库列表使用 MyBatis-Plus `Page/IPage` 与分页拦截器，禁止先查全表再切片。HTTP 边界通过转换器输出 `BatchQueryVo`。
 - 文件附件列表和 JDBC 元数据候选列表不是数据库实体分页，按各自的数据来源处理，不照搬到普通数据库列表。
 
@@ -100,6 +101,7 @@
 - 可以执行与修改相关的编译、类型检查、格式检查及静态检查。不要把编译通过描述为测试通过。
 - 前端 CI 以 `.github/workflows/frontend.yml` 为准：Node 22，执行 `npm ci`、`npm run lint:check`、`npm run format:check`、`npm run build`。
 - 提交使用英文 Conventional Commit。用户要求提交时提交当前授权改动，不擅自 push。
+- 禁止在 Commit 信息中添加 `Co-Authored-By` 标注 AI 模型；提交的代码由开发者负责，作者归属应为实际开发者。
 - 不提交密钥、凭证或生成产物，保留许可证要求。
 
 ## CLI 版本与发布

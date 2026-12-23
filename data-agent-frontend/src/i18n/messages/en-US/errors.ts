@@ -51,6 +51,12 @@ const errors = {
     NO_ACTIVE_DATASOURCE: 'No active data source is available',
     UNSUPPORTED_DATASOURCE_TYPE: 'This data source type is not supported',
     DATASOURCE_CONNECTION_FAILED: 'Datasource connection validation failed',
+    DATASOURCE_PASSWORD_INVALID:
+      'Stored datasource password cannot be read. Re-enter the password in Data Sources and save.',
+    DATASOURCE_URL_INVALID:
+      'Stored JDBC connection URL cannot be read. Re-enter the connection URL in Data Sources and save.',
+    MODEL_API_KEY_INVALID:
+      'Stored model API key cannot be read. Re-enter the API key in Model Configuration and save.',
     JDBC_DRIVER_NOT_FOUND: 'The required JDBC driver is not installed',
     JDBC_DRIVER_COORDINATES_INVALID: 'Invalid or unsupported Maven coordinates',
     JDBC_DRIVER_ARTIFACT_NOT_FOUND:

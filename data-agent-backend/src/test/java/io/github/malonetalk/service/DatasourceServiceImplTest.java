@@ -44,12 +44,16 @@ import io.github.malonetalk.mapper.DatasourceMapper;
 import io.github.malonetalk.model.converter.DatasourceConverter;
 import io.github.malonetalk.model.dto.DatasourceDto;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.properties.EncryptionProperties;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.DatasourceService;
 import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import io.github.malonetalk.service.datasource.impl.DatasourceQueryServiceImpl;
 import io.github.malonetalk.service.datasource.impl.DatasourceServiceImpl;
+import io.github.malonetalk.utils.CredentialEncryptor;
+import java.security.SecureRandom;
 import java.sql.SQLException;
+import java.util.Base64;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -63,12 +67,14 @@ class DatasourceServiceImplTest {
     private final DatasourceQueryService queryService =
             new DatasourceQueryServiceImpl(
                     mapper, jdbcDrivers, mock(BuiltinJdbcDriverRegistry.class));
+    private final CredentialEncryptor encryption = new CredentialEncryptor(propertiesWithKey());
     private final DatasourceService service =
             new DatasourceServiceImpl(
                     mapper,
                     manager,
                     Mappers.getMapper(DatasourceConverter.class),
                     jdbcDrivers,
+                    encryption,
                     queryService);
     private final DatasourceDto request =
             DatasourceDto.builder().name("test").driverId(1).host("localhost").port(3306).build();
@@ -181,5 +187,31 @@ class DatasourceServiceImplTest {
         service.save(builtin);
 
         verify(mapper).insert(any(DatasourcePo.class));
+    }
+
+    @Test
+    void saveEncryptsPasswordBeforeInsert() throws Exception {
+        when(manager.testConnection(any())).thenReturn(true);
+        when(mapper.insert(any(DatasourcePo.class))).thenReturn(1);
+        DatasourceDto withPassword =
+                DatasourceDto.builder()
+                        .name("test")
+                        .driverId(1)
+                        .host("localhost")
+                        .port(3306)
+                        .password("secret")
+                        .build();
+        service.save(withPassword);
+        var inserted = ArgumentCaptor.forClass(DatasourcePo.class);
+        verify(mapper).insert(inserted.capture());
+        assertTrue(inserted.getValue().getPassword().startsWith("enc:v1:"));
+    }
+
+    private static EncryptionProperties propertiesWithKey() {
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
+        EncryptionProperties props = new EncryptionProperties();
+        props.setMasterKey(Base64.getEncoder().encodeToString(key));
+        return props;
     }
 }

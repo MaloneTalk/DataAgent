@@ -1,7 +1,6 @@
 # Data Agent Docker Compose Configuration
 #
-# 所有配置项都有合理的默认值，可以直接启动。
-# 如需自定义配置：cp .env.example .env，然后编辑 .env。
+# 首次部署请复制 .env.example 为 .env，并设置 DATA_AGENT_MASTER_KEY。
 #
 
 services:
@@ -56,6 +55,9 @@ services:
       # JWT_SECRET 必须 >= 32 字节
       JWT_SECRET: ${JWT_SECRET:-}
       JWT_EXPIRATION_HOURS: ${JWT_EXPIRATION_HOURS:-24}
+
+      # 凭证加密主密钥用于数据源密码、JDBC URL 和模型 API Key。
+      DATA_AGENT_MASTER_KEY: ${DATA_AGENT_MASTER_KEY:-}
 
       CSV_DATASOURCE_ID: ${CSV_DATASOURCE_ID:-0}
       CSV_IMPORT_DIRECTORY: /app/csv-imports

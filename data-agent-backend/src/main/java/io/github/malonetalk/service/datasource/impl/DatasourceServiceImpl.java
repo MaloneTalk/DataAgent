@@ -33,11 +33,12 @@ import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.DatasourceService;
 import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
+import io.github.malonetalk.utils.CredentialEncryptor;
 import java.sql.SQLException;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 @Slf4j
 @Service
@@ -48,6 +49,7 @@ public class DatasourceServiceImpl implements DatasourceService {
     private final DynamicDataSourceManager dynamicDataSourceManager;
     private final DatasourceConverter converter;
     private final JdbcDriverQueryService jdbcDrivers;
+    private final CredentialEncryptor encryption;
 
     /** 写操作复用基础查询，不让只读调用方依赖连接管理和写入流程。 */
     private final DatasourceQueryService queries;
@@ -55,8 +57,8 @@ public class DatasourceServiceImpl implements DatasourceService {
     @Override
     public void save(DatasourceDto request) {
         DataSourceType type = jdbcDrivers.resolveTemplate(request.driverId());
-        validateDriverAndUrl(request, type);
-        DatasourcePo datasource = converter.toPo(request);
+        DatasourcePo datasource = converter.toPo(request, encryption);
+        validateDriverAndUrl(datasource, type);
         datasource.setType(type.getCode());
         datasource.setSourceType(DatasourceSourceType.DATABASE.name());
         datasource.setStatus(Status.INACTIVE.getCode());
@@ -82,15 +84,21 @@ public class DatasourceServiceImpl implements DatasourceService {
     @Override
     public void update(Integer id, DatasourceDto request) {
         DataSourceType type = jdbcDrivers.resolveTemplate(request.driverId());
-        validateDriverAndUrl(request, type);
         DatasourcePo datasource = queries.requireById(id);
         requireEditable(datasource);
-        converter.update(request, datasource);
+        // 只检查需要沿用的旧凭证，允许直接覆盖或清除已失效的密码与连接 URL。
+        if (!StringUtils.hasText(request.connectionUrl())
+                && !Boolean.TRUE.equals(request.clearConnectionUrl())) {
+            encryption.decrypt(datasource.getConnectionUrl(), ErrorType.DATASOURCE_URL_INVALID);
+        }
+        if (!StringUtils.hasLength(request.password())
+                && !Boolean.TRUE.equals(request.clearPassword())) {
+            encryption.decrypt(datasource.getPassword(), ErrorType.DATASOURCE_PASSWORD_INVALID);
+        }
+        converter.update(request, datasource, encryption);
+        // 按合并后的值校验，允许编辑时保留原 URL，但不能清空必填 URL。
+        validateDriverAndUrl(datasource, type);
         datasource.setType(type.getCode());
-        // 与旧接口保持一致：null 不覆盖已有字段，空密码表示继续使用原密码。
-        Optional.ofNullable(request.password())
-                .filter(password -> !password.isEmpty())
-                .ifPresent(datasource::setPassword);
         datasource.setTestStatus(null);
         requireOperationSuccess(
                 dataSourceMapper.update(
@@ -129,9 +137,10 @@ public class DatasourceServiceImpl implements DatasourceService {
                 dataSourceMapper.updateById(datasource), "Failed to update datasource status.");
     }
 
-    private void validateDriverAndUrl(DatasourceDto request, DataSourceType type) {
+    private void validateDriverAndUrl(DatasourcePo datasource, DataSourceType type) {
         if ((type == DataSourceType.CUSTOM || type == DataSourceType.SQLITE)
-                && (request.connectionUrl() == null || request.connectionUrl().isBlank())) {
+                && (datasource.getConnectionUrl() == null
+                        || datasource.getConnectionUrl().isBlank())) {
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                     .message("自定义或 SQLite 数据源必须填写 connectionUrl")
                     .toException();

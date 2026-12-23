@@ -162,6 +162,24 @@ public enum ErrorType {
             ErrorMessages.DATASOURCE_CONNECTION_FAILED,
             ErrorHints.DATASOURCE_CONNECTION_FAILED),
 
+    DATASOURCE_PASSWORD_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.DATASOURCE_PASSWORD_INVALID,
+            ErrorMessages.DATASOURCE_PASSWORD_INVALID,
+            ErrorHints.DATASOURCE_PASSWORD_INVALID),
+
+    DATASOURCE_URL_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.DATASOURCE_URL_INVALID,
+            ErrorMessages.DATASOURCE_URL_INVALID,
+            ErrorHints.DATASOURCE_URL_INVALID),
+
+    MODEL_API_KEY_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.MODEL_API_KEY_INVALID,
+            ErrorMessages.MODEL_API_KEY_INVALID,
+            ErrorHints.MODEL_API_KEY_INVALID),
+
     JDBC_DRIVER_NOT_FOUND(
             ErrorStatusCodes.BAD_REQUEST,
             ErrorCode.JDBC_DRIVER_NOT_FOUND,

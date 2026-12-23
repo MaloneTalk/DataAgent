@@ -49,6 +49,10 @@ const errors = {
     NO_ACTIVE_DATASOURCE: '当前没有可用的数据源',
     UNSUPPORTED_DATASOURCE_TYPE: '不支持该数据源类型',
     DATASOURCE_CONNECTION_FAILED: '数据源连接验证失败',
+    DATASOURCE_PASSWORD_INVALID: '已保存的数据源密码无法读取，请在数据源管理中重新输入密码并保存。',
+    DATASOURCE_URL_INVALID:
+      '已保存的 JDBC 连接 URL 无法读取，请在数据源管理中重新输入连接 URL 并保存。',
+    MODEL_API_KEY_INVALID: '已保存的模型 API Key 无法读取，请在模型配置中重新输入 API Key 并保存。',
     JDBC_DRIVER_NOT_FOUND: '尚未安装所需的 JDBC 驱动',
     JDBC_DRIVER_COORDINATES_INVALID: 'Maven 坐标格式或版本不受支持',
     JDBC_DRIVER_ARTIFACT_NOT_FOUND: 'Maven 仓库中不存在该坐标或其依赖',

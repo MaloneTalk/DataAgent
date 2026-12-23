@@ -105,6 +105,12 @@ public final class ErrorHints {
     /** 数据源连接失败时检查连接参数。 */
     public static final String DATASOURCE_CONNECTION_FAILED = "请检查地址、端口、数据库名、账号密码、驱动及网络后重试。";
 
+    /** 留空只会保留旧值，明确提示需要重填的字段。 */
+    public static final String DATASOURCE_PASSWORD_INVALID = "请在数据源管理中重新输入密码并保存。";
+
+    public static final String DATASOURCE_URL_INVALID = "请在数据源管理中重新输入连接 URL 并保存。";
+    public static final String MODEL_API_KEY_INVALID = "请在模型配置中重新输入 API Key 并保存。";
+
     /** 由管理员安装 JDBC 驱动并重试。 */
     public static final String INSTALL_JDBC_DRIVER = "请联系管理员在 JDBC 驱动管理中安装所需驱动后再重试。";
 
