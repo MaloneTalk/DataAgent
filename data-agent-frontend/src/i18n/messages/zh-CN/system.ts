@@ -348,11 +348,43 @@ const messages = {
     tokenClientIdParam: 'Client ID 参数名',
     tokenClientSecretParam: 'Client Secret 参数名',
     tokenGrantTypeParam: 'Grant Type 参数名',
-    tokenRedirectUriParam: 'Redirect URI 参数名（留空不发送）',
+    tokenRedirectUriParam: 'Redirect URI 参数名',
     tokenAccessTokenField: 'Access Token 字段路径',
     userInfoTokenHeader: '用户信息 Token Header',
     userInfoTokenPrefix: '用户信息 Token 前缀',
     description: '描述',
+    help: {
+      template: '选择预置模板可自动填充平台地址、参数名和字段路径，创建后仍可修改。',
+      code: '平台唯一编码，创建后不可修改；同时决定回调路径 /api/auth/oauth/{code}/callback。',
+      displayName: '登录页按钮和账号绑定页展示的平台名称。',
+      callbackUrl: '由系统公网访问地址和平台标识自动生成；请复制到第三方开放平台回调配置中。',
+      clientId: '第三方应用分配的 Client ID；飞书通常是 App ID。',
+      clientSecret: '第三方应用密钥，加密保存且不回显；编辑时留空表示保留原密钥。',
+      authorizationUri: '用户授权时跳转的第三方授权页面地址。',
+      tokenUri: '使用授权码换取 access_token 的接口地址。',
+      userInfoUri: '使用 access_token 获取用户身份信息的接口地址。',
+      scopes: '申请的权限范围，多个用空格或逗号分隔；不同平台取值不同，可留空。',
+      subjectFields:
+        '从用户信息响应中提取第三方唯一 ID。支持点路径和多个候选（逗号或空格分隔），按顺序取第一个非空值；建议使用稳定字段，如 id、unionId、union_id。',
+      displayNameFields:
+        '从用户信息响应中提取显示名称；支持多个候选字段并按顺序取首个非空值，可留空。',
+      tokenRequestFormat: 'Token 接口请求体格式：标准 OAuth2 使用 FORM，部分平台使用 JSON。',
+      tokenAuthMethod:
+        '客户端凭据传递方式：CLIENT_SECRET_POST 放在请求体；CLIENT_SECRET_BASIC 使用 HTTP Basic 认证。',
+      tokenClientIdParam: 'Token 请求中 Client ID 的参数名，默认 client_id；部分平台使用驼峰命名。',
+      tokenClientSecretParam: 'Token 请求中 Client Secret 的参数名，默认 client_secret。',
+      tokenGrantTypeParam:
+        'Token 请求中 grant_type 的参数名，默认 grant_type；参数值固定为 authorization_code。',
+      tokenRedirectUriParam:
+        'Token 请求中 redirect_uri 的参数名，默认 redirect_uri；留空表示 Token 请求不发送该参数。',
+      tokenAccessTokenField:
+        'Token 响应中 access_token 的字段路径，支持点路径；默认 access_token。',
+      userInfoTokenHeader:
+        '请求用户信息时携带 Token 的 HTTP Header 名称；默认 Authorization，部分平台使用自定义 Header。',
+      userInfoTokenPrefix:
+        'Token Header 值的前缀，默认 Bearer，最终发送 Bearer <token>；留空则直接发送 <token>。',
+      description: '可选描述，便于管理员识别平台配置。',
+    },
     created: '平台创建成功',
     updated: '平台更新成功',
     enableConfirm: '确定启用平台「{name}」吗？',

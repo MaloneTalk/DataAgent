@@ -357,11 +357,48 @@ const messages = {
     tokenClientIdParam: 'Client ID Parameter Name',
     tokenClientSecretParam: 'Client Secret Parameter Name',
     tokenGrantTypeParam: 'Grant Type Parameter Name',
-    tokenRedirectUriParam: 'Redirect URI Parameter Name (blank to omit)',
+    tokenRedirectUriParam: 'Redirect URI Parameter Name',
     tokenAccessTokenField: 'Access Token Field Path',
     userInfoTokenHeader: 'User Info Token Header',
     userInfoTokenPrefix: 'User Info Token Prefix',
     description: 'Description',
+    help: {
+      template:
+        'Selecting a preset fills endpoints, parameter names and field mappings automatically; everything remains editable after creation.',
+      code: 'Unique provider code; immutable after creation and used in the callback path /api/auth/oauth/{code}/callback.',
+      displayName: 'Provider name shown on the sign-in button and account bindings page.',
+      callbackUrl:
+        'Generated from the public base URL and provider code; copy it into the third-party provider console.',
+      clientId: 'Client ID assigned by the provider; Feishu usually calls it App ID.',
+      clientSecret:
+        'Encrypted and never shown; leave blank when editing to keep the current secret.',
+      authorizationUri: 'Third-party authorization page URL.',
+      tokenUri: 'Endpoint used to exchange the authorization code for an access token.',
+      userInfoUri: 'Endpoint used to fetch user identity with the access token.',
+      scopes: 'Requested scopes separated by spaces or commas; platform-specific and optional.',
+      subjectFields:
+        'Path used to extract the stable third-party user ID. Supports dot paths and multiple candidates (comma or space separated); first non-empty value wins. Prefer stable fields such as id, unionId or union_id.',
+      displayNameFields:
+        'Paths used to extract the display name; multiple candidates are tried in order, optional.',
+      tokenRequestFormat:
+        'Token request body format: FORM for standard OAuth2, JSON for some providers.',
+      tokenAuthMethod:
+        'Client credential transport: CLIENT_SECRET_POST uses the request body; CLIENT_SECRET_BASIC uses HTTP Basic authentication.',
+      tokenClientIdParam: 'Parameter name for Client ID in token requests; defaults to client_id.',
+      tokenClientSecretParam:
+        'Parameter name for Client Secret in token requests; defaults to client_secret.',
+      tokenGrantTypeParam:
+        'Parameter name for grant_type in token requests; defaults to grant_type. The value is fixed to authorization_code.',
+      tokenRedirectUriParam:
+        'Parameter name for redirect_uri in token requests; defaults to redirect_uri. Leave blank to omit it from token requests.',
+      tokenAccessTokenField:
+        'Field path of access_token in the token response; dot paths are supported, defaults to access_token.',
+      userInfoTokenHeader:
+        'HTTP header name carrying the token when requesting user info; defaults to Authorization.',
+      userInfoTokenPrefix:
+        'Prefix for the token header value; defaults to Bearer (sends Bearer <token>). Leave blank to send <token> unchanged.',
+      description: 'Optional description to help administrators identify the configuration.',
+    },
     created: 'Provider created',
     updated: 'Provider updated',
     enableConfirm: 'Enable provider "{name}"?',

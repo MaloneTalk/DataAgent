@@ -19,6 +19,7 @@
 <script setup lang="ts">
   import { computed, reactive, ref, watch } from 'vue';
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
+  import HelpTip from '@/components/common/HelpTip.vue';
   import {
     createThirdPartyAuthProvider,
     updateThirdPartyAuthProvider,
@@ -198,8 +199,14 @@
     :close-on-click-modal="false"
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <el-form ref="formRef" :model="form" :rules="rules" label-width="170px">
-      <el-form-item v-if="!isEdit" :label="t('system.thirdPartyAuth.template')">
+    <el-form ref="formRef" :model="form" :rules="rules" label-width="190px">
+      <el-form-item v-if="!isEdit">
+        <template #label>
+          <span class="form-label">
+            {{ t('system.thirdPartyAuth.template') }}
+            <HelpTip>{{ t('system.thirdPartyAuth.help.template') }}</HelpTip>
+          </span>
+        </template>
         <el-select v-model="selectedTemplate" @change="applyTemplate">
           <el-option
             v-for="template in thirdPartyAuthTemplates"
@@ -210,7 +217,13 @@
         </el-select>
       </el-form-item>
 
-      <el-form-item :label="t('system.thirdPartyAuth.code')" prop="code">
+      <el-form-item prop="code">
+        <template #label>
+          <span class="form-label">
+            {{ t('system.thirdPartyAuth.code') }}
+            <HelpTip>{{ t('system.thirdPartyAuth.help.code') }}</HelpTip>
+          </span>
+        </template>
         <el-input
           v-model="form.code"
           :disabled="isEdit"
@@ -218,10 +231,22 @@
           maxlength="32"
         />
       </el-form-item>
-      <el-form-item :label="t('system.thirdPartyAuth.displayName')" prop="displayName">
+      <el-form-item prop="displayName">
+        <template #label>
+          <span class="form-label">
+            {{ t('system.thirdPartyAuth.displayName') }}
+            <HelpTip>{{ t('system.thirdPartyAuth.help.displayName') }}</HelpTip>
+          </span>
+        </template>
         <el-input v-model="form.displayName" maxlength="64" />
       </el-form-item>
-      <el-form-item :label="t('system.thirdPartyAuth.callbackUrl')">
+      <el-form-item>
+        <template #label>
+          <span class="form-label">
+            {{ t('system.thirdPartyAuth.callbackUrl') }}
+            <HelpTip>{{ t('system.thirdPartyAuth.help.callbackUrl') }}</HelpTip>
+          </span>
+        </template>
         <template v-if="isEdit">
           <el-input :model-value="provider?.callbackUrl" readonly>
             <template #append>
@@ -233,10 +258,22 @@
         </template>
         <span v-else class="hint-text">{{ t('system.thirdPartyAuth.callbackHint') }}</span>
       </el-form-item>
-      <el-form-item :label="t('system.thirdPartyAuth.clientId')" prop="clientId">
+      <el-form-item prop="clientId">
+        <template #label>
+          <span class="form-label">
+            {{ t('system.thirdPartyAuth.clientId') }}
+            <HelpTip>{{ t('system.thirdPartyAuth.help.clientId') }}</HelpTip>
+          </span>
+        </template>
         <el-input v-model="form.clientId" maxlength="255" />
       </el-form-item>
-      <el-form-item :label="t('system.thirdPartyAuth.clientSecret')" prop="clientSecret">
+      <el-form-item prop="clientSecret">
+        <template #label>
+          <span class="form-label">
+            {{ t('system.thirdPartyAuth.clientSecret') }}
+            <HelpTip>{{ t('system.thirdPartyAuth.help.clientSecret') }}</HelpTip>
+          </span>
+        </template>
         <el-input
           v-model="form.clientSecret"
           type="password"
@@ -249,68 +286,164 @@
           "
         />
       </el-form-item>
-      <el-form-item :label="t('system.thirdPartyAuth.authorizationUri')" prop="authorizationUri">
+      <el-form-item prop="authorizationUri">
+        <template #label>
+          <span class="form-label">
+            {{ t('system.thirdPartyAuth.authorizationUri') }}
+            <HelpTip>{{ t('system.thirdPartyAuth.help.authorizationUri') }}</HelpTip>
+          </span>
+        </template>
         <el-input v-model="form.authorizationUri" maxlength="1000" />
       </el-form-item>
-      <el-form-item :label="t('system.thirdPartyAuth.tokenUri')" prop="tokenUri">
+      <el-form-item prop="tokenUri">
+        <template #label>
+          <span class="form-label">
+            {{ t('system.thirdPartyAuth.tokenUri') }}
+            <HelpTip>{{ t('system.thirdPartyAuth.help.tokenUri') }}</HelpTip>
+          </span>
+        </template>
         <el-input v-model="form.tokenUri" maxlength="1000" />
       </el-form-item>
-      <el-form-item :label="t('system.thirdPartyAuth.userInfoUri')" prop="userInfoUri">
+      <el-form-item prop="userInfoUri">
+        <template #label>
+          <span class="form-label">
+            {{ t('system.thirdPartyAuth.userInfoUri') }}
+            <HelpTip>{{ t('system.thirdPartyAuth.help.userInfoUri') }}</HelpTip>
+          </span>
+        </template>
         <el-input v-model="form.userInfoUri" maxlength="1000" />
       </el-form-item>
-      <el-form-item :label="t('system.thirdPartyAuth.scopes')">
+      <el-form-item>
+        <template #label>
+          <span class="form-label">
+            {{ t('system.thirdPartyAuth.scopes') }}
+            <HelpTip>{{ t('system.thirdPartyAuth.help.scopes') }}</HelpTip>
+          </span>
+        </template>
         <el-input v-model="form.scopes" maxlength="1000" />
       </el-form-item>
-      <el-form-item :label="t('system.thirdPartyAuth.subjectFields')" prop="subjectFields">
+      <el-form-item prop="subjectFields">
+        <template #label>
+          <span class="form-label">
+            {{ t('system.thirdPartyAuth.subjectFields') }}
+            <HelpTip>{{ t('system.thirdPartyAuth.help.subjectFields') }}</HelpTip>
+          </span>
+        </template>
         <el-input
           v-model="form.subjectFields"
           maxlength="500"
           :placeholder="t('system.thirdPartyAuth.subjectFieldsPlaceholder')"
         />
       </el-form-item>
-      <el-form-item :label="t('system.thirdPartyAuth.displayNameFields')">
+      <el-form-item>
+        <template #label>
+          <span class="form-label">
+            {{ t('system.thirdPartyAuth.displayNameFields') }}
+            <HelpTip>{{ t('system.thirdPartyAuth.help.displayNameFields') }}</HelpTip>
+          </span>
+        </template>
         <el-input v-model="form.displayNameFields" maxlength="500" />
       </el-form-item>
 
       <el-collapse v-model="advancedSections">
         <el-collapse-item name="advanced" :title="t('system.thirdPartyAuth.advanced')">
-          <el-form-item :label="t('system.thirdPartyAuth.tokenRequestFormat')">
+          <el-form-item>
+            <template #label>
+              <span class="form-label">
+                {{ t('system.thirdPartyAuth.tokenRequestFormat') }}
+                <HelpTip>{{ t('system.thirdPartyAuth.help.tokenRequestFormat') }}</HelpTip>
+              </span>
+            </template>
             <el-select v-model="form.tokenRequestFormat">
               <el-option label="FORM" value="FORM" />
               <el-option label="JSON" value="JSON" />
             </el-select>
           </el-form-item>
-          <el-form-item :label="t('system.thirdPartyAuth.tokenAuthMethod')">
+          <el-form-item>
+            <template #label>
+              <span class="form-label">
+                {{ t('system.thirdPartyAuth.tokenAuthMethod') }}
+                <HelpTip>{{ t('system.thirdPartyAuth.help.tokenAuthMethod') }}</HelpTip>
+              </span>
+            </template>
             <el-select v-model="form.tokenAuthMethod">
               <el-option label="CLIENT_SECRET_POST" value="CLIENT_SECRET_POST" />
               <el-option label="CLIENT_SECRET_BASIC" value="CLIENT_SECRET_BASIC" />
             </el-select>
           </el-form-item>
-          <el-form-item :label="t('system.thirdPartyAuth.tokenClientIdParam')">
+          <el-form-item>
+            <template #label>
+              <span class="form-label">
+                {{ t('system.thirdPartyAuth.tokenClientIdParam') }}
+                <HelpTip>{{ t('system.thirdPartyAuth.help.tokenClientIdParam') }}</HelpTip>
+              </span>
+            </template>
             <el-input v-model="form.tokenClientIdParam" maxlength="64" />
           </el-form-item>
-          <el-form-item :label="t('system.thirdPartyAuth.tokenClientSecretParam')">
+          <el-form-item>
+            <template #label>
+              <span class="form-label">
+                {{ t('system.thirdPartyAuth.tokenClientSecretParam') }}
+                <HelpTip>{{ t('system.thirdPartyAuth.help.tokenClientSecretParam') }}</HelpTip>
+              </span>
+            </template>
             <el-input v-model="form.tokenClientSecretParam" maxlength="64" />
           </el-form-item>
-          <el-form-item :label="t('system.thirdPartyAuth.tokenGrantTypeParam')">
+          <el-form-item>
+            <template #label>
+              <span class="form-label">
+                {{ t('system.thirdPartyAuth.tokenGrantTypeParam') }}
+                <HelpTip>{{ t('system.thirdPartyAuth.help.tokenGrantTypeParam') }}</HelpTip>
+              </span>
+            </template>
             <el-input v-model="form.tokenGrantTypeParam" maxlength="64" />
           </el-form-item>
-          <el-form-item :label="t('system.thirdPartyAuth.tokenRedirectUriParam')">
+          <el-form-item>
+            <template #label>
+              <span class="form-label">
+                {{ t('system.thirdPartyAuth.tokenRedirectUriParam') }}
+                <HelpTip>{{ t('system.thirdPartyAuth.help.tokenRedirectUriParam') }}</HelpTip>
+              </span>
+            </template>
             <el-input v-model="form.tokenRedirectUriParam" maxlength="64" />
           </el-form-item>
-          <el-form-item :label="t('system.thirdPartyAuth.tokenAccessTokenField')">
+          <el-form-item>
+            <template #label>
+              <span class="form-label">
+                {{ t('system.thirdPartyAuth.tokenAccessTokenField') }}
+                <HelpTip>{{ t('system.thirdPartyAuth.help.tokenAccessTokenField') }}</HelpTip>
+              </span>
+            </template>
             <el-input v-model="form.tokenAccessTokenField" maxlength="255" />
           </el-form-item>
-          <el-form-item :label="t('system.thirdPartyAuth.userInfoTokenHeader')">
+          <el-form-item>
+            <template #label>
+              <span class="form-label">
+                {{ t('system.thirdPartyAuth.userInfoTokenHeader') }}
+                <HelpTip>{{ t('system.thirdPartyAuth.help.userInfoTokenHeader') }}</HelpTip>
+              </span>
+            </template>
             <el-input v-model="form.userInfoTokenHeader" maxlength="128" />
           </el-form-item>
-          <el-form-item :label="t('system.thirdPartyAuth.userInfoTokenPrefix')">
+          <el-form-item>
+            <template #label>
+              <span class="form-label">
+                {{ t('system.thirdPartyAuth.userInfoTokenPrefix') }}
+                <HelpTip>{{ t('system.thirdPartyAuth.help.userInfoTokenPrefix') }}</HelpTip>
+              </span>
+            </template>
             <el-input v-model="form.userInfoTokenPrefix" maxlength="32" />
           </el-form-item>
         </el-collapse-item>
       </el-collapse>
 
-      <el-form-item :label="t('system.thirdPartyAuth.description')">
+      <el-form-item>
+        <template #label>
+          <span class="form-label">
+            {{ t('system.thirdPartyAuth.description') }}
+            <HelpTip>{{ t('system.thirdPartyAuth.help.description') }}</HelpTip>
+          </span>
+        </template>
         <el-input v-model="form.description" type="textarea" :rows="2" maxlength="500" />
       </el-form-item>
     </el-form>
@@ -324,6 +457,12 @@
 </template>
 
 <style scoped>
+  .form-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
   .hint-text {
     color: var(--app-text-muted);
     font-size: 13px;
