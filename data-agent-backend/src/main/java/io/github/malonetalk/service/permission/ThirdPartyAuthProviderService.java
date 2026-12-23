@@ -57,6 +57,9 @@ public interface ThirdPartyAuthProviderService {
     /** 按平台标识读取显示名用于历史绑定展示；配置不存在时回退为平台标识。 */
     String resolveDisplayName(String provider);
 
+    /** 根据平台标识和全局公网地址生成回调地址预览；未配置公网地址时返回空串。 */
+    String previewCallbackUrl(String code);
+
     /** 在调用方事务内锁定平台配置行用于解绑串行化；平台已删除或不存在时不做额外限制。 */
     void lockProvider(String provider);
 }

@@ -73,6 +73,13 @@ export interface ThirdPartyAuthProviderRequest {
   displayNameFields: string;
   description: string;
   adapter?: string;
+  clearClientSecret?: boolean;
+}
+
+export function previewThirdPartyAuthCallbackUrl(code: string) {
+  return request
+    .get<ApiResponse<string>>('/sys/third-party-auth/callback-url', { params: { code } })
+    .then(res => res.data.data);
 }
 
 export function listThirdPartyAuthProviders() {

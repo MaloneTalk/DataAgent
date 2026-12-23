@@ -17,11 +17,12 @@
  -->
 
 <script setup lang="ts">
-  import { computed, reactive, ref, watch } from 'vue';
+  import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
   import HelpTip from '@/components/common/HelpTip.vue';
   import {
     createThirdPartyAuthProvider,
+    previewThirdPartyAuthCallbackUrl,
     updateThirdPartyAuthProvider,
     type ThirdPartyAuthProvider,
   } from '@/api/thirdPartyAuth';
@@ -47,10 +48,17 @@
   const formRef = ref<FormInstance>();
   const saving = ref(false);
   const selectedTemplate = ref<ThirdPartyAuthTemplate['key']>('custom');
+  const clearClientSecret = ref(false);
+  const callbackPreview = ref('');
   const form = reactive<ThirdPartyAuthForm>({ ...defaultProviderForm });
+  let callbackPreviewTimer: number | undefined;
+  let callbackPreviewRequestId = 0;
 
   const isEdit = computed(() => props.provider !== null);
   const advancedSections = ref<string[]>([]);
+  const displayCallbackUrl = computed(() =>
+    isEdit.value ? (props.provider?.callbackUrl ?? '') : callbackPreview.value,
+  );
 
   const rules = computed<FormRules>(() => ({
     code: [
@@ -105,10 +113,31 @@
     },
   );
 
+  watch(
+    () => form.code,
+    () => {
+      if (props.modelValue && !isEdit.value) {
+        scheduleCallbackPreview();
+      }
+    },
+  );
+
+  watch(clearClientSecret, value => {
+    if (value) {
+      form.clientSecret = '';
+    }
+  });
+
+  onBeforeUnmount(clearCallbackPreviewTimer);
+
   function initialize() {
     const provider = props.provider;
     selectedTemplate.value = 'custom';
     advancedSections.value = [];
+    clearClientSecret.value = false;
+    callbackPreview.value = '';
+    clearCallbackPreviewTimer();
+    callbackPreviewRequestId++;
     if (provider) {
       Object.assign(form, {
         code: provider.code,
@@ -134,6 +163,7 @@
       });
     } else {
       Object.assign(form, { ...defaultProviderForm });
+      scheduleCallbackPreview();
     }
     formRef.value?.clearValidate();
   }
@@ -152,8 +182,37 @@
     formRef.value?.clearValidate();
   }
 
+  function clearCallbackPreviewTimer() {
+    if (callbackPreviewTimer !== undefined) {
+      window.clearTimeout(callbackPreviewTimer);
+      callbackPreviewTimer = undefined;
+    }
+  }
+
+  function scheduleCallbackPreview() {
+    clearCallbackPreviewTimer();
+    const code = form.code.trim().toLowerCase();
+    if (!code) {
+      callbackPreview.value = '';
+      return;
+    }
+    const requestId = ++callbackPreviewRequestId;
+    callbackPreviewTimer = window.setTimeout(async () => {
+      try {
+        const url = await previewThirdPartyAuthCallbackUrl(code);
+        if (requestId === callbackPreviewRequestId) {
+          callbackPreview.value = url;
+        }
+      } catch {
+        if (requestId === callbackPreviewRequestId) {
+          callbackPreview.value = '';
+        }
+      }
+    }, 250);
+  }
+
   async function copyCallback() {
-    const value = props.provider?.callbackUrl ?? '';
+    const value = displayCallbackUrl.value;
     if (!value) return;
     try {
       await navigator.clipboard.writeText(value);
@@ -172,7 +231,8 @@
       const payload = {
         ...form,
         code: form.code.trim().toLowerCase(),
-        clientSecret: form.clientSecret ?? '',
+        clientSecret: clearClientSecret.value ? '' : (form.clientSecret ?? ''),
+        clearClientSecret: clearClientSecret.value || undefined,
       };
       if (props.provider) {
         await updateThirdPartyAuthProvider(props.provider.id, payload);
@@ -247,16 +307,17 @@
             <HelpTip>{{ t('system.thirdPartyAuth.help.callbackUrl') }}</HelpTip>
           </span>
         </template>
-        <template v-if="isEdit">
-          <el-input :model-value="provider?.callbackUrl" readonly>
-            <template #append>
-              <el-button @click="copyCallback">
-                {{ t('common.copy') }}
-              </el-button>
-            </template>
-          </el-input>
-        </template>
-        <span v-else class="hint-text">{{ t('system.thirdPartyAuth.callbackHint') }}</span>
+        <el-input
+          :model-value="displayCallbackUrl"
+          readonly
+          :placeholder="isEdit ? '' : t('system.thirdPartyAuth.callbackPreviewPlaceholder')"
+        >
+          <template #append>
+            <el-button :disabled="!displayCallbackUrl" @click="copyCallback">
+              {{ t('common.copy') }}
+            </el-button>
+          </template>
+        </el-input>
       </el-form-item>
       <el-form-item prop="clientId">
         <template #label>
@@ -279,12 +340,20 @@
           type="password"
           show-password
           maxlength="500"
+          :disabled="clearClientSecret"
           :placeholder="
             isEdit && provider?.clientSecretConfigured
               ? t('system.thirdPartyAuth.secretKeepHint')
               : t('system.thirdPartyAuth.secretPlaceholder')
           "
         />
+        <el-checkbox
+          v-if="isEdit && provider?.clientSecretConfigured"
+          v-model="clearClientSecret"
+          class="secret-clear-checkbox"
+        >
+          {{ t('system.thirdPartyAuth.clearClientSecret') }}
+        </el-checkbox>
       </el-form-item>
       <el-form-item prop="authorizationUri">
         <template #label>
@@ -457,6 +526,11 @@
 </template>
 
 <style scoped>
+  .secret-clear-checkbox {
+    display: flex;
+    margin-top: 6px;
+  }
+
   .form-label {
     display: inline-flex;
     align-items: center;

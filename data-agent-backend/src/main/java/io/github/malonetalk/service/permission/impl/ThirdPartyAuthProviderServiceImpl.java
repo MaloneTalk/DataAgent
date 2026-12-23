@@ -107,6 +107,9 @@ public class ThirdPartyAuthProviderServiceImpl implements ThirdPartyAuthProvider
         converter.applyEditableFields(request, provider);
         if (StringUtils.hasText(request.clientSecret())) {
             provider.setClientSecret(encryption.encrypt(request.clientSecret().strip()));
+        } else if (Boolean.TRUE.equals(request.clearClientSecret())) {
+            // 写空串而不是 null，确保 MyBatis-Plus 更新策略会落库清除已保存的密钥。
+            provider.setClientSecret("");
         }
         requireSuccess(providerMapper.updateById(provider), "Failed to update provider.");
         log.info(
@@ -170,6 +173,11 @@ public class ThirdPartyAuthProviderServiceImpl implements ThirdPartyAuthProvider
     @Override
     public void lockProvider(String provider) {
         providerMapper.lockByCode(normalizeProvider(provider));
+    }
+
+    @Override
+    public String previewCallbackUrl(String code) {
+        return callbackUrl(normalizeCode(code));
     }
 
     private ThirdPartyAuthProviderPo requireEnabledPo(String provider, boolean lock) {

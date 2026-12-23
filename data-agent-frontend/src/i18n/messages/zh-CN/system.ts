@@ -333,6 +333,7 @@ const messages = {
     clientSecretRequired: '请输入 Client Secret',
     secretKeepHint: '留空表示保留当前密钥',
     secretPlaceholder: '请输入 Client Secret',
+    clearClientSecret: '清除已保存的 Client Secret',
     authorizationUri: '授权地址',
     tokenUri: 'Token 地址',
     userInfoUri: '用户信息地址',

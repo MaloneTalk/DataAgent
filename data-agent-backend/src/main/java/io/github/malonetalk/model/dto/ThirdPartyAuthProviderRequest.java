@@ -47,4 +47,5 @@ public record ThirdPartyAuthProviderRequest(
         @NotBlank(message = "subjectFields 不能为空") @Size(max = 500) String subjectFields,
         @Size(max = 500) String displayNameFields,
         @Size(max = 500) String description,
-        @Size(max = 32) String adapter) {}
+        @Size(max = 32) String adapter,
+        Boolean clearClientSecret) {}

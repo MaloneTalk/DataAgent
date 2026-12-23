@@ -24,6 +24,7 @@ import io.github.malonetalk.model.converter.ThirdPartyAuthProviderConverter;
 import io.github.malonetalk.model.dto.ThirdPartyAuthProviderRequest;
 import io.github.malonetalk.model.vo.BooleanVo;
 import io.github.malonetalk.model.vo.ListVo;
+import io.github.malonetalk.model.vo.ScalarVo;
 import io.github.malonetalk.model.vo.ThirdPartyAuthProviderVo;
 import io.github.malonetalk.service.permission.ThirdPartyAuthProviderService;
 import jakarta.validation.Valid;
@@ -35,6 +36,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 管理员维护标准 OAuth2 第三方登录平台配置。 */
@@ -56,6 +58,12 @@ public class ThirdPartyAuthProviderController {
     @RequirePermission(PermissionEnum.SYS_THIRD_PARTY_AUTH_READ)
     public ThirdPartyAuthProviderVo findById(@PathVariable Integer id) {
         return converter.toVo(providerService.requireById(id));
+    }
+
+    @GetMapping("/callback-url")
+    @RequirePermission(PermissionEnum.SYS_THIRD_PARTY_AUTH_READ)
+    public ScalarVo<String> previewCallbackUrl(@RequestParam String code) {
+        return new ScalarVo<>(providerService.previewCallbackUrl(code));
     }
 
     @PostMapping
