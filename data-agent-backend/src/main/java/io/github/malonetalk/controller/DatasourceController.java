@@ -123,7 +123,8 @@ public class DatasourceController {
             name = "datasource.update",
             description = "修改已有数据源连接配置；写入前需用户确认。",
             constraints = {
-                "password、connectionUrl 留空或省略时保留原值。清除可选 URL 时省略 connectionUrl 并传"
+                "password、connectionUrl 留空或省略时保留原值。清除密码时省略 password 并传"
+                        + " clearPassword=true；清除可选 URL 时省略 connectionUrl 并传"
                         + " clearConnectionUrl=true",
                 "SQLite 连接 URL 填 jdbc:sqlite:/path/to/db；其他数据库需后端已安装对应 JDBC 驱动"
             },

@@ -86,12 +86,13 @@ public class DatasourceServiceImpl implements DatasourceService {
         DataSourceType type = jdbcDrivers.resolveTemplate(request.driverId());
         DatasourcePo datasource = queries.requireById(id);
         requireEditable(datasource);
-        // 只检查需要沿用的旧凭证，允许直接覆盖或清除已失效的连接 URL。
+        // 只检查需要沿用的旧凭证，允许直接覆盖或清除已失效的密码与连接 URL。
         if (!StringUtils.hasText(request.connectionUrl())
                 && !Boolean.TRUE.equals(request.clearConnectionUrl())) {
             encryption.decrypt(datasource.getConnectionUrl(), ErrorType.DATASOURCE_URL_INVALID);
         }
-        if (!StringUtils.hasLength(request.password())) {
+        if (!StringUtils.hasLength(request.password())
+                && !Boolean.TRUE.equals(request.clearPassword())) {
             encryption.decrypt(datasource.getPassword(), ErrorType.DATASOURCE_PASSWORD_INVALID);
         }
         converter.update(request, datasource, encryption);

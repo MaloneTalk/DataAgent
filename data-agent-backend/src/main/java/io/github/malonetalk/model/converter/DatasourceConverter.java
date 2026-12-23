@@ -98,6 +98,8 @@ public interface DatasourceConverter {
             @Context CredentialEncryptor encryption) {
         if (StringUtils.hasLength(request.password())) {
             datasource.setPassword(encryption.encrypt(request.password()));
+        } else if (Boolean.TRUE.equals(request.clearPassword())) {
+            datasource.setPassword("");
         }
         if (StringUtils.hasText(request.connectionUrl())) {
             datasource.setConnectionUrl(encryption.encrypt(request.connectionUrl()));

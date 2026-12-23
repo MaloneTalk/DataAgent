@@ -69,6 +69,7 @@ const messages = {
     connectionUrl: '连接URL',
     description: '描述',
   },
+  clearPassword: '清除已保存的密码',
   clearConnectionUrl: '清除已保存的 URL，改用主机、端口和数据库名',
   placeholders: {
     name: '请输入数据源名称',

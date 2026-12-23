@@ -69,6 +69,7 @@ const messages = {
     connectionUrl: 'Connection URL',
     description: 'Description',
   },
+  clearPassword: 'Clear the saved password',
   clearConnectionUrl: 'Clear the saved URL and use the host, port and database name',
   placeholders: {
     name: 'Please enter data source name',

@@ -219,18 +219,26 @@ public class ModelConfigServiceImpl implements ModelConfigService {
         ModelEndpointPo endpoint = endpointService.requireEnabled(request.endpointId());
         requireUniqueName(ownerUserId, request.name().strip(), Optional.of(id));
         boolean apiKeyProvided = StringUtils.hasText(request.apiKey());
-        // 复用时验证原凭证确实可读，重填时允许直接覆盖无法解密的旧值。
-        String apiKey =
-                apiKeyProvided
-                        ? request.apiKey().strip()
-                        : encryption.decrypt(config.getApiKey(), ErrorType.MODEL_API_KEY_INVALID);
+        boolean clearApiKey = Boolean.TRUE.equals(request.clearApiKey());
+        // 复用时验证原凭证确实可读，重填或清除时允许覆盖无法解密的旧值。
+        String apiKey;
+        if (apiKeyProvided) {
+            apiKey = request.apiKey().strip();
+        } else if (clearApiKey) {
+            apiKey = null;
+        } else {
+            apiKey = encryption.decrypt(config.getApiKey(), ErrorType.MODEL_API_KEY_INVALID);
+        }
         validateApiKey(endpoint, apiKey);
         config.setName(request.name().strip());
         config.setEndpointId(endpoint.getId());
         config.setModelName(request.modelName().strip());
-        // 仅当请求提供了新的明文 apiKey 时加密；未提供则沿用已加密的旧值，避免二次加密。
+        // 仅当请求提供了新的明文 apiKey 或明确清除时更新；否则沿用已加密的旧值。
         if (apiKeyProvided) {
             config.setApiKey(encryption.encrypt(apiKey));
+        } else if (clearApiKey) {
+            // 写空串而不是 null，确保 MyBatis-Plus 默认策略下也会落库清除。
+            config.setApiKey("");
         }
         config.setThinkingEnabled(Boolean.TRUE.equals(request.thinkingEnabled()));
         config.setDescription(trimToNull(request.description()));

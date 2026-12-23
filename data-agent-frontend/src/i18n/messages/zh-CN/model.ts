@@ -53,6 +53,7 @@ const messages = {
     deleted: '模型配置已删除',
     deleteConfirm: '确定要删除模型配置「{name}」吗？使用该配置的已创建会话将不再可用。',
     testNeedInput: '请先选择接入点并填写模型名称',
+    clearApiKey: '清除已保存的 API Key',
     latencySuffix: '（{ms}ms）',
     apiKey: {
       configured: '已配置',

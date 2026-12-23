@@ -30,6 +30,7 @@
   const isEdit = computed(() => !!props.datasource);
   const hasStoredUrl = computed(() => !!props.datasource?.hasConnectionUrl);
   const clearUrl = ref(false);
+  const clearPassword = ref(false);
   const formRef = ref<FormInstance>();
   const form = reactive({
     id: undefined as number | undefined,
@@ -156,6 +157,8 @@
       if (isEdit.value) {
         await updateDatasource({
           ...form,
+          password: clearPassword.value ? undefined : form.password || undefined,
+          clearPassword: clearPassword.value,
           connectionUrl: clearingUrl.value ? undefined : form.connectionUrl || undefined,
           clearConnectionUrl: clearingUrl.value,
         });
@@ -273,13 +276,17 @@
         <el-input
           v-model="form.password"
           type="password"
+          :disabled="clearPassword"
           :placeholder="
-            isEdit
+            isEdit && !clearPassword
               ? t('datasource.placeholders.keepPassword')
               : t('datasource.placeholders.password')
           "
           show-password
         />
+        <el-checkbox v-if="isEdit" v-model="clearPassword">
+          {{ t('datasource.clearPassword') }}
+        </el-checkbox>
       </el-form-item>
       <el-form-item
         :label="t('datasource.fields.connectionUrl')"
