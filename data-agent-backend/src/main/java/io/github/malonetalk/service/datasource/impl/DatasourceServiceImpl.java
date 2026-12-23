@@ -62,6 +62,9 @@ public class DatasourceServiceImpl implements DatasourceService {
         datasource.setType(type.getCode());
         datasource.setSourceType(DatasourceSourceType.DATABASE.name());
         datasource.setStatus(Status.INACTIVE.getCode());
+        // 密码与连接 URL 先加密；连接测试与入库均使用密文，测试阶段由连接管理器解密。
+        datasource.setPassword(encryption.encrypt(datasource.getPassword()));
+        datasource.setConnectionUrl(encryption.encrypt(datasource.getConnectionUrl()));
         try {
             if (!dynamicDataSourceManager.testConnection(datasource)) {
                 throw BusinessErrorBuilder.forType(ErrorType.DATASOURCE_CONNECTION_FAILED)
@@ -77,8 +80,6 @@ public class DatasourceServiceImpl implements DatasourceService {
                     .toException();
         }
         datasource.setTestStatus(DatasourceTestStatus.SUCCESS.name());
-        // 密码入库前以信封加密；连接测试阶段仍使用请求明文。
-        datasource.setPassword(encryption.encrypt(datasource.getPassword()));
         requireOperationSuccess(
                 dataSourceMapper.insert(datasource), "Failed to save the datasource.");
     }
@@ -95,6 +96,10 @@ public class DatasourceServiceImpl implements DatasourceService {
         Optional.ofNullable(request.password())
                 .filter(password -> !password.isEmpty())
                 .ifPresent(password -> datasource.setPassword(encryption.encrypt(password)));
+        // 连接 URL 可能含密码，同样加密存储；未提供时沿用原密文。
+        Optional.ofNullable(request.connectionUrl())
+                .filter(url -> !url.isBlank())
+                .ifPresent(url -> datasource.setConnectionUrl(encryption.encrypt(url)));
         datasource.setTestStatus(null);
         requireOperationSuccess(
                 dataSourceMapper.update(

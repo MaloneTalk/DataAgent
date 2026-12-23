@@ -162,6 +162,12 @@ public enum ErrorType {
             ErrorMessages.DATASOURCE_CONNECTION_FAILED,
             ErrorHints.DATASOURCE_CONNECTION_FAILED),
 
+    ENCRYPTED_VALUE_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.ENCRYPTED_VALUE_INVALID,
+            ErrorMessages.ENCRYPTED_VALUE_INVALID,
+            ErrorHints.RESET_ENCRYPTED_VALUE),
+
     JDBC_DRIVER_NOT_FOUND(
             ErrorStatusCodes.BAD_REQUEST,
             ErrorCode.JDBC_DRIVER_NOT_FOUND,

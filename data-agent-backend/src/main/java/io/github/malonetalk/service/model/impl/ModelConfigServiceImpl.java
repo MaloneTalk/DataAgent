@@ -265,10 +265,9 @@ public class ModelConfigServiceImpl implements ModelConfigService {
         String apiKey = trimToNull(request.apiKey());
         if (!StringUtils.hasText(apiKey) && request.configId() != null) {
             ModelConfigPo saved = requireScoped(request.configId(), ownerUserId);
-            apiKey = saved.getApiKey();
+            // 从库中取的是密文，解密；请求传入的明文直接用于连接测试。
+            apiKey = encryption.decrypt(saved.getApiKey());
         }
-        // 幂等解密：请求明文原样返回，库中密文还原；之后才用于连接测试与校验。
-        apiKey = encryption.decrypt(apiKey);
         validateApiKey(endpoint, apiKey);
         ModelConfigBo config =
                 ModelConfigBo.builder()

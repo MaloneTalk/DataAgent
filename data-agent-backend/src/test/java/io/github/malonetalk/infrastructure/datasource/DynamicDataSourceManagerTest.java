@@ -20,7 +20,9 @@ package io.github.malonetalk.infrastructure.datasource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
@@ -38,12 +40,19 @@ import org.junit.jupiter.api.Timeout;
 /** 池初始化失败的转译逻辑：缺驱动必须给出可操作的业务提示，而不是裸 INTERNAL_ERROR。 */
 class DynamicDataSourceManagerTest {
 
+    private final EnvelopeEncryption encryption = mock(EnvelopeEncryption.class);
+
     private final DynamicDataSourceManager manager =
             new DynamicDataSourceManager(
                     JdbcTelemetry.create(OpenTelemetry.noop()),
                     null,
-                    mock(EnvelopeEncryption.class),
+                    encryption,
                     new BuiltinJdbcDriverRegistry(mysqlProperties()));
+
+    {
+        // 这里只关心连接池与 URL 拼接逻辑，加解密由 EnvelopeEncryptionTest 覆盖；幂等透传。
+        when(encryption.decrypt(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
 
     private static JdbcDriverProperties mysqlProperties() {
         JdbcDriverProperties properties = new JdbcDriverProperties();

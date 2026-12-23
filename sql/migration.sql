@@ -1518,7 +1518,7 @@ PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
 
--- 信封加密：数据源密码与模型 API Key 改为密文存储，字段扩容为 TEXT（仅当仍为 varchar 时执行，可重跑）。
+-- 信封加密：数据源密码、连接 URL 与模型 API Key 改为密文存储，字段扩容为 TEXT（仅当仍为 varchar 时执行，可重跑）。
 SET @migration_sql = IF(
     EXISTS(
         SELECT 1 FROM information_schema.COLUMNS
@@ -1527,6 +1527,19 @@ SET @migration_sql = IF(
           AND DATA_TYPE = 'varchar'
     ),
     'ALTER TABLE `datasource` MODIFY COLUMN `password` TEXT DEFAULT NULL COMMENT ''密码（信封加密后的密文）''',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datasource'
+          AND COLUMN_NAME = 'connection_url'
+          AND DATA_TYPE = 'varchar'
+    ),
+    'ALTER TABLE `datasource` MODIFY COLUMN `connection_url` TEXT DEFAULT NULL COMMENT ''连接URL（信封加密后的密文）''',
     'SELECT 1'
 );
 PREPARE migration_statement FROM @migration_sql;

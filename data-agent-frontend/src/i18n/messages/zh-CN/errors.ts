@@ -49,6 +49,7 @@ const errors = {
     NO_ACTIVE_DATASOURCE: '当前没有可用的数据源',
     UNSUPPORTED_DATASOURCE_TYPE: '不支持该数据源类型',
     DATASOURCE_CONNECTION_FAILED: '数据源连接验证失败',
+    ENCRYPTED_VALUE_INVALID: '数据加密值无效，请重新设置',
     JDBC_DRIVER_NOT_FOUND: '尚未安装所需的 JDBC 驱动',
     JDBC_DRIVER_COORDINATES_INVALID: 'Maven 坐标格式或版本不受支持',
     JDBC_DRIVER_ARTIFACT_NOT_FOUND: 'Maven 仓库中不存在该坐标或其依赖',

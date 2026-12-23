@@ -103,6 +103,9 @@ public enum ErrorCode {
     /** 数据源连接验证失败。 */
     DATASOURCE_CONNECTION_FAILED,
 
+    /** 库中的密码或密钥未加密或密文无效。 */
+    ENCRYPTED_VALUE_INVALID,
+
     /** 后端未安装对应数据库的 JDBC 驱动。 */
     JDBC_DRIVER_NOT_FOUND,
 

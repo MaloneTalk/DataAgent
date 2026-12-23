@@ -24,26 +24,34 @@ import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.model.vo.DatasourceObjectVo;
 import io.github.malonetalk.model.vo.DatasourceOptionVo;
 import io.github.malonetalk.model.vo.DatasourceVo;
+import io.github.malonetalk.utils.EnvelopeEncryption;
 import org.mapstruct.BeanMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
+import org.mapstruct.Named;
 import org.mapstruct.NullValuePropertyMappingStrategy;
 import org.mapstruct.ReportingPolicy;
+import org.springframework.beans.factory.annotation.Autowired;
 
+/** 数据源结构转换；连接 URL 库中为密文，返回前端前还原为明文。 */
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.IGNORE)
-public interface DatasourceConverter {
-    io.github.malonetalk.model.vo.DatasourceTestVo toVo(
+public abstract class DatasourceConverter {
+
+    @Autowired private EnvelopeEncryption encryption;
+
+    public abstract io.github.malonetalk.model.vo.DatasourceTestVo toVo(
             io.github.malonetalk.model.bo.DatasourceTestBo result);
 
-    io.github.malonetalk.model.vo.PhysicalTableInfoVo toVo(
+    public abstract io.github.malonetalk.model.vo.PhysicalTableInfoVo toVo(
             io.github.malonetalk.model.bo.PhysicalTableBo table);
 
-    DatasourcePo toPo(DatasourceDto request);
+    public abstract DatasourcePo toPo(DatasourceDto request);
 
-    DatasourceVo toVo(DatasourcePo datasource);
+    @Mapping(target = "connectionUrl", qualifiedByName = "decrypt")
+    public abstract DatasourceVo toVo(DatasourcePo datasource);
 
-    default DatasourceVo toVo(DatasourceViewBo view) {
+    public DatasourceVo toVo(DatasourceViewBo view) {
         DatasourcePo d = view.datasource();
         return new DatasourceVo(
                 d.getId(),
@@ -58,7 +66,7 @@ public interface DatasourceConverter {
                 d.getDatabaseName(),
                 d.getSchemaName(),
                 d.getUsername(),
-                d.getConnectionUrl(),
+                decrypt(d.getConnectionUrl()),
                 d.getStatus(),
                 d.getTestStatus(),
                 d.getDescription(),
@@ -67,12 +75,17 @@ public interface DatasourceConverter {
                 d.getUpdateTime());
     }
 
-    DatasourceObjectVo toObjectVo(TableInfo table);
+    public abstract DatasourceObjectVo toObjectVo(TableInfo table);
 
-    DatasourceOptionVo toOptionVo(DatasourcePo datasource);
+    public abstract DatasourceOptionVo toOptionVo(DatasourcePo datasource);
 
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "type", ignore = true)
     @Mapping(target = "password", ignore = true)
-    void update(DatasourceDto request, @MappingTarget DatasourcePo datasource);
+    public abstract void update(DatasourceDto request, @MappingTarget DatasourcePo datasource);
+
+    @Named("decrypt")
+    protected String decrypt(String value) {
+        return encryption.decrypt(value);
+    }
 }

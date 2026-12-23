@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS `datasource` (
     `schema_name` VARCHAR(255) DEFAULT NULL COMMENT 'PostgreSQL schema名称',
     `username` VARCHAR(255) DEFAULT NULL COMMENT '用户名',
     `password` TEXT DEFAULT NULL COMMENT '密码（信封加密后的密文）',
-    `connection_url` VARCHAR(500) DEFAULT NULL COMMENT '连接URL',
+    `connection_url` TEXT DEFAULT NULL COMMENT '连接URL（信封加密后的密文）',
     `status` VARCHAR(20) DEFAULT NULL COMMENT '状态',
     `test_status` VARCHAR(20) DEFAULT NULL COMMENT '测试状态',
     `description` TEXT DEFAULT NULL COMMENT '描述',

@@ -23,13 +23,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.properties.EncryptionProperties;
 import java.security.SecureRandom;
 import java.util.Base64;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** 信封加密核心逻辑：往返、随机性、幂等、畸形密文拒绝、主密钥校验。 */
+/** 加密核心逻辑：往返、随机性、明文拒绝、畸形密文拒绝、主密钥校验。 */
 class EnvelopeEncryptionTest {
 
     private EnvelopeEncryption encryption;
@@ -44,7 +45,7 @@ class EnvelopeEncryptionTest {
         String plaintext = "secret-password-123";
         String ciphertext = encryption.encrypt(plaintext);
         assertNotEquals(plaintext, ciphertext);
-        assertTrue(ciphertext.startsWith("enc:v1:"));
+        assertTrue(ciphertext.startsWith("enc:v2:"));
         assertEquals(plaintext, encryption.decrypt(ciphertext));
     }
 
@@ -55,15 +56,22 @@ class EnvelopeEncryptionTest {
     }
 
     @Test
-    void decryptIsIdempotentForPlaintext() {
-        assertEquals("plain-not-encrypted", encryption.decrypt("plain-not-encrypted"));
+    void nullAndEmptyPassThrough() {
+        assertNull(encryption.encrypt(null));
+        assertEquals("", encryption.encrypt(""));
         assertNull(encryption.decrypt(null));
+        assertEquals("", encryption.decrypt(""));
+    }
+
+    @Test
+    void plaintextIsRejected() {
+        assertThrows(BusinessException.class, () -> encryption.decrypt("plain-not-encrypted"));
     }
 
     @Test
     void malformedCiphertextIsRejected() {
-        assertThrows(IllegalStateException.class, () -> encryption.decrypt("enc:v1:only-one-part"));
-        assertThrows(IllegalStateException.class, () -> encryption.decrypt("enc:v1:a.b.c.d"));
+        assertThrows(BusinessException.class, () -> encryption.decrypt("enc:v2:not-base64!"));
+        assertThrows(BusinessException.class, () -> encryption.decrypt("enc:v1:old-format"));
     }
 
     @Test
@@ -77,7 +85,7 @@ class EnvelopeEncryptionTest {
     void decryptingWithWrongMasterKeyFails() {
         EnvelopeEncryption other = new EnvelopeEncryption(propertiesWithRandomKey());
         String ciphertext = encryption.encrypt("secret");
-        assertThrows(IllegalStateException.class, () -> other.decrypt(ciphertext));
+        assertThrows(BusinessException.class, () -> other.decrypt(ciphertext));
     }
 
     private static EncryptionProperties propertiesWithRandomKey() {

@@ -201,7 +201,7 @@ public class DynamicDataSourceManager {
             properties.setProperty("user", datasource.getUsername());
         }
         if (datasource.getPassword() != null) {
-            // 库中密码为密文，连接前还原；明文（如连接测试传入）幂等返回原值。
+            // 库中密码为密文，连接前还原为明文。
             properties.setProperty("password", encryption.decrypt(datasource.getPassword()));
         }
         if (!inspection && type == DataSourceType.MYSQL) {
@@ -229,7 +229,8 @@ public class DynamicDataSourceManager {
     String resolveJdbcUrl(DatasourcePo datasource, DataSourceType type) {
         String jdbcUrl;
         if (datasource.getConnectionUrl() != null && !datasource.getConnectionUrl().isBlank()) {
-            jdbcUrl = datasource.getConnectionUrl();
+            // 库中 connectionUrl 为密文（可能含密码），连接前还原。
+            jdbcUrl = encryption.decrypt(datasource.getConnectionUrl());
         } else {
             if (type == DataSourceType.CUSTOM || type == DataSourceType.SQLITE) {
                 throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)

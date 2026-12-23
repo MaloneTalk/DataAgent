@@ -105,6 +105,9 @@ public final class ErrorHints {
     /** 数据源连接失败时检查连接参数。 */
     public static final String DATASOURCE_CONNECTION_FAILED = "请检查地址、端口、数据库名、账号密码、驱动及网络后重试。";
 
+    /** 加密值无效时引导用户重新设置。 */
+    public static final String RESET_ENCRYPTED_VALUE = "请重新编辑并保存相关数据源或模型配置，以重新加密存储。";
+
     /** 由管理员安装 JDBC 驱动并重试。 */
     public static final String INSTALL_JDBC_DRIVER = "请联系管理员在 JDBC 驱动管理中安装所需驱动后再重试。";
 

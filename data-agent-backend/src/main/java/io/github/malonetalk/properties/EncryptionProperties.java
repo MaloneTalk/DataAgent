@@ -17,10 +17,12 @@
  */
 package io.github.malonetalk.properties;
 
+import io.github.malonetalk.annotation.Base64Encoded;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
+import org.springframework.validation.annotation.Validated;
 
 /**
  * 信封加密主密钥配置。主密钥只放在外部配置（环境变量或受限制访问的配置文件），
@@ -28,10 +30,12 @@ import org.springframework.stereotype.Component;
  */
 @Getter
 @Setter
+@Validated
 @Component
 @ConfigurationProperties(prefix = "data-agent.encryption")
 public class EncryptionProperties {
 
     /** 32 字节随机值的 Base64 编码；为空时后端启动失败（fail-closed）。 */
+    @Base64Encoded(bytes = 32)
     private String masterKey = "";
 }
