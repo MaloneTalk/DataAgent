@@ -46,7 +46,7 @@ class CredentialEncryptorTest {
         String plaintext = "secret-password-123";
         String ciphertext = encryption.encrypt(plaintext);
         assertNotEquals(plaintext, ciphertext);
-        assertTrue(ciphertext.startsWith("enc:v2:"));
+        assertTrue(ciphertext.startsWith("enc:v1:"));
         assertEquals(
                 plaintext, encryption.decrypt(ciphertext, ErrorType.DATASOURCE_PASSWORD_INVALID));
     }
@@ -80,12 +80,12 @@ class CredentialEncryptorTest {
                 BusinessException.class,
                 () ->
                         encryption.decrypt(
-                                "enc:v2:not-base64!", ErrorType.DATASOURCE_PASSWORD_INVALID));
+                                "enc:v1:not-base64!", ErrorType.DATASOURCE_PASSWORD_INVALID));
         assertThrows(
                 BusinessException.class,
                 () ->
                         encryption.decrypt(
-                                "enc:v1:old-format", ErrorType.DATASOURCE_PASSWORD_INVALID));
+                                "enc:v2:old-format", ErrorType.DATASOURCE_PASSWORD_INVALID));
     }
 
     @Test

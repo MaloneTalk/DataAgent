@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 数据源密码、连接 URL 与模型 API Key 的加密：使用 Spring Security 的 {@link AesBytesEncryptor}
- * （AES-GCM）配合配置的主密钥。密文带 {@code enc:v2:} 前缀入库。
+ * （AES-GCM）配合配置的主密钥。密文带 {@code enc:v1:} 前缀入库。
  *
  * <p>不兼容历史明文：{@link #decrypt(String, ErrorType)} 遇到非密文（明文或旧格式）直接抛出
  * 调用方指定的字段级业务异常，引导用户重新设置。
@@ -36,7 +36,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class CredentialEncryptor {
 
-    private static final String PREFIX = "enc:v2:";
+    private static final String PREFIX = "enc:v1:";
 
     /** PBKDF2 盐（十六进制）；非机密，固定即可。 */
     private static final String SALT = "446174614167656e74456e6372797074696f6e";

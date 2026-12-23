@@ -204,7 +204,7 @@ class DatasourceServiceImplTest {
         service.save(withPassword);
         var inserted = ArgumentCaptor.forClass(DatasourcePo.class);
         verify(mapper).insert(inserted.capture());
-        assertTrue(inserted.getValue().getPassword().startsWith("enc:v2:"));
+        assertTrue(inserted.getValue().getPassword().startsWith("enc:v1:"));
     }
 
     private static EncryptionProperties propertiesWithKey() {
