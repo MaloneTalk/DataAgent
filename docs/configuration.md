@@ -248,15 +248,26 @@ export JWT_EXPIRATION_HOURS="24"
 - 协议适配器：平台配置表含 `adapter` 字段，默认 `STANDARD_OAUTH2`。核心流程通过 `ThirdPartyAuthAdapterRegistry` 按 `adapter` 分派，适配器只负责授权跳转和回调身份解析；回调接口把全部查询参数和一次性 state 附加属性交给适配器，因此后续企业微信、CAS、SAML 等非标准流程可实现 `ThirdPartyAuthAdapter` 接入，而不改动绑定、交换码和 JWT 主流程。当前内置适配器仅标准 OAuth2。
 - 用户接口：`GET /api/auth/providers` 返回启用平台；`GET /api/auth/oauth/{provider}/login` 发起登录授权；`POST /api/auth/oauth/{provider}/bind` 由已登录用户发起绑定并返回授权地址；`GET /api/auth/oauth/{provider}/callback` 处理回调，登录成功后重定向到前端 `/oauth/callback?code=...`，由 `POST /api/auth/oauth/exchange` 换取现有格式 JWT；绑定成功后重定向到 `/settings/bindings`。`GET /api/auth/bindings` 和 `DELETE /api/auth/bindings/{provider}` 需要登录。长期 JWT 不放入 URL，第三方 access token 不持久化。
 - 绑定冲突返回 `THIRD_PARTY_IDENTITY_ALREADY_BOUND`（第三方身份已绑定其他账号）或 `THIRD_PARTY_PROVIDER_ALREADY_BOUND`（当前账号已有该平台绑定）；未绑定第三方账号登录返回 `THIRD_PARTY_ACCOUNT_NOT_BOUND`；state 和一次性交换码失效分别返回 `THIRD_PARTY_AUTH_STATE_INVALID`、`THIRD_PARTY_EXCHANGE_CODE_INVALID`；平台不可用返回 `THIRD_PARTY_PROVIDER_NOT_FOUND`。
-- 当前 state 和一次性交换码保存在单实例内存中，TTL 由 `third-party-auth.state-ttl`（默认 10 分钟）和 `third-party-auth.exchange-code-ttl`（默认 2 分钟）控制，HTTP 请求超时由 `connect-timeout` / `read-timeout` 控制；多实例部署需要把状态存储改为共享存储。
+- 安全加固：发起登录/绑定时设置短时效 `HttpOnly + SameSite=Lax` flow Cookie，state 和一次性交换码绑定同一 flowId，跨浏览器复制回调链接无法完成登录/绑定；登录失败限流和 state/交换码使用 Caffeine 限制容量和自动过期；OAuth 公共接口使用 Bucket4j 令牌桶按 IP 限流；第三方端点在保存配置时校验 HTTP 主机白名单并拒绝默认解析到回环/私网/链路本地地址的主机。
+- 当前 state 和一次性交换码保存在单实例有界内存中，TTL 由 `third-party-auth.state-ttl`（默认 10 分钟）和 `third-party-auth.exchange-code-ttl`（默认 2 分钟）控制，容量由 `state-max-entries` / `exchange-code-max-entries` 控制，HTTP 请求超时由 `connect-timeout` / `read-timeout` 控制；多实例部署需要把状态存储和限流改为共享存储。
 
 | 配置键/环境变量 | 说明 |
 | --- | --- |
 | `third-party-auth.public-base-url` / `THIRD_PARTY_AUTH_PUBLIC_BASE_URL` | 前端与 `/api` 的同源外部访问基地址，用于生成 OAuth2 回调地址和前端跳转地址；Docker Compose 默认 `http://localhost:3000`，生产环境改为实际域名 |
 | `third-party-auth.state-ttl` / `THIRD_PARTY_AUTH_STATE_TTL` | 授权 state 有效期，默认 `10m` |
 | `third-party-auth.exchange-code-ttl` / `THIRD_PARTY_AUTH_EXCHANGE_CODE_TTL` | 一次性登录交换码有效期，默认 `2m` |
+| `third-party-auth.state-max-entries` / `THIRD_PARTY_AUTH_STATE_MAX_ENTRIES` | 单实例 state 缓存最大条目数，默认 `10000` |
+| `third-party-auth.exchange-code-max-entries` / `THIRD_PARTY_AUTH_EXCHANGE_CODE_MAX_ENTRIES` | 单实例交换码缓存最大条目数，默认 `10000` |
+| `third-party-auth.allowed-http-hosts` / `THIRD_PARTY_AUTH_ALLOWED_HTTP_HOSTS` | 允许使用 `http` 的端点主机白名单，逗号分隔；默认 `localhost,127.0.0.1,::1` |
+| `third-party-auth.allowed-private-hosts` / `THIRD_PARTY_AUTH_ALLOWED_PRIVATE_HOSTS` | 允许解析到私网/回环地址的端点主机白名单，适用于内网自建 IdP；默认空 |
 | `third-party-auth.connect-timeout` / `THIRD_PARTY_AUTH_CONNECT_TIMEOUT` | 访问第三方端点连接超时，默认 `5s` |
 | `third-party-auth.read-timeout` / `THIRD_PARTY_AUTH_READ_TIMEOUT` | 访问第三方端点读取超时，默认 `15s` |
+| `rate-limit.cache.maximum-size` / `RATE_LIMIT_CACHE_MAXIMUM_SIZE` | 本地限流 Bucket 缓存最大条目数，默认 `10000` |
+| `rate-limit.cache.expire-after-access` / `RATE_LIMIT_CACHE_EXPIRE_AFTER_ACCESS` | 本地限流 Bucket 空闲过期时间，默认 `30m` |
+| `rate-limit.policies.oauth-login.capacity/window` | 登录授权入口按 IP 的令牌桶配额，默认 `60/1m`，支持环境变量覆盖 |
+| `rate-limit.policies.oauth-bind.capacity/window` | 绑定授权入口按 `userId + IP` 的令牌桶配额，默认 `30/1m` |
+| `rate-limit.policies.oauth-callback.capacity/window` | 回调入口按 IP 的令牌桶配额，默认 `60/1m` |
+| `rate-limit.policies.oauth-exchange.capacity/window` | 交换码入口按 IP 的令牌桶配额，默认 `60/1m` |
 
 ### 用户管理、批量创建与邀请码注册
 

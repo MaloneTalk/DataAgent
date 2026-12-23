@@ -34,10 +34,15 @@ import io.github.malonetalk.spi.identity.ThirdPartyAuthAdapterRegistry;
 import io.github.malonetalk.spi.identity.ThirdPartyAuthContextBo;
 import io.github.malonetalk.utils.CredentialEncryptor;
 import io.github.malonetalk.utils.LogValueUtils;
+import java.net.InetAddress;
 import java.net.URI;
+import java.net.UnknownHostException;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -267,18 +272,88 @@ public class ThirdPartyAuthProviderServiceImpl implements ThirdPartyAuthProvider
         if (!StringUtils.hasText(value)) {
             throw configInvalid(field + " 不能为空");
         }
+        URI uri;
         try {
-            URI uri = URI.create(value.strip());
-            String scheme = uri.getScheme();
-            if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
-                throw new IllegalArgumentException("Unsupported scheme");
-            }
-            if (!StringUtils.hasText(uri.getHost())) {
-                throw new IllegalArgumentException("Missing host");
-            }
+            uri = URI.create(value.strip());
         } catch (IllegalArgumentException exception) {
             throw configInvalid(field + " 必须是合法的 http 或 https 地址");
         }
+        String scheme = uri.getScheme();
+        if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+            throw configInvalid(field + " 必须是合法的 http 或 https 地址");
+        }
+        if (!StringUtils.hasText(uri.getHost())) {
+            throw configInvalid(field + " 缺少主机名");
+        }
+        String host = normalizeHost(uri.getHost());
+        Set<String> allowedHttpHosts = splitHosts(properties.getAllowedHttpHosts());
+        if ("http".equalsIgnoreCase(scheme) && !allowedHttpHosts.contains(host)) {
+            throw configInvalid(field + " 使用 http 时主机必须在 allowed-http-hosts 白名单中");
+        }
+        if (resolvesToPrivateAddress(host)) {
+            Set<String> allowedPrivateHosts = splitHosts(properties.getAllowedPrivateHosts());
+            if (!allowedHttpHosts.contains(host) && !allowedPrivateHosts.contains(host)) {
+                throw configInvalid(field + " 不允许访问内网或回环地址；如需接入内部 IdP 请配置 allowed-private-hosts");
+            }
+        }
+    }
+
+    private boolean resolvesToPrivateAddress(String host) {
+        try {
+            InetAddress[] addresses = InetAddress.getAllByName(host);
+            return Arrays.stream(addresses).anyMatch(this::isPrivateAddress);
+        } catch (UnknownHostException exception) {
+            throw configInvalid("主机无法解析：" + host);
+        }
+    }
+
+    private boolean isPrivateAddress(InetAddress address) {
+        if (address.isAnyLocalAddress()
+                || address.isLoopbackAddress()
+                || address.isLinkLocalAddress()
+                || address.isSiteLocalAddress()
+                || address.isMulticastAddress()) {
+            return true;
+        }
+        byte[] bytes = address.getAddress();
+        if (bytes.length == 4) {
+            int first = bytes[0] & 0xff;
+            int second = bytes[1] & 0xff;
+            return first == 0
+                    || first == 10
+                    || first == 127
+                    || (first == 169 && second == 254)
+                    || (first == 172 && second >= 16 && second <= 31)
+                    || (first == 192 && second == 168);
+        }
+        if (bytes.length == 16) {
+            return (bytes[0] & 0xfe) == 0xfc;
+        }
+        return false;
+    }
+
+    private Set<String> splitHosts(String value) {
+        Set<String> hosts = new LinkedHashSet<>();
+        if (!StringUtils.hasText(value)) {
+            return hosts;
+        }
+        for (String part : value.split("[,，\\s]+")) {
+            if (StringUtils.hasText(part)) {
+                hosts.add(normalizeHost(part));
+            }
+        }
+        return hosts;
+    }
+
+    private String normalizeHost(String host) {
+        if (host == null) {
+            return "";
+        }
+        String normalized = host.strip().toLowerCase(Locale.ROOT);
+        if (normalized.startsWith("[") && normalized.endsWith("]") && normalized.length() > 2) {
+            normalized = normalized.substring(1, normalized.length() - 1);
+        }
+        return normalized;
     }
 
     private void requireText(String value, String field) {

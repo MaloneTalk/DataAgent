@@ -17,6 +17,8 @@
  */
 package io.github.malonetalk.service.permission.impl;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.malonetalk.enums.ThirdPartyAuthPurpose;
 import io.github.malonetalk.properties.ThirdPartyAuthProperties;
 import io.github.malonetalk.utils.RandomCodeUtils;
@@ -25,49 +27,59 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** 单实例内存保存第三方授权 state 和一次性登录交换码，消费即删除并按 TTL 清理。 */
+/** 单实例有界内存保存第三方授权 state 和一次性登录交换码，消费即删除并按 TTL 自动过期。 */
 @Component
-@RequiredArgsConstructor
 public class ThirdPartyAuthStateStore {
 
     private static final int STATE_LENGTH = 32;
     private static final int EXCHANGE_CODE_LENGTH = 48;
-    private static final long CLEANUP_INTERVAL = 128;
 
     private final ThirdPartyAuthProperties properties;
-    private final ConcurrentHashMap<String, StateEntry> states = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, ExchangeEntry> exchangeCodes =
-            new ConcurrentHashMap<>();
-    private final AtomicLong writes = new AtomicLong();
+    private final Cache<String, StateEntry> states;
+    private final Cache<String, ExchangeEntry> exchangeCodes;
+
+    public ThirdPartyAuthStateStore(ThirdPartyAuthProperties properties) {
+        this.properties = properties;
+        long stateMaxEntries = Math.max(1, properties.getStateMaxEntries());
+        long exchangeMaxEntries = Math.max(1, properties.getExchangeCodeMaxEntries());
+        this.states =
+                Caffeine.newBuilder()
+                        .maximumSize(stateMaxEntries)
+                        .expireAfterWrite(safeTtl(properties.getStateTtl(), Duration.ofMinutes(10)))
+                        .build();
+        this.exchangeCodes =
+                Caffeine.newBuilder()
+                        .maximumSize(exchangeMaxEntries)
+                        .expireAfterWrite(
+                                safeTtl(properties.getExchangeCodeTtl(), Duration.ofMinutes(2)))
+                        .build();
+    }
 
     /** 生成高熵 state 值；调用方完成适配器授权地址生成后调用 {@link #saveState} 持久化。 */
     public String newStateValue() {
         return RandomCodeUtils.alphanumeric(STATE_LENGTH);
     }
 
-    /** 保存一次性授权状态及适配器附加属性（如 nonce/PKCE）；attributes 仅保存在单实例内存中。 */
+    /** 保存一次性授权状态、浏览器 flowId 和适配器附加属性（如 nonce/PKCE）。 */
     public void saveState(
             String state,
             ThirdPartyAuthPurpose purpose,
             String provider,
             Integer userId,
+            String flowId,
             Map<String, String> attributes) {
         long now = System.nanoTime();
-        long ttlNanos = ttlNanos(properties.getStateTtl(), TimeUnit.MINUTES.toNanos(10));
-        cleanupIfNeeded(now);
+        long ttlNanos = safeDuration(properties.getStateTtl(), Duration.ofMinutes(10)).toNanos();
         Map<String, String> immutableAttributes =
                 attributes == null
                         ? Map.of()
                         : Collections.unmodifiableMap(new LinkedHashMap<>(attributes));
         states.put(
                 state,
-                new StateEntry(purpose, provider, userId, immutableAttributes, now + ttlNanos));
+                new StateEntry(
+                        purpose, provider, userId, flowId, immutableAttributes, now + ttlNanos));
     }
 
     public Optional<StateData> consumeState(String state) {
@@ -75,21 +87,25 @@ public class ThirdPartyAuthStateStore {
             return Optional.empty();
         }
         long now = System.nanoTime();
-        StateEntry entry = states.remove(state);
+        StateEntry entry = states.asMap().remove(state);
         if (entry == null || entry.expiresAtNanos() <= now) {
             return Optional.empty();
         }
         return Optional.of(
                 new StateData(
-                        entry.purpose(), entry.provider(), entry.userId(), entry.attributes()));
+                        entry.purpose(),
+                        entry.provider(),
+                        entry.userId(),
+                        entry.flowId(),
+                        entry.attributes()));
     }
 
-    public String createExchangeCode(Integer userId, String provider) {
+    public String createExchangeCode(Integer userId, String provider, String flowId) {
         long now = System.nanoTime();
-        long ttlNanos = ttlNanos(properties.getExchangeCodeTtl(), TimeUnit.MINUTES.toNanos(2));
-        cleanupIfNeeded(now);
+        long ttlNanos =
+                safeDuration(properties.getExchangeCodeTtl(), Duration.ofMinutes(2)).toNanos();
         String code = RandomCodeUtils.alphanumeric(EXCHANGE_CODE_LENGTH);
-        exchangeCodes.put(code, new ExchangeEntry(userId, provider, now + ttlNanos));
+        exchangeCodes.put(code, new ExchangeEntry(userId, provider, flowId, now + ttlNanos));
         return code;
     }
 
@@ -98,48 +114,47 @@ public class ThirdPartyAuthStateStore {
             return Optional.empty();
         }
         long now = System.nanoTime();
-        ExchangeEntry entry = exchangeCodes.remove(code);
+        ExchangeEntry entry = exchangeCodes.asMap().remove(code);
         if (entry == null || entry.expiresAtNanos() <= now) {
             return Optional.empty();
         }
-        return Optional.of(new ExchangeData(entry.userId(), entry.provider()));
+        return Optional.of(new ExchangeData(entry.userId(), entry.provider(), entry.flowId()));
     }
 
-    private void cleanupIfNeeded(long now) {
-        if (writes.incrementAndGet() % CLEANUP_INTERVAL != 0) {
-            return;
-        }
-        states.entrySet().removeIf(entry -> entry.getValue().expiresAtNanos() <= now);
-        exchangeCodes.entrySet().removeIf(entry -> entry.getValue().expiresAtNanos() <= now);
+    private Duration safeTtl(Duration duration, Duration fallback) {
+        return safeDuration(duration, fallback);
     }
 
-    private long ttlNanos(Duration duration, long fallbackNanos) {
+    private Duration safeDuration(Duration duration, Duration fallback) {
         if (duration == null || duration.isZero() || duration.isNegative()) {
-            return fallbackNanos;
+            return fallback;
         }
-        long nanos;
         try {
-            nanos = duration.toNanos();
+            // 防止配置为超大值时 toNanos 溢出影响 expiresAt 计算。
+            duration.toNanos();
+            return duration;
         } catch (ArithmeticException exception) {
-            return fallbackNanos;
+            return fallback;
         }
-        return nanos > 0 ? nanos : fallbackNanos;
     }
 
     public record StateData(
             ThirdPartyAuthPurpose purpose,
             String provider,
             Integer userId,
+            String flowId,
             Map<String, String> attributes) {}
 
-    public record ExchangeData(Integer userId, String provider) {}
+    public record ExchangeData(Integer userId, String provider, String flowId) {}
 
     private record StateEntry(
             ThirdPartyAuthPurpose purpose,
             String provider,
             Integer userId,
+            String flowId,
             Map<String, String> attributes,
             long expiresAtNanos) {}
 
-    private record ExchangeEntry(Integer userId, String provider, long expiresAtNanos) {}
+    private record ExchangeEntry(
+            Integer userId, String provider, String flowId, long expiresAtNanos) {}
 }

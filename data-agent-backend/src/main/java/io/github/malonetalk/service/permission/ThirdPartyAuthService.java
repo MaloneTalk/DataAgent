@@ -31,18 +31,21 @@ public interface ThirdPartyAuthService {
     /** 返回已启用的第三方登录平台，供登录页和绑定页动态展示。 */
     List<ThirdPartyProviderBo> providers();
 
-    /** 为启用平台生成登录用途一次性 state 并返回第三方授权地址。 */
-    String loginAuthorizationUrl(String provider);
+    /** 为启用平台生成绑定当前浏览器 flowId 的登录 state 并返回第三方授权地址。 */
+    String loginAuthorizationUrl(String provider, String flowId);
 
-    /** 为当前已登录本地账号生成绑定用途 state 和授权地址；state 绑定当前 userId。 */
-    String bindAuthorizationUrl(UserContextBo user, String provider);
+    /** 为当前已登录本地账号生成绑定当前 userId 和浏览器 flowId 的 state 及授权地址。 */
+    String bindAuthorizationUrl(UserContextBo user, String provider, String flowId);
 
-    /** 消费回调 state 和全部回调参数并交给适配器换身份：登录返回一次性交换码，绑定完成绑定。 */
+    /** 消费回调 state 并校验 flowId 后交给适配器换身份：登录返回一次性交换码，绑定完成绑定。 */
     ThirdPartyCallbackResultBo callback(
-            String provider, Map<String, String> callbackParameters, String clientIp);
+            String provider,
+            Map<String, String> callbackParameters,
+            String flowId,
+            String clientIp);
 
-    /** 消费一次性交换码并为已绑定本地账号签发 JWT；账号禁用或交换码失效时拒绝。 */
-    LoginBo exchange(String exchangeCode, String clientIp, String userAgent);
+    /** 消费一次性交换码并校验 flowId，为已绑定本地账号签发 JWT；账号禁用或交换码失效时拒绝。 */
+    LoginBo exchange(String exchangeCode, String flowId, String clientIp, String userAgent);
 
     /** 列出指定本地账号已绑定的第三方身份。 */
     List<UserIdentityBo> bindings(Integer userId);

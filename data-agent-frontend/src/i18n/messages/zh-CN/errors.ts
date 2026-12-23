@@ -149,6 +149,7 @@ const errors = {
     THIRD_PARTY_IDENTITY_ALREADY_BOUND: '该第三方账号已绑定其他本地账号',
     THIRD_PARTY_PROVIDER_ALREADY_BOUND: '当前账号已绑定该平台，请先解绑后再绑定新的第三方账号',
     THIRD_PARTY_EXCHANGE_CODE_INVALID: '第三方登录交换码无效或已过期，请重新登录',
+    REQUEST_RATE_LIMITED: '请求过于频繁，请稍后重试',
   },
 };
 

@@ -396,4 +396,7 @@ public final class ErrorHints {
 
     /** 交换码失效时重新发起第三方登录。 */
     public static final String THIRD_PARTY_EXCHANGE_CODE_INVALID = "请返回登录页重新发起第三方登录。";
+
+    /** 请求过频时稍后重试。 */
+    public static final String REQUEST_RATE_LIMITED = "请稍后重试，避免短时间内重复提交请求。";
 }

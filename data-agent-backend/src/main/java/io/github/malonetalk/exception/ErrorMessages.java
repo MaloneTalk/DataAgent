@@ -427,6 +427,9 @@ public final class ErrorMessages {
     public static final String THIRD_PARTY_EXCHANGE_CODE_INVALID =
             "The third-party login exchange code is invalid or expired.";
 
+    /** 请求频率超过限制。 */
+    public static final String REQUEST_RATE_LIMITED = "Too many requests. Please try again later.";
+
     /** 结果快照过期、文件缺失或历史引用失效。 */
     public static final String RESULT_UNAVAILABLE = "Result has expired or is unavailable.";
 

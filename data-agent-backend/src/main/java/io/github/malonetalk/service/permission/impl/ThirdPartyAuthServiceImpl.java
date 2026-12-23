@@ -61,19 +61,19 @@ public class ThirdPartyAuthServiceImpl implements ThirdPartyAuthService {
     }
 
     @Override
-    public String loginAuthorizationUrl(String provider) {
+    public String loginAuthorizationUrl(String provider, String flowId) {
         String code = normalizeProvider(provider);
         ThirdPartyAuthContextBo context = providerService.requireEnabledConfig(code);
         ThirdPartyAuthAdapter adapter = requireAdapter(context.adapter());
         String state = stateStore.newStateValue();
         ThirdPartyAuthStartBo start = adapter.startAuthorization(context, state);
         stateStore.saveState(
-                state, ThirdPartyAuthPurpose.LOGIN, code, null, start.stateAttributes());
+                state, ThirdPartyAuthPurpose.LOGIN, code, null, flowId, start.stateAttributes());
         return start.authorizationUrl();
     }
 
     @Override
-    public String bindAuthorizationUrl(UserContextBo user, String provider) {
+    public String bindAuthorizationUrl(UserContextBo user, String provider, String flowId) {
         if (user == null || user.userId() == null) {
             throw BusinessErrorBuilder.forType(ErrorType.UNAUTHORIZED).toException();
         }
@@ -83,13 +83,21 @@ public class ThirdPartyAuthServiceImpl implements ThirdPartyAuthService {
         String state = stateStore.newStateValue();
         ThirdPartyAuthStartBo start = adapter.startAuthorization(context, state);
         stateStore.saveState(
-                state, ThirdPartyAuthPurpose.BIND, code, user.userId(), start.stateAttributes());
+                state,
+                ThirdPartyAuthPurpose.BIND,
+                code,
+                user.userId(),
+                flowId,
+                start.stateAttributes());
         return start.authorizationUrl();
     }
 
     @Override
     public ThirdPartyCallbackResultBo callback(
-            String provider, Map<String, String> callbackParameters, String clientIp) {
+            String provider,
+            Map<String, String> callbackParameters,
+            String flowId,
+            String clientIp) {
         String normalizedProvider = normalizeProvider(provider);
         String state = callbackParameters == null ? null : callbackParameters.get("state");
         ThirdPartyAuthStateStore.StateData stateData =
@@ -100,7 +108,10 @@ public class ThirdPartyAuthServiceImpl implements ThirdPartyAuthService {
                                         BusinessErrorBuilder.forType(
                                                         ErrorType.THIRD_PARTY_AUTH_STATE_INVALID)
                                                 .toException());
-        if (!normalizedProvider.equals(stateData.provider()) || stateData.purpose() == null) {
+        if (!normalizedProvider.equals(stateData.provider())
+                || stateData.purpose() == null
+                || isBlank(flowId)
+                || !flowId.equals(stateData.flowId())) {
             throw BusinessErrorBuilder.forType(ErrorType.THIRD_PARTY_AUTH_STATE_INVALID)
                     .toException();
         }
@@ -137,13 +148,14 @@ public class ThirdPartyAuthServiceImpl implements ThirdPartyAuthService {
                                         BusinessErrorBuilder.forType(
                                                         ErrorType.THIRD_PARTY_ACCOUNT_NOT_BOUND)
                                                 .toException());
-        String exchangeCode = stateStore.createExchangeCode(userId, stateData.provider());
+        String exchangeCode =
+                stateStore.createExchangeCode(userId, stateData.provider(), stateData.flowId());
         return new ThirdPartyCallbackResultBo(
                 ThirdPartyAuthPurpose.LOGIN, stateData.provider(), exchangeCode);
     }
 
     @Override
-    public LoginBo exchange(String exchangeCode, String clientIp, String userAgent) {
+    public LoginBo exchange(String exchangeCode, String flowId, String clientIp, String userAgent) {
         ThirdPartyAuthStateStore.ExchangeData exchange =
                 stateStore
                         .consumeExchangeCode(exchangeCode)
@@ -152,6 +164,10 @@ public class ThirdPartyAuthServiceImpl implements ThirdPartyAuthService {
                                         BusinessErrorBuilder.forType(
                                                         ErrorType.THIRD_PARTY_EXCHANGE_CODE_INVALID)
                                                 .toException());
+        if (isBlank(flowId) || !flowId.equals(exchange.flowId())) {
+            throw BusinessErrorBuilder.forType(ErrorType.THIRD_PARTY_EXCHANGE_CODE_INVALID)
+                    .toException();
+        }
         return authentication.loginByThirdParty(
                 exchange.userId(), exchange.provider(), clientIp, userAgent);
     }

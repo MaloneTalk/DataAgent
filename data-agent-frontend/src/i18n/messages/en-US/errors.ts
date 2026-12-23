@@ -173,6 +173,7 @@ const errors = {
       'Your account already has a binding for this provider. Unbind it before binding another account.',
     THIRD_PARTY_EXCHANGE_CODE_INVALID:
       'The third-party sign-in exchange code is invalid or expired. Please sign in again.',
+    REQUEST_RATE_LIMITED: 'Too many requests. Please try again later.',
   },
 };
 

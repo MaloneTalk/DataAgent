@@ -253,6 +253,19 @@
             <artifactId>spring-security-crypto</artifactId>
         </dependency>
 
+        <!-- 本地 TTL 缓存：state 存储、限流桶及登录失败状态清理。 -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
+
+        <!-- 通用令牌桶限流。 -->
+        <dependency>
+            <groupId>com.bucket4j</groupId>
+            <artifactId>bucket4j-core</artifactId>
+            <version>8.10.1</version>
+        </dependency>
+
         <!-- 标准 OAuth2 协议模型对象；不启用 Spring Security Web 过滤链。 -->
         <dependency>
             <groupId>org.springframework.security</groupId>

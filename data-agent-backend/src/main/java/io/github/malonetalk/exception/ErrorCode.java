@@ -377,7 +377,10 @@ public enum ErrorCode {
     THIRD_PARTY_PROVIDER_ALREADY_BOUND,
 
     /** 一次性登录交换码无效、已过期或已使用。 */
-    THIRD_PARTY_EXCHANGE_CODE_INVALID;
+    THIRD_PARTY_EXCHANGE_CODE_INVALID,
+
+    /** 请求频率超过当前限流策略。 */
+    REQUEST_RATE_LIMITED;
 
     /** 返回既有对外业务码；枚举名称属于兼容契约，不应随展示文案改名。 */
     public String getCode() {

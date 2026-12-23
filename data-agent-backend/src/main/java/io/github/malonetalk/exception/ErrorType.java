@@ -770,7 +770,14 @@ public enum ErrorType {
             ErrorStatusCodes.BAD_REQUEST,
             ErrorCode.THIRD_PARTY_EXCHANGE_CODE_INVALID,
             ErrorMessages.THIRD_PARTY_EXCHANGE_CODE_INVALID,
-            ErrorHints.THIRD_PARTY_EXCHANGE_CODE_INVALID);
+            ErrorHints.THIRD_PARTY_EXCHANGE_CODE_INVALID),
+
+    /** 请求频率超过当前限流策略。 */
+    REQUEST_RATE_LIMITED(
+            ErrorStatusCodes.TOO_MANY_REQUESTS,
+            ErrorCode.REQUEST_RATE_LIMITED,
+            ErrorMessages.REQUEST_RATE_LIMITED,
+            ErrorHints.REQUEST_RATE_LIMITED);
 
     /** 响应中的数字 code；HTTP 出口同时使用它设置响应状态。 */
     private final int code;

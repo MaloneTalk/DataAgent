@@ -35,6 +35,16 @@ public class ThirdPartyAuthProperties {
 
     private Duration exchangeCodeTtl = Duration.ofMinutes(2);
 
+    private long stateMaxEntries = 10_000;
+
+    private long exchangeCodeMaxEntries = 10_000;
+
+    /** 允许使用 http 的第三方端点主机白名单，逗号分隔；默认仅本机开发地址。 */
+    private String allowedHttpHosts = "localhost,127.0.0.1,::1";
+
+    /** 允许解析到私网/回环地址的端点主机白名单，逗号分隔；用于显式放行内网自建 IdP。 */
+    private String allowedPrivateHosts = "";
+
     private Duration connectTimeout = Duration.ofSeconds(5);
 
     private Duration readTimeout = Duration.ofSeconds(15);

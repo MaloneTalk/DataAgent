@@ -35,15 +35,22 @@ import io.github.malonetalk.model.vo.ThirdPartyProviderVo;
 import io.github.malonetalk.model.vo.UserIdentityVo;
 import io.github.malonetalk.properties.ThirdPartyAuthProperties;
 import io.github.malonetalk.service.permission.ThirdPartyAuthService;
+import io.github.malonetalk.service.ratelimit.RateLimitService;
+import io.github.malonetalk.utils.RandomCodeUtils;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.net.URI;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -60,6 +67,11 @@ import org.springframework.web.util.UriComponentsBuilder;
 @RequestMapping("/api/auth")
 public class ThirdPartyAuthController {
 
+    private static final String FLOW_COOKIE = "third_party_auth_flow";
+    private static final String FLOW_COOKIE_PATH = "/api/auth/oauth";
+    private static final int FLOW_ID_LENGTH = 32;
+    private static final Duration DEFAULT_FLOW_COOKIE_TTL = Duration.ofMinutes(12);
+
     private final ThirdPartyAuthService thirdPartyAuthService;
     private final ThirdPartyAuthProviderConverter providerConverter;
     private final ThirdPartyIdentityConverter identityConverter;
@@ -67,6 +79,7 @@ public class ThirdPartyAuthController {
     private final UserContextHolder userContextHolder;
     private final ThirdPartyAuthProperties properties;
     private final ExceptionResponseMapper exceptionResponseMapper;
+    private final RateLimitService rateLimitService;
 
     @GetMapping("/providers")
     public ListVo<ThirdPartyProviderVo> providers() {
@@ -77,22 +90,34 @@ public class ThirdPartyAuthController {
     }
 
     @GetMapping("/oauth/{provider}/login")
-    public ResponseEntity<Void> login(@PathVariable String provider) {
-        return redirect(thirdPartyAuthService.loginAuthorizationUrl(provider));
+    public ResponseEntity<Void> login(@PathVariable String provider, HttpServletRequest request) {
+        String clientIp = clientIp(request);
+        rateLimitService.requireAllowed("oauth-login", clientIp);
+        String flowId = newFlowId();
+        String authorizationUrl = thirdPartyAuthService.loginAuthorizationUrl(provider, flowId);
+        return redirect(authorizationUrl, flowCookie(flowId));
     }
 
     @PostMapping("/oauth/{provider}/bind")
     @LoginRequired
-    public ThirdPartyAuthorizeVo bind(@PathVariable String provider) {
-        String url =
-                thirdPartyAuthService.bindAuthorizationUrl(
-                        userContextHolder.checkAndGet(), provider);
-        return new ThirdPartyAuthorizeVo(url);
+    public ThirdPartyAuthorizeVo bind(
+            @PathVariable String provider,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        var user = userContextHolder.checkAndGet();
+        rateLimitService.requireAllowed("oauth-bind", user.userId() + "|" + clientIp(request));
+        String flowId = newFlowId();
+        String authorizationUrl =
+                thirdPartyAuthService.bindAuthorizationUrl(user, provider, flowId);
+        response.addHeader(HttpHeaders.SET_COOKIE, flowCookie(flowId).toString());
+        return new ThirdPartyAuthorizeVo(authorizationUrl);
     }
 
     @GetMapping("/oauth/{provider}/callback")
     public ResponseEntity<Void> callback(
-            @PathVariable String provider, HttpServletRequest request) {
+            @PathVariable String provider,
+            @CookieValue(name = FLOW_COOKIE, required = false) String flowId,
+            HttpServletRequest request) {
         Map<String, String> callbackParameters = new LinkedHashMap<>();
         request.getParameterMap()
                 .forEach(
@@ -101,18 +126,19 @@ public class ThirdPartyAuthController {
                                 callbackParameters.put(key, values[0]);
                             }
                         });
+        String clientIp = clientIp(request);
         try {
+            rateLimitService.requireAllowed("oauth-callback", clientIp);
             ThirdPartyCallbackResultBo result =
-                    thirdPartyAuthService.callback(
-                            provider, callbackParameters, request.getRemoteAddr());
+                    thirdPartyAuthService.callback(provider, callbackParameters, flowId, clientIp);
             if (result.purpose() == ThirdPartyAuthPurpose.BIND) {
                 Map<String, String> query = new LinkedHashMap<>();
                 query.put("bound", result.provider());
-                return redirect(redirectUrl("/settings/bindings", query));
+                return redirect(redirectUrl("/settings/bindings", query), expiredFlowCookie());
             }
             Map<String, String> query = new LinkedHashMap<>();
             query.put("code", result.exchangeCode());
-            return redirect(redirectUrl("/oauth/callback", query));
+            return redirect(redirectUrl("/oauth/callback", query), null);
         } catch (RuntimeException exception) {
             ErrorResponse mapped = exceptionResponseMapper.resolve(exception);
             exceptionResponseMapper.logMapped(
@@ -120,16 +146,22 @@ public class ThirdPartyAuthController {
             Map<String, String> query = new LinkedHashMap<>();
             query.put("error", mapped.errorCode().name());
             query.put("provider", provider);
-            return redirect(redirectUrl("/oauth/callback", query));
+            return redirect(redirectUrl("/oauth/callback", query), expiredFlowCookie());
         }
     }
 
     @PostMapping("/oauth/exchange")
     public LoginVo exchange(
-            @Valid @RequestBody ThirdPartyExchangeDto dto, HttpServletRequest request) {
+            @Valid @RequestBody ThirdPartyExchangeDto dto,
+            @CookieValue(name = FLOW_COOKIE, required = false) String flowId,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        String clientIp = clientIp(request);
+        rateLimitService.requireAllowed("oauth-exchange", clientIp);
         var login =
                 thirdPartyAuthService.exchange(
-                        dto.code(), request.getRemoteAddr(), request.getHeader("User-Agent"));
+                        dto.code(), flowId, clientIp, request.getHeader("User-Agent"));
+        response.addHeader(HttpHeaders.SET_COOKIE, expiredFlowCookie().toString());
         return new LoginVo(
                 login.token(),
                 userConverter.toInfoVo(login.user().user(), login.user().permissions()));
@@ -151,8 +183,64 @@ public class ThirdPartyAuthController {
         return BooleanVo.TRUE;
     }
 
-    private ResponseEntity<Void> redirect(String location) {
-        return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(location)).build();
+    private ResponseEntity<Void> redirect(String location, ResponseCookie cookie) {
+        ResponseEntity.BodyBuilder builder =
+                ResponseEntity.status(HttpStatus.FOUND).location(URI.create(location));
+        if (cookie != null) {
+            builder.header(HttpHeaders.SET_COOKIE, cookie.toString());
+        }
+        return builder.build();
+    }
+
+    private String newFlowId() {
+        return RandomCodeUtils.alphanumeric(FLOW_ID_LENGTH);
+    }
+
+    private ResponseCookie flowCookie(String flowId) {
+        return ResponseCookie.from(FLOW_COOKIE, flowId)
+                .httpOnly(true)
+                .secure(isSecureCookie())
+                .sameSite("Lax")
+                .path(FLOW_COOKIE_PATH)
+                .maxAge(flowCookieTtl())
+                .build();
+    }
+
+    private ResponseCookie expiredFlowCookie() {
+        return ResponseCookie.from(FLOW_COOKIE, "")
+                .httpOnly(true)
+                .secure(isSecureCookie())
+                .sameSite("Lax")
+                .path(FLOW_COOKIE_PATH)
+                .maxAge(Duration.ZERO)
+                .build();
+    }
+
+    private boolean isSecureCookie() {
+        String base = properties.getPublicBaseUrl();
+        return base != null && base.strip().toLowerCase().startsWith("https://");
+    }
+
+    private Duration flowCookieTtl() {
+        Duration stateTtl =
+                properties.getStateTtl() == null
+                        ? Duration.ofMinutes(10)
+                        : properties.getStateTtl();
+        Duration exchangeTtl =
+                properties.getExchangeCodeTtl() == null
+                        ? Duration.ofMinutes(2)
+                        : properties.getExchangeCodeTtl();
+        try {
+            Duration total = stateTtl.plus(exchangeTtl);
+            return total.isNegative() || total.isZero() ? DEFAULT_FLOW_COOKIE_TTL : total;
+        } catch (ArithmeticException exception) {
+            return DEFAULT_FLOW_COOKIE_TTL;
+        }
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        String remoteAddr = request.getRemoteAddr();
+        return remoteAddr == null || remoteAddr.isBlank() ? "-" : remoteAddr.trim();
     }
 
     private String redirectUrl(String path, Map<String, String> query) {
