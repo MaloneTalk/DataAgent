@@ -21,16 +21,20 @@ import io.github.malonetalk.annotation.CliOperation;
 import io.github.malonetalk.annotation.CliOperationParam;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.converter.JdbcDriverConverter;
 import io.github.malonetalk.model.dto.JdbcDriverClassDto;
 import io.github.malonetalk.model.dto.JdbcDriverDto;
 import io.github.malonetalk.model.vo.BooleanVo;
 import io.github.malonetalk.model.vo.JdbcDriverVo;
 import io.github.malonetalk.model.vo.ListVo;
+import io.github.malonetalk.properties.JdbcDriverProperties;
 import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import io.github.malonetalk.service.datasource.JdbcDriverService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,7 +42,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequiredArgsConstructor
@@ -48,10 +54,11 @@ public class JdbcDriverController {
     private final JdbcDriverQueryService queries;
     private final JdbcDriverService driverService;
     private final JdbcDriverConverter converter;
+    private final JdbcDriverProperties properties;
 
     @CliOperation(
             name = "datasource.driver.list",
-            description = "列出已安装的 JDBC 驱动（始终包含内置 MySQL 驱动）及依赖数量。",
+            description = "列出配置的内置 JDBC 驱动和已安装的 JDBC 驱动，以及磁盘占用、数据源使用数量。",
             readOnly = true)
     @GetMapping
     @RequirePermission(PermissionEnum.JDBC_DRIVER_READ)
@@ -69,6 +76,12 @@ public class JdbcDriverController {
         return converter.toVo(queries.requireById(id));
     }
 
+    @GetMapping("/runtime-extension")
+    @RequirePermission(PermissionEnum.JDBC_DRIVER_READ)
+    public BooleanVo runtimeExtension() {
+        return new BooleanVo(properties.isRuntimeExtensionEnabled());
+    }
+
     @CliOperation(
             name = "datasource.driver.install",
             description =
@@ -83,7 +96,18 @@ public class JdbcDriverController {
     @PostMapping
     @RequirePermission(PermissionEnum.JDBC_DRIVER_MANAGE)
     public JdbcDriverVo install(@Valid @CliOperationParam @RequestBody JdbcDriverDto request) {
+        requireRuntimeExtensionEnabled();
         return converter.toVo(driverService.install(request));
+    }
+
+    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @RequirePermission(PermissionEnum.JDBC_DRIVER_UPLOAD)
+    public JdbcDriverVo upload(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false) String description) {
+        requireRuntimeExtensionEnabled();
+        return converter.toVo(driverService.upload(file, name, description));
     }
 
     @CliOperation(
@@ -99,18 +123,27 @@ public class JdbcDriverController {
     public JdbcDriverVo confirmDriverClass(
             @PathVariable Integer id,
             @Valid @CliOperationParam @RequestBody JdbcDriverClassDto request) {
+        requireRuntimeExtensionEnabled();
         return converter.toVo(driverService.confirmDriverClass(id, request));
     }
 
     @CliOperation(
             name = "datasource.driver.delete",
             description = "删除未被数据源引用的 JDBC 驱动并清理驱动文件及类加载器；写入前需用户确认。",
-            constraints = {"仍被数据源引用的驱动不能删除", "内置 MySQL 驱动为虚拟记录，不能通过该接口删除"},
+            constraints = {"仍被数据源引用的驱动不能删除", "内置驱动为配置的虚拟记录，不能通过该接口删除"},
             readOnly = false)
     @DeleteMapping("/{id}")
     @RequirePermission(PermissionEnum.JDBC_DRIVER_MANAGE)
     public BooleanVo deleteById(@PathVariable Integer id) {
         driverService.deleteById(id);
         return BooleanVo.TRUE;
+    }
+
+    private void requireRuntimeExtensionEnabled() {
+        if (!properties.isRuntimeExtensionEnabled()) {
+            throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_RUNTIME_EXTENSION_DISABLED)
+                    .message("当前部署已禁用 JDBC 驱动运行时扩展，仅可使用内置驱动")
+                    .toException();
+        }
     }
 }

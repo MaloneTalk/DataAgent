@@ -60,6 +60,17 @@ public class SqlExecutor {
             Optional<ExecutionHandle> execution,
             int maxRows,
             long maxBytes) {
+        return dynamicDataSourceManager.withDriverClassLoader(
+                datasource,
+                () -> executeInternal(datasource, validatedSql, execution, maxRows, maxBytes));
+    }
+
+    private QueryResult executeInternal(
+            DatasourcePo datasource,
+            String validatedSql,
+            Optional<ExecutionHandle> execution,
+            int maxRows,
+            long maxBytes) {
         javax.sql.DataSource ds = dynamicDataSourceManager.getOrCreateDataSource(datasource);
 
         try (Connection conn = ds.getConnection()) {

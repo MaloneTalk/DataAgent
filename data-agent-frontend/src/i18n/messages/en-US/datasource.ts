@@ -100,12 +100,23 @@ const messages = {
     invalid: 'Invalid',
     builtinName: '{name} (built-in)',
     add: 'Install JDBC Driver',
+    upload: 'Upload Driver Package',
+    uploadTipTitle: 'Upload a self-contained JDBC driver package',
+    uploadTipDescription:
+      'Supports .jar or .zip bundles containing the driver jar and its dependencies. Use this for custom JDBC drivers that encapsulate special authentication, without modifying backend source code or rebuilding. Configure authentication through connection URL parameters or environment variables. Uploaded drivers execute inside the backend JVM; please upload trusted jar files.',
     backToDatasource: 'Back to Data Sources',
     confirm: 'Confirm Driver Class',
+    managementTipTitle:
+      'Install standard JDBC drivers directly; upload a custom package for special requirements',
+    runtimeExtensionDisabledTitle: 'JDBC driver runtime extension is disabled',
+    runtimeExtensionDisabledDescription:
+      'The application policy disables runtime JDBC driver extension. Only configured built-in drivers are available; contact an administrator to enable runtime extension if you need to install or upload drivers.',
+    managementTipDescription:
+      'Prefer presets or Maven coordinates for standard drivers. If a driver must encapsulate special authentication or internal logic, package it as a self-contained JDBC jar/zip and upload it without modifying backend source code or rebuilding images.',
     repositoryTip:
       'Drivers and runtime dependencies are resolved from the configured Maven repositories (Maven Central by default).',
     repositoryTipDescription:
-      'Presets only fill in common coordinates. You can skip them and enter Maven coordinates directly to install other JDBC drivers.',
+      'Presets only fill in common coordinates. You can skip them and enter Maven coordinates directly; use Upload Driver Package for special authentication needs.',
     candidateTip:
       'This driver contains multiple JDBC implementations. Select the driver class to use.',
     chooseExistingTip:
@@ -113,12 +124,19 @@ const messages = {
     installSuccess: 'JDBC driver installed',
     installFailed: 'Failed to install JDBC driver',
     alreadyInstalled: 'This JDBC driver is already installed. No need to install it again.',
+    confirmPermissionRequired:
+      'Confirming a candidate driver class requires JDBC driver manage permission.',
     installingTip: 'Resolving and downloading JDBC driver dependencies',
     installingDescription:
       'Keep this dialog open while the backend resolves and downloads the driver in the background.',
     noCandidates: 'No usable java.sql.Driver implementation was detected',
     deleteConfirm: 'Are you sure you want to delete JDBC driver {name}?',
+    deleteDisabledBuiltin: 'Built-in drivers cannot be deleted',
+    deleteDisabledInstalling: 'Cannot delete a driver while it is installing',
+    deleteDisabledInUse:
+      'Cannot delete this driver while {count} data source(s) are still using it',
     fields: {
+      file: 'Driver File',
       preset: 'Common Drivers',
       name: 'Driver Name',
       coordinates: 'Maven Coordinates',
@@ -126,6 +144,7 @@ const messages = {
     placeholders: {
       preset: 'Select a driver preset (optional)',
       name: 'Defaults to artifactId when empty',
+      uploadName: 'Defaults to file name when empty',
       groupId: 'groupId, e.g. org.postgresql',
       artifactId: 'artifactId, e.g. postgresql',
       version: 'version, e.g. 42.7.10',
@@ -134,14 +153,22 @@ const messages = {
       groupIdRequired: 'Please enter groupId',
       artifactIdRequired: 'Please enter artifactId',
       versionRequired: 'Please enter version',
+      fileTypeRequired: 'Only .jar or .zip files are supported',
     },
     columns: {
       name: 'Driver Name',
-      coordinates: 'Maven Coordinates',
+      source: 'Source',
+      coordinates: 'Maven Coordinates / File',
       driverClass: 'Driver Class',
       description: 'Description',
       status: 'Status',
-      artifacts: 'Artifacts',
+      size: 'Disk Usage',
+      usageCount: 'Datasources Using',
+    },
+    source: {
+      BUILTIN: 'Built-in',
+      MAVEN: 'Maven',
+      UPLOAD: 'Uploaded',
     },
     status: {
       INSTALLING: 'Installing',

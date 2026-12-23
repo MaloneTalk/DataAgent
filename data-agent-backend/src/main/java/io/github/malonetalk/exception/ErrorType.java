@@ -222,6 +222,12 @@ public enum ErrorType {
             ErrorMessages.JDBC_DRIVER_STORAGE_FAILED,
             ErrorHints.CHECK_JDBC_DRIVER_RUNTIME),
 
+    JDBC_DRIVER_RUNTIME_EXTENSION_DISABLED(
+            ErrorStatusCodes.FORBIDDEN,
+            ErrorCode.JDBC_DRIVER_RUNTIME_EXTENSION_DISABLED,
+            ErrorMessages.JDBC_DRIVER_RUNTIME_EXTENSION_DISABLED,
+            ErrorHints.ENABLE_JDBC_DRIVER_RUNTIME_EXTENSION),
+
     INVALID_RELATION_TYPE(
             ErrorStatusCodes.BAD_REQUEST,
             ErrorCode.INVALID_RELATION_TYPE,

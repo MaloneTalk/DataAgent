@@ -94,9 +94,9 @@ class DatasourceInspectionServiceTest {
 
     @Test
     void unsavedTestDoesNotWriteStatus() {
-        when(jdbcDrivers.resolveTemplate(0)).thenReturn(DataSourceType.MYSQL);
+        when(jdbcDrivers.resolveTemplate(-1)).thenReturn(DataSourceType.MYSQL);
         assertFalse(
-                service.testConfiguration(DatasourceDto.builder().driverId(0).build()).success());
+                service.testConfiguration(DatasourceDto.builder().driverId(-1).build()).success());
         verifyNoInteractions(datasources);
     }
 }

@@ -37,6 +37,7 @@ import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.infrastructure.datasource.BuiltinJdbcDriverRegistry;
 import io.github.malonetalk.infrastructure.datasource.DataSourceType;
 import io.github.malonetalk.infrastructure.datasource.DynamicDataSourceManager;
 import io.github.malonetalk.mapper.DatasourceMapper;
@@ -64,7 +65,8 @@ class DatasourceServiceImplTest {
     private final DynamicDataSourceManager manager = mock(DynamicDataSourceManager.class);
     private final JdbcDriverQueryService jdbcDrivers = mock(JdbcDriverQueryService.class);
     private final DatasourceQueryService queryService =
-            new DatasourceQueryServiceImpl(mapper, jdbcDrivers);
+            new DatasourceQueryServiceImpl(
+                    mapper, jdbcDrivers, mock(BuiltinJdbcDriverRegistry.class));
     private final EnvelopeEncryption encryption = new EnvelopeEncryption(propertiesWithKey());
     private final DatasourceService service =
             new DatasourceServiceImpl(
@@ -170,14 +172,14 @@ class DatasourceServiceImplTest {
     }
 
     @Test
-    void saveAcceptsBuiltinMysqlDriverWithZeroId() throws Exception {
-        when(jdbcDrivers.resolveTemplate(0)).thenReturn(DataSourceType.MYSQL);
+    void saveAcceptsBuiltinMysqlDriverWithNegativeId() throws Exception {
+        when(jdbcDrivers.resolveTemplate(-1)).thenReturn(DataSourceType.MYSQL);
         when(manager.testConnection(any())).thenReturn(true);
         when(mapper.insert(any(DatasourcePo.class))).thenReturn(1);
         DatasourceDto builtin =
                 DatasourceDto.builder()
                         .name("builtin-mysql")
-                        .driverId(0)
+                        .driverId(-1)
                         .host("localhost")
                         .port(3306)
                         .build();

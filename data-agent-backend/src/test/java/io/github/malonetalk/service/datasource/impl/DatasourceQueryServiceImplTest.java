@@ -27,12 +27,15 @@ import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import io.github.malonetalk.infrastructure.datasource.BuiltinJdbcDriverRegistry;
 import io.github.malonetalk.mapper.DatasourceMapper;
+import io.github.malonetalk.model.bo.BuiltinJdbcDriverBo;
 import io.github.malonetalk.model.bo.JdbcDriverBo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.JdbcDriverPo;
 import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import java.util.List;
+import java.util.Optional;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,8 +44,9 @@ class DatasourceQueryServiceImplTest {
 
     private final DatasourceMapper datasourceMapper = mock(DatasourceMapper.class);
     private final JdbcDriverQueryService jdbcDrivers = mock(JdbcDriverQueryService.class);
+    private final BuiltinJdbcDriverRegistry builtinDrivers = mock(BuiltinJdbcDriverRegistry.class);
     private final DatasourceQueryServiceImpl service =
-            new DatasourceQueryServiceImpl(datasourceMapper, jdbcDrivers);
+            new DatasourceQueryServiceImpl(datasourceMapper, jdbcDrivers, builtinDrivers);
 
     @BeforeEach
     void setUpTableInfo() {
@@ -52,7 +56,7 @@ class DatasourceQueryServiceImplTest {
 
     @Test
     void resolvesDriverDisplayNameAndInvalidState() {
-        DatasourcePo builtin = datasource(1, "DATABASE", "mysql", 0, null);
+        DatasourcePo builtin = datasource(1, "DATABASE", "mysql", -1, null);
         DatasourcePo postgres = datasource(2, "DATABASE", "postgresql", 5, null);
         DatasourcePo missing = datasource(3, "DATABASE", "postgresql", 6, null);
         DatasourcePo csv = datasource(4, "CSV", "mysql", null, null);
@@ -60,6 +64,18 @@ class DatasourceQueryServiceImplTest {
         postgresDriver.setId(5);
         postgresDriver.setName("postgresql");
         postgresDriver.setStatus("READY");
+        when(builtinDrivers.findById(-1))
+                .thenReturn(
+                        Optional.of(
+                                new BuiltinJdbcDriverBo(
+                                        -1,
+                                        "MySQL",
+                                        "com.mysql",
+                                        "mysql-connector-j",
+                                        "9.6.0",
+                                        "com.mysql.cj.jdbc.Driver",
+                                        null,
+                                        "mysql")));
         when(datasourceMapper.selectList(any()))
                 .thenReturn(List.of(builtin, postgres, missing, csv));
         when(jdbcDrivers.findAll())

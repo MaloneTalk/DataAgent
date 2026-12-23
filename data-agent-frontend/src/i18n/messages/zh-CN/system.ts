@@ -160,6 +160,7 @@ const messages = {
       'data:datasource:set-status': '数据源：启停',
       'data:jdbc-driver:read': 'JDBC 驱动：查看',
       'data:jdbc-driver:manage': 'JDBC 驱动：管理',
+      'data:jdbc-driver:upload': 'JDBC 驱动：上传',
       'data:schema:read': '表结构：查看',
       'data:csv:import': 'CSV：导入',
       'data:csv:delete': 'CSV：删除',

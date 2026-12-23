@@ -56,6 +56,7 @@ const errors = {
     JDBC_DRIVER_INSTALL_INTERRUPTED: '服务重启导致驱动安装中断，请重新安装',
     JDBC_DRIVER_INVALID: '该依赖不是有效的 JDBC 驱动包',
     JDBC_DRIVER_CLASS_REQUIRED: '存在多个 JDBC 驱动类，请选择一个',
+    JDBC_DRIVER_RUNTIME_EXTENSION_DISABLED: '当前部署已禁用 JDBC 驱动运行时扩展，仅可使用内置驱动',
     JDBC_DRIVER_IN_USE: '该 JDBC 驱动仍被数据源使用，无法删除',
     JDBC_DRIVER_LOAD_FAILED: '加载 JDBC 驱动类失败',
     JDBC_DRIVER_STORAGE_FAILED: 'JDBC 驱动文件读写失败',

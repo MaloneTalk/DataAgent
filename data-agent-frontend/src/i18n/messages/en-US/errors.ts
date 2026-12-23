@@ -61,6 +61,8 @@ const errors = {
       'The JDBC driver installation was interrupted by a service restart. Retry.',
     JDBC_DRIVER_INVALID: 'The dependency is not a valid JDBC driver package',
     JDBC_DRIVER_CLASS_REQUIRED: 'Multiple JDBC driver classes were found; select one',
+    JDBC_DRIVER_RUNTIME_EXTENSION_DISABLED:
+      'JDBC driver runtime extension is disabled in this deployment; only built-in drivers are available',
     JDBC_DRIVER_IN_USE: 'The JDBC driver is still used by data sources and cannot be deleted',
     JDBC_DRIVER_LOAD_FAILED: 'Failed to load the JDBC driver class',
     JDBC_DRIVER_STORAGE_FAILED: 'Failed to read or write JDBC driver files',

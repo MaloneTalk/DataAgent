@@ -162,6 +162,7 @@ const messages = {
       'data:datasource:set-status': 'Data Sources: Enable/Disable',
       'data:jdbc-driver:read': 'JDBC Drivers: View',
       'data:jdbc-driver:manage': 'JDBC Drivers: Manage',
+      'data:jdbc-driver:upload': 'JDBC Drivers: Upload',
       'data:schema:read': 'Table Schema: View',
       'data:csv:import': 'CSV: Import',
       'data:csv:delete': 'CSV: Delete',
