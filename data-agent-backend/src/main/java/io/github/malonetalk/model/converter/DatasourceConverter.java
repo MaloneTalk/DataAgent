@@ -24,34 +24,36 @@ import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.model.vo.DatasourceObjectVo;
 import io.github.malonetalk.model.vo.DatasourceOptionVo;
 import io.github.malonetalk.model.vo.DatasourceVo;
-import io.github.malonetalk.utils.EnvelopeEncryption;
+import io.github.malonetalk.utils.CredentialEncryptor;
+import org.mapstruct.AfterMapping;
 import org.mapstruct.BeanMapping;
+import org.mapstruct.Context;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
-import org.mapstruct.Named;
 import org.mapstruct.NullValuePropertyMappingStrategy;
 import org.mapstruct.ReportingPolicy;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.util.StringUtils;
 
-/** 数据源结构转换；连接 URL 库中为密文，返回前端前还原为明文。 */
+/** 连接 URL 可能包含密码，读取时只暴露配置状态，避免单条旧凭证影响整个列表。 */
 @Mapper(componentModel = "spring", unmappedTargetPolicy = ReportingPolicy.IGNORE)
-public abstract class DatasourceConverter {
+public interface DatasourceConverter {
 
-    @Autowired private EnvelopeEncryption encryption;
-
-    public abstract io.github.malonetalk.model.vo.DatasourceTestVo toVo(
+    io.github.malonetalk.model.vo.DatasourceTestVo toVo(
             io.github.malonetalk.model.bo.DatasourceTestBo result);
 
-    public abstract io.github.malonetalk.model.vo.PhysicalTableInfoVo toVo(
+    io.github.malonetalk.model.vo.PhysicalTableInfoVo toVo(
             io.github.malonetalk.model.bo.PhysicalTableBo table);
 
-    public abstract DatasourcePo toPo(DatasourceDto request);
+    @Mapping(target = "password", ignore = true)
+    @Mapping(target = "connectionUrl", ignore = true)
+    DatasourcePo toPo(DatasourceDto request, @Context CredentialEncryptor encryption);
 
-    @Mapping(target = "connectionUrl", qualifiedByName = "decrypt")
-    public abstract DatasourceVo toVo(DatasourcePo datasource);
+    default DatasourceVo toVo(DatasourcePo datasource) {
+        return toVo(new DatasourceViewBo(datasource, null, null));
+    }
 
-    public DatasourceVo toVo(DatasourceViewBo view) {
+    default DatasourceVo toVo(DatasourceViewBo view) {
         DatasourcePo d = view.datasource();
         return new DatasourceVo(
                 d.getId(),
@@ -66,7 +68,7 @@ public abstract class DatasourceConverter {
                 d.getDatabaseName(),
                 d.getSchemaName(),
                 d.getUsername(),
-                decrypt(d.getConnectionUrl()),
+                StringUtils.hasText(d.getConnectionUrl()),
                 d.getStatus(),
                 d.getTestStatus(),
                 d.getDescription(),
@@ -75,17 +77,32 @@ public abstract class DatasourceConverter {
                 d.getUpdateTime());
     }
 
-    public abstract DatasourceObjectVo toObjectVo(TableInfo table);
+    DatasourceObjectVo toObjectVo(TableInfo table);
 
-    public abstract DatasourceOptionVo toOptionVo(DatasourcePo datasource);
+    DatasourceOptionVo toOptionVo(DatasourcePo datasource);
 
     @BeanMapping(nullValuePropertyMappingStrategy = NullValuePropertyMappingStrategy.IGNORE)
     @Mapping(target = "type", ignore = true)
     @Mapping(target = "password", ignore = true)
-    public abstract void update(DatasourceDto request, @MappingTarget DatasourcePo datasource);
+    @Mapping(target = "connectionUrl", ignore = true)
+    void update(
+            DatasourceDto request,
+            @MappingTarget DatasourcePo datasource,
+            @Context CredentialEncryptor encryption);
 
-    @Named("decrypt")
-    protected String decrypt(String value) {
-        return encryption.decrypt(value);
+    /** 新建和临时测试共用密文转换，编辑时仅替换明确提交的凭证，密码中的空格有意义。 */
+    @AfterMapping
+    default void applyCredentials(
+            DatasourceDto request,
+            @MappingTarget DatasourcePo datasource,
+            @Context CredentialEncryptor encryption) {
+        if (StringUtils.hasLength(request.password())) {
+            datasource.setPassword(encryption.encrypt(request.password()));
+        }
+        if (StringUtils.hasText(request.connectionUrl())) {
+            datasource.setConnectionUrl(encryption.encrypt(request.connectionUrl()));
+        } else if (Boolean.TRUE.equals(request.clearConnectionUrl())) {
+            datasource.setConnectionUrl("");
+        }
     }
 }

@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.malonetalk.exception.BusinessException;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.properties.EncryptionProperties;
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -31,13 +32,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** 加密核心逻辑：往返、随机性、明文拒绝、畸形密文拒绝、主密钥校验。 */
-class EnvelopeEncryptionTest {
+class CredentialEncryptorTest {
 
-    private EnvelopeEncryption encryption;
+    private CredentialEncryptor encryption;
 
     @BeforeEach
     void setUp() {
-        encryption = new EnvelopeEncryption(propertiesWithRandomKey());
+        encryption = new CredentialEncryptor(propertiesWithRandomKey());
     }
 
     @Test
@@ -46,7 +47,8 @@ class EnvelopeEncryptionTest {
         String ciphertext = encryption.encrypt(plaintext);
         assertNotEquals(plaintext, ciphertext);
         assertTrue(ciphertext.startsWith("enc:v2:"));
-        assertEquals(plaintext, encryption.decrypt(ciphertext));
+        assertEquals(
+                plaintext, encryption.decrypt(ciphertext, ErrorType.DATASOURCE_PASSWORD_INVALID));
     }
 
     @Test
@@ -59,33 +61,47 @@ class EnvelopeEncryptionTest {
     void nullAndEmptyPassThrough() {
         assertNull(encryption.encrypt(null));
         assertEquals("", encryption.encrypt(""));
-        assertNull(encryption.decrypt(null));
-        assertEquals("", encryption.decrypt(""));
+        assertNull(encryption.decrypt(null, ErrorType.DATASOURCE_PASSWORD_INVALID));
+        assertEquals("", encryption.decrypt("", ErrorType.DATASOURCE_PASSWORD_INVALID));
     }
 
     @Test
     void plaintextIsRejected() {
-        assertThrows(BusinessException.class, () -> encryption.decrypt("plain-not-encrypted"));
+        assertThrows(
+                BusinessException.class,
+                () ->
+                        encryption.decrypt(
+                                "plain-not-encrypted", ErrorType.DATASOURCE_PASSWORD_INVALID));
     }
 
     @Test
     void malformedCiphertextIsRejected() {
-        assertThrows(BusinessException.class, () -> encryption.decrypt("enc:v2:not-base64!"));
-        assertThrows(BusinessException.class, () -> encryption.decrypt("enc:v1:old-format"));
+        assertThrows(
+                BusinessException.class,
+                () ->
+                        encryption.decrypt(
+                                "enc:v2:not-base64!", ErrorType.DATASOURCE_PASSWORD_INVALID));
+        assertThrows(
+                BusinessException.class,
+                () ->
+                        encryption.decrypt(
+                                "enc:v1:old-format", ErrorType.DATASOURCE_PASSWORD_INVALID));
     }
 
     @Test
     void missingMasterKeyFailsClosed() {
         EncryptionProperties props = new EncryptionProperties();
         props.setMasterKey("");
-        assertThrows(IllegalStateException.class, () -> new EnvelopeEncryption(props));
+        assertThrows(IllegalStateException.class, () -> new CredentialEncryptor(props));
     }
 
     @Test
     void decryptingWithWrongMasterKeyFails() {
-        EnvelopeEncryption other = new EnvelopeEncryption(propertiesWithRandomKey());
+        CredentialEncryptor other = new CredentialEncryptor(propertiesWithRandomKey());
         String ciphertext = encryption.encrypt("secret");
-        assertThrows(BusinessException.class, () -> other.decrypt(ciphertext));
+        assertThrows(
+                BusinessException.class,
+                () -> other.decrypt(ciphertext, ErrorType.DATASOURCE_PASSWORD_INVALID));
     }
 
     private static EncryptionProperties propertiesWithRandomKey() {

@@ -42,6 +42,7 @@ import io.github.malonetalk.service.datasource.DatasourceService;
 import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import io.github.malonetalk.service.datasource.TableAvailabilityService;
 import io.github.malonetalk.service.datasource.impl.DatasourceInspectionServiceImpl;
+import io.github.malonetalk.utils.CredentialEncryptor;
 import java.sql.SQLException;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
@@ -59,7 +60,8 @@ class DatasourceInspectionServiceTest {
                     manager,
                     mock(SchemaReader.class),
                     Mappers.getMapper(DatasourceConverter.class),
-                    mock(TableAvailabilityService.class));
+                    mock(TableAvailabilityService.class),
+                    mock(CredentialEncryptor.class));
     private final DatasourcePo datasource = new DatasourcePo();
 
     @Test

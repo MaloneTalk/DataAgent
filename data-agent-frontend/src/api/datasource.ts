@@ -30,6 +30,7 @@ export interface DatasourceRequest {
   username?: string;
   password?: string;
   connectionUrl?: string;
+  clearConnectionUrl?: boolean;
   description?: string;
 }
 
@@ -46,7 +47,7 @@ export interface DatasourceResponse {
   databaseName?: string;
   schemaName?: string;
   username?: string;
-  connectionUrl?: string;
+  hasConnectionUrl?: boolean;
   status?: string;
   testStatus?: string;
   description?: string;

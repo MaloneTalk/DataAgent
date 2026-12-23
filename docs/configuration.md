@@ -25,7 +25,7 @@
 - **新建会话绑定模型**：创建会话时必须提交 `modelConfigId`，可用范围是启用的全局配置和当前用户启用的私有配置；会话创建后不提供切换模型接口，若配置或接入点后续被停用、删除，该会话对话返回 `MODEL_NOT_CONFIGURED`。
 - **连接测试**：`POST /api/model-config/shared/test` 和 `POST /api/model-config/mine/test` 使用最小探活请求验证模型名称、API Key 与接入点；失败时区分鉴权、超时和服务调用错误，不返回或记录 API Key。
 - **Provider**：当前内置 `openai`（OpenAI 兼容）、`ollama`、`dashscope`（通义）、`anthropic`、`gemini`。Provider 列表和能力由 `GET /api/model-config/providers` 动态返回；`baseUrl` 留空时使用对应 SDK 默认地址。
-- **密钥存储**：API Key 当前在元数据库明文保存，管理接口和列表永不返回完整 Key；编辑时留空表示保留已有 Key。请限制元数据库账号、网络与备份访问权限。
+- **凭证存储** 使用必填的 `DATA_AGENT_MASTER_KEY` 加密数据源密码、手填的 JDBC URL 和模型 API Key。主密钥须为 32 字节随机值的 Base64 编码，生成和备份见[环境变量配置](getting-started.md#环境变量配置)。模型配置只返回 `hasApiKey`，编辑时留空保留已有 Key。提示凭证无法读取时，请先检查主密钥，再重新输入对应字段并保存。
 - 没有可用模型时，聊天页显示不可用状态；创建会话和流式对话接口也会同步校验并返回错误。
 
 相关权限与接口：
@@ -123,9 +123,10 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 ### 数据源接口与会话范围
 
 - 新增数据源时点击「测试并保存」，连接成功后才创建；新建数据源默认停用，激活后才能分析。聊天页顶部支持多选数据源，留空时使用全部可访问的启用数据源；请求通过 `datasourceIds` 传递范围，反问续接保持当轮选择并重新校验权限。
-- 创建和更新时 `name`、`driverId` 必填，默认内置 MySQL 传 `driverId: -1`，具体内置驱动 ID 以配置和驱动列表为准，`type` 由后端根据驱动自动识别；可选字段未传或为 `null` 时保留原值，可选字符串可用 `""` 清空，密码传空字符串仍保留原密码。编辑保存不自动测试连接，会将 `testStatus` 清为未测试；请保存后点击「测试连接」。更新、删除会清理该源的连接池缓存。
+- 创建和更新时 `name`、`driverId` 必填，默认内置 MySQL 传 `driverId: -1`，具体内置驱动 ID 以配置和驱动列表为准，`type` 由后端根据驱动自动识别。编辑保存后 `testStatus` 重置为未测试，请点击「测试连接」。更新、删除会清理该源的连接池缓存。
+- 更新时省略可选字段或传 `null` 保留原值。密码与 `connectionUrl` 留空也会保留原值。要改回按主机、端口和数据库名连接，请勾选清除 URL，或在更新请求中省略 `connectionUrl` 并传 `clearConnectionUrl: true`。SQLite 和自定义驱动必须保留或重填完整 URL。
 - 删除为逻辑删除，保留语义及会话数据源范围。已选择的数据源被删除或撤权后，后续工具调用会拒绝；可在下一条消息中调整数据源选择。
-- 数据源创建、更新、删除与启停接口返回 `data: { "value": true }`；列表与摘要选项的 `data` 仍是数组，字段查询仍是表名到列名数组的映射。读取接口不返回密码。
+- 数据源创建、更新、删除与启停接口返回 `data: { "value": true }`。列表和详情只通过 `hasConnectionUrl` 标记是否配置了连接 URL，不返回密码或连接 URL。
 - `GET /api/jdbc-driver` 返回已配置内置驱动和已安装驱动列表；`GET /api/datasource` 的返回项包含 `driverName` / `driverValid` 展示字段。
 - `GET /api/datasource/options` 供聊天、表语义、逻辑外键与指标页面共享，按表授权过滤，只含 `id`、`name`、`type`、`status`。
 - `GET /api/datasource/{id}/objects` 返回已同步对象的 `tableName` 与 `objectType`，`/{id}/columns` 返回列信息，均用于角色数据范围配置，要求 `sys:role:grant`。
@@ -246,7 +247,7 @@ export JWT_EXPIRATION_HOURS="24"
 
 ## 8. 安全提示
 
-- 不要把 `JWT_SECRET` 或任何模型 API Key 写入仓库；模型 API Key 在页面录入并明文保存于元数据库，请限制元数据库访问权限。
+- 不要把 `DATA_AGENT_MASTER_KEY`、`JWT_SECRET` 或模型 API Key 写入仓库。限制元数据库和备份的访问权限，主密钥与数据库备份分开保管。
 - 生产环境必须设置长度不少于 32 字节的 `JWT_SECRET`；留空只适合本地开发。
 - 登录限流保存在单实例内存中，多实例部署时各实例独立计数；登录成功日志包含 IP 与 UA，请按部署环境控制日志访问权限。
 - 目标数据源的连接信息会保存在元数据库中，请限制元数据库账号、网络与备份访问权限。

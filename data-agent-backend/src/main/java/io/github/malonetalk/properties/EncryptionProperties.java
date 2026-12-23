@@ -25,7 +25,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * 信封加密主密钥配置。主密钥只放在外部配置（环境变量或受限制访问的配置文件），
+ * 凭证加密主密钥配置。主密钥只放在外部配置（环境变量或受限制访问的配置文件），
  * 不进入数据库，也不提交到 Git；配置后不应随意修改，否则历史密文无法解密。
  */
 @Getter
@@ -36,6 +36,6 @@ import org.springframework.validation.annotation.Validated;
 public class EncryptionProperties {
 
     /** 32 字节随机值的 Base64 编码；为空时后端启动失败（fail-closed）。 */
-    @Base64Encoded(bytes = 32)
+    @Base64Encoded(bytes = 32, message = "DATA_AGENT_MASTER_KEY 必须是 32 字节随机值的 Base64 编码")
     private String masterKey = "";
 }

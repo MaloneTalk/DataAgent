@@ -109,7 +109,7 @@ public class DatasourceController {
             constraints = {
                 "SQLite 无需填写主机、端口和数据库名，连接 URL 填 jdbc:sqlite:/path/to/db",
                 "其他数据库需后端已安装对应 JDBC 驱动",
-                "密码不得出现在日志或回复中"
+                "密码和连接 URL 不得出现在日志或回复中"
             },
             readOnly = false)
     @PostMapping
@@ -123,7 +123,8 @@ public class DatasourceController {
             name = "datasource.update",
             description = "修改已有数据源连接配置；写入前需用户确认。",
             constraints = {
-                "password 留空或省略时保留原密码",
+                "password、connectionUrl 留空或省略时保留原值。清除可选 URL 时省略 connectionUrl 并传"
+                        + " clearConnectionUrl=true",
                 "SQLite 连接 URL 填 jdbc:sqlite:/path/to/db；其他数据库需后端已安装对应 JDBC 驱动"
             },
             readOnly = false)

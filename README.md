@@ -30,7 +30,9 @@ curl -fsSLO https://raw.githubusercontent.com/MaloneTalk/DataAgent/main/docker/d
 curl -fsSL https://raw.githubusercontent.com/MaloneTalk/DataAgent/main/docker/.env.example -o .env
 ```
 
-首次部署前设置 `DB_PASSWORD` 和 `JWT_SECRET`。示例默认使用数据库密码 `root`，并开放 JVM 远程调试端口 `5005`。生产部署请删除后端的 `JAVA_TOOL_OPTIONS` 调试配置和 `5005:5005` 端口映射。密钥生成方式见[环境变量配置](docs/getting-started.md#环境变量配置)。
+首次部署前在 `.env` 中设置 `DB_PASSWORD`、`JWT_SECRET` 和必填的 `DATA_AGENT_MASTER_KEY`。首次用 `openssl rand -base64 32` 生成独立的主密钥，单独备份，重启和升级时复用。密钥生成方式见[环境变量配置](docs/getting-started.md#环境变量配置)。
+
+示例默认使用数据库密码 `root`，并开放 JVM 远程调试端口 `5005`。生产部署请删除后端的 `JAVA_TOOL_OPTIONS` 调试配置和 `5005:5005` 端口映射。
 
 启动服务：
 

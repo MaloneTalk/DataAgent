@@ -50,7 +50,7 @@ import io.github.malonetalk.service.datasource.DatasourceService;
 import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import io.github.malonetalk.service.datasource.impl.DatasourceQueryServiceImpl;
 import io.github.malonetalk.service.datasource.impl.DatasourceServiceImpl;
-import io.github.malonetalk.utils.EnvelopeEncryption;
+import io.github.malonetalk.utils.CredentialEncryptor;
 import java.security.SecureRandom;
 import java.sql.SQLException;
 import java.util.Base64;
@@ -67,7 +67,7 @@ class DatasourceServiceImplTest {
     private final DatasourceQueryService queryService =
             new DatasourceQueryServiceImpl(
                     mapper, jdbcDrivers, mock(BuiltinJdbcDriverRegistry.class));
-    private final EnvelopeEncryption encryption = new EnvelopeEncryption(propertiesWithKey());
+    private final CredentialEncryptor encryption = new CredentialEncryptor(propertiesWithKey());
     private final DatasourceService service =
             new DatasourceServiceImpl(
                     mapper,

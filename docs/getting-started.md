@@ -21,6 +21,7 @@ cp docker/.env.example docker/.env
 
 在首次启动前编辑 `docker/.env`。
 
+- `DATA_AGENT_MASTER_KEY` 必填。首次从仓库根目录运行 `bash docker/generate-master-key.sh`，用输出替换同名配置行。只有 Compose 文件时，可用 `openssl rand -base64 32` 生成变量值。独立备份此密钥，同一元数据库的所有实例和后续启动都要使用相同的值。
 - `DB_PASSWORD` 是新建 MySQL 实例的 root 密码，默认值为 `root`。使用已有数据库时，填写该实例的实际密码。
 - `JWT_SECRET` 需至少 32 个 UTF-8 字节。可运行 `openssl rand -hex 32`，将输出保存为固定值。留空或过短时，后端会生成临时密钥，重启后需重新登录。
 
@@ -47,6 +48,8 @@ docker compose -f docker/docker-compose.yml up -d
 修改 `docker/.env` 后执行 `docker compose -f docker/docker-compose.yml up -d`，重新创建受影响的容器。
 
 ### 升级已有部署
+
+启动前确认已配置 `DATA_AGENT_MASTER_KEY`，已有密钥请原样保留。之前没有配置过时，按[环境变量配置](#环境变量配置)生成一次。升级脚本仅扩展字段容量。若提示旧凭证无法读取，请在数据源管理或模型配置中重新输入对应的密码、连接 URL 或 API Key 并保存。多个配置同时报错时，先核对部署使用的主密钥。
 
 MySQL 镜像只初始化新数据卷。升级时先备份元数据库及持久化目录，包括结果快照、CSV 上传文件和 JDBC 驱动。以下示例使用仓库自带的 MySQL 服务，在仓库根目录用 Bash 执行。请使用与目标后端版本配套的 [migration.sql](../sql/migration.sql)。如果只下载了 Compose 文件，请在原部署目录执行命令，将 `-f docker/docker-compose.yml` 改为 `-f docker-compose.yml`，并把脚本路径换成实际保存的位置。
 
@@ -150,6 +153,7 @@ mysql -u root -p data_agent < sql/migration.sql
 export DB_URL="jdbc:mysql://localhost:3306/data_agent?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true"
 export DB_USERNAME="root"
 export DB_PASSWORD="你的密码"
+export DATA_AGENT_MASTER_KEY="替换为已备份的主密钥"
 ```
 
 ### 3.2 模型配置（启动后通过页面配置）
@@ -161,7 +165,7 @@ export DB_PASSWORD="你的密码"
 3. 普通用户在「我的模型」中只能选择管理员提供的启用接入点，填写自己的 API Key 和模型名称。
 4. 新建会话时从可用模型中选择一个创建；会话创建后模型不可切换。
 
-支持 `openai` / `ollama` / `dashscope` / `anthropic` / `gemini`。API Key 当前明文存储于元数据库，管理接口不返回明文。详见 [configuration.md](configuration.md#2-模型配置)。
+支持 `openai` / `ollama` / `dashscope` / `anthropic` / `gemini`。API Key 加密存储，管理接口只返回是否已配置。详见 [configuration.md](configuration.md#2-模型配置)。
 
 ### 3.3 认证配置（JWT）
 

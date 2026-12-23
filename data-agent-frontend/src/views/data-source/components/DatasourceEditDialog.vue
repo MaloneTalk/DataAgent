@@ -28,6 +28,8 @@
   const { t } = useI18n();
   const submitLoading = ref(false);
   const isEdit = computed(() => !!props.datasource);
+  const hasStoredUrl = computed(() => !!props.datasource?.hasConnectionUrl);
+  const clearUrl = ref(false);
   const formRef = ref<FormInstance>();
   const form = reactive({
     id: undefined as number | undefined,
@@ -67,6 +69,14 @@
       (templateCode.value === 'custom' || templateCode.value === 'sqlite'),
   );
   const showSchema = computed(() => templateCode.value === 'postgresql');
+  const clearingUrl = computed(() => hasStoredUrl.value && !usesManualUrl.value && clearUrl.value);
+  const urlPlaceholder = computed(() => {
+    if (clearingUrl.value) return t('datasource.placeholders.connectionUrl');
+    if (hasStoredUrl.value) return t('datasource.placeholders.keepUrl');
+    return usesManualUrl.value
+      ? t('datasource.placeholders.connectionUrlRequired')
+      : t('datasource.placeholders.connectionUrl');
+  });
   const driverLabel = (driver: JdbcDriver) => {
     if (driver.id < 0) {
       return t('datasource.driver.builtinName', { name: driver.name });
@@ -106,15 +116,17 @@
             trigger: 'blur',
           },
         ],
-    connectionUrl: usesManualUrl.value
-      ? [
-          {
-            required: true,
-            message: t('datasource.validation.connectionUrlRequired'),
-            trigger: 'blur',
-          },
-        ]
-      : [],
+    connectionUrl:
+      usesManualUrl.value && !hasStoredUrl.value
+        ? [
+            {
+              required: true,
+              whitespace: true,
+              message: t('datasource.validation.connectionUrlRequired'),
+              trigger: 'blur',
+            },
+          ]
+        : [],
   }));
 
   if (props.datasource) {
@@ -129,7 +141,7 @@
       schemaName: row.schemaName ?? '',
       username: row.username,
       password: '',
-      connectionUrl: row.connectionUrl,
+      connectionUrl: '',
       description: row.description,
     });
   }
@@ -142,7 +154,11 @@
     submitLoading.value = true;
     try {
       if (isEdit.value) {
-        await updateDatasource(form);
+        await updateDatasource({
+          ...form,
+          connectionUrl: clearingUrl.value ? undefined : form.connectionUrl || undefined,
+          clearConnectionUrl: clearingUrl.value,
+        });
         ElMessage.success(t('datasource.editSuccess'));
       } else {
         await createDatasource({ ...form });
@@ -257,7 +273,11 @@
         <el-input
           v-model="form.password"
           type="password"
-          :placeholder="t('datasource.placeholders.password')"
+          :placeholder="
+            isEdit
+              ? t('datasource.placeholders.keepPassword')
+              : t('datasource.placeholders.password')
+          "
           show-password
         />
       </el-form-item>
@@ -268,12 +288,15 @@
       >
         <el-input
           v-model="form.connectionUrl"
-          :placeholder="
-            usesManualUrl
-              ? t('datasource.placeholders.connectionUrlRequired')
-              : t('datasource.placeholders.connectionUrl')
-          "
+          type="password"
+          show-password
+          autocomplete="new-password"
+          :disabled="clearingUrl"
+          :placeholder="urlPlaceholder"
         />
+        <el-checkbox v-if="hasStoredUrl && !usesManualUrl" v-model="clearUrl">
+          {{ t('datasource.clearConnectionUrl') }}
+        </el-checkbox>
       </el-form-item>
       <el-form-item
         :label="t('datasource.fields.description')"

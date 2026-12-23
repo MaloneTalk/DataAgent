@@ -113,9 +113,13 @@ public final class ErrorMessages {
     public static final String DATASOURCE_CONNECTION_FAILED =
             "Datasource connection validation failed.";
 
-    /** 库中的密码或密钥未加密或密文无效。 */
-    public static final String ENCRYPTED_VALUE_INVALID =
-            "Stored password or key is not encrypted or is invalid.";
+    /** 区分无法读取的凭证，错误信息不包含凭证内容。 */
+    public static final String DATASOURCE_PASSWORD_INVALID =
+            "Stored datasource password cannot be read.";
+
+    public static final String DATASOURCE_URL_INVALID =
+            "Stored JDBC connection URL cannot be read.";
+    public static final String MODEL_API_KEY_INVALID = "Stored model API key cannot be read.";
 
     /** 后端未安装对应数据库的 JDBC 驱动。 */
     public static final String JDBC_DRIVER_NOT_FOUND = "The required JDBC driver is not installed.";

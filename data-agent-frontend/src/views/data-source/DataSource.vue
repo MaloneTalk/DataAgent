@@ -155,7 +155,7 @@
             </div>
             <div class="expand-item">
               <span class="expand-label">{{ t('datasource.expand.connectionUrl') }}</span>
-              <span>{{ row.connectionUrl || '-' }}</span>
+              <span>{{ row.hasConnectionUrl ? t('datasource.expand.urlConfigured') : '-' }}</span>
             </div>
             <div class="expand-item">
               <span class="expand-label">{{ t('datasource.expand.description') }}</span>

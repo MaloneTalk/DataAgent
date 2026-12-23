@@ -26,7 +26,7 @@ import io.github.malonetalk.infrastructure.jdbc.driver.JdbcDriverThreadContextWr
 import io.github.malonetalk.infrastructure.jdbc.driver.LoadedJdbcDriver;
 import io.github.malonetalk.model.bo.BuiltinJdbcDriverBo;
 import io.github.malonetalk.model.po.DatasourcePo;
-import io.github.malonetalk.utils.EnvelopeEncryption;
+import io.github.malonetalk.utils.CredentialEncryptor;
 import io.opentelemetry.instrumentation.jdbc.datasource.JdbcTelemetry;
 import jakarta.annotation.PreDestroy;
 import java.net.URLEncoder;
@@ -60,7 +60,7 @@ public class DynamicDataSourceManager {
     private final ConcurrentHashMap<String, Driver> builtinDrivers = new ConcurrentHashMap<>();
     private final JdbcTelemetry jdbcTelemetry;
     private final JdbcDriverClassLoaderManager driverClassLoaders;
-    private final EnvelopeEncryption encryption;
+    private final CredentialEncryptor encryption;
     private final BuiltinJdbcDriverRegistry builtinRegistry;
 
     public DataSource getOrCreateDataSource(DatasourcePo datasource) {
@@ -202,7 +202,10 @@ public class DynamicDataSourceManager {
         }
         if (datasource.getPassword() != null) {
             // 库中密码为密文，连接前还原为明文。
-            properties.setProperty("password", encryption.decrypt(datasource.getPassword()));
+            properties.setProperty(
+                    "password",
+                    encryption.decrypt(
+                            datasource.getPassword(), ErrorType.DATASOURCE_PASSWORD_INVALID));
         }
         if (!inspection && type == DataSourceType.MYSQL) {
             // Positive fetchSize alone still buffers the entire result in Connector/J.
@@ -230,7 +233,9 @@ public class DynamicDataSourceManager {
         String jdbcUrl;
         if (datasource.getConnectionUrl() != null && !datasource.getConnectionUrl().isBlank()) {
             // 库中 connectionUrl 为密文（可能含密码），连接前还原。
-            jdbcUrl = encryption.decrypt(datasource.getConnectionUrl());
+            jdbcUrl =
+                    encryption.decrypt(
+                            datasource.getConnectionUrl(), ErrorType.DATASOURCE_URL_INVALID);
         } else {
             if (type == DataSourceType.CUSTOM || type == DataSourceType.SQLITE) {
                 throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)

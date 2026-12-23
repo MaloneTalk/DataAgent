@@ -18,7 +18,6 @@
 package io.github.malonetalk.utils;
 
 import io.github.malonetalk.exception.BusinessErrorBuilder;
-import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.properties.EncryptionProperties;
 import java.nio.charset.StandardCharsets;
@@ -28,14 +27,14 @@ import org.springframework.security.crypto.keygen.KeyGenerators;
 import org.springframework.stereotype.Component;
 
 /**
- * 数据源密码与模型 API Key 的加密：使用 Spring Security 的 {@link AesBytesEncryptor}
+ * 数据源密码、连接 URL 与模型 API Key 的加密：使用 Spring Security 的 {@link AesBytesEncryptor}
  * （AES-GCM）配合配置的主密钥。密文带 {@code enc:v2:} 前缀入库。
  *
- * <p>不兼容历史明文：{@link #decrypt(String)} 遇到非密文（明文或旧格式）直接抛出
- * {@link ErrorType#ENCRYPTED_VALUE_INVALID} 业务异常，引导用户重新设置。
+ * <p>不兼容历史明文：{@link #decrypt(String, ErrorType)} 遇到非密文（明文或旧格式）直接抛出
+ * 调用方指定的字段级业务异常，引导用户重新设置。
  */
 @Component
-public class EnvelopeEncryption {
+public class CredentialEncryptor {
 
     private static final String PREFIX = "enc:v2:";
 
@@ -44,7 +43,7 @@ public class EnvelopeEncryption {
 
     private final AesBytesEncryptor encryptor;
 
-    public EnvelopeEncryption(EncryptionProperties properties) {
+    public CredentialEncryptor(EncryptionProperties properties) {
         String masterKey = properties.getMasterKey();
         if (masterKey == null || masterKey.isBlank()) {
             throw new IllegalStateException(
@@ -69,24 +68,18 @@ public class EnvelopeEncryption {
     }
 
     /** 解密；遇到非密文（明文或旧格式）抛出业务异常，引导重新设置。 */
-    public String decrypt(String value) {
+    public String decrypt(String value, ErrorType invalidValue) {
         if (value == null || value.isEmpty()) {
             return value;
         }
         if (!value.startsWith(PREFIX)) {
-            throw invalidEncryptedValue();
+            throw BusinessErrorBuilder.forType(invalidValue).toException();
         }
         try {
             byte[] encrypted = Base64.getDecoder().decode(value.substring(PREFIX.length()));
             return new String(encryptor.decrypt(encrypted), StandardCharsets.UTF_8);
         } catch (RuntimeException e) {
-            throw invalidEncryptedValue();
+            throw BusinessErrorBuilder.forType(invalidValue).cause(e).toException();
         }
-    }
-
-    private BusinessException invalidEncryptedValue() {
-        return BusinessErrorBuilder.forType(ErrorType.ENCRYPTED_VALUE_INVALID)
-                .message("库中的密码或密钥未加密或已损坏，请重新设置。")
-                .toException();
     }
 }

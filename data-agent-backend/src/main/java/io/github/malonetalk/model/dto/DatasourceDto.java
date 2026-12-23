@@ -31,6 +31,6 @@ public record DatasourceDto(
         @JsonPropertyDescription("PostgreSQL schema；留空使用默认 search_path") String schemaName,
         @JsonPropertyDescription("用户名") String username,
         @JsonPropertyDescription("密码；更新时留空表示保留原密码") String password,
-        @JsonPropertyDescription("连接URL（可选）；SQLite 填写 jdbc:sqlite:/path/to/db")
-                String connectionUrl,
+        @JsonPropertyDescription("连接 URL，编辑时留空保留原值。SQLite 和自定义驱动需要完整 URL") String connectionUrl,
+        @JsonPropertyDescription("编辑时清除已保存的可选连接 URL，改用主机、端口和数据库名") Boolean clearConnectionUrl,
         @JsonPropertyDescription("数据源描述") String description) {}

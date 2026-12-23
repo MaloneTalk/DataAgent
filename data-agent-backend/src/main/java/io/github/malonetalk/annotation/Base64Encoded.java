@@ -27,7 +27,7 @@ import java.lang.annotation.Target;
 /**
  * 校验字符串是合法的 Base64 编码，并可选地限制解码后的字节数。
  *
- * <p>用于信封加密主密钥等按 Base64 承载的配置；{@code bytes()} 为 -1 时只校验格式、不限制长度。
+ * <p>用于凭证加密主密钥等按 Base64 承载的配置；{@code bytes()} 为 -1 时只校验格式、不限制长度。
  */
 @Target({
     ElementType.FIELD,
