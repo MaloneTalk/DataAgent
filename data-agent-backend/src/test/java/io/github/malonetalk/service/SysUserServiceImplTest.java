@@ -106,7 +106,6 @@ class SysUserServiceImplTest {
         assertEquals("analyst_01", rows.get(0).getUsername());
         assertEquals("分析员01", rows.get(0).getDisplayName());
         assertEquals(2, rows.get(0).getRoleId());
-        assertEquals("LOCAL", rows.get(0).getIdpType());
         assertEquals(1, rows.get(0).getStatus());
         assertFalse(rows.get(0).getSuperAdmin());
         assertTrue(rows.get(0).getPasswordHash().startsWith("$2"));
@@ -255,7 +254,6 @@ class SysUserServiceImplTest {
         assertEquals("alice", row.getUsername());
         assertEquals("Alice", row.getDisplayName());
         assertEquals(2, row.getRoleId());
-        assertEquals("LOCAL", row.getIdpType());
         assertEquals(1, row.getStatus());
         assertFalse(row.getSuperAdmin());
         assertTrue(PasswordUtils.verify("Init@2026", row.getPasswordHash()));

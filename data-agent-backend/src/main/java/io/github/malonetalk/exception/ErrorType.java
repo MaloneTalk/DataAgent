@@ -679,7 +679,147 @@ public enum ErrorType {
             ErrorStatusCodes.CONFLICT,
             ErrorCode.SYSTEM_ALREADY_INITIALIZED,
             ErrorMessages.SYSTEM_ALREADY_INITIALIZED,
-            ErrorHints.SYSTEM_ALREADY_INITIALIZED);
+            ErrorHints.SYSTEM_ALREADY_INITIALIZED),
+
+    /** 第三方登录平台未配置或已停用。 */
+    THIRD_PARTY_PROVIDER_NOT_FOUND(
+            ErrorStatusCodes.NOT_FOUND,
+            ErrorCode.THIRD_PARTY_PROVIDER_NOT_FOUND,
+            ErrorMessages.THIRD_PARTY_PROVIDER_NOT_FOUND,
+            ErrorHints.THIRD_PARTY_PROVIDER_NOT_FOUND),
+
+    /** 第三方登录平台标识已被占用。 */
+    THIRD_PARTY_PROVIDER_CODE_ALREADY_EXISTS(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.THIRD_PARTY_PROVIDER_CODE_ALREADY_EXISTS,
+            ErrorMessages.THIRD_PARTY_PROVIDER_CODE_ALREADY_EXISTS,
+            ErrorHints.THIRD_PARTY_PROVIDER_CODE_ALREADY_EXISTS),
+
+    /** 第三方登录平台标识创建后不可修改。 */
+    THIRD_PARTY_PROVIDER_CODE_IMMUTABLE(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.THIRD_PARTY_PROVIDER_CODE_IMMUTABLE,
+            ErrorMessages.THIRD_PARTY_PROVIDER_CODE_IMMUTABLE,
+            ErrorHints.THIRD_PARTY_PROVIDER_CODE_IMMUTABLE),
+
+    /** 第三方登录平台仍被用户绑定。 */
+    THIRD_PARTY_PROVIDER_IN_USE(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.THIRD_PARTY_PROVIDER_IN_USE,
+            ErrorMessages.THIRD_PARTY_PROVIDER_IN_USE,
+            ErrorHints.THIRD_PARTY_PROVIDER_IN_USE),
+
+    /** 第三方登录平台配置无效。 */
+    THIRD_PARTY_PROVIDER_CONFIG_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.THIRD_PARTY_PROVIDER_CONFIG_INVALID,
+            ErrorMessages.THIRD_PARTY_PROVIDER_CONFIG_INVALID,
+            ErrorHints.THIRD_PARTY_PROVIDER_CONFIG_INVALID),
+
+    /** 第三方客户端密钥无法解密。 */
+    THIRD_PARTY_CLIENT_SECRET_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.THIRD_PARTY_CLIENT_SECRET_INVALID,
+            ErrorMessages.THIRD_PARTY_CLIENT_SECRET_INVALID,
+            ErrorHints.THIRD_PARTY_CLIENT_SECRET_INVALID),
+
+    /** 第三方授权 state 无效、已过期或已使用。 */
+    THIRD_PARTY_AUTH_STATE_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.THIRD_PARTY_AUTH_STATE_INVALID,
+            ErrorMessages.THIRD_PARTY_AUTH_STATE_INVALID,
+            ErrorHints.THIRD_PARTY_AUTH_STATE_INVALID),
+
+    /** 第三方平台认证失败。 */
+    THIRD_PARTY_AUTH_FAILED(
+            ErrorStatusCodes.BAD_GATEWAY,
+            ErrorCode.THIRD_PARTY_AUTH_FAILED,
+            ErrorMessages.THIRD_PARTY_AUTH_FAILED,
+            ErrorHints.THIRD_PARTY_AUTH_FAILED),
+
+    /** 第三方平台应用缺少接口或数据权限。 */
+    THIRD_PARTY_AUTH_PERMISSION_DENIED(
+            ErrorStatusCodes.BAD_GATEWAY,
+            ErrorCode.THIRD_PARTY_AUTH_PERMISSION_DENIED,
+            ErrorMessages.THIRD_PARTY_AUTH_PERMISSION_DENIED,
+            ErrorHints.THIRD_PARTY_AUTH_PERMISSION_DENIED),
+
+    /** 服务器出口 IP 不在第三方平台可信 IP 白名单中。 */
+    THIRD_PARTY_AUTH_IP_NOT_ALLOWED(
+            ErrorStatusCodes.BAD_GATEWAY,
+            ErrorCode.THIRD_PARTY_AUTH_IP_NOT_ALLOWED,
+            ErrorMessages.THIRD_PARTY_AUTH_IP_NOT_ALLOWED,
+            ErrorHints.THIRD_PARTY_AUTH_IP_NOT_ALLOWED),
+
+    /** 第三方平台客户端配置无效。 */
+    THIRD_PARTY_AUTH_CLIENT_INVALID(
+            ErrorStatusCodes.BAD_GATEWAY,
+            ErrorCode.THIRD_PARTY_AUTH_CLIENT_INVALID,
+            ErrorMessages.THIRD_PARTY_AUTH_CLIENT_INVALID,
+            ErrorHints.THIRD_PARTY_AUTH_CLIENT_INVALID),
+
+    /** 第三方授权码无效或已过期。 */
+    THIRD_PARTY_AUTH_CODE_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.THIRD_PARTY_AUTH_CODE_INVALID,
+            ErrorMessages.THIRD_PARTY_AUTH_CODE_INVALID,
+            ErrorHints.THIRD_PARTY_AUTH_CODE_INVALID),
+
+    /** 第三方平台授权范围配置无效。 */
+    THIRD_PARTY_AUTH_SCOPE_INVALID(
+            ErrorStatusCodes.BAD_GATEWAY,
+            ErrorCode.THIRD_PARTY_AUTH_SCOPE_INVALID,
+            ErrorMessages.THIRD_PARTY_AUTH_SCOPE_INVALID,
+            ErrorHints.THIRD_PARTY_AUTH_SCOPE_INVALID),
+
+    /** 第三方平台授权请求无效。 */
+    THIRD_PARTY_AUTH_REQUEST_INVALID(
+            ErrorStatusCodes.BAD_GATEWAY,
+            ErrorCode.THIRD_PARTY_AUTH_REQUEST_INVALID,
+            ErrorMessages.THIRD_PARTY_AUTH_REQUEST_INVALID,
+            ErrorHints.THIRD_PARTY_AUTH_REQUEST_INVALID),
+
+    /** 用户取消第三方授权。 */
+    THIRD_PARTY_AUTH_DENIED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.THIRD_PARTY_AUTH_DENIED,
+            ErrorMessages.THIRD_PARTY_AUTH_DENIED,
+            ErrorHints.THIRD_PARTY_AUTH_DENIED),
+
+    /** 第三方账号尚未绑定本地账号。 */
+    THIRD_PARTY_ACCOUNT_NOT_BOUND(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.THIRD_PARTY_ACCOUNT_NOT_BOUND,
+            ErrorMessages.THIRD_PARTY_ACCOUNT_NOT_BOUND,
+            ErrorHints.THIRD_PARTY_ACCOUNT_NOT_BOUND),
+
+    /** 第三方身份已绑定到其他账号。 */
+    THIRD_PARTY_IDENTITY_ALREADY_BOUND(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.THIRD_PARTY_IDENTITY_ALREADY_BOUND,
+            ErrorMessages.THIRD_PARTY_IDENTITY_ALREADY_BOUND,
+            ErrorHints.THIRD_PARTY_IDENTITY_ALREADY_BOUND),
+
+    /** 当前账号已绑定该平台。 */
+    THIRD_PARTY_PROVIDER_ALREADY_BOUND(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.THIRD_PARTY_PROVIDER_ALREADY_BOUND,
+            ErrorMessages.THIRD_PARTY_PROVIDER_ALREADY_BOUND,
+            ErrorHints.THIRD_PARTY_PROVIDER_ALREADY_BOUND),
+
+    /** 一次性登录交换码无效。 */
+    THIRD_PARTY_EXCHANGE_CODE_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.THIRD_PARTY_EXCHANGE_CODE_INVALID,
+            ErrorMessages.THIRD_PARTY_EXCHANGE_CODE_INVALID,
+            ErrorHints.THIRD_PARTY_EXCHANGE_CODE_INVALID),
+
+    /** 请求频率超过当前限流策略。 */
+    REQUEST_RATE_LIMITED(
+            ErrorStatusCodes.TOO_MANY_REQUESTS,
+            ErrorCode.REQUEST_RATE_LIMITED,
+            ErrorMessages.REQUEST_RATE_LIMITED,
+            ErrorHints.REQUEST_RATE_LIMITED);
 
     /** 响应中的数字 code；HTTP 出口同时使用它设置响应状态。 */
     private final int code;

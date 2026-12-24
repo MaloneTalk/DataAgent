@@ -86,6 +86,8 @@ public enum PermissionEnum {
     SYS_MODEL_READ("sys:model:read", "模型配置：查看", "模型配置"),
     SYS_MODEL_UPDATE("sys:model:update", "模型配置：修改", "模型配置"),
     SYS_MODEL_SET_STATUS("sys:model:set-status", "模型配置：启停", "模型配置"),
+    SYS_THIRD_PARTY_AUTH_READ("sys:third-party-auth:read", "第三方登录：查看", "第三方登录"),
+    SYS_THIRD_PARTY_AUTH_MANAGE("sys:third-party-auth:manage", "第三方登录：管理", "第三方登录"),
     ACCESS_PAT_MANAGE("access:pat:manage", "访问令牌：管理", "访问令牌");
 
     private final String code;

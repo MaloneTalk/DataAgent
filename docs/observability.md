@@ -20,7 +20,7 @@
 
 ## 操作日志 AOP
 
-关键同步业务方法在 Impl 上标注 `@OperationLog`。目前用于 PAT 创建/吊销、角色授权、用户角色分配及会话数据源绑定。
+关键同步业务方法在 Impl 上标注 `@OperationLog`。目前用于 PAT 创建/吊销、角色授权、用户角色分配、第三方账号解绑及会话数据源绑定。
 
 ```java
 @OperationLog(value = "pat.create", userId = "#userId", resourceId = "#result.pat().id()")

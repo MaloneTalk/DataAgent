@@ -156,6 +156,13 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 
 日常修改遵循根目录 [AGENTS.md](../AGENTS.md)，检查命令见[贡献指南](contributing.md)。
 
+### 第三方登录绑定
+
+- 本地账号保持主身份；`third_party_auth_provider` 保存管理员配置的平台（`adapter` 区分 `STANDARD_OAUTH2` / `WECOM`），`sys_user_identity` 保存逻辑删除的绑定关系。第三方账号只能绑定已有本地账号，未绑定账号不能直接登录；绑定事务锁定平台配置行检查唯一性。
+- `ThirdPartyAuthController` 处理平台列表、授权跳转、回调、一次性交换码换 JWT、绑定与解绑；回调统一重定向到前端认证结果页（默认 `/oauth/callback`），通过 `result=login|bound|error` 传回结果，由前端决定跳转聊天页、绑定页或展示错误，前端再调用 `/api/auth/oauth/exchange` 获取 JWT。state 与一次性交换码由 `ThirdPartyAuthStateStore` 在单实例内存中保存，flowId 通过 `HttpOnly + SameSite=Lax` Cookie 绑定；第三方 access token 不持久化。
+- 适配器契约位于 `spi.identity`：`ThirdPartyAuthAdapter`、`ThirdPartyAuthAdapterRegistry` 和 `ThirdPartyAuthSettingKeys`。`StandardOAuth2Adapter` 处理标准授权码与 userinfo，`WeComAuthAdapter` 处理企业微信 Web 登录、企业 access_token 缓存和 `auth/getuserinfo`；后续 CAS、SAML 可新增适配器实现而不改核心绑定流程。公共 OAuth 入口使用 `RateLimitService` 限流。
+- 配置、平台模板和错误码见[配置](configuration.md)。
+
 ## 4. MCP 配置管理
 
 `/api/mcp-server` 保存 STDIO 或 HTTP/SSE Server 配置及启停状态。目前仅提供配置管理，Agent 装配不连接这些 Server 或注册其工具。对外工具接入使用[REST、PAT 与 CLI](external-agent.md)。
@@ -170,7 +177,7 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 
 | 接口 | 用途 |
 | --- | --- |
-| `/api/auth/*` | JWT 登录与限流、首次初始化超级管理员、公开邀请码注册、本人资料/改密及 PAT 管理 |
+| `/api/auth/*` | JWT 登录与限流、首次初始化超级管理员、公开邀请码注册、第三方登录绑定（标准 OAuth2 / 企业微信）、本人资料/改密及 PAT 管理 |
 | `/api/agent/session*` | 会话创建、历史、取消与删除 |
 | `/api/model-config*`、`/api/model-endpoint*` | 模型配置、接入点和可用模型查询 |
 | `/api/version` | 后端运行版本 |
@@ -182,7 +189,7 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 | `/api/domains`、`/api/semantic/tables*`、`/api/metric*` | 数据领域、表列、逻辑关系及指标定义与依赖 |
 | `/api/csv-imports*` | CSV 导入与任务管理 |
 | `/api/reports*`、`/api/table-exports*` | 报告和导出附件管理 |
-| `/api/sys/*` | 用户、角色、邀请码、功能权限与角色变更日志 |
+| `/api/sys/*` | 用户、角色、邀请码、功能权限、角色变更日志与第三方登录平台配置 |
 | `/agent/tools`、`/agent/tools/{name}`、`/agent/health` | PAT + `User-Agent` 客户端版本外部工具入口（指标确认通过 `confirm_metric_choice` 工具提供） |
 | `/agent/maintenance/operations`、`/agent/maintenance/operations/{name}` | 使用语义层维护范围的 PAT 发现、查看和调用维护操作 |
 | `/agent/results/{resultId}/export` | PAT + `User-Agent` 客户端版本导出已有未截断快照 CSV |
@@ -220,3 +227,4 @@ Python 使用后端主机子进程，默认命令为 `python3`，30 秒超时，
 - `ChatHeader` 管理聊天顶部操作和数据源多选；`ChatMessage` 展示消息，图表配置按类型拆分到 `utils/chart/`。
 - `DataSource.vue` 管理数据源列表，`DatasourceEditDialog.vue` 管理编辑表单，`JdbcDriverManage.vue` 管理 JDBC 驱动；左侧「资源管理」聚合模型配置、数据源和 JDBC 驱动入口。
 - `request.ts` 通过 `configureAuthHooks` 接收认证和提示回调，由 `main.ts` 装配浏览器、Pinia 和 Element Plus；Axios 与 SSE 共用错误处理。
+- `LoginView` 在密码登录与第三方平台选择视图间切换；`OAuthCallbackView` 用一次性交换码换取登录态；`BindingsView` 管理本人第三方账号绑定；`ThirdPartyAuthManage` 与 `ProviderFormDialog` 管理第三方登录平台配置及模板。

@@ -47,6 +47,12 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'layout.routes.register' },
   },
   {
+    path: '/oauth/callback',
+    name: 'OAuthCallback',
+    component: () => import('@/views/oauth/OAuthCallbackView.vue'),
+    meta: { titleKey: 'layout.routes.oauthCallback' },
+  },
+  {
     path: '/setup',
     name: 'Setup',
     component: () => import('@/views/setup/SetupView.vue'),
@@ -174,10 +180,25 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'layout.routes.inviteCode', permission: 'sys:invite:read' },
   },
   {
+    path: '/system/third-party-auth',
+    name: 'ThirdPartyAuthManage',
+    component: () => import('@/views/sys-third-party-auth/ThirdPartyAuthManage.vue'),
+    meta: {
+      titleKey: 'layout.routes.thirdPartyAuth',
+      permission: 'sys:third-party-auth:read',
+    },
+  },
+  {
     path: '/settings/tokens',
     name: 'PatManage',
     component: () => import('@/views/settings/PatView.vue'),
     meta: { titleKey: 'layout.routes.pat', permission: 'access:pat:manage' },
+  },
+  {
+    path: '/settings/bindings',
+    name: 'IdentityBindings',
+    component: () => import('@/views/settings/BindingsView.vue'),
+    meta: { titleKey: 'layout.routes.bindings' },
   },
   {
     path: '/metric',
@@ -208,6 +229,7 @@ const router = createRouter({
 
 router.beforeEach(async to => {
   document.title = to.meta.titleKey ? translate(to.meta.titleKey) : 'Data Agent';
+  if (to.path === '/oauth/callback') return;
   const userStore = useUserStore();
   const isGuestOnly = to.path === '/login' || to.path === '/register' || to.path === '/setup';
   if (!userStore.isLoggedIn && !isGuestOnly) {

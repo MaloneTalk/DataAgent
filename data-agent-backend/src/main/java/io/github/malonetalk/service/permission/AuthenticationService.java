@@ -30,6 +30,9 @@ public interface AuthenticationService {
     /** 校验登录限流、本地账号密码及启用状态，返回 JWT 和当前功能权限；成功时记录 userId、IP、UA。 */
     LoginBo login(String username, String password, String clientIp, String userAgent);
 
+    /** 为已完成第三方身份绑定校验的本地账号签发 JWT，校验启用状态并记录 userId、平台、IP、UA；不改动密码与 tokenVersion。 */
+    LoginBo loginByThirdParty(Integer userId, String provider, String clientIp, String userAgent);
+
     /** 系统没有任何用户时创建第一个超级管理员；已有用户时拒绝再次初始化。 */
     SysUserBo setupInitialAdmin(SetupAdminDto dto);
 

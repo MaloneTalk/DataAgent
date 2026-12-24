@@ -20,7 +20,12 @@
   import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
-  import { fetchSetupStatus } from '@/api/auth';
+  import {
+    fetchSetupStatus,
+    fetchThirdPartyProviders,
+    thirdPartyLoginUrl,
+    type ThirdPartyProvider,
+  } from '@/api/auth';
   import { ApiError } from '@/api/request';
   import { useUserStore } from '@/stores/user';
   import { useI18n } from 'vue-i18n';
@@ -38,6 +43,8 @@
   });
   const errorMessage = ref('');
   const lockedSeconds = ref(0);
+  const thirdPartyProviders = ref<ThirdPartyProvider[]>([]);
+  const viewMode = ref<'password' | 'third-party'>('password');
   let countdownTimer: number | undefined;
 
   interface LoginAttemptDetails {
@@ -84,11 +91,34 @@
       const status = await fetchSetupStatus();
       if (!status.initialized) {
         await router.replace('/setup');
+        return;
       }
     } catch {
       // 状态查询失败时保留登录页，由请求层提示错误。
     }
+    try {
+      thirdPartyProviders.value = await fetchThirdPartyProviders();
+    } catch {
+      // 第三方平台列表加载失败不影响本地账号登录。
+    }
   });
+
+  function openThirdPartyLogin() {
+    errorMessage.value = '';
+    viewMode.value = 'third-party';
+  }
+
+  function backToPasswordLogin() {
+    viewMode.value = 'password';
+  }
+
+  function loginWithThirdParty(provider: ThirdPartyProvider) {
+    window.location.href = thirdPartyLoginUrl(provider.provider);
+  }
+
+  function onProviderIconError(provider: ThirdPartyProvider) {
+    provider.iconUrl = '';
+  }
 
   async function onSubmit() {
     if (!formRef.value || lockedSeconds.value > 0) return;
@@ -133,55 +163,103 @@
     <div class="login-card">
       <div class="login-title">Data Agent</div>
       <div class="login-subtitle">{{ t('layout.login.subtitle') }}</div>
-      <el-alert
-        v-if="displayMessage"
-        :title="displayMessage"
-        type="error"
-        :closable="false"
-        show-icon
-        class="login-alert"
-      />
-      <el-form
-        ref="formRef"
-        :model="form"
-        :rules="rules"
-        size="large"
-        label-position="top"
-        @submit.prevent="onSubmit"
-      >
-        <el-form-item :label="t('layout.login.username')" prop="username">
-          <el-input
-            v-model="form.username"
-            :placeholder="t('layout.login.usernamePlaceholder')"
-            autocomplete="username"
-            @keyup.enter="onSubmit"
-          />
-        </el-form-item>
-        <el-form-item :label="t('layout.login.password')" prop="password">
-          <el-input
-            v-model="form.password"
-            type="password"
-            show-password
-            :placeholder="t('layout.login.passwordPlaceholder')"
-            autocomplete="current-password"
-            @keyup.enter="onSubmit"
-          />
-        </el-form-item>
-        <el-button
-          type="primary"
-          class="login-submit"
-          :loading="loading"
-          :disabled="lockedSeconds > 0"
-          @click="onSubmit"
+      <template v-if="viewMode === 'password'">
+        <el-alert
+          v-if="displayMessage"
+          :title="displayMessage"
+          type="error"
+          :closable="false"
+          show-icon
+          class="login-alert"
+        />
+        <el-form
+          ref="formRef"
+          :model="form"
+          :rules="rules"
+          size="large"
+          label-position="top"
+          @submit.prevent="onSubmit"
         >
-          {{ loading ? t('layout.login.submitting') : t('layout.login.submit') }}
-        </el-button>
-      </el-form>
-      <div class="login-link">
-        <el-button link type="primary" @click="router.push('/register')">
-          {{ t('layout.login.registerLink') }}
-        </el-button>
-      </div>
+          <el-form-item :label="t('layout.login.username')" prop="username">
+            <el-input
+              v-model="form.username"
+              :placeholder="t('layout.login.usernamePlaceholder')"
+              autocomplete="username"
+              @keyup.enter="onSubmit"
+            />
+          </el-form-item>
+          <el-form-item :label="t('layout.login.password')" prop="password">
+            <el-input
+              v-model="form.password"
+              type="password"
+              show-password
+              :placeholder="t('layout.login.passwordPlaceholder')"
+              autocomplete="current-password"
+              @keyup.enter="onSubmit"
+            />
+          </el-form-item>
+          <el-button
+            type="primary"
+            class="login-submit"
+            size="large"
+            :loading="loading"
+            :disabled="lockedSeconds > 0"
+            @click="onSubmit"
+          >
+            {{ loading ? t('layout.login.submitting') : t('layout.login.submit') }}
+          </el-button>
+        </el-form>
+        <div class="login-actions">
+          <el-button class="login-secondary" size="large" @click="router.push('/register')">
+            {{ t('layout.login.registerLink') }}
+          </el-button>
+          <el-button
+            v-if="thirdPartyProviders.length > 0"
+            class="login-secondary"
+            size="large"
+            @click="openThirdPartyLogin"
+          >
+            {{ t('layout.login.thirdPartyEntry') }}
+          </el-button>
+        </div>
+      </template>
+
+      <template v-else>
+        <div class="third-party-title">{{ t('layout.login.thirdPartyTitle') }}</div>
+        <div class="third-party-subtitle">{{ t('layout.login.thirdPartySubtitle') }}</div>
+        <div class="third-party-buttons">
+          <el-button
+            v-for="provider in thirdPartyProviders"
+            :key="provider.provider"
+            class="third-party-button"
+            size="large"
+            @click="loginWithThirdParty(provider)"
+          >
+            <span class="third-party-button-content">
+              <img
+                v-if="provider.iconUrl"
+                :src="provider.iconUrl"
+                :alt="provider.displayName"
+                class="third-party-icon"
+                loading="lazy"
+                referrerpolicy="no-referrer"
+                @error="onProviderIconError(provider)"
+              />
+              <span v-else class="third-party-icon third-party-icon-fallback">
+                {{ provider.displayName.slice(0, 1).toUpperCase() }}
+              </span>
+              <span class="third-party-label">
+                {{ t('layout.login.thirdParty', { provider: provider.displayName }) }}
+              </span>
+            </span>
+          </el-button>
+        </div>
+        <div class="login-link">
+          <el-button link type="primary" @click="backToPasswordLogin">
+            {{ t('layout.login.backToPassword') }}
+          </el-button>
+        </div>
+      </template>
     </div>
   </div>
 </template>
@@ -228,9 +306,81 @@
     margin-top: 8px;
   }
 
+  .login-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .login-secondary {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .third-party-title {
+    margin-bottom: 4px;
+    color: var(--app-text-primary);
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .third-party-subtitle {
+    margin-bottom: 20px;
+    color: var(--app-text-secondary);
+    font-size: 13px;
+  }
+
+  .third-party-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .third-party-button {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+
+  .third-party-button-content {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    width: 100%;
+    text-align: left;
+  }
+
+  .third-party-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .third-party-icon {
+    flex: 0 0 18px;
+    width: 18px;
+    height: 18px;
+    margin-right: 0;
+    border-radius: 4px;
+    object-fit: contain;
+  }
+
+  .third-party-icon-fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--app-bg-hover);
+    color: var(--app-text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
   .login-link {
     display: flex;
     justify-content: center;
-    margin-top: 12px;
+    margin-top: 16px;
   }
 </style>

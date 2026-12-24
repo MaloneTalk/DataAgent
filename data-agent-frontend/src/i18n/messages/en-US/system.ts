@@ -144,6 +144,7 @@ const messages = {
       role: 'Roles',
       mcp: 'MCP Config',
       model: 'Model Config',
+      thirdPartyAuth: 'Third-party Login',
       pat: 'PAT',
     },
     codes: {
@@ -210,6 +211,8 @@ const messages = {
       'sys:model:read': 'Model Config: View',
       'sys:model:update': 'Model Config: Update',
       'sys:model:set-status': 'Model Config: Enable/Disable',
+      'sys:third-party-auth:read': 'Third-party Login: View',
+      'sys:third-party-auth:manage': 'Third-party Login: Manage',
       'access:pat:manage': 'PAT: Manage',
     },
     presets: {
@@ -289,6 +292,137 @@ const messages = {
     created: 'Invite code created',
     filterRole: 'Filter by role',
     filterStatus: 'Filter by status',
+  },
+  identity: {
+    title: 'Account Bindings',
+    provider: 'Provider',
+    boundAccount: 'Bound Account',
+    unbound: 'Not bound',
+    unnamedAccount: 'Third-party account',
+    bind: 'Bind',
+    unbind: 'Unbind',
+    bindSuccess: '{provider} account bound',
+    unbindConfirm:
+      'Unbind your {provider} account? You can still sign in with your local password.',
+    unbindSuccess: '{provider} account unbound',
+    tipTitle: 'Local accounts stay authoritative',
+    tipDescription:
+      'Third-party accounts are only used for convenience sign-in. Unbound third-party accounts cannot sign in directly.',
+  },
+  thirdPartyAuth: {
+    title: 'Third-party Login',
+    create: 'New Provider',
+    edit: 'Edit Provider',
+    template: 'Template',
+    templates: {
+      github: 'GitHub',
+      feishu: 'Feishu',
+      dingtalk: 'DingTalk',
+      wecom: 'WeCom',
+      custom: 'Custom OAuth2',
+    },
+    templateDescriptions: {
+      github: 'GitHub OAuth App',
+      feishu: 'Feishu self-built app',
+      dingtalk: 'DingTalk internal app',
+      wecom: 'WeCom self-built app (authorization URI must include agentid)',
+      custom: 'Custom standard OAuth2 provider',
+    },
+    code: 'Provider Code',
+    codeRequired: 'Please enter provider code',
+    codePattern: 'Use lowercase letters, digits, underscores or hyphens, up to 32 characters',
+    codePlaceholder: 'e.g. github / feishu / dingtalk',
+    displayName: 'Display Name',
+    iconUrl: 'Provider Icon',
+    iconUrlPlaceholder: 'e.g. /oauth-icons/github.svg',
+    displayNameRequired: 'Please enter display name',
+    status: 'Status',
+    callbackUrl: 'Callback URL',
+    callbackHint:
+      'Generated automatically from the public base URL after saving and shown in the list',
+    callbackPreviewPlaceholder: 'Generated after entering a provider code',
+    clientId: 'Client ID',
+    clientIdRequired: 'Please enter Client ID',
+    clientSecret: 'Client Secret',
+    clientSecretRequired: 'Please enter Client Secret',
+    secretKeepHint: 'Leave blank to keep the current secret',
+    secretPlaceholder: 'Enter Client Secret',
+    clearClientSecret: 'Clear saved Client Secret',
+    authorizationUri: 'Authorization URI',
+    tokenUri: 'Token URI',
+    userInfoUri: 'User Info URI',
+    urlRequired: 'Please enter a valid URL',
+    scopes: 'Scopes',
+    subjectFields: 'Subject Fields',
+    subjectFieldsRequired: 'Please enter subject field paths',
+    subjectFieldsPlaceholder: 'Comma-separated paths; first non-empty value wins',
+    displayNameFields: 'Display Name Fields',
+    advanced: 'Advanced Settings',
+    tokenRequestFormat: 'Token Request Format',
+    tokenAuthMethod: 'Client Authentication Method',
+    tokenClientIdParam: 'Client ID Parameter Name',
+    tokenClientSecretParam: 'Client Secret Parameter Name',
+    tokenGrantTypeParam: 'Grant Type Parameter Name',
+    tokenRedirectUriParam: 'Redirect URI Parameter Name',
+    tokenAccessTokenField: 'Access Token Field Path',
+    userInfoTokenHeader: 'User Info Token Header',
+    userInfoTokenPrefix: 'User Info Token Prefix',
+    description: 'Description',
+    help: {
+      template:
+        'Selecting a preset fills endpoints, parameter names and field mappings automatically; everything remains editable after creation.',
+      code: 'Unique provider code; immutable after creation and used in the callback path /api/auth/oauth/{code}/callback.',
+      iconUrl:
+        'Optional icon URL; supports http/https URLs or same-site paths. Leave blank for a fallback placeholder.',
+      displayName: 'Provider name shown on the sign-in button and account bindings page.',
+      callbackUrl:
+        'Generated from the public base URL and provider code; copy it into the third-party provider console.',
+      clientId:
+        'Client ID assigned by the provider; Feishu usually calls it App ID, and WeCom uses the CorpID.',
+      clientSecret:
+        'Encrypted and never shown; leave blank when editing to keep the current secret. For WeCom, use the app Secret.',
+      authorizationUri:
+        'Third-party authorization page URL. For WeCom, include the agentid query parameter with the app AgentID.',
+      tokenUri: 'Endpoint used to exchange the authorization code for an access token.',
+      userInfoUri: 'Endpoint used to fetch user identity with the access token.',
+      scopes: 'Requested scopes separated by spaces or commas; platform-specific and optional.',
+      subjectFields:
+        'Path used to extract the stable third-party user ID. Supports dot paths and multiple candidates (comma or space separated); first non-empty value wins. Prefer stable fields such as id, unionId or union_id.',
+      displayNameFields:
+        'Paths used to extract the display name; multiple candidates are tried in order, optional.',
+      tokenRequestFormat:
+        'Token request body format: FORM for standard OAuth2, JSON for some providers.',
+      tokenAuthMethod:
+        'Client credential transport: CLIENT_SECRET_POST uses the request body; CLIENT_SECRET_BASIC uses HTTP Basic authentication.',
+      tokenClientIdParam: 'Parameter name for Client ID in token requests; defaults to client_id.',
+      tokenClientSecretParam:
+        'Parameter name for Client Secret in token requests; defaults to client_secret.',
+      tokenGrantTypeParam:
+        'Parameter name for grant_type in token requests; defaults to grant_type. The value is fixed to authorization_code.',
+      tokenRedirectUriParam:
+        'Parameter name for redirect_uri in token requests; defaults to redirect_uri. Leave blank to omit it from token requests.',
+      tokenAccessTokenField:
+        'Field path of access_token in the token response; dot paths are supported, defaults to access_token.',
+      userInfoTokenHeader:
+        'HTTP header name carrying the token when requesting user info; defaults to Authorization.',
+      userInfoTokenPrefix:
+        'Prefix for the token header value; defaults to Bearer (sends Bearer <token>). Leave blank to send <token> unchanged.',
+      description: 'Optional description to help administrators identify the configuration.',
+    },
+    created: 'Provider created',
+    updated: 'Provider updated',
+    enableConfirm: 'Enable provider "{name}"?',
+    disableConfirm: 'Disable provider "{name}"? It can no longer be used for sign-in or binding.',
+    enabled: 'Provider "{name}" enabled',
+    disabled: 'Provider "{name}" disabled',
+    deleteConfirm:
+      'Delete provider "{name}"? Providers with active user bindings cannot be deleted.',
+    deleted: 'Provider deleted',
+    callbackCopied: 'Callback URL copied',
+    copyFailed: 'Copy failed, please copy manually',
+    tipTitle: 'Manage third-party sign-in providers',
+    tipDescription:
+      'Use presets for GitHub, Feishu, DingTalk and WeCom, or configure any standard OAuth2 provider. The callback URL is generated by the backend; copy it into the provider console.',
   },
   pat: {
     title: 'PAT',

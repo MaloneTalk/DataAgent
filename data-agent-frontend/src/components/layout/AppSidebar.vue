@@ -71,6 +71,7 @@
         { path: '/system/user', titleKey: 'layout.menu.user' },
         { path: '/system/role', titleKey: 'layout.menu.role' },
         { path: '/system/invite-code', titleKey: 'layout.menu.inviteCode' },
+        { path: '/system/third-party-auth', titleKey: 'layout.menu.thirdPartyAuth' },
       ],
     },
   ];
