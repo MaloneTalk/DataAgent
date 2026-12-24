@@ -148,6 +148,7 @@
         userInfoUri: provider.userInfoUri,
         clientId: provider.clientId,
         clientSecret: '',
+        adapter: provider.adapter || 'STANDARD_OAUTH2',
         scopes: provider.scopes ?? '',
         tokenRequestFormat: provider.tokenRequestFormat,
         tokenAuthMethod: provider.tokenAuthMethod,

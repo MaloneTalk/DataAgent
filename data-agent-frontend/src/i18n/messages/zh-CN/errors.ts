@@ -145,8 +145,10 @@ const errors = {
     THIRD_PARTY_AUTH_STATE_INVALID: '第三方授权状态无效或已过期，请重新发起',
     THIRD_PARTY_AUTH_FAILED: '第三方平台认证失败，请稍后重试',
     THIRD_PARTY_AUTH_PERMISSION_DENIED: '第三方平台应用权限不足，请联系管理员检查平台接口权限配置',
+    THIRD_PARTY_AUTH_IP_NOT_ALLOWED:
+      '服务器出口 IP 不在第三方平台可信 IP 白名单中，请联系管理员配置白名单',
     THIRD_PARTY_AUTH_CLIENT_INVALID:
-      '第三方平台客户端配置无效，请联系管理员检查 Client ID、Secret 和回调地址',
+      '第三方平台客户端配置无效，请联系管理员检查 Client ID、Secret 和回调地址/可信域名配置',
     THIRD_PARTY_AUTH_CODE_INVALID: '第三方授权码无效或已过期，请重新发起登录',
     THIRD_PARTY_AUTH_SCOPE_INVALID: '第三方平台授权范围配置错误，请联系管理员检查 Scopes 配置',
     THIRD_PARTY_AUTH_REQUEST_INVALID: '第三方平台授权请求无效，请联系管理员检查平台配置',

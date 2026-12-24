@@ -367,6 +367,9 @@ public enum ErrorCode {
     /** 第三方平台应用缺少接口或数据权限。 */
     THIRD_PARTY_AUTH_PERMISSION_DENIED,
 
+    /** 服务器出口 IP 不在第三方平台可信 IP 白名单中。 */
+    THIRD_PARTY_AUTH_IP_NOT_ALLOWED,
+
     /** 第三方平台客户端凭证或回调地址配置无效。 */
     THIRD_PARTY_AUTH_CLIENT_INVALID,
 

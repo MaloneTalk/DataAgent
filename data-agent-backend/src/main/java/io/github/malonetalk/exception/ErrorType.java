@@ -744,6 +744,13 @@ public enum ErrorType {
             ErrorMessages.THIRD_PARTY_AUTH_PERMISSION_DENIED,
             ErrorHints.THIRD_PARTY_AUTH_PERMISSION_DENIED),
 
+    /** 服务器出口 IP 不在第三方平台可信 IP 白名单中。 */
+    THIRD_PARTY_AUTH_IP_NOT_ALLOWED(
+            ErrorStatusCodes.BAD_GATEWAY,
+            ErrorCode.THIRD_PARTY_AUTH_IP_NOT_ALLOWED,
+            ErrorMessages.THIRD_PARTY_AUTH_IP_NOT_ALLOWED,
+            ErrorHints.THIRD_PARTY_AUTH_IP_NOT_ALLOWED),
+
     /** 第三方平台客户端配置无效。 */
     THIRD_PARTY_AUTH_CLIENT_INVALID(
             ErrorStatusCodes.BAD_GATEWAY,

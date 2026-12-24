@@ -86,6 +86,23 @@ public final class ThirdPartyAuthErrorHelper {
         return Optional.empty();
     }
 
+    /** 企业微信接口返回 HTTP 200 与 errcode，按错误码归类为具体业务错误。 */
+    public static Optional<ErrorType> resolveWeComErrcode(String errcode) {
+        String code = normalize(errcode);
+        if (code.isEmpty() || "0".equals(code)) {
+            return Optional.empty();
+        }
+        return switch (code) {
+            case "40029" -> Optional.of(ErrorType.THIRD_PARTY_AUTH_CODE_INVALID);
+            case "40001", "40013", "50001" ->
+                    Optional.of(ErrorType.THIRD_PARTY_AUTH_CLIENT_INVALID);
+            case "60011", "48002", "48004" ->
+                    Optional.of(ErrorType.THIRD_PARTY_AUTH_PERMISSION_DENIED);
+            case "60020" -> Optional.of(ErrorType.THIRD_PARTY_AUTH_IP_NOT_ALLOWED);
+            default -> Optional.of(ErrorType.THIRD_PARTY_AUTH_FAILED);
+        };
+    }
+
     private static boolean containsAny(String value, String... keywords) {
         for (String keyword : keywords) {
             if (value.contains(keyword)) {

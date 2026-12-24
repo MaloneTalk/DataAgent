@@ -23,7 +23,8 @@ import java.util.Optional;
 
 /** 第三方认证适配器协议类型；数据库和 HTTP DTO 仍使用稳定字符串名存储与传输。 */
 public enum ThirdPartyAuthAdapterType {
-    STANDARD_OAUTH2;
+    STANDARD_OAUTH2,
+    WECOM;
 
     /** 忽略大小写解析适配器类型名称；空值或未知值返回空。 */
     public static Optional<ThirdPartyAuthAdapterType> fromCode(String code) {

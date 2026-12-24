@@ -412,6 +412,10 @@ public final class ErrorMessages {
     public static final String THIRD_PARTY_AUTH_PERMISSION_DENIED =
             "The third-party provider app lacks the required permissions.";
 
+    /** 服务器出口 IP 不在第三方平台可信 IP 白名单中。 */
+    public static final String THIRD_PARTY_AUTH_IP_NOT_ALLOWED =
+            "The server outbound IP is not in the third-party provider trusted IP allowlist.";
+
     /** 第三方平台客户端配置无效。 */
     public static final String THIRD_PARTY_AUTH_CLIENT_INVALID =
             "The third-party provider client configuration is invalid.";

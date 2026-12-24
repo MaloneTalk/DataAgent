@@ -48,6 +48,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Service
 @AllArgsConstructor
@@ -83,8 +84,8 @@ public class ThirdPartyAuthProviderServiceImpl implements ThirdPartyAuthProvider
             throw BusinessErrorBuilder.forType(ErrorType.THIRD_PARTY_PROVIDER_CODE_ALREADY_EXISTS)
                     .toException();
         }
-        validateRequest(request, true);
         ThirdPartyAuthAdapterType adapter = resolveAdapter(request.adapter(), null);
+        validateRequest(request, true, adapter);
         ThirdPartyAuthProviderPo provider = converter.toPo(request);
         provider.setCode(code);
         provider.setAdapter(adapter.name());
@@ -107,8 +108,10 @@ public class ThirdPartyAuthProviderServiceImpl implements ThirdPartyAuthProvider
             throw BusinessErrorBuilder.forType(ErrorType.THIRD_PARTY_PROVIDER_CODE_IMMUTABLE)
                     .toException();
         }
-        validateRequest(request, false);
-        provider.setAdapter(resolveAdapter(request.adapter(), provider.getAdapter()).name());
+        ThirdPartyAuthAdapterType adapter =
+                resolveAdapter(request.adapter(), provider.getAdapter());
+        validateRequest(request, false, adapter);
+        provider.setAdapter(adapter.name());
         converter.applyEditableFields(request, provider);
         if (StringUtils.hasText(request.clientSecret())) {
             provider.setClientSecret(encryption.encrypt(request.clientSecret().strip()));
@@ -250,7 +253,10 @@ public class ThirdPartyAuthProviderServiceImpl implements ThirdPartyAuthProvider
         return normalized + "/api/auth/oauth/" + code + "/callback";
     }
 
-    private void validateRequest(ThirdPartyAuthProviderRequest request, boolean requireSecret) {
+    private void validateRequest(
+            ThirdPartyAuthProviderRequest request,
+            boolean requireSecret,
+            ThirdPartyAuthAdapterType adapter) {
         validateUrl(request.authorizationUri(), "authorizationUri");
         validateUrl(request.tokenUri(), "tokenUri");
         validateUrl(request.userInfoUri(), "userInfoUri");
@@ -266,7 +272,17 @@ public class ThirdPartyAuthProviderServiceImpl implements ThirdPartyAuthProvider
         if (!AUTH_METHOD_POST.equals(authMethod) && !AUTH_METHOD_BASIC.equals(authMethod)) {
             throw configInvalid("tokenAuthMethod 只能为 CLIENT_SECRET_POST 或 CLIENT_SECRET_BASIC");
         }
+        if (adapter == ThirdPartyAuthAdapterType.WECOM
+                && !hasQueryParam(request.authorizationUri(), "agentid")) {
+            throw configInvalid("企业微信 authorizationUri 必须包含非空的 agentid 查询参数");
+        }
         requireText(request.subjectFields(), "subjectFields");
+    }
+
+    private boolean hasQueryParam(String url, String name) {
+        String value =
+                UriComponentsBuilder.fromUriString(url).build().getQueryParams().getFirst(name);
+        return StringUtils.hasText(value);
     }
 
     private void validateUrl(String value, String field) {

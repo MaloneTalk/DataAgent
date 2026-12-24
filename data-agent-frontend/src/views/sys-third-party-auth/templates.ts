@@ -21,7 +21,7 @@ import type { ThirdPartyAuthProviderRequest } from '@/api/thirdPartyAuth';
 export type ThirdPartyAuthForm = ThirdPartyAuthProviderRequest;
 
 export interface ThirdPartyAuthTemplate {
-  key: 'github' | 'feishu' | 'dingtalk' | 'custom';
+  key: 'github' | 'feishu' | 'dingtalk' | 'wecom' | 'custom';
   labelKey: string;
   fields: Partial<ThirdPartyAuthForm>;
 }
@@ -35,6 +35,7 @@ export const defaultProviderForm: ThirdPartyAuthForm = {
   userInfoUri: '',
   clientId: '',
   clientSecret: '',
+  adapter: 'STANDARD_OAUTH2',
   scopes: '',
   tokenRequestFormat: 'FORM',
   tokenAuthMethod: 'CLIENT_SECRET_POST',
@@ -125,6 +126,33 @@ export const thirdPartyAuthTemplates: ThirdPartyAuthTemplate[] = [
       userInfoTokenPrefix: '',
       subjectFields: 'unionId,openId',
       displayNameFields: 'nick',
+    },
+  },
+  // https://developer.work.weixin.qq.com/document/path/98152
+  // https://developer.work.weixin.qq.com/document/path/91039
+  // https://developer.work.weixin.qq.com/document/path/98176
+  {
+    key: 'wecom',
+    labelKey: 'system.thirdPartyAuth.templates.wecom',
+    fields: {
+      code: 'wecom',
+      iconUrl: '/oauth-icons/wecom.svg',
+      adapter: 'WECOM',
+      authorizationUri: 'https://login.work.weixin.qq.com/wwlogin/sso/login?agentid=',
+      tokenUri: 'https://qyapi.weixin.qq.com/cgi-bin/gettoken',
+      userInfoUri: 'https://qyapi.weixin.qq.com/cgi-bin/auth/getuserinfo',
+      scopes: '',
+      tokenRequestFormat: 'FORM',
+      tokenAuthMethod: 'CLIENT_SECRET_POST',
+      tokenClientIdParam: 'client_id',
+      tokenClientSecretParam: 'client_secret',
+      tokenGrantTypeParam: 'grant_type',
+      tokenRedirectUriParam: '',
+      tokenAccessTokenField: 'access_token',
+      userInfoTokenHeader: 'Authorization',
+      userInfoTokenPrefix: 'Bearer',
+      subjectFields: 'userid,openid',
+      displayNameFields: 'userid',
     },
   },
   {

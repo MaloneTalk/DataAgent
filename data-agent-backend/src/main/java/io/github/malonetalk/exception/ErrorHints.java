@@ -382,9 +382,13 @@ public final class ErrorHints {
     /** 第三方平台权限不足时由管理员开通接口权限。 */
     public static final String THIRD_PARTY_AUTH_PERMISSION_DENIED = "请管理员在第三方平台控制台开通相应用户信息接口权限后重试。";
 
+    /** 服务器 IP 不在白名单时由管理员加入可信 IP。 */
+    public static final String THIRD_PARTY_AUTH_IP_NOT_ALLOWED =
+            "请管理员在第三方平台后台将服务器出口 IP 加入可信 IP 白名单。";
+
     /** 客户端配置无效时检查凭证和回调地址。 */
     public static final String THIRD_PARTY_AUTH_CLIENT_INVALID =
-            "请管理员检查第三方平台的 Client ID、Client Secret 和回调地址配置。";
+            "请管理员检查第三方平台的 Client ID、Client Secret、回调地址或可信域名配置。";
 
     /** 授权码失效时重新发起授权。 */
     public static final String THIRD_PARTY_AUTH_CODE_INVALID = "请返回登录页或账号绑定页重新发起授权。";

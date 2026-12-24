@@ -310,12 +310,14 @@ const messages = {
       github: 'GitHub',
       feishu: '飞书',
       dingtalk: '钉钉',
+      wecom: '企业微信',
       custom: '自定义 OAuth2',
     },
     templateDescriptions: {
       github: 'GitHub OAuth App',
       feishu: '飞书开放平台自建应用',
       dingtalk: '钉钉企业内部应用',
+      wecom: '企业微信自建应用（授权地址需带 agentid 参数）',
       custom: '自定义标准 OAuth2 平台',
     },
     code: '平台标识',
@@ -362,9 +364,11 @@ const messages = {
       iconUrl: '可选，平台图标地址；支持 http/https 地址或站内路径，留空则使用默认占位。',
       displayName: '登录页按钮和账号绑定页展示的平台名称。',
       callbackUrl: '由系统公网访问地址和平台标识自动生成；请复制到第三方开放平台回调配置中。',
-      clientId: '第三方应用分配的 Client ID；飞书通常是 App ID。',
-      clientSecret: '第三方应用密钥，加密保存且不回显；编辑时留空表示保留原密钥。',
-      authorizationUri: '用户授权时跳转的第三方授权页面地址。',
+      clientId: '第三方应用分配的 Client ID；飞书通常是 App ID，企业微信填企业 CorpID。',
+      clientSecret:
+        '第三方应用密钥，加密保存且不回显；编辑时留空表示保留原密钥；企业微信填应用 Secret。',
+      authorizationUri:
+        '用户授权时跳转的第三方授权页面地址；企业微信需在查询参数中带上 agentid=应用 AgentID。',
       tokenUri: '使用授权码换取 access_token 的接口地址。',
       userInfoUri: '使用 access_token 获取用户身份信息的接口地址。',
       scopes: '申请的权限范围，多个用空格或逗号分隔；不同平台取值不同，可留空。',
@@ -399,9 +403,9 @@ const messages = {
     deleted: '平台已删除',
     callbackCopied: '回调地址已复制',
     copyFailed: '复制失败，请手动复制',
-    tipTitle: '后台维护标准 OAuth2 平台',
+    tipTitle: '后台维护第三方登录平台',
     tipDescription:
-      '提供 GitHub、飞书、钉钉模板，也可填写其他标准 OAuth2 平台信息。回调地址由系统统一生成，请复制到第三方平台后台。',
+      '提供 GitHub、飞书、钉钉、企业微信模板，也可填写其他标准 OAuth2 平台信息。回调地址由系统统一生成，请复制到第三方平台后台。',
   },
   pat: {
     title: 'API 访问令牌',
