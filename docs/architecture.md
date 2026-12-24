@@ -159,7 +159,7 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 ### 第三方登录绑定
 
 - 本地账号保持主身份；`third_party_auth_provider` 保存管理员配置的平台（`adapter` 区分 `STANDARD_OAUTH2` / `WECOM`），`sys_user_identity` 保存逻辑删除的绑定关系。第三方账号只能绑定已有本地账号，未绑定账号不能直接登录；绑定事务锁定平台配置行检查唯一性。
-- `ThirdPartyAuthController` 处理平台列表、授权跳转、回调、一次性交换码换 JWT、绑定与解绑；登录回调重定向到前端 `/oauth/callback`，由前端调用 `/api/auth/oauth/exchange` 获取 JWT，绑定流程重定向到 `/settings/bindings`。state 与一次性交换码由 `ThirdPartyAuthStateStore` 在单实例内存中保存，flowId 通过 `HttpOnly + SameSite=Lax` Cookie 绑定；第三方 access token 不持久化。
+- `ThirdPartyAuthController` 处理平台列表、授权跳转、回调、一次性交换码换 JWT、绑定与解绑；回调统一重定向到前端认证结果页（默认 `/oauth/callback`），通过 `result=login|bound|error` 传回结果，由前端决定跳转聊天页、绑定页或展示错误，前端再调用 `/api/auth/oauth/exchange` 获取 JWT。state 与一次性交换码由 `ThirdPartyAuthStateStore` 在单实例内存中保存，flowId 通过 `HttpOnly + SameSite=Lax` Cookie 绑定；第三方 access token 不持久化。
 - 适配器契约位于 `spi.identity`：`ThirdPartyAuthAdapter`、`ThirdPartyAuthAdapterRegistry` 和 `ThirdPartyAuthSettingKeys`。`StandardOAuth2Adapter` 处理标准授权码与 userinfo，`WeComAuthAdapter` 处理企业微信 Web 登录、企业 access_token 缓存和 `auth/getuserinfo`；后续 CAS、SAML 可新增适配器实现而不改核心绑定流程。公共 OAuth 入口使用 `RateLimitService` 限流。
 - 配置、平台模板和错误码见[配置](configuration.md)。
 

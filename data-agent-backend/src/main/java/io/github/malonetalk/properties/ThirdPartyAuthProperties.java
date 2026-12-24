@@ -31,6 +31,9 @@ public class ThirdPartyAuthProperties {
     /** 前端与 /api 共同暴露的外部访问基地址，用于生成 OAuth2 回调地址和前端跳转地址。 */
     private String publicBaseUrl = "";
 
+    /** 前端统一认证结果页路径；前端根据 result 参数决定后续业务路由。 */
+    private String frontendResultPath = "/oauth/callback";
+
     private Duration stateTtl = Duration.ofMinutes(10);
 
     private Duration exchangeCodeTtl = Duration.ofMinutes(2);

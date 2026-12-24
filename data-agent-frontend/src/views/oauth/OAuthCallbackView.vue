@@ -35,8 +35,17 @@
   const errorMessage = ref('');
 
   onMounted(async () => {
+    const result = typeof route.query.result === 'string' ? route.query.result : '';
+    const provider = typeof route.query.provider === 'string' ? route.query.provider : '';
+    if (result === 'bound') {
+      await router.replace({
+        path: '/settings/bindings',
+        query: provider ? { bound: provider } : {},
+      });
+      return;
+    }
     const errorCode = typeof route.query.error === 'string' ? route.query.error : '';
-    if (errorCode) {
+    if (errorCode || result === 'error') {
       errorMessage.value = translateErrorCode(errorCode) ?? t('layout.oauthCallback.errorDefault');
       loading.value = false;
       return;

@@ -71,6 +71,7 @@ public class ThirdPartyAuthController {
     private static final String FLOW_COOKIE_PATH = "/api/auth/oauth";
     private static final int FLOW_ID_LENGTH = 32;
     private static final Duration DEFAULT_FLOW_COOKIE_TTL = Duration.ofMinutes(12);
+    private static final String DEFAULT_FRONTEND_RESULT_PATH = "/oauth/callback";
 
     private final ThirdPartyAuthService thirdPartyAuthService;
     private final ThirdPartyAuthProviderConverter providerConverter;
@@ -131,22 +132,23 @@ public class ThirdPartyAuthController {
             rateLimitService.requireAllowed("oauth-callback", clientIp);
             ThirdPartyCallbackResultBo result =
                     thirdPartyAuthService.callback(provider, callbackParameters, flowId, clientIp);
-            if (result.purpose() == ThirdPartyAuthPurpose.BIND) {
-                Map<String, String> query = new LinkedHashMap<>();
-                query.put("bound", result.provider());
-                return redirect(redirectUrl("/settings/bindings", query), expiredFlowCookie());
-            }
             Map<String, String> query = new LinkedHashMap<>();
+            query.put("result", result.purpose() == ThirdPartyAuthPurpose.BIND ? "bound" : "login");
+            query.put("provider", result.provider());
+            if (result.purpose() == ThirdPartyAuthPurpose.BIND) {
+                return redirect(redirectUrl(frontendResultPath(), query), expiredFlowCookie());
+            }
             query.put("code", result.exchangeCode());
-            return redirect(redirectUrl("/oauth/callback", query), null);
+            return redirect(redirectUrl(frontendResultPath(), query), null);
         } catch (RuntimeException exception) {
             ErrorResponse mapped = exceptionResponseMapper.resolve(exception);
             exceptionResponseMapper.logMapped(
                     log, exception, mapped, "operation=auth.oauth.callback");
             Map<String, String> query = new LinkedHashMap<>();
+            query.put("result", "error");
             query.put("error", mapped.errorCode().name());
             query.put("provider", provider);
-            return redirect(redirectUrl("/oauth/callback", query), expiredFlowCookie());
+            return redirect(redirectUrl(frontendResultPath(), query), expiredFlowCookie());
         }
     }
 
@@ -236,6 +238,15 @@ public class ThirdPartyAuthController {
         } catch (ArithmeticException exception) {
             return DEFAULT_FLOW_COOKIE_TTL;
         }
+    }
+
+    private String frontendResultPath() {
+        String path = properties.getFrontendResultPath();
+        if (path == null || path.isBlank()) {
+            return DEFAULT_FRONTEND_RESULT_PATH;
+        }
+        String normalized = path.strip();
+        return normalized.startsWith("/") ? normalized : "/" + normalized;
     }
 
     private String clientIp(HttpServletRequest request) {
