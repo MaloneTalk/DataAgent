@@ -164,9 +164,7 @@ public class ThirdPartyAuthController {
                 thirdPartyAuthService.exchange(
                         dto.code(), flowId, clientIp, request.getHeader("User-Agent"));
         response.addHeader(HttpHeaders.SET_COOKIE, expiredFlowCookie().toString());
-        return new LoginVo(
-                login.token(),
-                userConverter.toInfoVo(login.user().user(), login.user().permissions()));
+        return new LoginVo(login.token(), userConverter.toInfoVo(login.user()));
     }
 
     @GetMapping("/bindings")

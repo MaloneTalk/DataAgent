@@ -62,16 +62,14 @@ const layout = {
     pat: 'PAT',
     bindings: 'Account Bindings',
     thirdPartyAuth: 'Third-party Login',
+    profile: 'Profile',
   },
   header: {
     switchThemeToDark: 'Switch to dark mode',
     switchThemeToLight: 'Switch to light mode',
     darkMode: 'Dark',
     lightMode: 'Light',
-    tokens: 'PAT',
-    tokensTitle: 'Personal access tokens (PAT)',
-    bindings: 'Bindings',
-    bindingsTitle: 'Third-party account bindings',
+    profile: 'Profile',
     version: 'Version',
     versionTitle: 'View version information',
     frontendVersion: 'Frontend version',
@@ -177,6 +175,48 @@ const layout = {
     passwordLength: 'Password must be at least 6 characters',
     confirmPasswordRequired: 'Please confirm password',
     passwordMismatch: 'Passwords do not match',
+  },
+  profile: {
+    title: 'Profile',
+    tabs: {
+      profile: 'Profile',
+      security: 'Security',
+      bindings: 'Sign-in Methods',
+      tokens: 'Access Tokens',
+    },
+    basic: {
+      username: 'Username',
+      displayName: 'Display Name',
+      editDisplayName: 'Edit Display Name',
+      displayNamePlaceholder: 'Enter display name',
+      displayNameRequired: 'Please enter display name',
+      saveSuccess: 'Display name updated',
+      role: 'Role',
+      localLogin: 'Local Password Sign-in',
+      localLoginEnabled: 'Enabled',
+      localLoginDisabled: 'Disabled',
+      createTime: 'Created At',
+      capabilities: 'Capabilities',
+      capabilitiesEmpty: 'No capability has been granted to this account yet',
+    },
+    security: {
+      localLoginDisabledTitle: 'Local password sign-in is disabled',
+      localLoginDisabledDescription:
+        'This account can only sign in with a third-party account. To change the password, re-enable local sign-in under "Sign-in Methods" first.',
+    },
+    login: {
+      localLoginTitle: 'Local Password Sign-in',
+      localLoginDescription:
+        'When disabled, the username and password cannot sign in; only bound third-party accounts can be used. Existing sessions and PATs remain valid.',
+      needBindingHint:
+        'Bind at least one enabled third-party provider before disabling local password sign-in.',
+      disableConfirm:
+        'After disabling local password sign-in, only third-party accounts can sign in. Continue?',
+      enableSuccess: 'Local password sign-in enabled',
+      disableSuccess: 'Local password sign-in disabled',
+      unbindConfirmLocalDisabled:
+        'Local password sign-in is disabled. Unbind {provider}? At least one usable third-party sign-in method must remain.',
+    },
   },
   forbidden: {
     title: 'Access Denied',

@@ -674,6 +674,27 @@ public enum ErrorType {
             ErrorMessages.PASSWORD_CHANGE_REQUIRED,
             ErrorHints.PASSWORD_CHANGE_REQUIRED),
 
+    /** 账号已禁用本地密码登录。 */
+    LOCAL_LOGIN_DISABLED(
+            ErrorStatusCodes.FORBIDDEN,
+            ErrorCode.LOCAL_LOGIN_DISABLED,
+            ErrorMessages.LOCAL_LOGIN_DISABLED,
+            ErrorHints.LOCAL_LOGIN_DISABLED),
+
+    /** 操作会导致用户没有任何可用登录方式。 */
+    LOCAL_LOGIN_LAST_METHOD_REQUIRED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.LOCAL_LOGIN_LAST_METHOD_REQUIRED,
+            ErrorMessages.LOCAL_LOGIN_LAST_METHOD_REQUIRED,
+            ErrorHints.LOCAL_LOGIN_LAST_METHOD_REQUIRED),
+
+    /** 仍有用户仅依赖该第三方平台登录。 */
+    THIRD_PARTY_PROVIDER_REQUIRED_FOR_LOGIN(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.THIRD_PARTY_PROVIDER_REQUIRED_FOR_LOGIN,
+            ErrorMessages.THIRD_PARTY_PROVIDER_REQUIRED_FOR_LOGIN,
+            ErrorHints.THIRD_PARTY_PROVIDER_REQUIRED_FOR_LOGIN),
+
     /** 系统已完成首次初始化。 */
     SYSTEM_ALREADY_INITIALIZED(
             ErrorStatusCodes.CONFLICT,

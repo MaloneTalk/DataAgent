@@ -177,8 +177,8 @@
 
 <template>
   <div>
-    <div class="page-header">
-      <h2 class="page-title">{{ t('system.pat.title') }}</h2>
+    <div class="panel-actions">
+      <span class="panel-title">{{ t('system.pat.title') }}</span>
       <el-button type="primary" @click="handleCreate">{{ t('system.pat.create') }}</el-button>
     </div>
 
@@ -308,6 +308,19 @@
 </template>
 
 <style scoped>
+  .panel-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .panel-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--app-text-primary);
+  }
+
   .pat-tip {
     margin-bottom: 16px;
   }

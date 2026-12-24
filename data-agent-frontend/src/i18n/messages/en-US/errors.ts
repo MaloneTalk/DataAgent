@@ -151,6 +151,11 @@ const errors = {
     LOGIN_RATE_LIMITED: 'Too many failed login attempts. Please try again later.',
     INVALID_CREDENTIALS: 'Incorrect username or password',
     ACCOUNT_DISABLED: 'The account is disabled. Please contact an administrator',
+    LOCAL_LOGIN_DISABLED:
+      'Local password sign-in is disabled for this account. Please use a third-party account.',
+    LOCAL_LOGIN_LAST_METHOD_REQUIRED: 'At least one usable sign-in method must remain.',
+    THIRD_PARTY_PROVIDER_REQUIRED_FOR_LOGIN:
+      'Some users can only sign in with this provider, so it cannot be disabled.',
     PASSWORD_CHANGE_REQUIRED: 'Please change your password before continuing.',
     SYSTEM_ALREADY_INITIALIZED: 'The system has already been initialized. Please sign in.',
     THIRD_PARTY_PROVIDER_NOT_FOUND: 'This third-party sign-in provider is not available',

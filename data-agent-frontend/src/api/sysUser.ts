@@ -27,6 +27,7 @@ export interface UserResponse {
   roleId: number; // 0=未分配角色
   superAdmin: boolean; // 是否超级管理员
   status: number; // 1=启用 0=禁用
+  localLoginEnabled: boolean; // 是否允许本地密码登录
   createTime: string;
 }
 
@@ -114,6 +115,12 @@ export function updateStatus(id: number, status: number) {
 export function batchUpdateStatus(ids: number[], status: number) {
   return request
     .put<ApiResponse<number>>('/sys/user/batch-status', { ids, status })
+    .then(res => res.data.data);
+}
+
+export function updateLocalLogin(id: number, enabled: boolean) {
+  return request
+    .put<ApiResponse<UserResponse>>(`/sys/user/${id}/local-login`, { enabled })
     .then(res => res.data.data);
 }
 

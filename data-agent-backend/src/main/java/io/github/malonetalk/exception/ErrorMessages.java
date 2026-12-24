@@ -451,6 +451,19 @@ public final class ErrorMessages {
     public static final String THIRD_PARTY_EXCHANGE_CODE_INVALID =
             "The third-party login exchange code is invalid or expired.";
 
+    /** 账号已禁用本地密码登录。 */
+    public static final String LOCAL_LOGIN_DISABLED =
+            "Local password sign-in is disabled for this account. Use a third-party account to sign"
+                    + " in.";
+
+    /** 至少需要保留一种可用登录方式。 */
+    public static final String LOCAL_LOGIN_LAST_METHOD_REQUIRED =
+            "At least one usable sign-in method must remain.";
+
+    /** 仍有用户仅依赖该第三方平台登录。 */
+    public static final String THIRD_PARTY_PROVIDER_REQUIRED_FOR_LOGIN =
+            "Some users can only sign in with this provider and cannot have it disabled.";
+
     /** 请求频率超过限制。 */
     public static final String REQUEST_RATE_LIMITED = "Too many requests. Please try again later.";
 

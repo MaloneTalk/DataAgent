@@ -19,6 +19,7 @@ package io.github.malonetalk.mapper;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.model.po.SysUserIdentityPo;
+import java.util.Collection;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 
@@ -50,5 +51,22 @@ public interface SysUserIdentityMapper extends AuditableMapper<SysUserIdentityPo
         return selectCount(
                 Wrappers.<SysUserIdentityPo>lambdaQuery()
                         .eq(SysUserIdentityPo::getProvider, provider));
+    }
+
+    default List<SysUserIdentityPo> selectByProvider(String provider) {
+        return selectList(
+                Wrappers.<SysUserIdentityPo>lambdaQuery()
+                        .eq(SysUserIdentityPo::getProvider, provider)
+                        .orderByAsc(SysUserIdentityPo::getId));
+    }
+
+    default List<SysUserIdentityPo> selectByUserIds(Collection<Integer> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return List.of();
+        }
+        return selectList(
+                Wrappers.<SysUserIdentityPo>lambdaQuery()
+                        .in(SysUserIdentityPo::getUserId, userIds)
+                        .orderByAsc(SysUserIdentityPo::getId));
     }
 }

@@ -68,7 +68,8 @@ class JdbcDriverServiceImplTest {
                     store,
                     classLoaderManager,
                     dispatcher,
-                    builtinDrivers);
+                    builtinDrivers,
+                    new io.github.malonetalk.infrastructure.lock.LocalKeyedLock());
 
     @Test
     void reusesExistingReadyDriverForSameCoordinates() {

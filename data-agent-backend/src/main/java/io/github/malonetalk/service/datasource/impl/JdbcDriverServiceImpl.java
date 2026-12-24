@@ -38,6 +38,7 @@ import io.github.malonetalk.model.po.JdbcDriverArtifactPo;
 import io.github.malonetalk.model.po.JdbcDriverPo;
 import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import io.github.malonetalk.service.datasource.JdbcDriverService;
+import io.github.malonetalk.spi.lock.KeyedLock;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -66,8 +67,9 @@ public class JdbcDriverServiceImpl implements JdbcDriverService {
     private final JdbcDriverClassLoaderManager classLoaderManager;
     private final JdbcDriverInstallDispatcher dispatcher;
     private final BuiltinJdbcDriverRegistry builtinDrivers;
+    private final KeyedLock keyedLock;
 
-    private final Object installLock = new Object();
+    private static final String INSTALL_LOCK_KEY = "jdbc-driver.install";
 
     @Override
     @OperationLog(value = "jdbcDriver.install", resourceId = "#result.driver().id()")
@@ -75,57 +77,67 @@ public class JdbcDriverServiceImpl implements JdbcDriverService {
         String[] parts = parseCoordinates(request.coordinates());
         String coordinates = String.join(":", parts);
         String requestedClass = trimToNull(request.driverClassName());
-        Integer driverId;
-        Integer sourceDriverId = null;
-        synchronized (installLock) {
-            List<JdbcDriverPo> existing = queries.findByCoordinates(parts[0], parts[1], parts[2]);
-            if (requestedClass != null) {
-                Optional<JdbcDriverPo> sameClass =
-                        existing.stream()
-                                .filter(
-                                        driver ->
-                                                requestedClass.equals(driver.getDriverClassName()))
-                                .findFirst();
-                if (sameClass.isPresent()) {
-                    JdbcDriverPo driver = sameClass.get();
-                    if (!JdbcDriverStatus.FAILED.name().equals(driver.getStatus())) {
-                        return queries.requireById(driver.getId());
-                    }
-                    sourceDriverId = findReusableSource(existing, driver.getId());
-                    resetFailedDriver(driver, request, parts[1], requestedClass);
-                    driverId = driver.getId();
-                } else {
-                    sourceDriverId = findReusableSource(existing, null);
-                    driverId = insertDriver(request, parts, requestedClass);
-                }
-            } else {
-                Optional<JdbcDriverPo> active =
-                        existing.stream()
-                                .filter(driver -> isActiveStatus(driver.getStatus()))
-                                .findFirst();
-                if (active.isPresent()) {
-                    return queries.requireById(active.get().getId());
-                }
-                Optional<JdbcDriverPo> failed =
-                        existing.stream()
-                                .filter(
-                                        driver ->
-                                                JdbcDriverStatus.FAILED
-                                                        .name()
-                                                        .equals(driver.getStatus()))
-                                .max(Comparator.comparing(JdbcDriverPo::getId));
-                if (failed.isPresent()) {
-                    resetFailedDriver(failed.get(), request, parts[1], null);
-                    driverId = failed.get().getId();
-                } else {
-                    driverId = insertDriver(request, parts, null);
-                }
-            }
+        InstallPlan plan =
+                keyedLock.withLock(
+                        INSTALL_LOCK_KEY, () -> prepareInstall(request, parts, requestedClass));
+        if (plan.existing() != null) {
+            return plan.existing();
         }
-        JdbcDriverBo result = queries.requireById(driverId);
-        dispatcher.submit(driverId, coordinates, requestedClass, sourceDriverId);
+        JdbcDriverBo result = queries.requireById(plan.driverId());
+        dispatcher.submit(plan.driverId(), coordinates, requestedClass, plan.sourceDriverId());
         return result;
     }
+
+    /** 在锁内复用、重置或创建驱动记录，避免并发安装为同一坐标重复插入。 */
+    private InstallPlan prepareInstall(
+            JdbcDriverDto request, String[] parts, String requestedClass) {
+        Integer driverId;
+        Integer sourceDriverId = null;
+        List<JdbcDriverPo> existing = queries.findByCoordinates(parts[0], parts[1], parts[2]);
+        if (requestedClass != null) {
+            Optional<JdbcDriverPo> sameClass =
+                    existing.stream()
+                            .filter(driver -> requestedClass.equals(driver.getDriverClassName()))
+                            .findFirst();
+            if (sameClass.isPresent()) {
+                JdbcDriverPo driver = sameClass.get();
+                if (!JdbcDriverStatus.FAILED.name().equals(driver.getStatus())) {
+                    return new InstallPlan(queries.requireById(driver.getId()), null, null);
+                }
+                sourceDriverId = findReusableSource(existing, driver.getId());
+                resetFailedDriver(driver, request, parts[1], requestedClass);
+                driverId = driver.getId();
+            } else {
+                sourceDriverId = findReusableSource(existing, null);
+                driverId = insertDriver(request, parts, requestedClass);
+            }
+        } else {
+            Optional<JdbcDriverPo> active =
+                    existing.stream()
+                            .filter(driver -> isActiveStatus(driver.getStatus()))
+                            .findFirst();
+            if (active.isPresent()) {
+                return new InstallPlan(queries.requireById(active.get().getId()), null, null);
+            }
+            Optional<JdbcDriverPo> failed =
+                    existing.stream()
+                            .filter(
+                                    driver ->
+                                            JdbcDriverStatus.FAILED
+                                                    .name()
+                                                    .equals(driver.getStatus()))
+                            .max(Comparator.comparing(JdbcDriverPo::getId));
+            if (failed.isPresent()) {
+                resetFailedDriver(failed.get(), request, parts[1], null);
+                driverId = failed.get().getId();
+            } else {
+                driverId = insertDriver(request, parts, null);
+            }
+        }
+        return new InstallPlan(null, driverId, sourceDriverId);
+    }
+
+    private record InstallPlan(JdbcDriverBo existing, Integer driverId, Integer sourceDriverId) {}
 
     @Override
     @OperationLog(value = "jdbcDriver.upload", resourceId = "#result.driver().id()")

@@ -44,6 +44,10 @@ export const useUserStore = defineStore('user', () => {
     userInfo.value = await fetchMe();
   }
 
+  function setUserInfo(info: UserInfoResponse) {
+    userInfo.value = info;
+  }
+
   function applyLoginResult(result: LoginResponse) {
     token.value = result.token;
     localStorage.setItem(TOKEN_KEY, result.token);
@@ -74,6 +78,7 @@ export const useUserStore = defineStore('user', () => {
     isLoggedIn,
     hasPermission,
     refreshPermissions,
+    setUserInfo,
     applyLoginResult,
     login,
     logout,

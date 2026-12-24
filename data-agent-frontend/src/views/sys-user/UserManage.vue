@@ -112,6 +112,29 @@
     }
   }
 
+  async function onToggleLocalLogin(user: UserResponse) {
+    const nextEnabled = !user.localLoginEnabled;
+    const action = nextEnabled
+      ? t('system.user.enableLocalLogin')
+      : t('system.user.disableLocalLogin');
+    try {
+      await ElMessageBox.confirm(
+        t('system.user.toggleLocalLoginConfirm', { action, name: user.displayName }),
+        t('system.user.actionConfirm'),
+        {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning',
+        },
+      );
+      await sysUserApi.updateLocalLogin(user.id, nextEnabled);
+      ElMessage.success(t('system.user.toggleLocalLoginSuccess', { action }));
+      await reload();
+    } catch {
+      // cancel or error
+    }
+  }
+
   // ── Status toggle ──
   async function onToggleStatus(user: UserResponse) {
     const newStatus = user.status === 1 ? 0 : 1;
@@ -218,12 +241,23 @@
           </el-tag>
         </template>
       </el-table-column>
+      <el-table-column :label="t('system.user.localLogin')" width="110" align="center">
+        <template #default="{ row }">
+          <el-tag :type="row.localLoginEnabled ? 'success' : 'info'" size="small">
+            {{
+              row.localLoginEnabled
+                ? t('system.user.localLoginEnabled')
+                : t('system.user.localLoginDisabled')
+            }}
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column :label="t('common.createdAt')" width="180" align="center">
         <template #default="{ row }">
           {{ formatDateTime(row.createTime) }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="440" align="center" fixed="right">
+      <el-table-column :label="t('common.actions')" width="520" align="center" fixed="right">
         <template #default="{ row }">
           <el-button
             v-permission="'sys:user:update'"
@@ -253,6 +287,13 @@
             @click="onToggleStatus(row)"
           >
             {{ row.status === 1 ? t('common.disabled') : t('common.enabled') }}
+          </el-button>
+          <el-button v-permission="'sys:user:update'" size="small" @click="onToggleLocalLogin(row)">
+            {{
+              row.localLoginEnabled
+                ? t('system.user.disableLocalLogin')
+                : t('system.user.enableLocalLogin')
+            }}
           </el-button>
         </template>
       </el-table-column>

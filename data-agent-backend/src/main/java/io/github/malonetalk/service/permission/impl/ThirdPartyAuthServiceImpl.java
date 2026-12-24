@@ -37,6 +37,7 @@ import io.github.malonetalk.spi.identity.ThirdPartyAuthAdapterRegistry;
 import io.github.malonetalk.spi.identity.ThirdPartyAuthContextBo;
 import io.github.malonetalk.spi.identity.ThirdPartyAuthStartBo;
 import io.github.malonetalk.spi.identity.ThirdPartyIdentityBo;
+import io.github.malonetalk.spi.lock.KeyedLock;
 import io.github.malonetalk.utils.LogValueUtils;
 import java.util.List;
 import java.util.Locale;
@@ -55,6 +56,7 @@ public class ThirdPartyAuthServiceImpl implements ThirdPartyAuthService {
     private final ThirdPartyAuthAdapterRegistry adapterRegistry;
     private final ThirdPartyAuthStateStore stateStore;
     private final AuthenticationService authentication;
+    private final KeyedLock keyedLock;
 
     @Override
     public List<ThirdPartyProviderBo> providers() {
@@ -192,7 +194,9 @@ public class ThirdPartyAuthServiceImpl implements ThirdPartyAuthService {
         if (user == null || user.userId() == null) {
             throw BusinessErrorBuilder.forType(ErrorType.UNAUTHORIZED).toException();
         }
-        identityService.unbind(user.userId(), normalizeProvider(provider));
+        keyedLock.withLock(
+                AuthMethodLockKeys.LOGIN_METHOD,
+                () -> identityService.unbind(user.userId(), normalizeProvider(provider)));
     }
 
     private ThirdPartyAuthAdapter requireAdapter(ThirdPartyAuthAdapterType adapterType) {
