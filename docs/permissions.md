@@ -39,6 +39,7 @@
 | 管理邀请码 | 查看要求 `sys:invite:read`；创建、启用和禁用要求 `sys:invite:manage`，创建和启用时另需 `sys:user:assign-role` |
 | 批量创建用户 | 复用 `sys:user:create`；分配非空角色时另需 `sys:user:assign-role` |
 | 批量启停用户 | 复用 `sys:user:set-status` |
+| 管理第三方登录平台 | 查看要求 `sys:third-party-auth:read`；创建、修改、启停和删除要求 `sys:third-party-auth:manage`；`user-role-admin` 预设包含这两项 |
 
 `analysis:session:read` 可独立打开聊天页查看历史；发送消息和新建会话需要 `analysis:chat:use`。聊天页顶部可选择可访问的数据源，未选择时使用默认范围，见[会话协议](architecture.md#会话与数据源协议)。
 
@@ -68,6 +69,7 @@
 | 角色 | `sys:role:read`、`sys:role:create`、`sys:role:update`、`sys:role:delete`、`sys:role:grant` |
 | MCP 配置 | `sys:mcp:read`、`sys:mcp:update`、`sys:mcp:set-status` |
 | 模型配置 | `sys:model:read`、`sys:model:update`、`sys:model:set-status` |
+| 第三方登录 | `sys:third-party-auth:read`、`sys:third-party-auth:manage` |
 | PAT | `access:pat:manage` |
 
 ## 后端执行规则
@@ -154,6 +156,7 @@ SQL 执行由 `SqlExecutionService` 编排：
 | `GET /api/auth/me` | 当前用户、角色、强制改密标记及有效权限 |
 | `POST /api/auth/change-password` | 校验旧密码后修改本人密码，递增 `token_version` 使旧 token 失效 |
 | `POST /api/auth/register` | 公开邀请码注册；消耗邀请码并创建指定角色账号，不签发 token |
+| `GET/POST/PUT/DELETE /api/sys/third-party-auth`、`PUT /api/sys/third-party-auth/{id}/enable`、`PUT /api/sys/third-party-auth/{id}/disable` | 第三方登录平台配置；读取要求 `sys:third-party-auth:read`，管理要求 `sys:third-party-auth:manage` |
 | `GET /api/sys/role/{id}/capabilities` | 角色功能权限 |
 | `PUT /api/sys/role/{id}/capabilities` | 全量替换功能权限，提交 `{ "codes": [] }` 会清空该角色的功能权限 |
 | `GET /api/sys/role/{id}/capability-logs` | 分页查看功能权限变更，传 `page` 和 `pageSize` |
@@ -180,4 +183,4 @@ SQL 执行由 `SqlExecutionService` 编排：
 
 授权写入由 Service 事务协调。角色删除和角色分配锁定同一角色记录，避免留下指向已删除角色的用户；被用户引用的角色不能删除。角色仍存在启用中的邀请码时删除默认返回冲突，管理员确认后传 `disableInviteCodes=true`，服务在同一事务内禁用邀请码、清理授权并删除角色。邀请码注册在事务中用 `used_count` CAS 占用次数；邀请码无效、并发注册冲突和用户名重复分别返回 `INVITE_CODE_INVALID`、`INVITE_CODE_USAGE_CONFLICT`、`USERNAME_ALREADY_EXISTS` 等独立业务错误码。
 
-角色授权、用户角色分配及 PAT 操作用 `@OperationLog` 记录操作者、目标和完成摘要，不记录完整请求或令牌。应用日志输出见[日志说明](observability.md)。[角色功能权限变更](#查看功能权限变更)单独保存在元数据库的 `role_capability_log` 表中。
+角色授权、用户角色分配、PAT 操作及第三方账号解绑用 `@OperationLog` 记录操作者、目标和完成摘要，不记录完整请求或令牌。应用日志输出见[日志说明](observability.md)。[角色功能权限变更](#查看功能权限变更)单独保存在元数据库的 `role_capability_log` 表中。

@@ -24,6 +24,7 @@ cp docker/.env.example docker/.env
 - `DATA_AGENT_MASTER_KEY` 必填。首次从仓库根目录运行 `bash docker/generate-master-key.sh`，用输出替换同名配置行。只有 Compose 文件时，可用 `openssl rand -base64 32` 生成变量值。独立备份此密钥，同一元数据库的所有实例和后续启动都要使用相同的值。
 - `DB_PASSWORD` 是新建 MySQL 实例的 root 密码，默认值为 `root`。使用已有数据库时，填写该实例的实际密码。
 - `JWT_SECRET` 需至少 32 个 UTF-8 字节。可运行 `openssl rand -hex 32`，将输出保存为固定值。留空或过短时，后端会生成临时密钥，重启后需重新登录。
+- 如需启用 GitHub、飞书、钉钉或企业微信第三方登录，设置 `THIRD_PARTY_AUTH_PUBLIC_BASE_URL` 为前端与 `/api` 的同源外部访问地址（例如 `http://localhost:3000`），并在系统管理 → 第三方登录中维护平台配置，详见[配置](configuration.md)。
 
 > 示例 Compose 为开发调试启用了 JVM 远程调试。生产部署请在 `backend` 中删除 `JAVA_TOOL_OPTIONS` 调试配置和 `5005:5005` 端口映射，并检查 MySQL 和后端端口的开放范围。
 

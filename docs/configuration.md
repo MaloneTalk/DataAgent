@@ -237,15 +237,16 @@ export JWT_EXPIRATION_HOURS="24"
 - 外部 Agent 访问受保护的 `/agent/**` 接口时，通过 `User-Agent` 携带客户端版本，并使用 Bearer PAT。`/agent/public/skill` 仅校验版本，`/agent/public/meta` 无需认证或版本校验。PAT 管理接口 `/api/auth/pats` 使用 JWT 和 `access:pat:manage` 权限。详见[接口与令牌范围](external-agent.md#2-接口与令牌范围)。
 - 「系统管理」中可配置角色功能权限、表白名单与隐藏列黑名单，再为用户分配一个角色。Agent 语义工具、SQL 查询、导出与相关管理操作均执行后端权限校验；权限变更在后续请求和敏感工具调用时重新读取，不写入 JWT。`GET /api/auth/me` 返回当前用户、角色、超级管理员标记、强制改密标记与有效权限编码，前端据此控制路由和按钮。完整授权规则见 [permissions.md](permissions.md)。
 
-### 第三方标准 OAuth2 绑定登录
+### 第三方登录绑定（标准 OAuth2 / 企业微信）
 
 第三方账号只作为本地账号的绑定方式，不替代本地账号。本地账号始终保留用户名密码，可绑定多个第三方平台；同一第三方身份只能绑定一个本地账号，同一本地账号每个平台保留一条有效绑定。解绑后仍可使用本地密码登录。
 
-- 数据表：`sys_user_identity` 保存 `(user_id, provider, external_user_id, external_display_name)` 及审计字段，使用逻辑删除保留解绑历史，不在数据库建立唯一约束；唯一性由 `ThirdPartyIdentityService` 在事务内锁定 `third_party_auth_provider` 配置行（`SELECT ... FOR UPDATE`）后检查并插入，避免并发重复绑定。`third_party_auth_provider` 由管理员维护标准 OAuth2 平台配置，`client_secret` 使用 `CredentialEncryptor` 加密保存。旧版 `sys_user.idp_type/idp_user_id` 字段由 `sql/migration.sql` 清理。
-- 标准 OAuth2 实现：`StandardOAuth2Client` 使用 Spring Security `spring-security-oauth2-core` 的 `OAuth2AuthorizationRequest`、`OAuth2AccessToken`、`OAuth2AccessTokenResponse`、`ClientAuthenticationMethod`、`AuthorizationGrantType` 模型，HTTP 调用使用现有 `RestClient`；只支持授权码模式和 userinfo 身份获取，不支持 OIDC/id_token。配置项覆盖端点、客户端凭据、scopes、token 请求格式（FORM/JSON）、客户端认证方式、token 参数名映射（兼容钉钉的 `clientId/clientSecret/grantType` 以及不发送 `redirect_uri`）、access token 字段路径、userinfo token header/prefix 以及用户标识/昵称字段路径。userinfo 的嵌套路径使用点号分隔，多个候选字段用逗号或空格分隔并按顺序取首个非空值。
+- 数据表：`sys_user_identity` 保存 `(user_id, provider, external_user_id, external_display_name)` 及审计字段，使用逻辑删除保留解绑历史，不在数据库建立唯一约束；唯一性由 `ThirdPartyIdentityService` 在事务内锁定 `third_party_auth_provider` 配置行（`SELECT ... FOR UPDATE`）后检查并插入，避免并发重复绑定。`third_party_auth_provider` 由管理员维护第三方登录平台配置（标准 OAuth2 / 企业微信），`client_secret` 使用 `CredentialEncryptor` 加密保存。旧版 `sys_user.idp_type/idp_user_id` 字段由 `sql/migration.sql` 清理。
+- 标准 OAuth2 实现：`StandardOAuth2Adapter` 使用 Spring Security `spring-security-oauth2-core` 的 `OAuth2AuthorizationRequest`、`OAuth2AccessToken`、`OAuth2AccessTokenResponse`、`ClientAuthenticationMethod`、`AuthorizationGrantType` 模型，HTTP 调用使用现有 `RestClient`；只支持授权码模式和 userinfo 身份获取，不支持 OIDC/id_token。配置项覆盖端点、客户端凭据、scopes、token 请求格式（FORM/JSON）、客户端认证方式、token 参数名映射（兼容钉钉的 `clientId/clientSecret/grantType` 以及不发送 `redirect_uri`）、access token 字段路径、userinfo token header/prefix 以及用户标识/昵称字段路径。userinfo 的嵌套路径使用点号分隔，多个候选字段用逗号或空格分隔并按顺序取首个非空值。
 - 回调地址：由全局 `third-party-auth.public-base-url`（环境变量 `THIRD_PARTY_AUTH_PUBLIC_BASE_URL`）与平台 `code` 自动生成 `{publicBaseUrl}/api/auth/oauth/{code}/callback`，不再由管理员逐平台填写。`code` 创建后不可修改。管理员在后台复制回调地址到第三方平台应用配置即可。
-- 管理员配置接口：`/api/sys/third-party-auth` 提供列表、详情、创建、更新、启用、停用和删除；读取需要 `sys:third-party-auth:read`，管理需要 `sys:third-party-auth:manage`。删除仍存在用户绑定的平台返回 `THIRD_PARTY_PROVIDER_IN_USE`；`client_secret` 更新时留空保留原密文，接口永不返回明文。前端「系统管理 → 第三方登录」提供 GitHub、飞书、钉钉、企业微信模板及自定义标准 OAuth2 配置，模板只预填表单字段，不提交到后端。企业微信配置使用 `clientId` 填写企业 CorpID、`clientSecret` 填写应用 Secret，并在 `authorizationUri` 查询参数中带上 `agentid=应用 AgentID`（例如 `https://login.work.weixin.qq.com/wwlogin/sso/login?agentid=1000000`）。平台配置支持可选的 `icon_url`（管理接口字段 `iconUrl`），可为空或配置 http/https 地址/站内路径，用于登录页和账号绑定页展示平台图标；前端在图标缺失或加载失败时回退显示平台名称首字母。
+- 管理员配置接口：`/api/sys/third-party-auth` 提供列表、详情、创建、更新、启用、停用和删除；读取需要 `sys:third-party-auth:read`，管理需要 `sys:third-party-auth:manage`。删除仍存在用户绑定的平台返回 `THIRD_PARTY_PROVIDER_IN_USE`；`client_secret` 更新时留空保留原密文，接口永不返回明文。前端「系统管理 → 第三方登录」提供 GitHub、飞书、钉钉、企业微信模板及自定义标准 OAuth2 配置，模板只预填表单字段，不提交到后端。企业微信配置使用 `clientId` 填写企业 CorpID、`clientSecret` 填写应用 Secret，并在 `authorizationUri` 查询参数中带上 `agentid=应用 AgentID`（例如 `https://login.work.weixin.qq.com/wwlogin/sso/login?agentid=1000000`）；企业微信后台还需配置可信域名（需完成归属验证和 ICP 备案验证）、应用可见范围及企业可信 IP 白名单。平台配置支持可选的 `icon_url`（管理接口字段 `iconUrl`），可为空或配置 http/https 地址/站内路径，用于登录页和账号绑定页展示平台图标；前端在图标缺失或加载失败时回退显示平台名称首字母。
 - 协议适配器：平台配置表含 `adapter` 字段，默认 `STANDARD_OAUTH2`。核心流程通过 `ThirdPartyAuthAdapterRegistry` 按 `adapter` 分派，适配器只负责授权跳转和回调身份解析；回调接口把全部查询参数和一次性 state 附加属性交给适配器，因此后续 CAS、SAML 等非标准流程可实现 `ThirdPartyAuthAdapter` 接入，而不改动绑定、交换码和 JWT 主流程。当前内置适配器为标准 OAuth2（`STANDARD_OAUTH2`）和企业微信（`WECOM`）：企业微信适配器从 `authorizationUri` 读取 `agentid` 并生成 Web 登录链接，缓存企业应用 access_token，再用授权 code 调用 `auth/getuserinfo` 解析 `userid`/`openid`。
+- 错误归类：第三方返回的授权或平台错误码会映射为具体业务码，便于前端直接提示原因，包括 `THIRD_PARTY_AUTH_PERMISSION_DENIED`（应用权限不足）、`THIRD_PARTY_AUTH_IP_NOT_ALLOWED`（服务器出口 IP 未加入可信白名单，如企业微信 `60020`）、`THIRD_PARTY_AUTH_CLIENT_INVALID`（客户端或可信域名配置无效）、`THIRD_PARTY_AUTH_CODE_INVALID`（授权码无效或过期）、`THIRD_PARTY_AUTH_SCOPE_INVALID`（授权范围配置错误）和 `THIRD_PARTY_AUTH_REQUEST_INVALID`（授权请求无效）；无法归类时回退 `THIRD_PARTY_AUTH_FAILED`。
 - 用户接口：`GET /api/auth/providers` 返回启用平台；`GET /api/auth/oauth/{provider}/login` 发起登录授权；`POST /api/auth/oauth/{provider}/bind` 由已登录用户发起绑定并返回授权地址；`GET /api/auth/oauth/{provider}/callback` 处理回调，登录成功后重定向到前端 `/oauth/callback?code=...`，由 `POST /api/auth/oauth/exchange` 换取现有格式 JWT；绑定成功后重定向到 `/settings/bindings`。`GET /api/auth/bindings` 和 `DELETE /api/auth/bindings/{provider}` 需要登录。长期 JWT 不放入 URL，第三方 access token 不持久化。
 - 绑定冲突返回 `THIRD_PARTY_IDENTITY_ALREADY_BOUND`（第三方身份已绑定其他账号）或 `THIRD_PARTY_PROVIDER_ALREADY_BOUND`（当前账号已有该平台绑定）；未绑定第三方账号登录返回 `THIRD_PARTY_ACCOUNT_NOT_BOUND`；state 和一次性交换码失效分别返回 `THIRD_PARTY_AUTH_STATE_INVALID`、`THIRD_PARTY_EXCHANGE_CODE_INVALID`；平台不可用返回 `THIRD_PARTY_PROVIDER_NOT_FOUND`。
 - 安全加固：发起登录/绑定时设置短时效 `HttpOnly + SameSite=Lax` flow Cookie，state 和一次性交换码绑定同一 flowId，跨浏览器复制回调链接无法完成登录/绑定；登录失败限流和 state/交换码使用 Caffeine 限制容量和自动过期；OAuth 公共接口使用 Bucket4j 令牌桶按 IP 限流；第三方端点在保存配置时校验 HTTP 主机白名单并拒绝默认解析到回环/私网/链路本地地址的主机。
@@ -264,10 +265,14 @@ export JWT_EXPIRATION_HOURS="24"
 | `third-party-auth.read-timeout` / `THIRD_PARTY_AUTH_READ_TIMEOUT` | 访问第三方端点读取超时，默认 `15s` |
 | `rate-limit.cache.maximum-size` / `RATE_LIMIT_CACHE_MAXIMUM_SIZE` | 本地限流 Bucket 缓存最大条目数，默认 `10000` |
 | `rate-limit.cache.expire-after-access` / `RATE_LIMIT_CACHE_EXPIRE_AFTER_ACCESS` | 本地限流 Bucket 空闲过期时间，默认 `30m` |
-| `rate-limit.policies.oauth-login.capacity/window` | 登录授权入口按 IP 的令牌桶配额，默认 `60/1m`，支持环境变量覆盖 |
-| `rate-limit.policies.oauth-bind.capacity/window` | 绑定授权入口按 `userId + IP` 的令牌桶配额，默认 `30/1m` |
-| `rate-limit.policies.oauth-callback.capacity/window` | 回调入口按 IP 的令牌桶配额，默认 `60/1m` |
-| `rate-limit.policies.oauth-exchange.capacity/window` | 交换码入口按 IP 的令牌桶配额，默认 `60/1m` |
+| `rate-limit.policies.oauth-login.capacity` / `RATE_LIMIT_OAUTH_LOGIN_CAPACITY` | 登录授权入口按 IP 的令牌桶容量，默认 `60` |
+| `rate-limit.policies.oauth-login.window` / `RATE_LIMIT_OAUTH_LOGIN_WINDOW` | 登录授权入口令牌桶时间窗口，默认 `1m` |
+| `rate-limit.policies.oauth-bind.capacity` / `RATE_LIMIT_OAUTH_BIND_CAPACITY` | 绑定授权入口按 `userId + IP` 的令牌桶容量，默认 `30` |
+| `rate-limit.policies.oauth-bind.window` / `RATE_LIMIT_OAUTH_BIND_WINDOW` | 绑定授权入口令牌桶时间窗口，默认 `1m` |
+| `rate-limit.policies.oauth-callback.capacity` / `RATE_LIMIT_OAUTH_CALLBACK_CAPACITY` | 回调入口按 IP 的令牌桶容量，默认 `60` |
+| `rate-limit.policies.oauth-callback.window` / `RATE_LIMIT_OAUTH_CALLBACK_WINDOW` | 回调入口令牌桶时间窗口，默认 `1m` |
+| `rate-limit.policies.oauth-exchange.capacity` / `RATE_LIMIT_OAUTH_EXCHANGE_CAPACITY` | 交换码入口按 IP 的令牌桶容量，默认 `60` |
+| `rate-limit.policies.oauth-exchange.window` / `RATE_LIMIT_OAUTH_EXCHANGE_WINDOW` | 交换码入口令牌桶时间窗口，默认 `1m` |
 
 ### 用户管理、批量创建与邀请码注册
 
