@@ -31,9 +31,12 @@ public interface ThirdPartyIdentityService {
     /** 返回指定本地账号的全部有效第三方绑定，包含当前平台显示名快照。 */
     List<UserIdentityBo> listByUser(Integer userId);
 
+    /** 判断指定账号是否至少绑定了一个当前启用平台的第三方身份，用于兜底登录方式校验。 */
+    boolean hasEnabledBinding(Integer userId);
+
     /** 在事务内锁定平台配置行后绑定第三方身份；同一身份可幂等绑定当前账号，绑定冲突时拒绝。 */
     void bind(Integer userId, String provider, ThirdPartyIdentityBo identity);
 
-    /** 解除指定本地账号在某平台的有效绑定并保留逻辑删除记录；未存在绑定时按幂等成功处理。 */
+    /** 解除指定本地账号在某平台的有效绑定并保留逻辑删除记录；本地登录禁用且无其他启用绑定时拒绝，未存在绑定时按幂等成功处理。 */
     void unbind(Integer userId, String provider);
 }

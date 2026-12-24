@@ -350,6 +350,16 @@ public final class ErrorHints {
     /** 强制改密时先完成密码修改并重新登录。 */
     public static final String PASSWORD_CHANGE_REQUIRED = "请先修改密码，然后重新登录后再继续操作。";
 
+    /** 本地登录被禁用时改用已绑定的第三方平台登录。 */
+    public static final String LOCAL_LOGIN_DISABLED = "请使用已绑定的第三方账号登录，或联系管理员恢复本地登录。";
+
+    /** 操作会移除最后一种登录方式时先绑定或启用其他登录方式。 */
+    public static final String LOCAL_LOGIN_LAST_METHOD_REQUIRED = "请先绑定至少一个已启用的第三方平台，或保持本地密码登录启用。";
+
+    /** 平台停用会影响仅依赖该平台登录的用户时先恢复这些用户的本地登录。 */
+    public static final String THIRD_PARTY_PROVIDER_REQUIRED_FOR_LOGIN =
+            "请先为受影响用户启用本地登录或绑定其他第三方平台后再停用该平台。";
+
     /** 系统已初始化时使用已有账号登录，不能再次创建超级管理员。 */
     public static final String SYSTEM_ALREADY_INITIALIZED = "请使用已创建的管理员账号登录。";
 

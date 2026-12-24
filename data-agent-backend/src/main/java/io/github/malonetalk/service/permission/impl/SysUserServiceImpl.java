@@ -41,15 +41,20 @@ import io.github.malonetalk.model.dto.UserUpdateDto;
 import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.permission.SysUserService;
+import io.github.malonetalk.service.permission.ThirdPartyIdentityService;
+import io.github.malonetalk.spi.lock.KeyedLock;
 import io.github.malonetalk.utils.PageQueryUtils;
 import io.github.malonetalk.utils.PasswordUtils;
 import java.util.List;
 import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @AllArgsConstructor
+@Slf4j
 public class SysUserServiceImpl implements SysUserService {
 
     private final SysUserMapper sysUserMapper;
@@ -57,6 +62,9 @@ public class SysUserServiceImpl implements SysUserService {
     private final UserConverter userConverter;
     private final BatchUserConverter batchUserConverter;
     private final PermissionService permissions;
+    private final ThirdPartyIdentityService identityService;
+    private final KeyedLock keyedLock;
+    private final TransactionTemplate transactionTemplate;
 
     @Override
     public boolean initialized() {
@@ -220,6 +228,41 @@ public class SysUserServiceImpl implements SysUserService {
         sysUserMapper.updateById(patch);
     }
 
+    @RequirePermission(value = PermissionEnum.SYS_USER_UPDATE, userId = "#actor.userId()")
+    @OperationLog(value = "user.local-login.update", userId = "#actor.userId()", resourceId = "#id")
+    @Override
+    public SysUserBo updateLocalLoginEnabled(UserContextBo actor, Integer id, boolean enabled) {
+        SysUserBo result =
+                keyedLock.withLock(
+                        AuthMethodLockKeys.LOGIN_METHOD,
+                        () ->
+                                transactionTemplate.execute(
+                                        tx -> {
+                                            SysUserPo user = requireUser(id);
+                                            protectAdmin(actor, user);
+                                            if (!enabled
+                                                    && !identityService.hasEnabledBinding(
+                                                            user.getId())) {
+                                                throw BusinessErrorBuilder.forType(
+                                                                ErrorType
+                                                                        .LOCAL_LOGIN_LAST_METHOD_REQUIRED)
+                                                        .toException();
+                                            }
+                                            SysUserPo patch = new SysUserPo();
+                                            patch.setId(user.getId());
+                                            patch.setLocalLoginEnabled(enabled);
+                                            sysUserMapper.updateById(patch);
+                                            user.setLocalLoginEnabled(enabled);
+                                            return userConverter.toBo(user);
+                                        }));
+        log.info(
+                "User local login setting updated: userId={}, targetUserId={}, enabled={}",
+                actor.userId(),
+                id,
+                enabled);
+        return result;
+    }
+
     @Transactional
     @Override
     @RequirePermission(value = PermissionEnum.SYS_USER_SET_STATUS, userId = "#actor.userId()")
@@ -286,6 +329,7 @@ public class SysUserServiceImpl implements SysUserService {
         user.setRoleId(roleId);
         user.setSuperAdmin(false);
         user.setMustChangePassword(mustChangePassword);
+        user.setLocalLoginEnabled(true);
         user.setTokenVersion(0);
         user.setStatus(1);
         return user;

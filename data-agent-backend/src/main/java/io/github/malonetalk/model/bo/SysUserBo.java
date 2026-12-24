@@ -36,6 +36,7 @@ public class SysUserBo {
     private Boolean superAdmin;
     private Integer status;
     private Boolean mustChangePassword;
+    private Boolean localLoginEnabled;
     private Integer tokenVersion;
     private LocalDateTime createTime;
 }

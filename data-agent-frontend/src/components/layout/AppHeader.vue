@@ -23,7 +23,6 @@
     GithubOutlined,
     GlobalOutlined,
     InfoCircleOutlined,
-    KeyOutlined,
     LogoutOutlined,
     UserOutlined,
   } from '@ant-design/icons-vue';
@@ -88,12 +87,12 @@
     router.push('/login');
   }
 
-  function onOpenTokens() {
-    router.push('/settings/tokens');
-  }
-
-  function onOpenBindings() {
-    router.push('/settings/bindings');
+  function onUserCommand(command: 'profile' | 'logout') {
+    if (command === 'profile') {
+      router.push('/profile');
+      return;
+    }
+    void onLogout();
   }
 
   function onLocaleChange(locale: AppLocale) {
@@ -109,9 +108,28 @@
       </div>
     </div>
     <div class="header-right">
-      <span v-if="showAccount && userStore.userInfo" class="user-name">
-        {{ userStore.userInfo.displayName }}
-      </span>
+      <el-dropdown
+        v-if="showAccount && userStore.userInfo"
+        trigger="click"
+        @command="onUserCommand"
+      >
+        <button class="logout-btn user-menu" type="button">
+          <UserOutlined class="btn-icon" />
+          <span class="btn-label">{{ userStore.userInfo.displayName }}</span>
+        </button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="profile">
+              <UserOutlined class="dropdown-icon" />
+              {{ t('layout.header.profile') }}
+            </el-dropdown-item>
+            <el-dropdown-item command="logout" divided>
+              <LogoutOutlined class="dropdown-icon" />
+              {{ t('layout.header.logout') }}
+            </el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
       <el-dropdown trigger="click" @command="onLocaleChange">
         <button
           class="theme-toggle"
@@ -146,25 +164,6 @@
         <BulbFilled v-else class="btn-icon" />
         <span class="btn-label">{{ themeToggleText }}</span>
       </button>
-      <button
-        v-if="showAccount"
-        class="logout-btn"
-        :title="t('layout.header.bindingsTitle')"
-        @click="onOpenBindings"
-      >
-        <UserOutlined class="btn-icon" />
-        <span class="btn-label">{{ t('layout.header.bindings') }}</span>
-      </button>
-      <button
-        v-if="showAccount"
-        v-permission="'access:pat:manage'"
-        class="logout-btn"
-        :title="t('layout.header.tokensTitle')"
-        @click="onOpenTokens"
-      >
-        <KeyOutlined class="btn-icon" />
-        <span class="btn-label">{{ t('layout.header.tokens') }}</span>
-      </button>
       <el-popover placement="bottom-end" trigger="click" :width="280">
         <template #reference>
           <button class="logout-btn" :title="t('layout.header.versionTitle')">
@@ -193,15 +192,6 @@
         <GithubOutlined class="btn-icon" />
         <span class="btn-label">{{ t('layout.header.github') }}</span>
       </a>
-      <button
-        v-if="showAccount"
-        class="logout-btn"
-        :title="t('layout.header.logoutTitle')"
-        @click="onLogout"
-      >
-        <LogoutOutlined class="btn-icon" />
-        <span class="btn-label">{{ t('layout.header.logout') }}</span>
-      </button>
     </div>
   </header>
 </template>
@@ -267,10 +257,19 @@
     background: var(--app-bg-hover);
   }
 
-  .user-name {
-    font-size: 13px;
-    color: var(--app-text-secondary);
+  .user-menu {
+    max-width: 200px;
+  }
+
+  .user-menu .btn-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .dropdown-icon {
+    margin-right: 6px;
+    font-size: 14px;
   }
 
   .version-popover {

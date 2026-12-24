@@ -70,6 +70,9 @@ public interface SysUserService {
     /** 将指定用户的状态更新为入口已校验的启停值；普通操作者不能修改超级管理员，入口负责用户状态管理权限。 */
     void updateStatus(UserContextBo actor, Integer id, Integer status);
 
+    /** 管理员启停指定用户的本地密码登录；禁用时要求至少绑定一个启用平台的第三方身份，并拒绝普通操作者修改超级管理员。 */
+    SysUserBo updateLocalLoginEnabled(UserContextBo actor, Integer id, boolean enabled);
+
     /** 批量更新用户启停状态并忽略已达到目标状态的用户，返回实际更新数量；用户不存在或普通操作者修改超级管理员时拒绝。 */
     int batchUpdateStatus(UserContextBo actor, List<Integer> ids, Integer status);
 }

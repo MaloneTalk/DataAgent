@@ -21,15 +21,18 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.SysUserIdentityMapper;
+import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.model.bo.UserIdentityBo;
 import io.github.malonetalk.model.converter.ThirdPartyIdentityConverter;
 import io.github.malonetalk.model.po.SysUserIdentityPo;
+import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.service.permission.ThirdPartyAuthProviderService;
 import io.github.malonetalk.service.permission.ThirdPartyIdentityService;
 import io.github.malonetalk.spi.identity.ThirdPartyIdentityBo;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +44,7 @@ public class ThirdPartyIdentityServiceImpl implements ThirdPartyIdentityService 
     private static final int MAX_DISPLAY_NAME_LENGTH = 128;
 
     private final SysUserIdentityMapper identityMapper;
+    private final SysUserMapper sysUserMapper;
     private final ThirdPartyAuthProviderService providerService;
     private final ThirdPartyIdentityConverter converter;
 
@@ -60,6 +64,16 @@ public class ThirdPartyIdentityServiceImpl implements ThirdPartyIdentityService 
         return identityMapper.selectByUserId(userId).stream()
                 .map(po -> converter.toBo(po, providerService.resolveDisplayName(po.getProvider())))
                 .toList();
+    }
+
+    @Override
+    public boolean hasEnabledBinding(Integer userId) {
+        if (userId == null) {
+            return false;
+        }
+        Set<String> enabledProviders = providerService.enabledProviderCodes();
+        return identityMapper.selectByUserId(userId).stream()
+                .anyMatch(identity -> enabledProviders.contains(identity.getProvider()));
     }
 
     @Transactional
@@ -110,6 +124,27 @@ public class ThirdPartyIdentityServiceImpl implements ThirdPartyIdentityService 
         }
         String normalizedProvider = normalizeProvider(provider);
         providerService.lockProvider(normalizedProvider);
+        SysUserIdentityPo existing =
+                identityMapper.selectByUserAndProvider(userId, normalizedProvider);
+        if (existing == null) {
+            return;
+        }
+        SysUserPo user = sysUserMapper.selectById(userId);
+        if (user != null && Boolean.FALSE.equals(user.getLocalLoginEnabled())) {
+            Set<String> enabledProviders = providerService.enabledProviderCodes();
+            boolean hasOtherEnabledBinding =
+                    identityMapper.selectByUserId(userId).stream()
+                            .anyMatch(
+                                    identity ->
+                                            !normalizedProvider.equals(identity.getProvider())
+                                                    && enabledProviders.contains(
+                                                            identity.getProvider()));
+            if (!hasOtherEnabledBinding) {
+                throw BusinessErrorBuilder.forType(ErrorType.LOCAL_LOGIN_LAST_METHOD_REQUIRED)
+                        .message("本地登录已禁用，解绑后至少需要保留一种可用的第三方登录方式")
+                        .toException();
+            }
+        }
         identityMapper.delete(
                 Wrappers.<SysUserIdentityPo>lambdaQuery()
                         .eq(SysUserIdentityPo::getUserId, userId)

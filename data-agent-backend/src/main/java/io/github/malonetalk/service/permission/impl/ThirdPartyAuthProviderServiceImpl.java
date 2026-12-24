@@ -22,16 +22,20 @@ import io.github.malonetalk.enums.ThirdPartyAuthAdapterType;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.SysUserIdentityMapper;
+import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.mapper.ThirdPartyAuthProviderMapper;
 import io.github.malonetalk.model.bo.ThirdPartyAuthProviderBo;
 import io.github.malonetalk.model.bo.ThirdPartyProviderBo;
 import io.github.malonetalk.model.converter.ThirdPartyAuthProviderConverter;
 import io.github.malonetalk.model.dto.ThirdPartyAuthProviderRequest;
+import io.github.malonetalk.model.po.SysUserIdentityPo;
+import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.model.po.ThirdPartyAuthProviderPo;
 import io.github.malonetalk.properties.ThirdPartyAuthProperties;
 import io.github.malonetalk.service.permission.ThirdPartyAuthProviderService;
 import io.github.malonetalk.spi.identity.ThirdPartyAuthAdapterRegistry;
 import io.github.malonetalk.spi.identity.ThirdPartyAuthContextBo;
+import io.github.malonetalk.spi.lock.KeyedLock;
 import io.github.malonetalk.utils.CredentialEncryptor;
 import io.github.malonetalk.utils.LogValueUtils;
 import java.net.InetAddress;
@@ -41,12 +45,15 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -61,10 +68,13 @@ public class ThirdPartyAuthProviderServiceImpl implements ThirdPartyAuthProvider
     private static final String AUTH_METHOD_BASIC = "CLIENT_SECRET_BASIC";
     private final ThirdPartyAuthProviderMapper providerMapper;
     private final SysUserIdentityMapper identityMapper;
+    private final SysUserMapper sysUserMapper;
     private final ThirdPartyAuthProviderConverter converter;
     private final CredentialEncryptor encryption;
     private final ThirdPartyAuthProperties properties;
     private final ThirdPartyAuthAdapterRegistry adapterRegistry;
+    private final KeyedLock keyedLock;
+    private final TransactionTemplate transactionTemplate;
 
     @Override
     public List<ThirdPartyAuthProviderBo> findAll() {
@@ -127,17 +137,73 @@ public class ThirdPartyAuthProviderServiceImpl implements ThirdPartyAuthProvider
         return toBo(provider);
     }
 
-    @Transactional
     @Override
     public void updateStatus(Integer id, Status status) {
-        ThirdPartyAuthProviderPo provider = requirePoById(id);
-        provider.setStatus(status.getCode());
-        requireSuccess(providerMapper.updateById(provider), "Failed to update provider status.");
+        String providerCode =
+                keyedLock.withLock(
+                        AuthMethodLockKeys.LOGIN_METHOD,
+                        () ->
+                                transactionTemplate.execute(
+                                        tx -> {
+                                            ThirdPartyAuthProviderPo provider = requirePoById(id);
+                                            if (status == Status.INACTIVE) {
+                                                ensureNoUserLosesOnlyLoginMethod(provider);
+                                            }
+                                            provider.setStatus(status.getCode());
+                                            requireSuccess(
+                                                    providerMapper.updateById(provider),
+                                                    "Failed to update provider status.");
+                                            return provider.getCode();
+                                        }));
         log.info(
                 "Third-party auth provider status updated: providerId={}, provider={}, status={}",
                 id,
-                LogValueUtils.identifier(provider.getCode()),
+                LogValueUtils.identifier(providerCode),
                 status.getCode());
+    }
+
+    /** 停用平台前检查依赖该平台作为唯一登录方式的用户，避免账号被锁死。 */
+    private void ensureNoUserLosesOnlyLoginMethod(ThirdPartyAuthProviderPo provider) {
+        String providerCode = provider.getCode();
+        List<SysUserIdentityPo> bindings = identityMapper.selectByProvider(providerCode);
+        if (bindings.isEmpty()) {
+            return;
+        }
+        List<Integer> userIds =
+                bindings.stream().map(SysUserIdentityPo::getUserId).distinct().toList();
+        List<SysUserPo> affectedUsers =
+                sysUserMapper.selectByIds(userIds).stream()
+                        .filter(user -> Boolean.FALSE.equals(user.getLocalLoginEnabled()))
+                        .toList();
+        if (affectedUsers.isEmpty()) {
+            return;
+        }
+        Set<String> otherEnabledProviders =
+                enabledProviderCodes().stream()
+                        .filter(code -> !code.equals(providerCode))
+                        .collect(Collectors.toSet());
+        Set<Integer> affectedUserIds =
+                affectedUsers.stream().map(SysUserPo::getId).collect(Collectors.toSet());
+        Map<Integer, List<String>> bindingsByUser =
+                identityMapper.selectByUserIds(affectedUserIds).stream()
+                        .collect(
+                                Collectors.groupingBy(
+                                        SysUserIdentityPo::getUserId,
+                                        Collectors.mapping(
+                                                SysUserIdentityPo::getProvider,
+                                                Collectors.toList())));
+        long blocked =
+                affectedUserIds.stream()
+                        .filter(
+                                userId ->
+                                        bindingsByUser.getOrDefault(userId, List.of()).stream()
+                                                .noneMatch(otherEnabledProviders::contains))
+                        .count();
+        if (blocked > 0) {
+            throw BusinessErrorBuilder.forType(ErrorType.THIRD_PARTY_PROVIDER_REQUIRED_FOR_LOGIN)
+                    .message("仍有 " + blocked + " 个用户仅依赖该平台登录，无法停用")
+                    .toException();
+        }
     }
 
     @Transactional
@@ -157,6 +223,13 @@ public class ThirdPartyAuthProviderServiceImpl implements ThirdPartyAuthProvider
     @Override
     public List<ThirdPartyProviderBo> findEnabledProviders() {
         return providerMapper.selectEnabled().stream().map(converter::toPublicProviderBo).toList();
+    }
+
+    @Override
+    public Set<String> enabledProviderCodes() {
+        return providerMapper.selectEnabled().stream()
+                .map(ThirdPartyAuthProviderPo::getCode)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     @Override

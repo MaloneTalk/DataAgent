@@ -189,16 +189,18 @@ const routes: RouteRecordRaw[] = [
     },
   },
   {
+    path: '/profile',
+    name: 'Profile',
+    component: () => import('@/views/profile/ProfileView.vue'),
+    meta: { titleKey: 'layout.routes.profile' },
+  },
+  {
     path: '/settings/tokens',
-    name: 'PatManage',
-    component: () => import('@/views/settings/PatView.vue'),
-    meta: { titleKey: 'layout.routes.pat', permission: 'access:pat:manage' },
+    redirect: to => ({ path: '/profile', query: { ...to.query, tab: 'tokens' } }),
   },
   {
     path: '/settings/bindings',
-    name: 'IdentityBindings',
-    component: () => import('@/views/settings/BindingsView.vue'),
-    meta: { titleKey: 'layout.routes.bindings' },
+    redirect: to => ({ path: '/profile', query: { ...to.query, tab: 'bindings' } }),
   },
   {
     path: '/metric',

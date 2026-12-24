@@ -31,11 +31,12 @@ import io.github.malonetalk.model.dto.SetupAdminDto;
 import io.github.malonetalk.service.permission.AuthenticationService;
 import io.github.malonetalk.service.permission.InviteCodeService;
 import io.github.malonetalk.service.permission.PermissionService;
+import io.github.malonetalk.service.permission.SysRoleService;
 import io.github.malonetalk.service.permission.SysUserService;
+import io.github.malonetalk.spi.lock.KeyedLock;
 import io.github.malonetalk.utils.JwtUtils;
 import io.github.malonetalk.utils.LogValueUtils;
 import io.github.malonetalk.utils.PasswordUtils;
-import java.util.concurrent.locks.ReentrantLock;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -47,12 +48,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 public class AuthenticationServiceImpl implements AuthenticationService {
     private final SysUserService users;
+    private final SysRoleService roles;
     private final InviteCodeService inviteCodes;
     private final PermissionService permissions;
     private final JwtUtils jwtUtil;
     private final UserConverter converter;
     private final LoginAttemptLimiter loginAttemptLimiter;
-    private final ReentrantLock setupLock = new ReentrantLock();
+    private final KeyedLock keyedLock;
 
     /** 先检查登录失败限流，再统一校验账号、密码和状态；成功后才签发 token 并记录成功日志。 */
     @Override
@@ -72,6 +74,9 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         }
         if (!Integer.valueOf(1).equals(user.getStatus())) {
             throw loginFailure(attemptKey, ErrorType.ACCOUNT_DISABLED);
+        }
+        if (Boolean.FALSE.equals(user.getLocalLoginEnabled())) {
+            throw BusinessErrorBuilder.forType(ErrorType.LOCAL_LOGIN_DISABLED).toException();
         }
         loginAttemptLimiter.reset(attemptKey);
         int tokenVersion = user.getTokenVersion() == null ? 0 : user.getTokenVersion();
@@ -123,25 +128,24 @@ public class AuthenticationServiceImpl implements AuthenticationService {
                 retryAfterSeconds);
     }
 
-    /** 首次初始化使用进程内互斥锁覆盖事务提交；已有用户时在锁外和锁内各快速拒绝一次。 */
+    /** 首次初始化使用应用互斥锁覆盖事务提交；已有用户时在锁外和锁内各快速拒绝一次。 */
     @Override
     public SysUserBo setupInitialAdmin(SetupAdminDto dto) {
         if (users.initialized()) {
             throw alreadyInitialized();
         }
-        setupLock.lock();
-        try {
-            if (users.initialized()) {
-                throw alreadyInitialized();
-            }
-            SysUserBo user =
-                    users.createInitialSuperAdmin(
-                            dto.username(), dto.password(), dto.displayName());
-            log.info("Initial super admin created: userId={}", user.getId());
-            return user;
-        } finally {
-            setupLock.unlock();
-        }
+        return keyedLock.withLock(
+                AuthMethodLockKeys.SETUP_INITIAL_ADMIN,
+                () -> {
+                    if (users.initialized()) {
+                        throw alreadyInitialized();
+                    }
+                    SysUserBo user =
+                            users.createInitialSuperAdmin(
+                                    dto.username(), dto.password(), dto.displayName());
+                    log.info("Initial super admin created: userId={}", user.getId());
+                    return user;
+                });
     }
 
     /** 消费邀请码并创建本地账号；用户名冲突等异常会使邀请码次数更新一并回滚。 */
@@ -169,6 +173,7 @@ public class AuthenticationServiceImpl implements AuthenticationService {
     /** 读取当前有效权限，不将角色授权快照写入长期有效的 token。 */
     @Override
     public UserInfoBo userInfo(UserContextBo user) {
-        return new UserInfoBo(user, permissions.codes(user));
+        String roleName = roles.findName(user.roleId()).orElse(null);
+        return new UserInfoBo(user, roleName, permissions.codes(user));
     }
 }

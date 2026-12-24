@@ -25,20 +25,31 @@
     fetchThirdPartyProviders,
     fetchUserIdentities,
     unbindThirdPartyAccount,
+    updateLocalLoginEnabled,
     type ThirdPartyProvider,
     type UserIdentity,
   } from '@/api/auth';
+  import { useUserStore } from '@/stores/user';
   import { formatDateTime } from '@/utils/dateTime';
   import { useI18n } from 'vue-i18n';
 
   const { t } = useI18n();
   const route = useRoute();
   const router = useRouter();
+  const userStore = useUserStore();
 
   const providers = ref<ThirdPartyProvider[]>([]);
   const identities = ref<UserIdentity[]>([]);
   const loading = ref(false);
   const error = ref(false);
+  const localLoginBusy = ref(false);
+
+  const localLoginEnabled = computed(() => userStore.userInfo?.localLoginEnabled !== false);
+  const enabledProviderCodes = computed(() => new Set(providers.value.map(item => item.provider)));
+  const hasEnabledBinding = computed(() =>
+    identities.value.some(identity => enabledProviderCodes.value.has(identity.provider)),
+  );
+  const disableSwitchBlocked = computed(() => localLoginEnabled.value && !hasEnabledBinding.value);
 
   const identityByProvider = computed(() => {
     const map = new Map<string, UserIdentity>();
@@ -72,7 +83,7 @@
     if (boundProvider) {
       const name = providerName(boundProvider);
       ElMessage.success(t('system.identity.bindSuccess', { provider: name }));
-      await router.replace({ path: '/settings/bindings' });
+      await router.replace({ path: '/profile', query: { tab: 'bindings' } });
     }
   });
 
@@ -110,11 +121,55 @@
     }
   }
 
+  async function onLocalLoginChange(value: string | number | boolean) {
+    if (localLoginBusy.value) return;
+    const nextEnabled = Boolean(value);
+    if (!nextEnabled) {
+      if (!hasEnabledBinding.value) {
+        ElMessage.warning(t('layout.profile.login.needBindingHint'));
+        return;
+      }
+      try {
+        await ElMessageBox.confirm(t('layout.profile.login.disableConfirm'), t('common.tip'), {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning',
+        });
+      } catch {
+        return;
+      }
+    }
+    localLoginBusy.value = true;
+    try {
+      const updated = await updateLocalLoginEnabled({ enabled: nextEnabled });
+      userStore.setUserInfo(updated);
+      ElMessage.success(
+        t(
+          nextEnabled
+            ? 'layout.profile.login.enableSuccess'
+            : 'layout.profile.login.disableSuccess',
+        ),
+      );
+      if (updated.mustChangePassword) {
+        await router.replace('/change-password');
+      }
+    } catch {
+      // 请求层统一提示
+    } finally {
+      localLoginBusy.value = false;
+    }
+  }
+
   async function onUnbind(identity: UserIdentity) {
     const name = providerName(identity.provider);
     try {
       await ElMessageBox.confirm(
-        t('system.identity.unbindConfirm', { provider: name }),
+        t(
+          localLoginEnabled.value
+            ? 'system.identity.unbindConfirm'
+            : 'layout.profile.login.unbindConfirmLocalDisabled',
+          { provider: name },
+        ),
         t('common.tip'),
         {
           confirmButtonText: t('system.identity.unbind'),
@@ -137,8 +192,22 @@
 
 <template>
   <div>
-    <div class="page-header">
-      <h2 class="page-title">{{ t('system.identity.title') }}</h2>
+    <div class="local-login-card">
+      <div class="local-login-info">
+        <div class="local-login-title">{{ t('layout.profile.login.localLoginTitle') }}</div>
+        <div class="local-login-description">
+          {{ t('layout.profile.login.localLoginDescription') }}
+        </div>
+        <div v-if="disableSwitchBlocked" class="local-login-hint">
+          {{ t('layout.profile.login.needBindingHint') }}
+        </div>
+      </div>
+      <el-switch
+        :model-value="localLoginEnabled"
+        :loading="localLoginBusy"
+        :disabled="localLoginBusy || disableSwitchBlocked"
+        @change="onLocalLoginChange"
+      />
     </div>
 
     <el-alert
@@ -216,6 +285,40 @@
 </template>
 
 <style scoped>
+  .local-login-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 16px;
+    padding: 16px 20px;
+    border: 1px solid var(--app-border);
+    border-radius: 8px;
+    background: var(--app-bg-card);
+  }
+
+  .local-login-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .local-login-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--app-text-primary);
+  }
+
+  .local-login-description,
+  .local-login-hint {
+    font-size: 13px;
+    color: var(--app-text-secondary);
+  }
+
+  .local-login-hint {
+    color: var(--app-accent);
+  }
+
   .identity-tip {
     margin-bottom: 16px;
   }

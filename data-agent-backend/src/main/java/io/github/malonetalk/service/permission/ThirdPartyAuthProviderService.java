@@ -23,6 +23,7 @@ import io.github.malonetalk.model.bo.ThirdPartyProviderBo;
 import io.github.malonetalk.model.dto.ThirdPartyAuthProviderRequest;
 import io.github.malonetalk.spi.identity.ThirdPartyAuthContextBo;
 import java.util.List;
+import java.util.Set;
 
 /** 管理员维护第三方认证平台配置的业务契约；具体协议由 adapter 类型对应的适配器执行。 */
 public interface ThirdPartyAuthProviderService {
@@ -47,6 +48,9 @@ public interface ThirdPartyAuthProviderService {
 
     /** 返回启用平台列表，供登录页动态展示。 */
     List<ThirdPartyProviderBo> findEnabledProviders();
+
+    /** 返回当前启用平台的稳定标识集合，供校验用户是否仍有可用的第三方登录方式。 */
+    Set<String> enabledProviderCodes();
 
     /** 返回启用平台的通用认证上下文（含解密配置和回调地址）；平台停用、不存在或配置不完整时拒绝。 */
     ThirdPartyAuthContextBo requireEnabledConfig(String provider);

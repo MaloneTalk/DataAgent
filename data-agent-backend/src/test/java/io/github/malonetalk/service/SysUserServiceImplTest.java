@@ -44,7 +44,9 @@ import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.dto.BatchCreateUserDto;
 import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.service.permission.PermissionService;
+import io.github.malonetalk.service.permission.ThirdPartyIdentityService;
 import io.github.malonetalk.service.permission.impl.SysUserServiceImpl;
+import io.github.malonetalk.spi.lock.KeyedLock;
 import io.github.malonetalk.utils.PasswordUtils;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -53,6 +55,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class SysUserServiceImplTest {
 
@@ -62,7 +65,14 @@ class SysUserServiceImplTest {
     private final UserConverter converter = Mappers.getMapper(UserConverter.class);
     private final SysUserServiceImpl service =
             new SysUserServiceImpl(
-                    userMapper, roleMapper, converter, new BatchUserConverter(), permissions);
+                    userMapper,
+                    roleMapper,
+                    converter,
+                    new BatchUserConverter(),
+                    permissions,
+                    mock(ThirdPartyIdentityService.class),
+                    mock(KeyedLock.class),
+                    mock(TransactionTemplate.class));
     private final UserContextBo actor = UserContextBo.builder().userId(1).superAdmin(false).build();
 
     @BeforeEach

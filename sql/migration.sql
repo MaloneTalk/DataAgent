@@ -1844,3 +1844,17 @@ SET @migration_sql = IF(
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
+
+-- 是否允许用户使用本地用户名密码登录；关闭后仅允许第三方账号登录。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_user'
+          AND COLUMN_NAME = 'local_login_enabled'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `sys_user` ADD COLUMN `local_login_enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT ''是否允许本地密码登录:0否,1是'' AFTER `must_change_password`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;

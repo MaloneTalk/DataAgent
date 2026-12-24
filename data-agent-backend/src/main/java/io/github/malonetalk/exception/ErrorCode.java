@@ -337,6 +337,15 @@ public enum ErrorCode {
     /** 账号必须先修改密码才能继续访问受保护接口。 */
     PASSWORD_CHANGE_REQUIRED,
 
+    /** 账号已禁用本地密码登录，需要使用第三方账号登录。 */
+    LOCAL_LOGIN_DISABLED,
+
+    /** 操作会导致用户没有任何可用的登录方式。 */
+    LOCAL_LOGIN_LAST_METHOD_REQUIRED,
+
+    /** 仍有用户仅依赖该第三方平台登录，不能停用平台。 */
+    THIRD_PARTY_PROVIDER_REQUIRED_FOR_LOGIN,
+
     /** 系统已完成首次初始化，不能再次创建初始超级管理员。 */
     SYSTEM_ALREADY_INITIALIZED,
 

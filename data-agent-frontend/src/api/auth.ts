@@ -25,9 +25,20 @@ export interface UserInfoResponse {
   username: string;
   displayName: string;
   roleId: number;
+  roleName: string | null;
   superAdmin: boolean;
   mustChangePassword: boolean;
+  localLoginEnabled: boolean;
+  createTime: string;
   permissions: string[];
+}
+
+export interface ProfileUpdateRequest {
+  displayName: string;
+}
+
+export interface LocalLoginUpdateRequest {
+  enabled: boolean;
 }
 
 export interface LoginResponse {
@@ -121,6 +132,16 @@ export function setupInitialAdmin(payload: SetupAdminRequest) {
 export function changePassword(payload: ChangePasswordRequest) {
   return request
     .post<ApiResponse<BooleanVo>>('/auth/change-password', payload)
+    .then(res => res.data.data);
+}
+
+export function updateProfile(payload: ProfileUpdateRequest) {
+  return request.put<ApiResponse<UserInfoResponse>>('/profile', payload).then(res => res.data.data);
+}
+
+export function updateLocalLoginEnabled(payload: LocalLoginUpdateRequest) {
+  return request
+    .put<ApiResponse<UserInfoResponse>>('/profile/local-login', payload)
     .then(res => res.data.data);
 }
 

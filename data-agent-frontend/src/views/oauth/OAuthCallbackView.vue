@@ -39,8 +39,8 @@
     const provider = typeof route.query.provider === 'string' ? route.query.provider : '';
     if (result === 'bound') {
       await router.replace({
-        path: '/settings/bindings',
-        query: provider ? { bound: provider } : {},
+        path: '/profile',
+        query: { tab: 'bindings', ...(provider ? { bound: provider } : {}) },
       });
       return;
     }
