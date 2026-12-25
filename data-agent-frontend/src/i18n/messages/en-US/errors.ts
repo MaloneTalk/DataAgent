@@ -72,6 +72,8 @@ const errors = {
       'The metric definition was not resolved or has changed. Read it again.',
     METRIC_DEFINITION_REFERENCED:
       'The metric definition is still referenced by other metrics and cannot be deleted.',
+    METRIC_SEARCH_LIMIT_EXCEEDED:
+      'A search can resolve at most 32 metrics. Split your question and try again.',
     METRIC_DEPENDENCY_LIMIT_EXCEEDED: 'Metric dependencies exceed the allowed number of nodes',
     MCP_SERVER_NAME_ALREADY_EXISTS: 'The MCP server name already exists. Choose another name.',
     MODEL_CONFIG_NAME_ALREADY_EXISTS:

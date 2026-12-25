@@ -39,7 +39,7 @@ public class ConfirmMetricChoiceTool implements DataAgentTool {
             description =
                     """
                     记录用户明确选择的指标 key。
-                    仅在用户从 get_metric_caliber 返回的候选中明确选定后调用；调用后需使用同一会话和选定的 metric_key 重新调用 get_metric_caliber 读取完整口径，直到 RESOLVED 后才能执行数据查询。
+                    仅在用户从 get_metric_caliber 返回的候选中明确选定后调用；调用后需使用同一会话和选定的 metric_key 重新调用 get_metric_caliber。若仍为 AMBIGUOUS，请用户选择当前组并重复确认，取得 RESOLVED 后才能执行数据查询。
                     返回 metadata.confirmed=false 表示候选或依赖定义已变化，需要重新查询并请用户再次选择。
                     """)
     public ToolResultBo confirmMetricChoice(
@@ -48,8 +48,8 @@ public class ConfirmMetricChoiceTool implements DataAgentTool {
         boolean confirmed = clarification.confirmChoice(ctx, metricKey);
         String text =
                 confirmed
-                        ? "指标选择已确认。请使用同一会话和选定的 metric_key 重新调用 get_metric_caliber 读取完整口径，直到"
-                                + " RESOLVED 后再继续查询。"
+                        ? "指标选择已确认。请使用同一会话和选定的 metric_key 重新调用 get_metric_caliber。"
+                                + "若仍为 AMBIGUOUS，请用户选择当前组。仅在 RESOLVED 后继续查询。"
                         : "指标候选或依赖定义已变化，本次选择未确认。请重新查询指标并请用户再次选择。";
         return new ToolResultBo(text, Map.of("confirmed", confirmed));
     }

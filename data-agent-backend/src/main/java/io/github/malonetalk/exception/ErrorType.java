@@ -252,6 +252,12 @@ public enum ErrorType {
             ErrorMessages.METRIC_DEFINITION_REFERENCED,
             ErrorHints.METRIC_DEFINITION_REFERENCED),
 
+    METRIC_SEARCH_LIMIT_EXCEEDED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.METRIC_SEARCH_LIMIT_EXCEEDED,
+            ErrorMessages.METRIC_SEARCH_LIMIT_EXCEEDED,
+            ErrorHints.METRIC_SEARCH_LIMIT_EXCEEDED),
+
     METRIC_DEPENDENCY_LIMIT_EXCEEDED(
             ErrorStatusCodes.BAD_REQUEST,
             ErrorCode.METRIC_DEPENDENCY_LIMIT_EXCEEDED,

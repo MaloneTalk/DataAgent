@@ -19,43 +19,145 @@ package io.github.malonetalk.model.converter;
 
 import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_DISPLAY_LIMIT;
 
-import io.github.malonetalk.enums.MetricCalculationType;
-import io.github.malonetalk.enums.MetricDefinitionType;
-import io.github.malonetalk.enums.MetricValueType;
-import io.github.malonetalk.model.bo.MetricInfoBo;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
+import io.github.malonetalk.model.bo.MetricCandidateBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.MetricSummaryBo;
 import io.github.malonetalk.model.bo.ToolResultBo;
-import java.math.BigDecimal;
+import io.github.malonetalk.model.po.ColumnInfo;
+import io.github.malonetalk.utils.JsonUtils;
+import io.github.malonetalk.utils.MetricAliasUtils;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 @Component
+@RequiredArgsConstructor
 public class MetricPromptConverter {
-    /** 将调用方已确定的单个指标组装为已解析结果，保证口径文本与候选字段指向同一定义。 */
-    public MetricLookupBo toResolvedLookup(MetricResolutionBo resolution) {
-        var root = resolution.root();
-        String text =
-                resolution.tableName().isPresent() ? formatDefinition(resolution) : convert(root);
-        return new MetricLookupBo(MetricLookupBo.Status.RESOLVED, text, List.of(resolution), false);
+    private static final int DIMENSION_LIMIT = 32;
+    private final MetricConverter converter;
+    private final JsonUtils json;
+
+    /** 正文与外部元数据共用检索投影。内部证据只随聊天调用传递。 */
+    public ToolResultBo toToolResult(
+            MetricLookupBo lookup,
+            Integer datasourceId,
+            Optional<String> hint,
+            boolean includeDimensions,
+            List<MetricUse> evidence) {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("lookupStatus", lookup.status().name());
+        metadata.put("datasourceId", datasourceId);
+        metadata.put("requiresClarification", lookup.requiresClarification());
+        if (lookup.status() == MetricLookupBo.Status.RESOLVED) {
+            String query =
+                    hint.filter(h -> h.length() <= 4096)
+                            .map(MetricAliasUtils::normalize)
+                            .orElse("");
+            metadata.put("items", lookup.resolutions().stream().map(this::item).toList());
+            if (includeDimensions) addDimensions(metadata, lookup.resolutions(), query);
+            // 正文只序列化公开字段，聊天证据单独附在元数据上。
+            String text = json.toJson(metadata);
+            if (!evidence.isEmpty()) metadata.put("metrics", evidence);
+            return new ToolResultBo(text, metadata);
+        }
+        if (lookup.requiresClarification()) {
+            var choices = candidates(lookup.currentCandidates());
+            int count = lookup.currentCandidates().size();
+            metadata.put("candidates", choices);
+            metadata.put("candidateCount", count);
+            return new ToolResultBo(
+                    "AMBIGUOUS requiresClarification=true\n" + formatChoiceQuestion(choices, count),
+                    metadata);
+        }
+        var suggestions = lookup.suggestions().stream().map(converter::toCandidate).toList();
+        metadata.put("suggestions", suggestions);
+        return new ToolResultBo(
+                suggestions.isEmpty()
+                        ? "NOT_FOUND 请核对指标名称或 metric_key。"
+                        : "NOT_FOUND 以下建议需确认后按 metric_key 检索。\n" + json.toJson(suggestions),
+                metadata);
     }
 
-    /** 组装候选列表及说明文本；是否需要用户澄清由调用方决定，不在转换时重新匹配或选择指标。 */
-    public MetricLookupBo toCandidateLookup(
-            List<MetricResolutionBo> candidates, boolean requiresClarification) {
-        return new MetricLookupBo(
-                MetricLookupBo.Status.AMBIGUOUS,
-                formatCandidates(
-                        candidates.stream().map(MetricResolutionBo::root).toList(),
-                        requiresClarification),
-                candidates,
-                requiresClarification);
+    private Map<String, Object> item(MetricResolutionBo resolved) {
+        var root = resolved.root();
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("metricKey", root.getMetricKey());
+        item.put("name", root.getName());
+        item.put("sourceTable", resolved.tableName().orElseThrow());
+        resolved.timeField().ifPresent(field -> item.put("timeField", field));
+        return item;
+    }
+
+    /** 同一来源只展示一次维度，排除与该表已命中指标的输出列名冲突的字段。 */
+    private void addDimensions(
+            Map<String, Object> metadata, List<MetricResolutionBo> resolved, String query) {
+        var tables =
+                resolved.stream()
+                        .collect(
+                                Collectors.groupingBy(
+                                        r -> r.tableName().orElseThrow(),
+                                        LinkedHashMap::new,
+                                        Collectors.toList()));
+        var dimensions = new LinkedHashMap<String, List<Map<String, String>>>();
+        int limit = DIMENSION_LIMIT / tables.size();
+        for (var entry : tables.entrySet()) {
+            var metrics = entry.getValue();
+            var outputs = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+            metrics.forEach(r -> outputs.add(r.root().getMetricKey()));
+            var columns =
+                    metrics.get(0).dimensions().get().stream()
+                            .filter(c -> !outputs.contains(c.getColumnName()))
+                            .collect(Collectors.partitioningBy(c -> mentioned(c, query)));
+            var ordered = Stream.concat(columns.get(true).stream(), columns.get(false).stream());
+            dimensions.put(entry.getKey(), ordered.limit(limit).map(this::dimension).toList());
+            if (columns.get(true).size() + columns.get(false).size() > limit)
+                metadata.put("dimensionsTruncated", true);
+        }
+        metadata.put("dimensionsByTable", dimensions);
+    }
+
+    private boolean mentioned(ColumnInfo column, String query) {
+        if (query.isEmpty()) return false;
+        String label = MetricAliasUtils.normalize(column.getColumnDescription());
+        return (!label.isEmpty() && query.contains(label))
+                || query.contains(MetricAliasUtils.normalize(column.getColumnName()));
+    }
+
+    private Map<String, String> dimension(ColumnInfo column) {
+        var name =
+                Optional.ofNullable(column.getColumnDescription())
+                        .filter(s -> !s.isBlank())
+                        .map(converter::summaryDescription);
+        return name.map(label -> Map.of("field", column.getColumnName(), "name", label))
+                .orElseGet(() -> Map.of("field", column.getColumnName()));
+    }
+
+    /** 展示属性只随实际结果返回，避免调用方重复应用倍率。 */
+    public ToolResultBo withFormats(ToolResultBo preview, List<MetricResolutionBo> resolutions) {
+        var formats = new LinkedHashMap<String, Object>();
+        for (var resolved : resolutions) {
+            var metric = resolved.root();
+            var fields = new LinkedHashMap<String, String>();
+            Optional.ofNullable(metric.getValueType())
+                    .ifPresent(t -> fields.put("valueType", t.name()));
+            Optional.ofNullable(metric.getUnit()).ifPresent(unit -> fields.put("unit", unit));
+            Optional.ofNullable(metric.getCurrencyCode())
+                    .ifPresent(code -> fields.put("currencyCode", code));
+            if (!fields.isEmpty()) formats.put(metric.getMetricKey(), fields);
+        }
+        if (formats.isEmpty()) return preview;
+        var metadata = new LinkedHashMap<>(preview.metadata());
+        metadata.put("metricFormats", formats);
+        return new ToolResultBo(preview.text() + "\n指标展示属性 " + json.toJson(formats), metadata);
     }
 
     /** 目录仅提供发现指标所需的摘要，避免被当成已执行的指标证据。 */
@@ -87,127 +189,33 @@ public class MetricPromptConverter {
         return new ToolResultBo(heading + "，" + next + "\n" + text, metadata);
     }
 
-    private String formatDefinition(MetricResolutionBo resolution) {
-        return resolution.metrics().stream().map(this::convert).collect(Collectors.joining("\n"))
-                + "\n来源表: "
-                + resolution.tableName().orElse("未配置")
-                + "\n以上为指标定义，尚未执行计算。metric.key 引用指标标准结果。"
-                + "请将已确认的 metric_key 交给 query_metrics 执行，保留配置口径。"
-                + "预览文本最多展示前100行，不代表快照只有100行；不能把定义当作查询结果，也不能汇总展示内容冒充总体。"
-                + "truncated=true 时须先调整查询范围或聚合粒度；文本省略不等于快照截断。\n";
+    private List<MetricCandidateBo> candidates(List<MetricResolutionBo> resolutions) {
+        return resolutions.stream()
+                .limit(METRIC_CANDIDATE_DISPLAY_LIMIT)
+                .map(MetricResolutionBo::root)
+                .map(converter::toCandidate)
+                .toList();
     }
 
-    public String convert(MetricInfoBo metric) {
-        StringBuilder sb = new StringBuilder();
-        sb.append(String.format("指标口径: %s (%s)%n", metric.getName(), metric.getMetricKey()));
-        if (metric.getAliases() != null) {
-            sb.append(String.format("同义词: %s%n", metric.getAliases()));
-        }
-        if (metric.getMeasureExpr() != null) {
-            boolean formula = metric.getDefinitionType() == MetricDefinitionType.FORMULA;
-            sb.append(String.format("%s: %s%n", formula ? "派生公式" : "度量", metric.getMeasureExpr()));
-            if (formula) sb.append("引用依赖指标的标准结果；执行时已应用各指标的结果倍率。\n");
-        }
-        if (metric.getFilters() != null) {
-            sb.append(String.format("过滤: %s%n", metric.getFilters()));
-        }
-        if (metric.getTimeField() != null) {
-            sb.append(String.format("时间字段: %s%n", metric.getTimeField()));
-        }
-        appendBusinessProperties(sb, metric);
-        if (metric.getDescription() != null) {
-            sb.append(String.format("说明: %s%n", metric.getDescription()));
-        }
-        return sb.toString();
+    public String formatChoiceQuestion(List<MetricResolutionBo> pending) {
+        return formatChoiceQuestion(candidates(pending), pending.size());
     }
 
-    private void appendBusinessProperties(StringBuilder sb, MetricInfoBo metric) {
-        MetricCalculationType calculation =
-                Optional.ofNullable(metric.getCalculationType())
-                        .orElse(MetricCalculationType.EXPRESSION);
-        sb.append("计算方式: ").append(calculation.getDescription()).append('\n');
-        sb.append("结果类型: ")
-                .append(
-                        Optional.ofNullable(metric.getValueType())
-                                .map(MetricValueType::getDescription)
-                                .orElse("未配置"))
-                .append('\n');
-        sb.append("标准结果单位: ").append(Objects.toString(metric.getUnit(), "未配置")).append('\n');
-        sb.append("结果换算: 标准结果 = 度量表达式原始结果 × ")
-                .append(
-                        Objects.requireNonNullElse(metric.getResultMultiplier(), BigDecimal.ONE)
-                                .toPlainString())
-                .append("；仅换算一次。\n");
-        if (metric.getValueType() == MetricValueType.MONEY) {
-            sb.append("币种: ")
-                    .append(Objects.toString(metric.getCurrencyCode(), "未配置"))
-                    .append("；仅汇总同币种数据，混合币种须先过滤或明确换汇规则。\n");
-        }
-        if (metric.getValueType() == MetricValueType.PERCENT) {
-            sb.append("百分比以比值计算，展示时乘以100并添加%，例如0.1234展示为12.34%；不要重复换算。\n");
-        }
-        switch (calculation) {
-            case DISTINCT_COUNT -> sb.append("去重计数应在目标区间重新去重，不可相加每日去重结果。\n");
-            case RATIO -> sb.append("分子分母应按目标区间重新计算，不可直接求和或简单平均每日比率；零分母规则以表达式及说明为准。\n");
-            case SNAPSHOT -> sb.append("快照不可跨时间直接相加；快照时点及缺失处理须按表达式与说明确认，未明确时先澄清。\n");
-            case EXPRESSION -> {}
-        }
-    }
-
-    public String formatNotFound(String hint, List<MetricInfoBo> suggestions) {
-        StringBuilder sb = new StringBuilder();
-        sb.append(String.format("未找到与\"%s\"匹配的指标口径。请确认指标名称,或在指标口径管理中定义它。%n", hint));
-        if (!suggestions.isEmpty()) {
-            sb.append("可选的已有指标: ");
-            sb.append(
-                    suggestions.stream()
-                            .map(m -> m.getName() + "(" + m.getMetricKey() + ")")
-                            .collect(Collectors.joining(", ")));
-        } else {
-            sb.append("暂无可推荐的指标口径。");
-        }
-        return sb.toString();
-    }
-
-    public String formatCandidates(List<MetricInfoBo> candidates, boolean requiresClarification) {
-        StringBuilder text =
-                new StringBuilder(
-                        requiresClarification
-                                ? "存在同名或别名冲突的指标。请先让用户选择编号或" + " metricKey；确认前不能执行查询、分析、图表、报告或导出。\n"
-                                : "问题涉及多个独立指标，请按每个指标名称分别调用本工具，不要要求用户二选一。\n");
-        appendCandidates(text, candidates);
-        text.append("确认后使用 metric_key 精确读取完整口径。不要根据候选顺序选择第一名。\n");
-        return text.toString();
-    }
-
-    public String formatChoiceQuestion(List<MetricInfoBo> candidates) {
-        StringBuilder text = new StringBuilder("请选择本次使用的指标口径，回复编号或完整 metricKey：\n");
-        appendCandidates(text, candidates);
-        return text.toString();
-    }
-
-    private void appendCandidates(StringBuilder text, List<MetricInfoBo> candidates) {
-        for (int i = 0; i < Math.min(candidates.size(), METRIC_CANDIDATE_DISPLAY_LIMIT); i++) {
-            MetricInfoBo metric = candidates.get(i);
+    private String formatChoiceQuestion(List<MetricCandidateBo> items, int count) {
+        StringBuilder text = new StringBuilder("请选择本次使用的指标，回复编号或完整 metricKey：\n");
+        for (int i = 0; i < items.size(); i++) {
+            var metric = items.get(i);
             text.append(i + 1)
                     .append(". ")
-                    .append(metric.getName())
+                    .append(metric.name())
                     .append(" [")
-                    .append(metric.getMetricKey())
-                    .append("]")
-                    .append("；时间字段：")
-                    .append(Objects.toString(metric.getTimeField(), "未配置"))
-                    .append("；过滤：")
-                    .append(Objects.toString(metric.getFilters(), "未配置"))
-                    .append("；说明：")
-                    .append(Objects.toString(metric.getDescription(), "未配置"))
-                    .append('\n');
+                    .append(metric.metricKey())
+                    .append("]");
+            if (metric.description() != null && !metric.description().isBlank())
+                text.append(" ").append(metric.description());
+            text.append('\n');
         }
-        if (candidates.size() > METRIC_CANDIDATE_DISPLAY_LIMIT)
-            text.append("共有 ")
-                    .append(candidates.size())
-                    .append(" 个候选，仅显示前")
-                    .append(METRIC_CANDIDATE_DISPLAY_LIMIT)
-                    .append("个；其他候选请使用已知的完整 key。\n");
+        if (count > items.size()) text.append("共有 ").append(count).append(" 个候选，其他候选请使用完整 key。\n");
+        return text.toString();
     }
 }

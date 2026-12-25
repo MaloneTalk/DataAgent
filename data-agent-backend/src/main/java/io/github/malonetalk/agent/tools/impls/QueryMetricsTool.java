@@ -54,8 +54,8 @@ public class QueryMetricsTool implements DataAgentTool {
             description =
                     """
                     按 get_metric_caliber 确认的指标口径查询真实数据。仅组合相同来源表的指标，不能传 SQL 或覆盖口径。
-                    用 get_table_schema 确认维度和过滤字段。跨表字段写 表名.字段名，仅接受唯一可用的关联路径。
-                    返回已应用倍率的指标值、有限预览和 Result ID。百分比以比值返回，NULL 不等于零。
+                    同表分组传检索结果 dimensionsByTable 对应表下的 field，其他维度和过滤字段用 get_table_schema 核实。跨表字段写 表名.字段名，仅接受唯一可用的关联路径。
+                    返回已应用倍率的指标值、已配置的单位和币种、有限预览和 Result ID。百分比以比值返回，NULL 不等于零。
                     truncated=true 时必须缩小范围或调整分组后重新查询，不能汇总预览或导出截断结果。
                     """)
     public ToolResultBo queryMetrics(

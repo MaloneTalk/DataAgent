@@ -19,14 +19,31 @@ package io.github.malonetalk.model.bo;
 
 import java.util.List;
 
-/** A search candidate is not a confirmed metric definition. */
+/** 只有精确或完整短语命中才能确认，建议不能写入会话的已读版本。 */
 public record MetricLookupBo(
         Status status,
-        String text,
         List<MetricResolutionBo> resolutions,
-        boolean requiresClarification) {
-    public List<MetricInfoBo> candidates() {
-        return resolutions.stream().map(MetricResolutionBo::root).toList();
+        List<List<MetricResolutionBo>> conflicts,
+        List<MetricInfoBo> suggestions) {
+    public static MetricLookupBo resolved(List<MetricResolutionBo> resolutions) {
+        return new MetricLookupBo(Status.RESOLVED, resolutions, List.of(), List.of());
+    }
+
+    public static MetricLookupBo ambiguous(
+            List<MetricResolutionBo> selected, List<List<MetricResolutionBo>> conflicts) {
+        return new MetricLookupBo(Status.AMBIGUOUS, selected, conflicts, List.of());
+    }
+
+    public static MetricLookupBo notFound(List<MetricInfoBo> suggestions) {
+        return new MetricLookupBo(Status.NOT_FOUND, List.of(), List.of(), suggestions);
+    }
+
+    public List<MetricResolutionBo> currentCandidates() {
+        return conflicts.isEmpty() ? List.of() : conflicts.get(0);
+    }
+
+    public boolean requiresClarification() {
+        return status == Status.AMBIGUOUS;
     }
 
     public enum Status {

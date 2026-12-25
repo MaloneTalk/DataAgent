@@ -21,15 +21,20 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
+import io.github.malonetalk.model.bo.MetricChoiceBo.Pending;
+import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.po.MetricClarificationPo;
 import io.github.malonetalk.utils.JsonUtils;
 import io.github.malonetalk.utils.Sha256Utils;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -65,9 +70,43 @@ public class MetricChoiceConverter {
         }
     }
 
-    /** 候选列表和已读版本表使用同一套会话 JSON 编解码规则。 */
-    public void setCandidates(MetricClarificationPo target, List<MetricChoiceBo> candidates) {
-        target.setCandidatesJson(write(candidates));
+    public Pending toPending(MetricLookupBo lookup) {
+        return new Pending(
+                lookup.resolutions().stream().map(this::toChoice).toList(),
+                lookup.conflicts().stream()
+                        .map(group -> group.stream().map(this::toChoice).toList())
+                        .toList());
+    }
+
+    /** 按原编号重建可读候选，不能把复用同一 key 的新指标当作原候选。 */
+    public MetricLookupBo restore(Pending pending, List<MetricResolutionBo> readable) {
+        var byId = readable.stream().collect(Collectors.toMap(r -> r.root().getId(), r -> r));
+        var selected = new ArrayList<MetricResolutionBo>();
+        var groups = new ArrayList<List<MetricResolutionBo>>();
+        for (var group : pending.groups()) {
+            var available =
+                    group.stream().map(c -> byId.get(c.id())).filter(Objects::nonNull).toList();
+            if (!available.isEmpty()) groups.add(available);
+        }
+        // 已选口径变化必须重新确认，不能随最后一组无条件写入新版本。
+        for (var choice : pending.selected()) {
+            var resolved = byId.get(choice.id());
+            if (resolved == null) continue;
+            if (choice.equals(toChoice(resolved))) selected.add(resolved);
+            else groups.add(List.of(resolved));
+        }
+        return groups.isEmpty()
+                ? MetricLookupBo.notFound(List.of())
+                : MetricLookupBo.ambiguous(selected, groups);
+    }
+
+    public void setCandidates(MetricClarificationPo target, Pending pending) {
+        // 单组会话沿用原数组格式，多组才需要额外的进度信息。
+        target.setCandidatesJson(
+                write(
+                        pending.selected().isEmpty() && pending.groups().size() == 1
+                                ? pending.current()
+                                : pending));
     }
 
     public void setVersions(MetricClarificationPo target, Map<String, MetricChoiceBo> versions) {
@@ -82,9 +121,12 @@ public class MetricChoiceConverter {
         }
     }
 
-    public List<MetricChoiceBo> read(String json) {
+    public Pending read(String json) {
         try {
-            return objectMapper.readValue(json, new TypeReference<List<MetricChoiceBo>>() {});
+            if (!json.stripLeading().startsWith("["))
+                return objectMapper.readValue(json, Pending.class);
+            var group = objectMapper.readValue(json, new TypeReference<List<MetricChoiceBo>>() {});
+            return new Pending(List.of(), group.isEmpty() ? List.of() : List.of(group));
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Cannot read metric candidates", exception);
         }

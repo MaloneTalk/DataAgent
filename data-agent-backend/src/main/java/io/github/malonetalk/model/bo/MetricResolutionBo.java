@@ -21,11 +21,17 @@ import io.github.malonetalk.model.po.ColumnInfo;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import lombok.Builder;
+import lombok.With;
 
 @Builder
 public record MetricResolutionBo(
-        List<MetricInfoBo> metrics, Optional<String> tableName, Set<String> referencedColumns) {
+        List<MetricInfoBo> metrics,
+        Optional<String> tableName,
+        Set<String> referencedColumns,
+        Optional<String> timeField,
+        @With Supplier<List<ColumnInfo>> dimensions) {
     /** 解析器按根指标优先的顺序收集依赖。 */
     public MetricInfoBo root() {
         return metrics.get(0);

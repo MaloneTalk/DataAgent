@@ -64,6 +64,7 @@ const errors = {
     METRIC_KEY_DUPLICATE: '同一数据源存在重复的指标标识，请联系管理员处理',
     METRIC_RESOLUTION_STALE: '指标口径尚未解析或已变化，请重新读取',
     METRIC_DEFINITION_REFERENCED: '指标定义仍被其他指标引用，无法删除',
+    METRIC_SEARCH_LIMIT_EXCEEDED: '一次最多检索 32 个指标，请拆分问题',
     METRIC_DEPENDENCY_LIMIT_EXCEEDED: '指标依赖超过允许的节点数',
     MCP_SERVER_NAME_ALREADY_EXISTS: 'MCP 服务名称已存在，请更换名称',
     MODEL_CONFIG_NAME_ALREADY_EXISTS: '模型配置名称已存在，请更换名称',

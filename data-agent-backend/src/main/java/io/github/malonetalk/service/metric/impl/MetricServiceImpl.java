@@ -20,6 +20,7 @@ package io.github.malonetalk.service.metric.impl;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.helper.metric.MetricValueHelper;
+import io.github.malonetalk.mapper.DatasourceMapper;
 import io.github.malonetalk.mapper.MetricInfoMapper;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
@@ -53,6 +54,7 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 public class MetricServiceImpl implements MetricService {
 
+    private final DatasourceMapper datasources;
     private final MetricInfoMapper metricInfoMapper;
     private final MetricConverter metricConverter;
     private final DatasourceWriteLockService datasourceLocks;
@@ -79,6 +81,7 @@ public class MetricServiceImpl implements MetricService {
         var resolution = definitions.validateMetric(po, user);
         requireReadyCsvReferences(po, datasource, resolution);
         metricInfoMapper.insert(po);
+        invalidateSearch(dsId);
         return metricConverter.toBo(po);
     }
 
@@ -97,6 +100,7 @@ public class MetricServiceImpl implements MetricService {
                                                 .eq(MetricInfoPo::getId, id)
                                                 .last("FOR UPDATE")))
                         .orElseThrow(() -> new IllegalArgumentException("指标不存在: id=" + id));
+        var previous = searchFields(po);
         metricConverter.toPoForUpdate(dto, po);
         if (dto.definitionType() == MetricDefinitionType.SQL) {
             // Explicit SQL editing can clear the source; older clients omit definitionType.
@@ -105,12 +109,13 @@ public class MetricServiceImpl implements MetricService {
         po.setAliases(MetricAliasUtils.canonicalize(po.getAliases()));
         values.normalize(po);
         if (!StringUtils.hasText(dto.name())) {
-            po.setName(null);
+            po.setName(previous.name());
         }
         normalizeDefinition(po);
         var resolution = definitions.validateMetric(po, user);
         requireReadyCsvReferences(po, datasource, resolution);
         metricInfoMapper.updateById(po);
+        if (!previous.equals(searchFields(po))) invalidateSearch(po.getDatasourceId());
         return metricConverter.toBo(po);
     }
 
@@ -126,6 +131,28 @@ public class MetricServiceImpl implements MetricService {
         if (metricInfoMapper.deleteById(id) == 0) {
             throw new IllegalArgumentException("指标不存在: id=" + id);
         }
+        invalidateSearch(metric.getDatasourceId());
+    }
+
+    private record SearchFields(String key, String name, String aliases, boolean discoverable) {}
+
+    /** 只在检索词或索引收录条件变化时失效，展示属性和口径仍按请求读取。 */
+    private SearchFields searchFields(MetricInfoPo metric) {
+        return new SearchFields(
+                metric.getMetricKey(),
+                metric.getName(),
+                MetricAliasUtils.canonicalize(metric.getAliases()),
+                metric.getDefinitionType() == MetricDefinitionType.FORMULA
+                        || metric.getSourceTableId() != null);
+    }
+
+    /** 与定义写入同事务提交，其他实例及旧快照按各自读到的版本选择索引。 */
+    private void invalidateSearch(Integer datasourceId) {
+        if (datasources.update(
+                        Wrappers.<DatasourcePo>lambdaUpdate()
+                                .eq(DatasourcePo::getId, datasourceId)
+                                .setIncrBy(DatasourcePo::getMetricSearchVersion, 1))
+                != 1) throw new IllegalStateException("无法更新指标检索版本");
     }
 
     private void requireReadyCsvReferences(

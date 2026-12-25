@@ -46,44 +46,33 @@ public class GetMetricCaliberTool implements DataAgentTool {
     private final MetricQueryService queries;
     private final ToolDatasourceResolver datasourceResolver;
 
-    @CliTool(
-            description =
-                    """
-                    读取指标的准确业务口径：度量表达式、过滤条件、时间字段、计算方式、结果类型、单位、结果倍率、币种和说明。
-                    省略 metric_key 和 hint 可分页浏览指标目录。查口径时优先使用 metric_key，也可按名称、别名或原问题传 hint。
-                    返回来源表和依赖指标的完整定义；这些只是定义，尚未执行查询或计算，不能作为真实结果回答用户。
-                    口径确认后用 query_metrics 查询真实结果，不能汇总展示内容冒充总体。
-                    query_metrics 文本最多展示前100行，不代表快照只有100行。
-                    结果倍率仅应用一次；百分比以比值计算，仅展示时乘100，不重复换算。
-                    AMBIGUOUS 且 requiresClarification=true 时，必须展示候选并等待用户明确选择。沿用同一会话调用 confirm_metric_choice 确认，再按选定的 metric_key 读取至 RESOLVED。
-                    多个独立指标应分别确认口径，不要求用户二选一；不得自动选择第一候选。未解决指标歧义前不能执行数据查询。
-                    """)
+    private static final String DESCRIPTION =
+            """
+            按名称、别名、完整 key 或原问题检索。items 包含指标 key、来源表和共同时间字段，按 sourceTable 从 dimensionsByTable 获取可见分组维度。省略 metric_key 和 hint 浏览目录。
+            RESOLVED 可包含多个独立指标，将所需 key 在同一会话交给 query_metrics。目录和未命中建议不能直接执行。
+            AMBIGUOUS 每次只展示一组候选。重读后仍为 AMBIGUOUS 时，继续请用户选择当前组，直到 RESOLVED。禁止自行选取或提前执行查询。
+            """;
+
+    @CliTool(description = DESCRIPTION + "用户选定后在同一会话调用 confirm_metric_choice，再按选定的 metric_key 重读。")
     @RequirePermission(value = PermissionEnum.SEMANTIC_METRIC_READ, userId = "#ctx.userId()")
     @Tool(
             name = "get_metric_caliber",
             converter = ToolResultBoConverter.class,
-            description =
-                    """
-                    读取指标的准确业务口径：度量表达式、过滤条件、时间字段、计算方式、结果类型、单位、结果倍率、币种和说明。
-                    省略 metric_key 和 hint 可分页浏览指标目录。查口径时优先使用 metric_key，也可按名称、别名或原问题传 hint。
-                    返回来源表和依赖指标的完整定义；这些只是定义，尚未执行查询或计算，不能作为真实结果回答用户。
-                    按目标区间重算比率，不能平均每日比率或把 NULL 当作零。
-                    结果倍率仅应用一次；百分比以比值计算，仅展示时乘100，不重复换算。
-                    用 query_metrics 执行已定义指标，不能自行改写口径或汇总预览行冒充总体。
-                    AMBIGUOUS 且 requiresClarification=true 时，必须用 ask_user 列出候选编号、key 和口径差异，等待用户选择，再按选定的 metric_key 读取至 RESOLVED。
-                    多个独立指标应分别确认口径，不要求用户二选一；不得自动选择第一候选。未解决指标歧义前不能查询、分析、绘图、报告或导出。
-                    """)
+            description = DESCRIPTION + "有歧义时用 ask_user 展示候选，用户选定后按 metric_key 重读。")
     public ToolResultBo getMetricCaliber(
             @ToolParam(
                             name = "datasource_id",
                             description = "数据源ID；仅当本会话恰有一个可用数据源时可以省略。",
                             required = false)
                     Integer datasourceId,
-            @ToolParam(name = "hint", description = "指标名称、别名或用户原问题，最多 4096 个字符。", required = false)
+            @ToolParam(
+                            name = "hint",
+                            description = "指标名称、别名、完整 key 或用户原问题，最多 4096 个字符。",
+                            required = false)
                     String hint,
             @ToolParam(
                             name = "metric_key",
-                            description = "可选的数据源内稳定指标key；提供时优先于 hint，按精确口径读取。",
+                            description = "数据源内唯一指标 key，优先于 hint，仅精确匹配。",
                             required = false)
                     String metricKey,
             @ToolParam(name = "page", description = "仅浏览目录时使用，页码从 1 开始。", required = false)

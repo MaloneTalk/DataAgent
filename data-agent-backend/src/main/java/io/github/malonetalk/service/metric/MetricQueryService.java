@@ -42,7 +42,14 @@ public interface MetricQueryService {
             Optional<Integer> page,
             Optional<String> cursor);
 
-    /** 按明确 key 或自然语言提示检索口径，仅在可读候选中判断优先级及歧义。明确 key 未命中时不退化为模糊匹配。 */
+    /**
+     * 仅在可读指标中决定命中、歧义和建议，独立指标可一次命中多个。
+     * @param datasourceId 当前会话可用的数据源
+     * @param metricKey 数据源内精确匹配的 key，优先于提示且不回退到模糊匹配
+     * @param hint 名称、别名、key 或问题，最多 4096 个字符
+     * @param user 当前调用者
+     * @return 命中定义、待澄清候选或未命中的相关建议
+     */
     MetricLookupBo lookupCaliber(
             Integer datasourceId,
             Optional<String> metricKey,

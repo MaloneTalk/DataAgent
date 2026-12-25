@@ -68,6 +68,15 @@ public class ToolExceptionMapper {
                         reference instanceof Map<?, ?> snapshot
                                 ? " resultId=" + LogValueUtils.identifier(snapshot.get("resultId"))
                                 : "";
+                if (result.metadata().containsKey("lookupStatus")) {
+                    resource =
+                            " datasourceId="
+                                    + LogValueUtils.identifier(
+                                            result.metadata().get("datasourceId"))
+                                    + " lookupStatus="
+                                    + LogValueUtils.identifier(
+                                            result.metadata().get("lookupStatus"));
+                }
                 log.info(
                         "{}{} outcome=completed durationMs={}",
                         operation,

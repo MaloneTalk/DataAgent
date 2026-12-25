@@ -21,7 +21,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.malonetalk.helper.metric.MetricMatcher;
-import io.github.malonetalk.model.bo.MetricInfoBo;
+import io.github.malonetalk.model.converter.MetricConverter;
+import io.github.malonetalk.model.po.MetricInfoPo;
+import io.github.malonetalk.utils.MetricAliasUtils;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -29,64 +31,61 @@ class MetricMatcherTest {
 
     @Test
     void matchesMetricWhenHintIsTheFullQuestion() {
-        List<MetricInfoBo> metrics = List.of(metric("销售额", "流水,GMV,营收"));
+        List<MetricInfoPo> metrics = List.of(metric("销售额", "流水,GMV,营收"));
 
-        assertEquals(
-                List.of("销售额"),
-                names(MetricMatcher.rank(MetricMatcher.hits(metrics, "上个月的GMV是多少")).candidates()));
+        assertEquals(List.of("key_销售额"), match(metrics, "上个月的GMV是多少"));
     }
 
     @Test
     void matchesCaseInsensitive() {
-        List<MetricInfoBo> metrics = List.of(metric("销售额", "GMV"));
+        List<MetricInfoPo> metrics = List.of(metric("销售额", "GMV"));
 
-        assertEquals(
-                List.of("销售额"),
-                names(MetricMatcher.rank(MetricMatcher.hits(metrics, "上个月的gmv多少")).candidates()));
+        assertEquals(List.of("key_销售额"), match(metrics, "上个月的gmv多少"));
     }
 
     @Test
     void ignoresSingleCharacterAliases() {
-        List<MetricInfoBo> metrics = List.of(metric("销售额", "额"));
+        List<MetricInfoPo> metrics = List.of(metric("销售额", "额"));
 
-        assertTrue(
-                MetricMatcher.rank(MetricMatcher.hits(metrics, "账户余额还剩多少")).candidates().isEmpty());
+        assertTrue(match(metrics, "账户余额还剩多少").isEmpty());
     }
 
     @Test
     void ranksLongerMatchFirst() {
-        List<MetricInfoBo> metrics = List.of(metric("销售", null), metric("销售额", null));
+        List<MetricInfoPo> metrics = List.of(metric("销售", null), metric("销售额", null));
 
-        assertEquals(
-                List.of("销售额"),
-                names(MetricMatcher.rank(MetricMatcher.hits(metrics, "查一下销售额")).candidates()));
+        assertEquals(List.of("key_销售额"), match(metrics, "查一下销售额"));
     }
 
     @Test
     void returnsEmptyWhenNoTermAppears() {
-        List<MetricInfoBo> metrics = List.of(metric("销售额", "GMV"));
+        List<MetricInfoPo> metrics = List.of(metric("销售额", "GMV"));
 
-        assertTrue(
-                MetricMatcher.rank(MetricMatcher.hits(metrics, "华东区有多少家门店"))
-                        .candidates()
-                        .isEmpty());
+        assertTrue(match(metrics, "华东区有多少家门店").isEmpty());
     }
 
     @Test
     void toleratesNullNameAndAliases() {
-        List<MetricInfoBo> metrics = List.of(new MetricInfoBo());
+        List<MetricInfoPo> metrics = List.of(metric(null, null));
 
-        assertTrue(MetricMatcher.rank(MetricMatcher.hits(metrics, "销售额")).candidates().isEmpty());
+        assertTrue(match(metrics, "销售额").isEmpty());
     }
 
-    private static MetricInfoBo metric(String name, String aliases) {
-        MetricInfoBo metric = new MetricInfoBo();
+    private static MetricInfoPo metric(String name, String aliases) {
+        MetricInfoPo metric = new MetricInfoPo();
+        metric.setMetricKey("key_" + name);
         metric.setName(name);
         metric.setAliases(aliases);
         return metric;
     }
 
-    private static List<String> names(List<MetricInfoBo> metrics) {
-        return metrics.stream().map(MetricInfoBo::getName).toList();
+    private static List<String> match(List<MetricInfoPo> metrics, String hint) {
+        var terms = new MetricConverter.SearchTerms();
+        terms.add(metrics);
+        var index = terms.build(0);
+        String query = MetricAliasUtils.normalize(hint);
+        var exact = MetricMatcher.exact(index, query);
+        return MetricMatcher.rank(exact.isEmpty() ? MetricMatcher.phrases(index, query) : exact)
+                .candidates();
     }
 }

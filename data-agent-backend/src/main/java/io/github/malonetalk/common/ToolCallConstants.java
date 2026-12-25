@@ -46,8 +46,8 @@ public final class ToolCallConstants {
     public static final String METRIC_CALIBER_REMINDER =
             """
 
-            If the question involves a business metric, call get_metric_caliber to confirm its \
-            caliber and use query_metrics to execute configured metrics.\
+            If the question involves a business metric, call get_metric_caliber to find its \
+            key and dimensions. Use query_metrics to execute configured metrics.\
             """;
 
     public static final String SEPARATOR = ": ";

@@ -9,12 +9,12 @@ description: 查询业务数据时核对指标口径、选择多表关联方案�
 
 1. 数据源未确定时用 `get_datasources` 查看可选范围。存在多个数据源时，按来源分别传 `datasource_id`，同一条 SQL 只使用一个数据源。
 2. 按需用 `get_domains` 和 `get_tables` 查找相关表，核对每行代表的业务对象。日期、星期、节假日、调休和日期差优先用 `get_date_info` 确认。
-3. 涉及指标时先用 `get_metric_caliber` 查口径。浏览目录时省略 `metric_key` 和 `hint`，有下一页时将 `nextCursor` 传入 `cursor`，省略 `page`。已知 `metric_key` 时优先按它查询，否则用 `hint` 提供名称、别名或原问题。
-4. 返回 `AMBIGUOUS` 且 `requiresClarification=true` 时，用 `ask_user` 列出候选编号、key 和口径差异。等待用户选择，再用选定的 `metric_key` 查到 `RESOLVED` 后继续。多个独立指标应分别确认口径。
+3. 涉及指标时先用 `get_metric_caliber` 获取指标 key、来源表和维度。浏览目录时省略 `metric_key` 和 `hint`，有下一页时将 `nextCursor` 传入 `cursor`，省略 `page`。已知 `metric_key` 时优先按它查询，否则用 `hint` 提供名称、别名或原问题。
+4. 返回 `AMBIGUOUS` 且 `requiresClarification=true` 时，用 `ask_user` 列出候选编号、key 和简短说明。等待用户选择，再用选定的 `metric_key` 重读。若仍为 `AMBIGUOUS`，继续询问当前组，直到取得 `RESOLVED`。多个独立指标可一次检索，检查返回的 key 是否覆盖问题中的所有指标。
 
 ## 执行已定义指标
 
-同一会话、同一数据源下逐个读取要输出的指标并取得 `RESOLVED` 后，用 `query_metrics` 传 `metric_keys`。版本变化时重新读取口径。完整自然月区间同比用 `comparison=YOY`，单个自然月环比用 `comparison=MOM`，均要求相同时间字段，不能同时分桶。`_previous` 是比较期值，`_growth` 是增长率比值。需要分组或过滤时先用 `get_table_schema` 核对字段，再传 `dimensions` 和 `filters`。时间范围 `time_range` 含起始日期、不含结束日期。同一来源的指标可以一起查询。结果已应用倍率，不重复换算，不把 NULL 当作零。口径无法执行时说明原因，不用手写 SQL 替代。
+同一会话、同一数据源下检索要输出的指标并取得 `RESOLVED` 后，用 `query_metrics` 传 `metric_keys`。版本变化时重新读取口径。完整自然月区间同比用 `comparison=YOY`，单个自然月环比用 `comparison=MOM`，均要求相同时间字段，不能同时分桶。`_previous` 是比较期值，`_growth` 是增长率比值。同表分组按 `sourceTable` 查找 `dimensionsByTable`，将目标字段的 `field` 传入 `dimensions`。其他分组和过滤字段用 `get_table_schema` 核实，跨表字段写成 `表名.字段名`。时间范围 `time_range` 含起始日期、不含结束日期。同一来源的指标可以一起查询。结果已应用倍率，不重复换算，不把 NULL 当作零。口径无法执行时说明原因，不用手写 SQL 替代。
 
 ## 编写普通只读 SELECT
 

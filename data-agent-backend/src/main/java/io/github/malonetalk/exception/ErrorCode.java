@@ -148,6 +148,9 @@ public enum ErrorCode {
     /** 指标定义仍被其他指标引用。 */
     METRIC_DEFINITION_REFERENCED,
 
+    /** 单次检索命中的独立指标过多。 */
+    METRIC_SEARCH_LIMIT_EXCEEDED,
+
     /** 指标依赖超过允许的节点数。 */
     METRIC_DEPENDENCY_LIMIT_EXCEEDED,
 

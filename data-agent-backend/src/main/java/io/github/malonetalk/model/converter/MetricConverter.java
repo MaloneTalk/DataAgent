@@ -17,8 +17,6 @@
  */
 package io.github.malonetalk.model.converter;
 
-import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_DISPLAY_LIMIT;
-
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricStage;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.MetricCandidateBo;
@@ -27,17 +25,18 @@ import io.github.malonetalk.model.bo.MetricDefinitionSnapshotBo;
 import io.github.malonetalk.model.bo.MetricDependencyGraphBo.Node;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Comparison;
 import io.github.malonetalk.model.bo.MetricInfoBo;
-import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
+import io.github.malonetalk.model.bo.MetricSearchIndexBo;
 import io.github.malonetalk.model.bo.MetricSummaryBo;
-import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.dto.MetricCreateDto;
 import io.github.malonetalk.model.dto.MetricUpdateDto;
 import io.github.malonetalk.model.po.ColumnInfo;
-import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.MetricInfoPo;
 import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.model.vo.MetricInfoVo;
+import io.github.malonetalk.utils.MetricAliasUtils;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -74,7 +73,10 @@ public interface MetricConverter {
     @Mapping(target = "description", qualifiedByName = "summaryDescription")
     MetricSummaryBo toSummary(MetricInfoBo metric);
 
-    /** 目录正文和元数据使用同一份短说明，精确读取保留完整口径。 */
+    @Mapping(target = "description", qualifiedByName = "summaryDescription")
+    MetricCandidateBo toCandidate(MetricInfoBo metric);
+
+    /** 目录、候选和维度提示使用短说明。 */
     @Named("summaryDescription")
     default String summaryDescription(String description) {
         if (description == null || description.codePointCount(0, description.length()) <= 80)
@@ -82,7 +84,26 @@ public interface MetricConverter {
         return description.substring(0, description.offsetByCodePoints(0, 79)) + "…";
     }
 
-    MetricCandidateBo toCandidate(MetricInfoBo bo);
+    /** 分页填充新索引，只保留检索词和 key。同名与共享别名在授权后消歧。 */
+    final class SearchTerms {
+        private final Map<String, List<String>> terms = new LinkedHashMap<>();
+        private final Map<String, List<String>> keys = new LinkedHashMap<>();
+
+        public MetricSearchIndexBo build(long version) {
+            return new MetricSearchIndexBo(version, terms, keys);
+        }
+
+        public void add(List<MetricInfoPo> rows) {
+            for (var row : rows) {
+                String key = row.getMetricKey();
+                if (key == null || key.isBlank()) continue;
+                keys.computeIfAbsent(MetricAliasUtils.normalize(key), ignored -> new ArrayList<>())
+                        .add(key);
+                for (String term : MetricAliasUtils.searchTerms(row.getName(), row.getAliases()))
+                    terms.computeIfAbsent(term, ignored -> new ArrayList<>()).add(key);
+            }
+        }
+    }
 
     @Mapping(target = "key", source = "bo.metricKey")
     @Mapping(target = "rootKey", source = "version.metricKey")
@@ -94,7 +115,17 @@ public interface MetricConverter {
     MetricUse toMetricUse(
             MetricInfoBo bo, MetricChoiceBo version, MetricStage stage, String comparison);
 
-    /** 依赖沿用本次确认或执行的根版本，证据与查询使用同一份已授权定义。 */
+    /** 检索仅为聊天证据保留根标识和版本，不能附带公式或依赖定义。 */
+    @BeanMapping(ignoreByDefault = true)
+    @Mapping(target = "key", source = "version.metricKey")
+    @Mapping(target = "rootKey", source = "version.metricKey")
+    @Mapping(target = "name", source = "metric.name")
+    @Mapping(target = "datasourceId", source = "metric.datasourceId")
+    @Mapping(target = "definitionHash", source = "version.definitionHash")
+    @Mapping(target = "stage", constant = "RESOLVED")
+    MetricUse toResolvedUse(MetricInfoBo metric, MetricChoiceBo version);
+
+    /** 依赖沿用本次执行的根版本，证据与查询使用同一份已授权定义。 */
     default List<MetricUse> metricUses(
             MetricResolutionBo resolution,
             MetricChoiceBo version,
@@ -119,30 +150,6 @@ public interface MetricConverter {
                 .key(key)
                 .name(Optional.ofNullable(column.getColumnDescription()).orElse(key))
                 .build();
-    }
-
-    default ToolResultBo toToolResult(
-            MetricLookupBo lookup, DatasourcePo datasource, List<MetricUse> references) {
-        return new ToolResultBo(
-                lookup.text(),
-                Map.of(
-                        "metrics",
-                        references,
-                        "lookupStatus",
-                        lookup.status().name(),
-                        "requiresClarification",
-                        lookup.requiresClarification(),
-                        "candidates",
-                        lookup.candidates().stream()
-                                .limit(METRIC_CANDIDATE_DISPLAY_LIMIT)
-                                .map(this::toCandidate)
-                                .toList(),
-                        "candidateCount",
-                        lookup.resolutions().size(),
-                        "datasourceId",
-                        datasource.getId(),
-                        "datasourceName",
-                        datasource.getName()));
     }
 
     /** insert 用：只映射客户端可编辑字段，datasourceId/metricKey 由 Service 归一化后设置。 */

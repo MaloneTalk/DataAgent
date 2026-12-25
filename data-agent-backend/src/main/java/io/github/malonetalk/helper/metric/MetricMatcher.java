@@ -17,56 +17,80 @@
  */
 package io.github.malonetalk.helper.metric;
 
-import io.github.malonetalk.model.bo.MetricInfoBo;
-import io.github.malonetalk.utils.MetricAliasUtils;
+import io.github.malonetalk.model.bo.MetricSearchIndexBo;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Optional;
-import java.util.Set;
+import java.util.Map;
+import java.util.stream.Stream;
 
 /** Deterministic matching; ranking never resolves two definitions of the same term. */
 public final class MetricMatcher {
     private MetricMatcher() {}
 
-    /** 单次扫描保留位置，授权后再决定整句优先、长词覆盖和歧义。 */
-    public static List<Hit> hits(List<MetricInfoBo> metrics, String hint) {
-        String query = MetricAliasUtils.normalize(hint);
+    public static List<Hit> exact(MetricSearchIndexBo index, String query) {
+        return Stream.concat(
+                        index.keys().getOrDefault(query, List.of()).stream(),
+                        index.terms().getOrDefault(query, List.of()).stream())
+                .distinct()
+                .map(key -> new Hit(key, 0, query.length()))
+                .toList();
+    }
+
+    /** 仅当没有可读的整句命中时扫描短语，保留位置供授权后消歧。 */
+    public static List<Hit> phrases(MetricSearchIndexBo index, String query) {
         List<Hit> hits = new ArrayList<>();
-        for (MetricInfoBo metric : metrics) {
-            for (String term :
-                    MetricAliasUtils.searchTerms(metric.getName(), metric.getAliases())) {
-                if (term.equals(query)) {
-                    hits.add(new Hit(metric, 0, query.length(), true));
-                } else if (term.length() >= 2) {
-                    for (int start = query.indexOf(term);
-                            start >= 0;
-                            start = query.indexOf(term, start + 1)) {
-                        int end = start + term.length();
-                        if (hasBoundaries(query, term, start, end))
-                            hits.add(new Hit(metric, start, end, false));
-                    }
+        for (var entry : index.terms().entrySet()) {
+            String term = entry.getKey();
+            if (term.length() < 2 || term.length() >= query.length()) continue;
+            for (int start = query.indexOf(term);
+                    start >= 0;
+                    start = query.indexOf(term, start + 1)) {
+                int end = start + term.length();
+                if (hasBoundaries(query, term, start, end)) {
+                    for (var metric : entry.getValue()) hits.add(new Hit(metric, start, end));
                 }
             }
         }
         return hits;
     }
 
-    /** 只对可读命中排序。等长候选保留原始目录顺序，避免改变澄清选项编号。 */
+    /** 部分词只用于推荐，优先前缀和较短的补全。权限校验后再截断。 */
+    public static List<String> suggestions(MetricSearchIndexBo index, String query) {
+        if (query.length() < 2) return List.of();
+        return Stream.concat(index.terms().entrySet().stream(), index.keys().entrySet().stream())
+                .filter(e -> e.getKey().length() > query.length() && e.getKey().contains(query))
+                .sorted(
+                        Map.Entry.comparingByKey(
+                                Comparator.comparingInt((String term) -> term.indexOf(query))
+                                        .thenComparingInt(String::length)))
+                .flatMap(e -> e.getValue().stream())
+                .distinct()
+                .toList();
+    }
+
+    /** 同一段重叠命中只选一个指标。分离的歧义逐组确认，独立命中留到最终结果。 */
     public static Matches rank(List<Hit> hits) {
-        var exact = hits.stream().filter(Hit::exact).toList();
-        var retained = exact.isEmpty() ? outermost(hits) : exact;
-        var conflict = firstConflict(retained);
-        var keep = Set.copyOf(retained);
-        var candidates =
-                hits.stream()
-                        .filter(keep::contains)
-                        .filter(hit -> conflict.isEmpty() || overlaps(hit, conflict.get()))
-                        .sorted(Comparator.comparingInt(Hit::length).reversed())
-                        .map(Hit::metric)
-                        .distinct()
-                        .toList();
-        return new Matches(candidates, conflict.isPresent());
+        var retained = outermost(hits);
+        var independent = new LinkedHashSet<String>();
+        var conflicts = new LinkedHashSet<List<String>>();
+        for (int start = 0; start < retained.size(); ) {
+            int end = start + 1;
+            // 去掉包含关系后终点单调，和前一项相交即属于同一组。
+            while (end < retained.size() && retained.get(end).start() < retained.get(end - 1).end())
+                end++;
+            var group =
+                    retained.subList(start, end).stream()
+                            .sorted(Comparator.comparingInt(Hit::length).reversed())
+                            .map(Hit::key)
+                            .distinct()
+                            .toList();
+            if (group.size() == 1) independent.add(group.get(0));
+            else conflicts.add(group);
+            start = end;
+        }
+        return new Matches(List.copyOf(independent), List.copyOf(conflicts));
     }
 
     /** 起点递增、同起点长词在前。只需比较最远终点，同一区间的不同指标都要保留。 */
@@ -90,22 +114,6 @@ public final class MetricMatcher {
         return kept;
     }
 
-    /** 去掉被包含的区间后起点与终点均单调。倒序维护右侧最近的不同指标，找到最早的冲突。 */
-    private static Optional<Hit> firstConflict(List<Hit> ordered) {
-        int next = ordered.size();
-        int first = -1;
-        for (int i = ordered.size() - 2; i >= 0; i--) {
-            var hit = ordered.get(i);
-            if (!hit.metric().equals(ordered.get(i + 1).metric())) next = i + 1;
-            if (next < ordered.size() && overlaps(hit, ordered.get(next))) first = i;
-        }
-        return first < 0 ? Optional.empty() : Optional.of(ordered.get(first));
-    }
-
-    private static boolean overlaps(Hit left, Hit right) {
-        return left.start() < right.end() && right.start() < left.end();
-    }
-
     private static boolean hasBoundaries(String query, String term, int start, int end) {
         return (!isIdentifier(term.charAt(0))
                         || start == 0
@@ -119,9 +127,9 @@ public final class MetricMatcher {
         return value >= 'a' && value <= 'z' || value >= '0' && value <= '9' || value == '_';
     }
 
-    public record Matches(List<MetricInfoBo> candidates, boolean conflicting) {}
+    public record Matches(List<String> candidates, List<List<String>> conflicts) {}
 
-    public record Hit(MetricInfoBo metric, int start, int end, boolean exact) {
+    public record Hit(String key, int start, int end) {
         int length() {
             return end - start;
         }

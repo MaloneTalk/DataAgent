@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS `datasource` (
     `name` VARCHAR(255) DEFAULT NULL COMMENT '数据源名称',
     `type` VARCHAR(50) DEFAULT NULL COMMENT '数据源连接模板',
     `driver_id` INT(11) DEFAULT NULL COMMENT 'JDBC驱动ID',
+    `metric_search_version` BIGINT NOT NULL DEFAULT 0 COMMENT '指标检索版本',
     `source_type` VARCHAR(20) NOT NULL DEFAULT 'DATABASE' COMMENT '来源：DATABASE/CSV',
     `host` VARCHAR(255) DEFAULT NULL COMMENT '主机地址',
     `port` INT(11) DEFAULT NULL COMMENT '端口号',
@@ -236,16 +237,7 @@ CREATE TABLE IF NOT EXISTS `metric_info` (
     KEY `idx_datasource_aliases` (`datasource_id`, `aliases`(255))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='指标口径表';
 
--- 示例:销售额口径。请按你实际的 datasource_id 调整后再执行(取消注释)。
--- INSERT INTO `metric_info`
---   (`datasource_id`, `metric_key`, `name`, `aliases`,
---    `measure_expr`, `filters`, `time_field`, `calculation_type`, `value_type`,
---    `unit`, `result_multiplier`, `currency_code`, `description`)
--- VALUES
---   (1, 'sales', '销售额', 'GMV,营收,流水,成交额',
---    'SUM(paid_amount)', 'status=''paid'' AND is_test=0', 'settle_time',
---    'EXPRESSION', 'MONEY', '元', 1, 'CNY',
---    '已支付净额,使用结算时间,排除测试账号');
+-- 指标配置示例见 docs/semantic-layer.md，使用指标管理入口维护来源表和口径。
 
 -- 权限管理：角色表 + 表级白名单 + 列级黑名单。
 CREATE TABLE IF NOT EXISTS `sys_role` (

@@ -26,6 +26,7 @@ import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.enums.MetricValueType;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
 import io.github.malonetalk.helper.sql.SqlExpressionHelper;
 import io.github.malonetalk.model.bo.MetricDependencyGraphBo;
 import io.github.malonetalk.model.bo.MetricDependencyGraphBo.Edge;
@@ -118,6 +119,7 @@ public final class MetricDefinitionResolver {
         private final Map<String, MetricInfoBo> metrics = new LinkedHashMap<>();
         private final Set<TableInfo> sources = new LinkedHashSet<>();
         private final Set<String> referencedColumns = new LinkedHashSet<>();
+        private final Set<Optional<String>> timeFields = new LinkedHashSet<>();
         private final Set<String> visiting = new LinkedHashSet<>();
 
         MetricResolutionBo resolve(String key) {
@@ -127,6 +129,11 @@ public final class MetricDefinitionResolver {
                     .metrics(List.copyOf(metrics.values()))
                     .tableName(sources.stream().findFirst().map(TableInfo::getTableName))
                     .referencedColumns(Set.copyOf(referencedColumns))
+                    .timeField(
+                            timeFields.size() == 1
+                                    ? timeFields.iterator().next()
+                                    : Optional.empty())
+                    .dimensions(List::of)
                     .build();
         }
 
@@ -195,20 +202,28 @@ public final class MetricDefinitionResolver {
                 if (exception.getErrorCode() != ErrorCode.SQL_SYNTAX_UNSUPPORTED) throw exception;
                 throw invalid("不支持的指标 SQL 表达式");
             }
-            Optional.ofNullable(metric.getTimeField())
-                    .filter(value -> hasText(value))
-                    .ifPresent(value -> requireTimeField(value, metric, table));
+            // 仅全部基础指标共用同一可见时间列时，才对外标注统一时间字段。
+            timeFields.add(
+                    Optional.ofNullable(metric.getTimeField())
+                            .filter(value -> hasText(value))
+                            .map(value -> requireTimeField(value, metric, table))
+                            .filter(
+                                    c ->
+                                            SemanticAvailabilityHelper.isTableAvailable(table)
+                                                    && SemanticAvailabilityHelper.isColumnAvailable(
+                                                            c))
+                            .map(ColumnInfo::getColumnName));
             sources.add(table);
         }
 
-        private void requireTimeField(String value, MetricInfoPo metric, TableInfo table) {
+        private ColumnInfo requireTimeField(String value, MetricInfoPo metric, TableInfo table) {
             if (!(MetricExpressionHelper.parse(value) instanceof Column column)) {
                 throw invalid("时间字段必须是来源表的物理列");
             }
-            physicalColumn(metric, table, column);
+            return physicalColumn(metric, table, column);
         }
 
-        private void physicalColumn(MetricInfoPo owner, TableInfo table, Column column) {
+        private ColumnInfo physicalColumn(MetricInfoPo owner, TableInfo table, Column column) {
             if (column.getTable() != null) {
                 if (hasDatabaseQualifier(column.getTable())) throw invalid("不允许跨库引用");
                 if (!normalizeIdentifier(table.getTableName())
@@ -229,6 +244,7 @@ public final class MetricDefinitionResolver {
                         g.edges.add(new Edge(metricId(owner), node.id()));
                     });
             referencedColumns.add(physical.getColumnName());
+            return physical;
         }
     }
 

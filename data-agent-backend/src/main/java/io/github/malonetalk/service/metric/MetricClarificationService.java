@@ -31,7 +31,7 @@ public interface MetricClarificationService {
     /** 清空会话中待确认的指标候选、已读版本和问题标识，用于会话删除或状态重置。 */
     void clearSession(String sessionId);
 
-    /** 查询完整口径并维护候选澄清状态；只有用户已确认的 key 才可解除待选择状态。 */
+    /** 检索指标与维度。按用户已确认的 key 逐组重读，全部澄清后统一返回所选指标与独立命中。 */
     ToolResultBo lookup(
             ToolCallContext context,
             DatasourcePo datasource,

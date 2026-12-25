@@ -1602,3 +1602,17 @@ SET @migration_sql = IF(
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
+
+-- 数据源内的指标检索版本，与指标变更同步提交。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datasource'
+          AND COLUMN_NAME = 'metric_search_version'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `datasource` ADD COLUMN `metric_search_version` BIGINT NOT NULL DEFAULT 0 COMMENT ''指标检索版本'' AFTER `driver_id`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;

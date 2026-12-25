@@ -17,6 +17,5 @@
  */
 package io.github.malonetalk.model.bo;
 
-/** Business differences shown before a user chooses a definition. */
-public record MetricCandidateBo(
-        String metricKey, String name, String description, String timeField, String filters) {}
+/** 澄清候选和未命中建议共用的指标摘要。 */
+public record MetricCandidateBo(String metricKey, String name, String description) {}
