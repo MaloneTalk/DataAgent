@@ -45,8 +45,14 @@ public interface MetricClarificationService {
     /** 仅接收已绑定指标问题的用户回复并重新校验候选版本；无匹配问题时返回 empty。 */
     Optional<String> acceptUserReply(ToolCallContext context, String toolCallId, String reply);
 
-    /** 记录用户明确选择的指标 key，重查权限及定义版本；候选变化时返回 false。 */
-    boolean confirmChoice(ToolCallContext context, String metricKey);
+    /**
+     * 记录用户对当前组的明确选择，复核权限和指标版本。
+     * @param context 原调用者与会话
+     * @param choiceId 本次展示的候选组标识
+     * @param metricKey 用户选定的候选 key
+     * @return 确认成功时为 true，组已切换或候选已变化时为 false
+     */
+    boolean confirmChoice(ToolCallContext context, String choiceId, String metricKey);
 
     /** 要求当前会话没有未完成的指标澄清，否则阻止后续 SQL、导出等数据操作。 */
     void requireResolved(ToolCallContext context);

@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.helper.metric;
 
+import io.github.malonetalk.model.bo.MetricLookupBo.Group;
 import io.github.malonetalk.model.bo.MetricSearchIndexBo;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -30,12 +31,13 @@ public final class MetricMatcher {
     private MetricMatcher() {}
 
     public static List<Hit> exact(MetricSearchIndexBo index, String query) {
-        return Stream.concat(
-                        index.keys().getOrDefault(query, List.of()).stream(),
-                        index.terms().getOrDefault(query, List.of()).stream())
-                .distinct()
-                .map(key -> new Hit(key, 0, query.length()))
-                .toList();
+        var keys =
+                Stream.concat(
+                                index.keys().getOrDefault(query, List.of()).stream(),
+                                index.terms().getOrDefault(query, List.of()).stream())
+                        .distinct()
+                        .toList();
+        return keys.isEmpty() ? List.of() : List.of(new Hit(0, query, keys));
     }
 
     /** 仅当没有可读的整句命中时扫描短语，保留位置供授权后消歧。 */
@@ -49,7 +51,8 @@ public final class MetricMatcher {
                     start = query.indexOf(term, start + 1)) {
                 int end = start + term.length();
                 if (hasBoundaries(query, term, start, end)) {
-                    for (var metric : entry.getValue()) hits.add(new Hit(metric, start, end));
+                    // 同一词的所有位置共享索引中的 key 列表，避免按位置和候选数做笛卡尔积。
+                    hits.add(new Hit(start, term, entry.getValue()));
                 }
             }
         }
@@ -74,7 +77,7 @@ public final class MetricMatcher {
     public static Matches rank(List<Hit> hits) {
         var retained = outermost(hits);
         var independent = new LinkedHashSet<String>();
-        var conflicts = new LinkedHashSet<List<String>>();
+        var conflicts = new LinkedHashSet<Group<String>>();
         for (int start = 0; start < retained.size(); ) {
             int end = start + 1;
             // 去掉包含关系后终点单调，和前一项相交即属于同一组。
@@ -83,11 +86,16 @@ public final class MetricMatcher {
             var group =
                     retained.subList(start, end).stream()
                             .sorted(Comparator.comparingInt(Hit::length).reversed())
-                            .map(Hit::key)
+                            .flatMap(hit -> hit.keys().stream())
                             .distinct()
                             .toList();
             if (group.size() == 1) independent.add(group.get(0));
-            else conflicts.add(group);
+            else {
+                // 只合并同词的重复提及，不能仅凭候选相同跳过另一处选择。
+                var terms =
+                        retained.subList(start, end).stream().map(Hit::term).distinct().toList();
+                conflicts.add(new Group<>(String.join(" / ", terms), group));
+            }
             start = end;
         }
         return new Matches(List.copyOf(independent), List.copyOf(conflicts));
@@ -127,11 +135,15 @@ public final class MetricMatcher {
         return value >= 'a' && value <= 'z' || value >= '0' && value <= '9' || value == '_';
     }
 
-    public record Matches(List<String> candidates, List<List<String>> conflicts) {}
+    public record Matches(List<String> candidates, List<Group<String>> conflicts) {}
 
-    public record Hit(String key, int start, int end) {
+    public record Hit(int start, String term, List<String> keys) {
+        int end() {
+            return start + length();
+        }
+
         int length() {
-            return end - start;
+            return term.length();
         }
     }
 }

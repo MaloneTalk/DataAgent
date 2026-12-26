@@ -166,9 +166,16 @@ public final class ErrorMessages {
     public static final String METRIC_DEFINITION_REFERENCED =
             "The metric definition is still referenced by other metrics.";
 
+    /** 指标未绑定来源表。 */
+    public static final String METRIC_SOURCE_MISSING = "The metric has no source table configured.";
+
     /** 单次检索命中的独立指标过多。 */
     public static final String METRIC_SEARCH_LIMIT_EXCEEDED =
             "A search can resolve at most 32 metrics.";
+
+    /** 单组或整轮可读候选过多。 */
+    public static final String METRIC_CANDIDATE_LIMIT_EXCEEDED =
+            "Too many readable metric candidates in one group or search.";
 
     /** 指标依赖超过允许的节点数。 */
     public static final String METRIC_DEPENDENCY_LIMIT_EXCEEDED =

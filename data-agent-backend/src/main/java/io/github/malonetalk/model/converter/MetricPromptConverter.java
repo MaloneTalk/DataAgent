@@ -22,6 +22,7 @@ import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_DIS
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.MetricCandidateBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
+import io.github.malonetalk.model.bo.MetricLookupBo.Group;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.MetricSummaryBo;
 import io.github.malonetalk.model.bo.ToolResultBo;
@@ -42,49 +43,69 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class MetricPromptConverter {
+    public static final String RESTART = "指标或候选已变化或不可用，请用原始 hint 重新检索，按返回结果继续确认。";
     private static final int DIMENSION_LIMIT = 32;
     private final MetricConverter converter;
     private final JsonUtils json;
 
-    /** 正文与外部元数据共用检索投影。内部证据只随聊天调用传递。 */
-    public ToolResultBo toToolResult(
-            MetricLookupBo lookup,
+    private Map<String, Object> metadata(Integer datasourceId, MetricLookupBo.Status status) {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("lookupStatus", status.name());
+        metadata.put("datasourceId", datasourceId);
+        metadata.put("requiresClarification", status == MetricLookupBo.Status.AMBIGUOUS);
+        return metadata;
+    }
+
+    public ToolResultBo resolved(
             Integer datasourceId,
+            List<MetricResolutionBo> resolved,
             Optional<String> hint,
             boolean includeDimensions,
             List<MetricUse> evidence) {
-        Map<String, Object> metadata = new LinkedHashMap<>();
-        metadata.put("lookupStatus", lookup.status().name());
-        metadata.put("datasourceId", datasourceId);
-        metadata.put("requiresClarification", lookup.requiresClarification());
-        if (lookup.status() == MetricLookupBo.Status.RESOLVED) {
-            String query =
-                    hint.filter(h -> h.length() <= 4096)
-                            .map(MetricAliasUtils::normalize)
-                            .orElse("");
-            metadata.put("items", lookup.resolutions().stream().map(this::item).toList());
-            if (includeDimensions) addDimensions(metadata, lookup.resolutions(), query);
-            // 正文只序列化公开字段，聊天证据单独附在元数据上。
-            String text = json.toJson(metadata);
-            if (!evidence.isEmpty()) metadata.put("metrics", evidence);
-            return new ToolResultBo(text, metadata);
-        }
-        if (lookup.requiresClarification()) {
-            var choices = candidates(lookup.currentCandidates());
-            int count = lookup.currentCandidates().size();
-            metadata.put("candidates", choices);
-            metadata.put("candidateCount", count);
-            return new ToolResultBo(
-                    "AMBIGUOUS requiresClarification=true\n" + formatChoiceQuestion(choices, count),
-                    metadata);
-        }
-        var suggestions = lookup.suggestions().stream().map(converter::toCandidate).toList();
+        var metadata = metadata(datasourceId, MetricLookupBo.Status.RESOLVED);
+        metadata.put("items", resolved.stream().map(this::item).toList());
+        if (includeDimensions)
+            addDimensions(metadata, resolved, hint.map(MetricAliasUtils::normalize).orElse(""));
+        // 正文只序列化公开字段，聊天证据单独附在元数据上。
+        String text = json.toJson(metadata);
+        if (!evidence.isEmpty()) metadata.put("metrics", evidence);
+        return new ToolResultBo(text, metadata);
+    }
+
+    public ToolResultBo ambiguous(
+            Integer datasourceId, Group<MetricResolutionBo> group, Optional<String> choiceId) {
+        var metadata = metadata(datasourceId, MetricLookupBo.Status.AMBIGUOUS);
+        var choices = candidates(group.candidates());
+        int count = group.candidates().size();
+        if (!group.term().isEmpty()) metadata.put("matchedTerm", group.term());
+        metadata.put("candidates", choices);
+        metadata.put("candidateCount", count);
+        choiceId.ifPresent(id -> metadata.put("choiceId", id));
+        return new ToolResultBo(
+                "AMBIGUOUS requiresClarification=true"
+                        + choiceId.map(id -> " choiceId=" + id).orElse("")
+                        + "\n"
+                        + formatChoiceQuestion(group.term(), choices, count),
+                metadata);
+    }
+
+    public ToolResultBo notFound(Integer datasourceId, MetricLookupBo lookup) {
+        var metadata = metadata(datasourceId, MetricLookupBo.Status.NOT_FOUND);
+        var suggestions = lookup.suggestions().stream().map(converter::toSuggestion).toList();
         metadata.put("suggestions", suggestions);
         return new ToolResultBo(
                 suggestions.isEmpty()
                         ? "NOT_FOUND 请核对指标名称或 metric_key。"
                         : "NOT_FOUND 以下建议需确认后按 metric_key 检索。\n" + json.toJson(suggestions),
                 metadata);
+    }
+
+    /** 已失效的选择不回显指标名称或 key，也不能返回仍可读的部分结果。 */
+    public ToolResultBo invalidated(Integer datasourceId) {
+        var metadata = metadata(datasourceId, MetricLookupBo.Status.NOT_FOUND);
+        metadata.put("suggestions", List.of());
+        metadata.put("restartRequired", true);
+        return new ToolResultBo("NOT_FOUND " + RESTART, metadata);
     }
 
     private Map<String, Object> item(MetricResolutionBo resolved) {
@@ -167,13 +188,12 @@ public class MetricPromptConverter {
                 items.stream()
                         .map(
                                 m ->
-                                        m.metricKey()
-                                                + " "
-                                                + m.name()
-                                                + " "
-                                                + Objects.toString(m.unit(), "")
-                                                + " "
-                                                + Objects.toString(m.description(), ""))
+                                        String.join(
+                                                " ",
+                                                m.metricKey(),
+                                                m.name(),
+                                                Objects.toString(m.unit(), ""),
+                                                Objects.toString(m.description(), "")))
                         .collect(Collectors.joining("\n"));
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("items", items);
@@ -192,17 +212,20 @@ public class MetricPromptConverter {
     private List<MetricCandidateBo> candidates(List<MetricResolutionBo> resolutions) {
         return resolutions.stream()
                 .limit(METRIC_CANDIDATE_DISPLAY_LIMIT)
-                .map(MetricResolutionBo::root)
                 .map(converter::toCandidate)
                 .toList();
     }
 
-    public String formatChoiceQuestion(List<MetricResolutionBo> pending) {
-        return formatChoiceQuestion(candidates(pending), pending.size());
+    public String formatChoiceQuestion(Group<MetricResolutionBo> group) {
+        return formatChoiceQuestion(
+                group.term(), candidates(group.candidates()), group.candidates().size());
     }
 
-    private String formatChoiceQuestion(List<MetricCandidateBo> items, int count) {
-        StringBuilder text = new StringBuilder("请选择本次使用的指标，回复编号或完整 metricKey：\n");
+    private String formatChoiceQuestion(String term, List<MetricCandidateBo> items, int count) {
+        StringBuilder text = new StringBuilder();
+        if (!term.isEmpty()) text.append("“").append(term).append("”对应哪个指标？");
+        else text.append("请选择本次使用的指标。");
+        text.append("请回复编号或完整 metricKey：\n");
         for (int i = 0; i < items.size(); i++) {
             var metric = items.get(i);
             text.append(i + 1)
@@ -211,6 +234,8 @@ public class MetricPromptConverter {
                     .append(" [")
                     .append(metric.metricKey())
                     .append("]");
+            text.append(" 来源表 ").append(metric.sourceTable());
+            if (metric.timeField() != null) text.append(" 时间列 ").append(metric.timeField());
             if (metric.description() != null && !metric.description().isBlank())
                 text.append(" ").append(metric.description());
             text.append('\n');

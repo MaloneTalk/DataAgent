@@ -17,7 +17,10 @@
  */
 package io.github.malonetalk.service.metric.impl;
 
+import static io.github.malonetalk.common.SemanticConstants.METRIC_HINT_LIMIT;
+import static io.github.malonetalk.helper.metric.MetricClarificationHelper.advance;
 import static io.github.malonetalk.helper.metric.MetricClarificationHelper.clear;
+import static io.github.malonetalk.helper.metric.MetricClarificationHelper.refresh;
 import static io.github.malonetalk.helper.metric.MetricClarificationHelper.resetChoice;
 import static io.github.malonetalk.helper.metric.MetricClarificationHelper.selectChoice;
 import static io.github.malonetalk.helper.metric.MetricClarificationHelper.versionKey;
@@ -30,7 +33,9 @@ import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.MetricClarificationMapper;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
+import io.github.malonetalk.model.bo.MetricChoiceBo.Pending;
 import io.github.malonetalk.model.bo.MetricLookupBo;
+import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.bo.UserContextBo;
@@ -101,99 +106,113 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
                     .message("metric_key 和 hint 至少填写一项")
                     .toException();
         }
-        MetricClarificationPo state = lockState(context);
-        boolean pending = hasCandidates(state);
-        var lookup =
-                pending
-                        ? resolvePending(state, datasourceId, context, metricKey)
-                        : metrics.lookupCaliber(datasourceId, metricKey, hint, user);
-        if (lookup.status() == MetricLookupBo.Status.RESOLVED) {
-            var versions = converter.readVersions(state.getResolvedMetricsJson());
-            var evidence = new ArrayList<MetricUse>();
-            boolean changed = pending;
-            // 同一问题中的独立指标在会话行锁下统一确认。仅聊天证据需要保留版本。
-            for (var resolution : lookup.resolutions()) {
-                var version = converter.toChoice(resolution);
-                var old = versions.put(versionKey(datasourceId, version), version);
-                if (!version.equals(old)) changed = true;
-                if (context.execution().isPresent())
-                    evidence.add(metricConverter.toResolvedUse(resolution.root(), version));
+        if (hint.filter(h -> h.length() > METRIC_HINT_LIMIT).isPresent())
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("指标检索 hint 最多 " + METRIC_HINT_LIMIT + " 个字符")
+                    .toException();
+        var state = lockState(context);
+        if (hasCandidates(state)) {
+            var refreshed = refreshPending(state, context);
+            if (refreshed.status() == RefreshStatus.INVALIDATED)
+                return prompts.invalidated(datasourceId);
+            if (!datasourceId.equals(state.getDatasourceId())) throw required();
+            var pending = advance(refreshed.choices(), state.getConfirmedMetricKey(), metricKey);
+            if (!pending.groups().isEmpty()) {
+                // 仅切组时保存新标识，最后一组与已读版本一并提交。
+                if (!pending.choiceId().equals(refreshed.choices().choiceId()))
+                    savePending(state, pending);
+                var current = converter.currentGroup(pending, refreshed.available());
+                return prompts.ambiguous(datasourceId, current, externalChoiceId(context, pending));
             }
-            if (changed) {
-                converter.setVersions(state, versions);
-                save(state);
-            }
-            // 指标可读不授予浏览其他字段的权限，维度提示沿用表结构读取权限。
-            boolean includeDimensions = permissions.has(user, PermissionEnum.DATA_SCHEMA_READ);
-            return prompts.toToolResult(lookup, datasourceId, hint, includeDimensions, evidence);
+            var resolved =
+                    pending.selected().stream()
+                            .map(c -> refreshed.available().get(c.id()))
+                            .toList();
+            return resolved(state, context, user, resolved, pending.selected(), hint);
         }
-        if (!pending && lookup.requiresClarification()) {
-            var candidates = converter.toPending(lookup);
-            // 新歧义使同组候选的旧确认失效，不能凭先前读取过的另一个 key 跳过本次选择。
-            var versions = converter.readVersions(state.getResolvedMetricsJson());
-            candidates.groups().stream()
-                    .flatMap(List::stream)
-                    .forEach(c -> versions.remove(versionKey(datasourceId, c)));
-            converter.setVersions(state, versions);
-            state.setDatasourceId(datasourceId);
-            converter.setCandidates(state, candidates);
-            resetChoice(state);
-            save(state);
+
+        var lookup = metrics.lookupCaliber(datasourceId, metricKey, hint, user);
+        if (lookup.status() == MetricLookupBo.Status.NOT_FOUND)
+            return prompts.notFound(datasourceId, lookup);
+        if (!lookup.requiresClarification()) {
+            var selected = lookup.resolutions().stream().map(converter::toChoice).toList();
+            return resolved(state, context, user, lookup.resolutions(), selected, hint);
         }
-        return prompts.toToolResult(lookup, datasourceId, hint, false, List.of());
+        // 与检索共用事务快照，新增同名指标、改名或修改别名后整轮重新检索。
+        var choices =
+                converter.toPending(lookup, metrics.searchVersion(datasourceId).orElseThrow());
+        var versions = converter.readVersions(state.getResolvedMetricsJson());
+        // 新歧义使冲突候选的旧确认失效，禁止用先前读取过的另一个 key 跳过本次选择。
+        choices.groups().stream()
+                .flatMap(group -> group.candidates().stream())
+                .forEach(c -> versions.remove(versionKey(datasourceId, c)));
+        converter.setVersions(state, versions);
+        state.setDatasourceId(datasourceId);
+        savePending(state, choices);
+        return prompts.ambiguous(
+                datasourceId, lookup.conflicts().get(0), externalChoiceId(context, choices));
     }
 
-    /** 候选已存在时只接受用户确认的 key，模型自身给出的 key 不能解除澄清阻塞。 */
-    private MetricLookupBo resolvePending(
+    private Optional<String> externalChoiceId(ToolCallContext context, Pending pending) {
+        return context.execution().isEmpty() ? Optional.of(pending.choiceId()) : Optional.empty();
+    }
+
+    /** 所有组完成后才在行锁内一次写入已读版本，聊天证据使用同一批授权定义。 */
+    private ToolResultBo resolved(
             MetricClarificationPo state,
-            Integer datasourceId,
             ToolCallContext context,
-            Optional<String> metricKey) {
-        var lookup = refreshPending(state, context).lookup();
-        if (!lookup.requiresClarification()) return lookup;
-        if (!datasourceId.equals(state.getDatasourceId())) throw required();
-        String confirmed = state.getConfirmedMetricKey();
-        if (confirmed.isEmpty()
-                || metricKey.filter(key -> key.strip().equalsIgnoreCase(confirmed)).isEmpty())
-            return lookup;
-        var selected =
-                lookup.currentCandidates().stream()
-                        .filter(r -> r.root().getMetricKey().equalsIgnoreCase(confirmed))
-                        .findFirst();
-        if (selected.isEmpty()) return lookup;
-        var resolved = new ArrayList<>(lookup.resolutions());
-        if (resolved.stream().noneMatch(r -> r.root().getMetricKey().equalsIgnoreCase(confirmed)))
-            resolved.add(selected.get());
-        // 每次重读仅消费当前组的用户确认。后续组必须重新提问，不能沿用同一个 key 或回复。
-        var groups = lookup.conflicts();
-        if (groups.size() > 1) {
-            var next = MetricLookupBo.ambiguous(resolved, groups.subList(1, groups.size()));
-            converter.setCandidates(state, converter.toPending(next));
-            resetChoice(state);
-            save(state);
-            return next;
+            UserContextBo user,
+            List<MetricResolutionBo> resolved,
+            List<MetricChoiceBo> selected,
+            Optional<String> hint) {
+        var datasourceId = resolved.get(0).root().getDatasourceId();
+        var versions = converter.readVersions(state.getResolvedMetricsJson());
+        var evidence = new ArrayList<MetricUse>();
+        boolean changed = hasCandidates(state);
+        for (int i = 0; i < selected.size(); i++) {
+            var version = selected.get(i);
+            var old = versions.put(versionKey(datasourceId, version), version);
+            if (!version.equals(old)) changed = true;
+            if (context.execution().isPresent())
+                evidence.add(metricConverter.toResolvedUse(resolved.get(i).root(), version));
         }
-        clear(state);
-        return MetricLookupBo.resolved(resolved);
+        if (changed) {
+            clear(state);
+            converter.setVersions(state, versions);
+            save(state);
+        }
+        // 指标可读不授予浏览其他字段的权限，维度提示沿用表结构读取权限。
+        return prompts.resolved(
+                datasourceId,
+                resolved,
+                hint,
+                permissions.has(user, PermissionEnum.DATA_SCHEMA_READ),
+                evidence);
+    }
+
+    private void savePending(MetricClarificationPo state, Pending pending) {
+        converter.setCandidates(state, pending);
+        resetChoice(state);
+        save(state);
     }
 
     /** Replaces a pending chat question with server-owned options before it reaches the client. */
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     @Override
     public Optional<String> prepareQuestion(ToolCallContext context, String toolCallId) {
-        return mapper.find(context.userId(), context.sessionId(), true)
-                .filter(this::hasCandidates)
-                .flatMap(
-                        state -> {
-                            var pending =
-                                    refreshPending(state, context).lookup().currentCandidates();
-                            if (pending.isEmpty())
-                                return Optional.of("匹配的指标均已不可用，请补充其他名称或 key 重新检索。");
-                            if (!state.getConfirmedMetricKey().isEmpty()) return Optional.empty();
-                            state.setQuestionToolCallId(toolCallId);
-                            save(state);
-                            return Optional.of(prompts.formatChoiceQuestion(pending));
-                        });
+        var locked =
+                mapper.find(context.userId(), context.sessionId(), true)
+                        .filter(this::hasCandidates);
+        if (locked.isEmpty()) return Optional.empty();
+        var state = locked.get();
+        var refreshed = refreshPending(state, context);
+        if (refreshed.status() == RefreshStatus.INVALIDATED)
+            return Optional.of(MetricPromptConverter.RESTART);
+        if (!state.getConfirmedMetricKey().isEmpty()) return Optional.empty();
+        state.setQuestionToolCallId(toolCallId);
+        save(state);
+        var current = converter.currentGroup(refreshed.choices(), refreshed.available());
+        return Optional.of(prompts.formatChoiceQuestion(current));
     }
 
     /** Only replies to the specific server-owned metric question can acknowledge a chat choice. */
@@ -201,39 +220,51 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
     @Override
     public Optional<String> acceptUserReply(
             ToolCallContext context, String toolCallId, String reply) {
-        return mapper.find(context.userId(), context.sessionId(), true)
-                .filter(
-                        state ->
-                                !state.getQuestionToolCallId().isEmpty()
-                                        && state.getQuestionToolCallId().equals(toolCallId))
-                .map(
-                        state -> {
-                            var selected =
-                                    selectChoice(
-                                            converter.read(state.getCandidatesJson()).current(),
-                                            reply);
-                            if (selected.isEmpty()) {
-                                state.setQuestionToolCallId("");
-                                save(state);
-                                return "尚未确认指标，请重新调用 ask_user，要求用户回复候选编号或完整 metricKey。";
-                            }
-                            return confirm(state, selected.get().metricKey(), context)
-                                    ? "用户已明确选择 metricKey="
-                                            + selected.get().metricKey()
-                                            + "。请用此 metric_key 重读。若仍为 AMBIGUOUS，用 ask_user 询问当前组，取得"
-                                            + " RESOLVED 后再继续。"
-                                    : "指标候选已变化或不可用，本次选择未确认。请重新查询指标并调用 ask_user。";
-                        });
+        var locked = mapper.find(context.userId(), context.sessionId(), true);
+        if (locked.isEmpty()) return Optional.empty();
+        var state = locked.get();
+        String question = state.getQuestionToolCallId();
+        if (question.isEmpty() || !question.equals(toolCallId)) return Optional.empty();
+
+        // 先复核原问题，候选变更后不能用旧编号选择新候选。
+        var refreshed = refreshPending(state, context);
+        if (refreshed.status() != RefreshStatus.UNCHANGED)
+            return Optional.of(MetricPromptConverter.RESTART);
+        var selected = selectChoice(refreshed.choices().current(), reply);
+        if (selected.isEmpty()) {
+            state.setQuestionToolCallId("");
+            save(state);
+            return Optional.of("尚未确认指标，请重新调用 ask_user，要求用户回复候选编号或完整 metricKey。");
+        }
+        var key = selected.get().metricKey();
+        confirm(state, key);
+        return Optional.of(
+                "用户已明确选择 metricKey="
+                        + key
+                        + "。请同时传入此 metric_key 和原始 hint 重读。若仍为 AMBIGUOUS，用 ask_user 询问当前组，取得"
+                        + " RESOLVED 后再继续。");
     }
 
     /** 显式用户选择确认，通过外部 CLI 工具暴露，不注册到内置聊天 Agent。 */
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     @Override
-    public boolean confirmChoice(ToolCallContext context, String metricKey) {
-        var state =
+    public boolean confirmChoice(ToolCallContext context, String choiceId, String metricKey) {
+        var locked =
                 mapper.find(context.userId(), context.sessionId(), true)
-                        .orElseThrow(MetricClarificationServiceImpl::required);
-        return confirm(state, metricKey, context);
+                        .filter(this::hasCandidates);
+        if (locked.isEmpty()) return false;
+        var state = locked.get();
+        var refreshed = refreshPending(state, context);
+        // 迟到的重试不能确认下一组，即使两个组共享相同 key。正常返回以提交失效清理。
+        if (refreshed.status() != RefreshStatus.UNCHANGED
+                || !refreshed.choices().choiceId().equals(choiceId)) return false;
+        if (!state.getConfirmedMetricKey().isEmpty())
+            return state.getConfirmedMetricKey().equalsIgnoreCase(metricKey.strip());
+        String key = metricKey.strip();
+        if (refreshed.choices().current().stream()
+                .noneMatch(c -> c.metricKey().equalsIgnoreCase(key))) throw required();
+        confirm(state, key);
+        return true;
     }
 
     @Override
@@ -242,7 +273,8 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
     }
 
     private boolean hasCandidates(MetricClarificationPo state) {
-        return !converter.read(state.getCandidatesJson()).groups().isEmpty();
+        // 只有待选期间绑定数据源，clear 与 clearSession 均重置为 0。
+        return state.getDatasourceId() != 0;
     }
 
     private Optional<MetricClarificationPo> resolvedState(ToolCallContext context) {
@@ -253,18 +285,27 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
         // 候选刷新必须在拒绝执行或拒绝旧版本前提交，避免业务异常回滚已完成的失效清理。
         var recovery = new TransactionTemplate(transactionManager);
         recovery.setIsolationLevel(Isolation.REPEATABLE_READ.value());
-        var refreshed =
+        var checked =
                 recovery.execute(
                         status -> {
                             var locked = mapper.find(context.userId(), context.sessionId(), true);
-                            locked.filter(this::hasCandidates)
-                                    .ifPresent(state -> refreshPending(state, context));
-                            return locked;
+                            if (locked.filter(this::hasCandidates).isEmpty())
+                                return new Checked(locked, false);
+                            var result = refreshPending(locked.orElseThrow(), context);
+                            return new Checked(
+                                    locked, result.status() == RefreshStatus.INVALIDATED);
                         });
-        if (refreshed == null || refreshed.filter(this::hasCandidates).isPresent())
+        if (checked == null || checked.state().filter(this::hasCandidates).isPresent())
             throw required();
-        return refreshed;
+        if (checked.restart())
+            throw BusinessErrorBuilder.forType(ErrorType.METRIC_RESOLUTION_STALE)
+                    .message(MetricPromptConverter.RESTART)
+                    .hint("请按原问题重新检索指标。")
+                    .toException();
+        return checked.state();
     }
+
+    private record Checked(Optional<MetricClarificationPo> state, boolean restart) {}
 
     @Override
     public void requireConfirmed(
@@ -283,71 +324,72 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
         }
     }
 
-    private boolean confirm(
-            MetricClarificationPo state, String metricKey, ToolCallContext context) {
-        // 先重验权限及版本，再检查用户选择，避免向已撤权的调用者透露原候选是否存在。
-        var pending = refreshPending(state, context);
-        // 失效和刷新必须正常返回，让事务提交。用户须重新确认更新后的候选。
-        if (pending.changed()) return false;
-        if (pending.lookup().currentCandidates().stream()
-                .noneMatch(r -> r.root().getMetricKey().equalsIgnoreCase(metricKey.strip())))
-            throw required();
-        state.setConfirmedMetricKey(metricKey.strip());
+    private void confirm(MetricClarificationPo state, String metricKey) {
+        state.setConfirmedMetricKey(metricKey);
         state.setQuestionToolCallId("");
         save(state);
-        return true;
     }
 
-    private record Pending(MetricLookupBo lookup, boolean changed) {}
+    private enum RefreshStatus {
+        UNCHANGED,
+        UPDATED,
+        INVALIDATED
+    }
 
-    /** 只有实际撤权或停用才撤销阻塞。切换本轮数据源不能代替用户确认。 */
-    private Pending refreshPending(MetricClarificationPo state, ToolCallContext context) {
+    private record Refreshed(
+            Pending choices, Map<Integer, MetricResolutionBo> available, RefreshStatus status) {}
+
+    /** 先检查权限，再检查检索版本和各定义版本。切换本轮数据源不能代替用户确认。 */
+    private Refreshed refreshPending(MetricClarificationPo state, ToolCallContext context) {
         var stored = converter.read(state.getCandidatesJson());
-        if (stored.groups().isEmpty()) throw required();
+        if (stored.groups().isEmpty()) return invalidate(state, context);
         var user = permissions.user(context.userId());
         int source = state.getDatasourceId();
         if (!permissions.has(user, PermissionEnum.SEMANTIC_METRIC_READ)
                 || !dataPermissions.accessibleDatasourceIds(user).contains(source)) {
-            clear(state);
-            save(state);
-            log.warn(
-                    "Metric choice unavailable: userId={}, sessionId={}, datasourceId={}",
-                    LogValueUtils.identifier(context.userId()),
-                    LogValueUtils.identifier(context.sessionId()),
-                    LogValueUtils.identifier(source));
-            return new Pending(MetricLookupBo.notFound(List.of()), true);
+            return invalidate(state, context);
         }
-        var storedKeys =
+        // 只复核旧 key 无法发现新增同名指标或已移除的别名。
+        if (metrics.searchVersion(source).filter(v -> v == stored.searchVersion()).isEmpty()) {
+            return invalidate(state, context);
+        }
+        var keys =
                 stored.all()
                         .distinct()
                         .collect(Collectors.toMap(MetricChoiceBo::id, MetricChoiceBo::metricKey));
+        var scope = dataPermissions.loadScope(user, source);
+        // 只按原 ID 恢复，删除后重建的同名 key 不能代替原指标。
         var available =
-                definitions
-                        .readableDefinitions(
-                                state.getDatasourceId(),
-                                List.copyOf(storedKeys.values()),
-                                dataPermissions.loadScope(user, state.getDatasourceId()))
-                        .stream()
+                definitions.readableDefinitions(source, List.copyOf(keys.values()), scope).stream()
                         .filter(
                                 r ->
                                         r.root()
                                                 .getMetricKey()
-                                                .equalsIgnoreCase(storedKeys.get(r.root().getId())))
-                        .toList();
+                                                .equalsIgnoreCase(keys.get(r.root().getId())))
+                        .collect(Collectors.toMap(r -> r.root().getId(), r -> r));
         // 即使本轮未选原数据源，也可核实候选是否已全部失效。仍有效则继续阻塞且不返回详情。
         if (!available.isEmpty() && !context.datasourceIds().contains(source)) throw required();
-        var lookup = converter.restore(stored, available);
-        var choices = converter.toPending(lookup);
-        boolean changed = !choices.equals(stored);
-        if (changed) {
-            if (choices.groups().isEmpty()) clear(state);
-            else {
-                converter.setCandidates(state, choices);
-                resetChoice(state);
-            }
-            save(state);
-        }
-        return new Pending(lookup, changed);
+        var versions =
+                available.values().stream()
+                        .collect(Collectors.toMap(r -> r.root().getId(), converter::toChoice));
+        var choices = refresh(stored, versions);
+        if (choices.groups().isEmpty()) return invalidate(state, context);
+        if (choices.equals(stored))
+            return new Refreshed(stored, available, RefreshStatus.UNCHANGED);
+        savePending(state, choices);
+        return new Refreshed(choices, available, RefreshStatus.UPDATED);
+    }
+
+    private Refreshed invalidate(MetricClarificationPo state, ToolCallContext context) {
+        int source = state.getDatasourceId();
+        clear(state);
+        save(state);
+        log.warn(
+                "Metric clarification invalidated: userId={}, sessionId={}, datasourceId={}",
+                LogValueUtils.identifier(context.userId()),
+                LogValueUtils.identifier(context.sessionId()),
+                LogValueUtils.identifier(source));
+        return new Refreshed(Pending.EMPTY, Map.of(), RefreshStatus.INVALIDATED);
     }
 
     private MetricClarificationPo lockState(ToolCallContext context) {
@@ -359,13 +401,8 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
                     .message("指标查询需要有效的用户和会话")
                     .toException();
         }
-        MetricClarificationPo initial = new MetricClarificationPo();
-        initial.setUserId(context.userId());
-        initial.setSessionId(context.sessionId());
-        // 0 表示尚未选择数据源；空候选和确认状态与主动清空时采用相同业务规则。
+        var initial = converter.initialState(context);
         clear(initial);
-        initial.setCreatorId(context.userId().longValue());
-        initial.setUpdaterId(context.userId().longValue());
         // 先 UPSERT 再锁读，避免会话首次创建状态时发生间隙锁升级。
         mapper.insertIfAbsent(initial);
         return mapper.find(context.userId(), context.sessionId(), true)

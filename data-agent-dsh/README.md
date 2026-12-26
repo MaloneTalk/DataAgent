@@ -37,7 +37,7 @@ dsh plugin --profile web add @malone-talk/data-agent-dsh
 - 插件请求统一携带 `User-Agent: data-agent-dsh/<插件版本> data-agent-cli/<CLI 版本>`，服务端据此校验版本并返回 DSH 适配的指南、工具描述和 `clientName`。
 - 插件启动时从 `GET /agent/tools` 动态注册所有问数工具，使用服务端返回的 `clientName`（如 `dataagent_preview_data`）。
 - 从 `GET /agent/maintenance/operations` 动态注册语义维护工具，使用服务端返回的 `clientName`（如 `dataagent_maintenance_datasource_create`）。PAT 缺少语义维护范围时跳过维护工具并记录告警；写操作执行前通过 `tools/pre-execute` 进入用户审批。
-- 服务端目录包含 `confirm_metric_choice`，动态注册为 `dataagent_confirm_metric_choice`，用于记录用户明确选择的指标 key。
+- 服务端目录包含 `confirm_metric_choice`，动态注册为 `dataagent_confirm_metric_choice`，在用户明确选择后，将当前组的 `choiceId` 作为 `choice_id`，与所选 `metric_key` 一起提交。
 - 静态工具：
   - `dataagent_export_result`：按 `result_id` 导出当前会话未截断快照为 CSV 并写入工作区文件。
 

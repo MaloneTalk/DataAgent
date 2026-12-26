@@ -17,7 +17,6 @@
  */
 package io.github.malonetalk.model.converter;
 
-import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricStage;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.MetricCandidateBo;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
@@ -74,7 +73,20 @@ public interface MetricConverter {
     MetricSummaryBo toSummary(MetricInfoBo metric);
 
     @Mapping(target = "description", qualifiedByName = "summaryDescription")
-    MetricCandidateBo toCandidate(MetricInfoBo metric);
+    @Mapping(target = "sourceTable", ignore = true)
+    @Mapping(target = "timeField", ignore = true)
+    MetricCandidateBo toSuggestion(MetricInfoBo metric);
+
+    /** 仅展示经过可见性校验的物理时间列，不能回传原始表达式。 */
+    default MetricCandidateBo toCandidate(MetricResolutionBo resolution) {
+        var metric = resolution.root();
+        return new MetricCandidateBo(
+                metric.getMetricKey(),
+                metric.getName(),
+                summaryDescription(metric.getDescription()),
+                resolution.tableName().orElseThrow(),
+                resolution.timeField().orElse(null));
+    }
 
     /** 目录、候选和维度提示使用短说明。 */
     @Named("summaryDescription")
@@ -105,6 +117,7 @@ public interface MetricConverter {
         }
     }
 
+    @Mapping(target = "stage", constant = "EXECUTED")
     @Mapping(target = "key", source = "bo.metricKey")
     @Mapping(target = "rootKey", source = "version.metricKey")
     @Mapping(
@@ -112,8 +125,7 @@ public interface MetricConverter {
             expression =
                     "java(bo.getResultMultiplier() == null ? \"1\" :"
                             + " bo.getResultMultiplier().stripTrailingZeros().toPlainString())")
-    MetricUse toMetricUse(
-            MetricInfoBo bo, MetricChoiceBo version, MetricStage stage, String comparison);
+    MetricUse toMetricUse(MetricInfoBo bo, MetricChoiceBo version, String comparison);
 
     /** 检索仅为聊天证据保留根标识和版本，不能附带公式或依赖定义。 */
     @BeanMapping(ignoreByDefault = true)
@@ -129,10 +141,9 @@ public interface MetricConverter {
     default List<MetricUse> metricUses(
             MetricResolutionBo resolution,
             MetricChoiceBo version,
-            MetricStage stage,
             Optional<Comparison> comparison) {
         return resolution.metrics().stream()
-                .map(m -> toMetricUse(m, version, stage, comparison.map(Enum::name).orElse(null)))
+                .map(m -> toMetricUse(m, version, comparison.map(Enum::name).orElse(null)))
                 .toList();
     }
 

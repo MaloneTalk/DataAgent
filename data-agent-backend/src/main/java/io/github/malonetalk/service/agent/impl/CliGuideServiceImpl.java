@@ -95,7 +95,7 @@ public class CliGuideServiceImpl implements CliGuideService {
 - 不同数据源的同名表不能混用。
 - 指标优先使用 metric_key 精确查询。检查 lookupStatus，只有 RESOLVED 才能使用 items 中的指标 key。
 - AMBIGUOUS 且 requiresClarification=true 时须向用户展示当前组候选并取得明确选择。重读后仍有歧义时重复此步骤，不能默认取第一名。
-- 获得用户选择后执行 `tools call confirm_metric_choice --input '{"metric_key":"<metric-key>"}'`，沿用同一 --session-id；metadata.confirmed=false 时重新查询并请用户再次选择，metadata.confirmed=true 后再用 metric_key 检索指标。
+- 获得用户选择后执行 `tools call confirm_metric_choice --input '{"choice_id":"<当前组的 choiceId>","metric_key":"<metric-key>"}'`，沿用同一 --session-id；metadata.confirmed=false 时重新查询并请用户再次选择，metadata.confirmed=true 后同时传选定的 metric_key 和原始 hint 重读，保留维度提示的优先级。
 - RESOLVED 可包含多个独立指标，同表分组按 sourceTable 取 dimensionsByTable 对应表下的 field。NOT_FOUND 不得自动套用建议指标。
 
 ## 示例：完整一次查询
@@ -155,7 +155,7 @@ data-agent-cli tools call preview_data \\
 - 不同数据源的同名表不能混用。
 - 指标优先使用 metric_key 精确查询。检查 lookupStatus，只有 RESOLVED 才能使用 items 中的指标 key。
 - AMBIGUOUS 且 requiresClarification=true 时须向用户展示当前组候选并取得明确选择。重读后仍有歧义时重复此步骤，不能默认取第一名。
-- 获得用户选择后调用 `dataagent_confirm_metric_choice` 记录选择，沿用同一会话；返回 false 时重新查询并请用户再次选择，true 后再用 metric_key 检索指标。
+- 获得用户选择后调用 `dataagent_confirm_metric_choice`，提交当前组的 choiceId 作为 choice_id 和所选 metric_key，沿用同一会话；返回 false 时重新查询并请用户再次选择，true 后同时传选定的 metric_key 和原始 hint 重读，保留维度提示的优先级。
 - RESOLVED 可包含多个独立指标，同表分组按 sourceTable 取 dimensionsByTable 对应表下的 field。NOT_FOUND 不得自动套用建议指标。
 """;
 

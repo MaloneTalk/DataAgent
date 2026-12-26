@@ -21,7 +21,6 @@ import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.metric.MetricQueryValidation;
 import io.github.malonetalk.helper.metric.MetricSqlCompiler;
-import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricStage;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.JoinPathResultBo;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo;
@@ -96,11 +95,7 @@ public class MetricExecutionServiceImpl implements MetricExecutionService {
         List<MetricUse> references = new ArrayList<>();
         for (int i = 0; i < resolved.size(); i++) {
             references.addAll(
-                    converter.metricUses(
-                            resolved.get(i),
-                            versions.get(i),
-                            MetricStage.EXECUTED,
-                            request.comparison()));
+                    converter.metricUses(resolved.get(i), versions.get(i), request.comparison()));
         }
         return prompts.withFormats(
                 previews.preview(datasource, sql, context, references), resolved);

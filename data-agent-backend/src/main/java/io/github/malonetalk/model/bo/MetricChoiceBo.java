@@ -17,19 +17,39 @@
  */
 package io.github.malonetalk.model.bo;
 
+import io.github.malonetalk.model.bo.MetricLookupBo.Group;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 /** Identity and definition version offered to the user, without an entire metric snapshot. */
 public record MetricChoiceBo(Integer id, String metricKey, String definitionHash) {
-    /** 逐组澄清只保存标识与版本。已选项和独立命中等所有组完成后再写入已读版本。 */
-    public record Pending(List<MetricChoiceBo> selected, List<List<MetricChoiceBo>> groups) {
+    /** 逐组澄清只保存命中词、标识与版本。已选项和独立命中等所有组完成后再写入已读版本。 */
+    public record Pending(
+            long searchVersion,
+            String choiceId,
+            List<MetricChoiceBo> selected,
+            List<Group<MetricChoiceBo>> groups) {
+        public static final Pending EMPTY = new Pending(0, "", List.of(), List.of());
+
+        /** 新的一组或新一版候选必须使用不同的确认标识，即使候选 key 完全相同。 */
+        public static Pending start(
+                long version, List<MetricChoiceBo> selected, List<Group<MetricChoiceBo>> groups) {
+            return new Pending(
+                    version,
+                    groups.isEmpty() ? "" : UUID.randomUUID().toString(),
+                    selected,
+                    groups);
+        }
+
         public Stream<MetricChoiceBo> all() {
-            return Stream.concat(selected.stream(), groups.stream().flatMap(List::stream));
+            return Stream.concat(
+                    selected.stream(),
+                    groups.stream().flatMap(group -> group.candidates().stream()));
         }
 
         public List<MetricChoiceBo> current() {
-            return groups.isEmpty() ? List.of() : groups.get(0);
+            return groups.isEmpty() ? List.of() : groups.get(0).candidates();
         }
     }
 }

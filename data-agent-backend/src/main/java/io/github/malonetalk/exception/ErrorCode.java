@@ -139,6 +139,9 @@ public enum ErrorCode {
     /** 当前数据状态与请求操作冲突。 */
     DATA_CONFLICT,
 
+    /** 指标已存在但还未绑定来源表。 */
+    METRIC_SOURCE_MISSING,
+
     /** 同一数据源存在多个有效指标使用相同 key。 */
     METRIC_KEY_DUPLICATE,
 
@@ -150,6 +153,9 @@ public enum ErrorCode {
 
     /** 单次检索命中的独立指标过多。 */
     METRIC_SEARCH_LIMIT_EXCEEDED,
+
+    /** 单组或整轮可读候选过多，须缩小检索范围。 */
+    METRIC_CANDIDATE_LIMIT_EXCEEDED,
 
     /** 指标依赖超过允许的节点数。 */
     METRIC_DEPENDENCY_LIMIT_EXCEEDED,

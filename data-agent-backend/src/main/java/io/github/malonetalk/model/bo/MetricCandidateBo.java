@@ -18,4 +18,5 @@
 package io.github.malonetalk.model.bo;
 
 /** 澄清候选和未命中建议共用的指标摘要。 */
-public record MetricCandidateBo(String metricKey, String name, String description) {}
+public record MetricCandidateBo(
+        String metricKey, String name, String description, String sourceTable, String timeField) {}

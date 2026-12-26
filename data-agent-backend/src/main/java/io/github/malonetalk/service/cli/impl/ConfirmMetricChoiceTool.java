@@ -38,19 +38,21 @@ public class ConfirmMetricChoiceTool implements DataAgentTool {
             name = "confirm_metric_choice",
             description =
                     """
-                    记录用户明确选择的指标 key。
-                    仅在用户从 get_metric_caliber 返回的候选中明确选定后调用；调用后需使用同一会话和选定的 metric_key 重新调用 get_metric_caliber。若仍为 AMBIGUOUS，请用户选择当前组并重复确认，取得 RESOLVED 后才能执行数据查询。
-                    返回 metadata.confirmed=false 表示候选或依赖定义已变化，需要重新查询并请用户再次选择。
+                    使用当前候选组的 choiceId 记录用户明确选择的指标 key。
+                    仅在用户从 get_metric_caliber 返回的候选中明确选定后调用；调用后需使用同一会话，传选定的 metric_key 和原始 hint 重新调用 get_metric_caliber。若仍为 AMBIGUOUS，请用户选择当前组并重复确认，取得 RESOLVED 后才能执行数据查询。
+                    返回 metadata.confirmed=false 表示候选组已切换或定义已变化，请用原始 hint 重新查询并按返回结果继续确认。
                     """)
     public ToolResultBo confirmMetricChoice(
+            @ToolParam(name = "choice_id", required = true, description = "当前组返回的 choiceId，每组分别传入。")
+                    String choiceId,
             @ToolParam(name = "metric_key", description = "用户明确选择的指标稳定 key。") String metricKey,
             ToolCallContext ctx) {
-        boolean confirmed = clarification.confirmChoice(ctx, metricKey);
+        boolean confirmed = clarification.confirmChoice(ctx, choiceId, metricKey);
         String text =
                 confirmed
-                        ? "指标选择已确认。请使用同一会话和选定的 metric_key 重新调用 get_metric_caliber。"
+                        ? "指标选择已确认。请使用同一会话，传选定的 metric_key 和原始 hint 重新调用 get_metric_caliber。"
                                 + "若仍为 AMBIGUOUS，请用户选择当前组。仅在 RESOLVED 后继续查询。"
-                        : "指标候选或依赖定义已变化，本次选择未确认。请重新查询指标并请用户再次选择。";
+                        : "指标候选组已切换或定义已变化，本次选择未确认。请用原始 hint 重新查询并按返回结果继续确认。";
         return new ToolResultBo(text, Map.of("confirmed", confirmed));
     }
 }

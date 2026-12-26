@@ -16,7 +16,7 @@ Data Agent 支持外部 Agent 通过 PAT 调用只读问数工具和语义层维
 | `data-agent-cli skill-template` | 输出可保存到外部 Agent Skill 目录的 `SKILL.md` 内容 |
 | `@malone-talk/data-agent-dsh` | DeepSeek Harness 官方插件，提供配置页、动态工具、Skill 和导出能力 |
 
-通过 `data-agent-cli tools list` 查看当前可用工具，用 `data-agent-cli tools describe <name>` 查看参数。遇到指标歧义时，取得用户明确选择后调用 `confirm_metric_choice`，再按选定的 key 检索到 `RESOLVED`。已配置的指标使用 `query_metrics`，普通只读 SELECT 使用 `preview_data`。查询超时为 30 秒。两者都返回 `result_id` 和最多 100 行、16000 字符的预览。预览省略后续行时，快照仍可能完整。
+通过 `data-agent-cli tools list` 查看当前可用工具，用 `data-agent-cli tools describe <name>` 查看参数。遇到指标歧义时，取得用户明确选择后，将当前组的 `choiceId` 和所选 key 传给 `confirm_metric_choice`，再按选定的 key 检索到 `RESOLVED`。已配置的指标使用 `query_metrics`，普通只读 SELECT 使用 `preview_data`。查询超时为 30 秒。两者都返回 `result_id` 和最多 100 行、16000 字符的预览。预览省略后续行时，快照仍可能完整。
 
 检查结果的 `truncated`：为 `true` 时快照不完整，应缩小查询范围或调整聚合粒度后重新查询。快照绑定本次调用的用户与会话，不能跨会话复用。未截断快照可通过相同会话导出为 CSV：CLI 使用 `data-agent-cli export-result <result-id> --output result.csv`，或直接调用 `GET /agent/results/{resultId}/export`；导出不重新执行 SQL，导出后可在本地使用 Python 脚本分析。
 
@@ -224,19 +224,19 @@ data-agent-cli tools call get_table_schema --session-id analysis-1 --json \
 `metric_key` 精确查询稳定 key，`hint` 按名称、别名或整句问题查找；同时传入时 key 优先。检查 `metadata.lookupStatus`：
 
 - `RESOLVED` 的 `metadata.items` 可包含多个独立指标。每项包含 `metricKey`、`name` 和 `sourceTable`，有共同可见时间列时还会提供 `timeField`。有 `data:schema:read` 权限时，按 `sourceTable` 查找 `metadata.dimensionsByTable`，使用对应的 `field` 进行同表分组。更多维度和跨表关系用 `get_table_schema` 查询。
-- `AMBIGUOUS` 且 `requiresClarification=true`：展示候选 key 与简短说明，等待用户明确选择，不能默认采用第一名。澄清完成前，服务端会阻止当前会话执行数据操作。每次只返回当前组候选。重读后若仍为 `AMBIGUOUS`，请用户选择当前组并再次确认、重读。全部确认后，`RESOLVED` 一并返回所选指标和独立命中的指标。
-- `NOT_FOUND`：请用户补充名称或 key，不能自动套用建议项。
+- `AMBIGUOUS` 且 `requiresClarification=true`：展示候选 key、简短说明、来源表和可见的时间列，等待用户明确选择，不能默认采用第一名。澄清完成前，服务端会阻止当前会话执行数据操作。每次只返回当前组候选，如有 `metadata.matchedTerm`，向用户标明正在确认的词。重读后若仍为 `AMBIGUOUS`，请用户选择当前组并再次确认、重读。全部确认后，`RESOLVED` 一并返回所选指标和独立命中的指标。
+- `NOT_FOUND`：若 `metadata.restartRequired=true`，表示本轮选择已失效，使用原始 `hint` 重新检索。其他情况请用户补充名称或 key，不能自动套用建议项。
 
-用户选择后，沿用首次查询的 session 通过 `confirm_metric_choice` 工具确认并重读：
+单组可读候选超过 64 个、整轮匹配超过 128 个不同的可读指标或各冲突组合计超过 128 个候选项时，工具返回 `METRIC_CANDIDATE_LIMIT_EXCEEDED`，请缩小范围或使用完整 key。用户选择后，沿用首次查询的 session 通过 `confirm_metric_choice` 工具确认。将当前组的 `metadata.choiceId` 原样传入 `choice_id`，每次切换组都要使用新标识。重读时保留原始 `hint`，以优先展示用户提到的维度。
 
 ```bash
 data-agent-cli tools call confirm_metric_choice --session-id analysis-1 --json \
-  --input '{"metric_key":"average_order_value"}'
+  --input '{"choice_id":"<当前组的 choiceId>","metric_key":"average_order_value"}'
 data-agent-cli tools call get_metric_caliber --session-id analysis-1 --json \
-  --input '{"datasource_id":1,"metric_key":"average_order_value"}'
+  --input '{"datasource_id":1,"metric_key":"average_order_value","hint":"上个月的客单价"}'
 ```
 
-`confirm_metric_choice` 是普通外部工具，可在 `tools list` 中看到，CLI 也保留便捷命令 `data-agent-cli tools confirm-metric average_order_value --session-id analysis-1`。返回的 `metadata.confirmed=false` 表示候选或其依赖定义已变化，需重新查询并请用户再次选择；`metadata.confirmed=true` 后仍须按所选 key 重读到 `RESOLVED`，才能继续执行 SQL。外部应用负责记录实际用户选择，不能把模型推测当成用户确认。
+`confirm_metric_choice` 返回 `metadata.confirmed=false` 表示当前组已切换、候选已变化或本轮已失效，需重新查询并请用户再次选择；`metadata.confirmed=true` 后仍须按所选 key 重读到 `RESOLVED`，才能继续执行 SQL。外部应用负责记录实际用户选择，不能把模型推测当成用户确认。
 
 在同一会话、同一数据源下，检索要输出的指标并取得 `RESOLVED` 后，调用 `query_metrics`。例如查询 2026 年 3 月的客单价，结束日不包含在区间内。
 

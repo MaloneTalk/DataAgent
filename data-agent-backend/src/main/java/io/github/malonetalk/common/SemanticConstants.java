@@ -22,6 +22,8 @@ import io.github.malonetalk.enums.LogicalTableRelationType;
 public final class SemanticConstants {
 
     public static final String DEFAULT_DOMAIN = "default";
+    public static final int METRIC_QUERY_LIMIT = 32;
+    public static final int METRIC_HINT_LIMIT = 4096;
     public static final int METRIC_CANDIDATE_DISPLAY_LIMIT = 3;
     public static final String RELATION_TYPE_FOREIGN_KEY =
             LogicalTableRelationType.FOREIGN_KEY.getCode();

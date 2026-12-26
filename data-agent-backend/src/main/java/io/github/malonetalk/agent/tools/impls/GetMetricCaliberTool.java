@@ -50,15 +50,19 @@ public class GetMetricCaliberTool implements DataAgentTool {
             """
             按名称、别名、完整 key 或原问题检索。items 包含指标 key、来源表和共同时间字段，按 sourceTable 从 dimensionsByTable 获取可见分组维度。省略 metric_key 和 hint 浏览目录。
             RESOLVED 可包含多个独立指标，将所需 key 在同一会话交给 query_metrics。目录和未命中建议不能直接执行。
-            AMBIGUOUS 每次只展示一组候选。重读后仍为 AMBIGUOUS 时，继续请用户选择当前组，直到 RESOLVED。禁止自行选取或提前执行查询。
+            AMBIGUOUS 每次只展示当前命中词的候选。重读时同时传选定的 metric_key 和原始 hint，优先展示问题中的维度。重读后仍为 AMBIGUOUS 时，继续请用户选择当前组，直到 RESOLVED。禁止自行选取或提前执行查询。
             """;
 
-    @CliTool(description = DESCRIPTION + "用户选定后在同一会话调用 confirm_metric_choice，再按选定的 metric_key 重读。")
+    @CliTool(
+            description =
+                    DESCRIPTION
+                            + "用户选定后在同一会话调用 confirm_metric_choice，传当前组 choiceId 作为 choice_id 和所选"
+                            + " metric_key，再重读。")
     @RequirePermission(value = PermissionEnum.SEMANTIC_METRIC_READ, userId = "#ctx.userId()")
     @Tool(
             name = "get_metric_caliber",
             converter = ToolResultBoConverter.class,
-            description = DESCRIPTION + "有歧义时用 ask_user 展示候选，用户选定后按 metric_key 重读。")
+            description = DESCRIPTION + "有歧义时用 ask_user 展示候选，用户选定后重读。")
     public ToolResultBo getMetricCaliber(
             @ToolParam(
                             name = "datasource_id",

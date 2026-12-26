@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.helper.metric;
 
+import static io.github.malonetalk.common.SemanticConstants.METRIC_QUERY_LIMIT;
 import static io.github.malonetalk.utils.RequestAssertUtils.requireNonNull;
 import static io.github.malonetalk.utils.RequestAssertUtils.requireNotBlank;
 import static io.github.malonetalk.utils.RequestAssertUtils.requireNotEmpty;
@@ -39,8 +40,8 @@ public final class MetricQueryValidation {
         requireNotEmpty(request.metricKeys(), "metric_keys 不能为空");
         var keys = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
         for (String key : request.metricKeys()) {
-            if (!keys.add(requireNotBlank(key, "指标 key 不能为空")) || keys.size() > 32)
-                throw invalid("一次最多查询 32 个不重复的指标");
+            if (!keys.add(requireNotBlank(key, "指标 key 不能为空")) || keys.size() > METRIC_QUERY_LIMIT)
+                throw invalid("一次最多查询 " + METRIC_QUERY_LIMIT + " 个不重复的指标");
         }
         if (request.dimensions().size() > 32 || request.orderBy().size() > 32)
             throw invalid("维度和排序字段分别最多 32 个");

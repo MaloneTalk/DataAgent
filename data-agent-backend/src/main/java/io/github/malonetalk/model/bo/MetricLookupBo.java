@@ -18,19 +18,20 @@
 package io.github.malonetalk.model.bo;
 
 import java.util.List;
+import java.util.function.Function;
 
 /** 只有精确或完整短语命中才能确认，建议不能写入会话的已读版本。 */
 public record MetricLookupBo(
         Status status,
         List<MetricResolutionBo> resolutions,
-        List<List<MetricResolutionBo>> conflicts,
+        List<Group<MetricResolutionBo>> conflicts,
         List<MetricInfoBo> suggestions) {
     public static MetricLookupBo resolved(List<MetricResolutionBo> resolutions) {
         return new MetricLookupBo(Status.RESOLVED, resolutions, List.of(), List.of());
     }
 
     public static MetricLookupBo ambiguous(
-            List<MetricResolutionBo> selected, List<List<MetricResolutionBo>> conflicts) {
+            List<MetricResolutionBo> selected, List<Group<MetricResolutionBo>> conflicts) {
         return new MetricLookupBo(Status.AMBIGUOUS, selected, conflicts, List.of());
     }
 
@@ -38,8 +39,11 @@ public record MetricLookupBo(
         return new MetricLookupBo(Status.NOT_FOUND, List.of(), List.of(), suggestions);
     }
 
-    public List<MetricResolutionBo> currentCandidates() {
-        return conflicts.isEmpty() ? List.of() : conflicts.get(0);
+    /** 同一批候选可能命中不同的词，必须按词分别确认。 */
+    public record Group<T>(String term, List<T> candidates) {
+        public <R> Group<R> map(Function<T, R> mapper) {
+            return new Group<>(term, candidates.stream().map(mapper).toList());
+        }
     }
 
     public boolean requiresClarification() {

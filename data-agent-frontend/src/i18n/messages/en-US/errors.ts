@@ -66,6 +66,7 @@ const errors = {
     JDBC_DRIVER_STORAGE_FAILED: 'Failed to read or write JDBC driver files',
     INVALID_RELATION_TYPE: 'Invalid relation type',
     DATA_CONFLICT: 'Please try again later.',
+    METRIC_SOURCE_MISSING: 'Configure a source table for this metric before searching again.',
     METRIC_KEY_DUPLICATE:
       'Multiple active metrics share the same key in this data source. Contact an administrator.',
     METRIC_RESOLUTION_STALE:
@@ -74,6 +75,8 @@ const errors = {
       'The metric definition is still referenced by other metrics and cannot be deleted.',
     METRIC_SEARCH_LIMIT_EXCEEDED:
       'A search can resolve at most 32 metrics. Split your question and try again.',
+    METRIC_CANDIDATE_LIMIT_EXCEEDED:
+      'Too many matching metrics. Use a more specific name or the full metric key.',
     METRIC_DEPENDENCY_LIMIT_EXCEEDED: 'Metric dependencies exceed the allowed number of nodes',
     MCP_SERVER_NAME_ALREADY_EXISTS: 'The MCP server name already exists. Choose another name.',
     MODEL_CONFIG_NAME_ALREADY_EXISTS:

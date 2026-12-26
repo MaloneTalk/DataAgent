@@ -134,14 +134,13 @@ public class MetricServiceImpl implements MetricService {
         invalidateSearch(metric.getDatasourceId());
     }
 
-    private record SearchFields(String key, String name, String aliases, boolean discoverable) {}
+    private record SearchFields(String name, String aliases, boolean discoverable) {}
 
     /** 只在检索词或索引收录条件变化时失效，展示属性和口径仍按请求读取。 */
     private SearchFields searchFields(MetricInfoPo metric) {
         return new SearchFields(
-                metric.getMetricKey(),
                 metric.getName(),
-                MetricAliasUtils.canonicalize(metric.getAliases()),
+                metric.getAliases(),
                 metric.getDefinitionType() == MetricDefinitionType.FORMULA
                         || metric.getSourceTableId() != null);
     }

@@ -56,6 +56,13 @@ public interface MetricQueryService {
             Optional<String> hint,
             UserContextBo user);
 
+    /**
+     * 读取当前事务快照中的检索版本，供同一数据源的检索和澄清复核使用。
+     * @param datasourceId 已获授权的数据源
+     * @return 当前检索版本，数据源不存在时为空
+     */
+    Optional<Long> searchVersion(Integer datasourceId);
+
     /** 读取指定指标的业务定义，不存在时报告错误。 */
     MetricInfoBo getById(Integer id);
 
