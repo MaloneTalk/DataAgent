@@ -1122,7 +1122,7 @@ CREATE TABLE IF NOT EXISTS `model_config` (
     `owner_user_id` INT NOT NULL DEFAULT 0 COMMENT '所有者用户ID；0表示全局共享配置',
     `endpoint_id` INT NOT NULL COMMENT '模型接入点ID',
     `model_name` VARCHAR(128) NOT NULL COMMENT '模型名称',
-    `api_key` VARCHAR(500) DEFAULT NULL COMMENT 'API密钥（明文存储）',
+    `api_key` TEXT DEFAULT NULL COMMENT 'API密钥（加密存储）',
     `thinking_enabled` TINYINT(1) DEFAULT NULL COMMENT '思考开关；仅支持该能力的Provider使用',
     `status` VARCHAR(32) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE/INACTIVE',
     `description` VARCHAR(500) DEFAULT NULL COMMENT '描述',
@@ -1522,9 +1522,11 @@ DEALLOCATE PREPARE migration_statement;
 CREATE TABLE IF NOT EXISTS `jdbc_driver` (
     `id` INT(11) NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `name` VARCHAR(255) DEFAULT NULL COMMENT '驱动名称',
-    `group_id` VARCHAR(255) NOT NULL COMMENT 'Maven groupId',
-    `artifact_id` VARCHAR(255) NOT NULL COMMENT 'Maven artifactId',
-    `version` VARCHAR(100) NOT NULL COMMENT 'Maven version',
+    `source_type` VARCHAR(20) NOT NULL DEFAULT 'MAVEN' COMMENT '来源：MAVEN/UPLOAD',
+    `original_file_name` VARCHAR(500) DEFAULT NULL COMMENT '上传原始文件名',
+    `group_id` VARCHAR(255) DEFAULT NULL COMMENT 'Maven groupId',
+    `artifact_id` VARCHAR(255) DEFAULT NULL COMMENT 'Maven artifactId',
+    `version` VARCHAR(100) DEFAULT NULL COMMENT 'Maven version',
     `repository_url` VARCHAR(500) DEFAULT NULL COMMENT '解析使用的仓库地址',
     `driver_class_name` VARCHAR(500) DEFAULT NULL COMMENT 'java.sql.Driver 实现类',
     `candidate_driver_classes` TEXT DEFAULT NULL COMMENT '候选驱动类列表（逗号分隔）',
@@ -1545,9 +1547,9 @@ CREATE TABLE IF NOT EXISTS `jdbc_driver` (
 CREATE TABLE IF NOT EXISTS `jdbc_driver_artifact` (
     `id` INT(11) NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `driver_id` INT(11) NOT NULL COMMENT 'JDBC驱动ID',
-    `group_id` VARCHAR(255) NOT NULL COMMENT 'Maven groupId',
-    `artifact_id` VARCHAR(255) NOT NULL COMMENT 'Maven artifactId',
-    `version` VARCHAR(100) NOT NULL COMMENT 'Maven version',
+    `group_id` VARCHAR(255) DEFAULT NULL COMMENT 'Maven groupId',
+    `artifact_id` VARCHAR(255) DEFAULT NULL COMMENT 'Maven artifactId',
+    `version` VARCHAR(100) DEFAULT NULL COMMENT 'Maven version',
     `classifier` VARCHAR(100) DEFAULT NULL COMMENT 'Maven classifier',
     `extension` VARCHAR(32) NOT NULL DEFAULT 'jar' COMMENT '文件扩展名',
     `file_name` VARCHAR(500) NOT NULL COMMENT '驱动目录内文件名',
@@ -1612,6 +1614,260 @@ SET @migration_sql = IF(
     ),
     'SELECT 1',
     'ALTER TABLE `jdbc_driver` ADD COLUMN `error_code` VARCHAR(64) DEFAULT NULL COMMENT ''安装失败错误码'' AFTER `status`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- 支持上传自定义 JDBC 驱动包：来源与原始文件名；上传驱动没有 Maven 坐标。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'jdbc_driver'
+          AND COLUMN_NAME = 'source_type'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `jdbc_driver` ADD COLUMN `source_type` VARCHAR(20) NOT NULL DEFAULT ''MAVEN'' COMMENT ''来源：MAVEN/UPLOAD'' AFTER `name`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'jdbc_driver'
+          AND COLUMN_NAME = 'original_file_name'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `jdbc_driver` ADD COLUMN `original_file_name` VARCHAR(500) DEFAULT NULL COMMENT ''上传原始文件名'' AFTER `source_type`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'jdbc_driver'
+          AND COLUMN_NAME = 'group_id' AND IS_NULLABLE = 'NO'
+    ),
+    'ALTER TABLE `jdbc_driver` MODIFY COLUMN `group_id` VARCHAR(255) DEFAULT NULL COMMENT ''Maven groupId'', MODIFY COLUMN `artifact_id` VARCHAR(255) DEFAULT NULL COMMENT ''Maven artifactId'', MODIFY COLUMN `version` VARCHAR(100) DEFAULT NULL COMMENT ''Maven version''',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'jdbc_driver_artifact'
+          AND COLUMN_NAME = 'group_id' AND IS_NULLABLE = 'NO'
+    ),
+    'ALTER TABLE `jdbc_driver_artifact` MODIFY COLUMN `group_id` VARCHAR(255) DEFAULT NULL COMMENT ''Maven groupId'', MODIFY COLUMN `artifact_id` VARCHAR(255) DEFAULT NULL COMMENT ''Maven artifactId'', MODIFY COLUMN `version` VARCHAR(100) DEFAULT NULL COMMENT ''Maven version''',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- datasource.driver_id 用于驱动使用计数和删除前引用校验，避免扫描整张数据源表。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datasource'
+          AND INDEX_NAME = 'idx_datasource_driver'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `datasource` ADD KEY `idx_datasource_driver` (`driver_id`)'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- 内置驱动改为负数 ID；旧版默认内置 MySQL 使用 0，迁移到默认内置驱动 -1。
+UPDATE `datasource` SET `driver_id` = -1 WHERE `driver_id` = 0;
+
+-- 凭证加密：数据源密码、连接 URL 与模型 API Key 改为密文存储，字段扩容为 TEXT（仅当仍为 varchar 时执行，可重跑）。
+SET @migration_sql = IF(
+        EXISTS(
+            SELECT 1 FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datasource'
+              AND COLUMN_NAME = 'password'
+              AND DATA_TYPE = 'varchar'
+        ),
+        'ALTER TABLE `datasource` MODIFY COLUMN `password` TEXT DEFAULT NULL COMMENT ''密码（加密存储）''',
+        'SELECT 1'
+                     );
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+SET @migration_sql = IF(
+        EXISTS(
+            SELECT 1 FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datasource'
+              AND COLUMN_NAME = 'connection_url'
+              AND DATA_TYPE = 'varchar'
+        ),
+        'ALTER TABLE `datasource` MODIFY COLUMN `connection_url` TEXT DEFAULT NULL COMMENT ''连接URL（加密存储）''',
+        'SELECT 1'
+                     );
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+SET @migration_sql = IF(
+        EXISTS(
+            SELECT 1 FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'model_config'
+              AND COLUMN_NAME = 'api_key'
+              AND DATA_TYPE = 'varchar'
+        ),
+        'ALTER TABLE `model_config` MODIFY COLUMN `api_key` TEXT DEFAULT NULL COMMENT ''API密钥（加密存储）''',
+        'SELECT 1'
+                     );
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- 第三方 OAuth2 绑定登录：删除 sys_user 旧身份源占位字段，新增绑定表与管理员平台配置表。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_user'
+          AND INDEX_NAME = 'uk_idp'
+    ),
+    'ALTER TABLE `sys_user` DROP INDEX `uk_idp`',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_user'
+          AND INDEX_NAME = 'idx_idp'
+    ),
+    'ALTER TABLE `sys_user` DROP INDEX `idx_idp`',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_user'
+          AND COLUMN_NAME = 'idp_user_id'
+    ),
+    'ALTER TABLE `sys_user` DROP COLUMN `idp_user_id`',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_user'
+          AND COLUMN_NAME = 'idp_type'
+    ),
+    'ALTER TABLE `sys_user` DROP COLUMN `idp_type`',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+CREATE TABLE IF NOT EXISTS `sys_user_identity` (
+    `id`                     INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `user_id`                INT NOT NULL COMMENT '本地用户ID，关联 sys_user.id',
+    `provider`               VARCHAR(32) NOT NULL COMMENT '第三方平台标识，对应 third_party_auth_provider.code',
+    `external_user_id`       VARCHAR(255) NOT NULL COMMENT '第三方平台用户唯一标识',
+    `external_display_name`  VARCHAR(128) DEFAULT NULL COMMENT '第三方显示名快照',
+    `creator_id`             BIGINT DEFAULT NULL COMMENT '创建人ID',
+    `create_time`            DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updater_id`             BIGINT DEFAULT NULL COMMENT '修改人ID',
+    `update_time`            DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `is_deleted`             TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除标记:0-未删除,1-已删除',
+    PRIMARY KEY (`id`),
+    KEY `idx_identity_provider_external` (`provider`, `external_user_id`),
+    KEY `idx_identity_user_provider` (`user_id`, `provider`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户第三方身份绑定';
+
+CREATE TABLE IF NOT EXISTS `third_party_auth_provider` (
+    `id`                         INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `code`                       VARCHAR(32) NOT NULL COMMENT '平台稳定标识，创建后不可修改',
+    `display_name`               VARCHAR(64) NOT NULL COMMENT '平台显示名称',
+    `status`                     VARCHAR(16) NOT NULL DEFAULT 'ACTIVE' COMMENT '状态：ACTIVE/INACTIVE',
+    `authorization_uri`          VARCHAR(1000) NOT NULL COMMENT 'OAuth2 授权地址',
+    `token_uri`                  VARCHAR(1000) NOT NULL COMMENT 'OAuth2 token 地址',
+    `user_info_uri`              VARCHAR(1000) NOT NULL COMMENT '用户信息地址',
+    `client_id`                  VARCHAR(255) NOT NULL COMMENT '客户端ID',
+    `client_secret`              TEXT NOT NULL COMMENT '客户端密钥（加密存储）',
+    `scopes`                     VARCHAR(1000) DEFAULT NULL COMMENT '请求 scope，空格或逗号分隔',
+    `token_request_format`       VARCHAR(16) NOT NULL DEFAULT 'FORM' COMMENT 'token 请求格式：FORM/JSON',
+    `token_auth_method`          VARCHAR(32) NOT NULL DEFAULT 'CLIENT_SECRET_POST' COMMENT '客户端认证方式：CLIENT_SECRET_POST/CLIENT_SECRET_BASIC',
+    `token_client_id_param`      VARCHAR(64) NOT NULL DEFAULT 'client_id' COMMENT 'token 请求中的 client_id 参数名',
+    `token_client_secret_param`  VARCHAR(64) NOT NULL DEFAULT 'client_secret' COMMENT 'token 请求中的 client_secret 参数名',
+    `token_grant_type_param`     VARCHAR(64) NOT NULL DEFAULT 'grant_type' COMMENT 'token 请求中的 grant_type 参数名',
+    `token_redirect_uri_param`   VARCHAR(64) NOT NULL DEFAULT 'redirect_uri' COMMENT 'token 请求中的 redirect_uri 参数名；留空不发送',
+    `token_access_token_field`   VARCHAR(255) NOT NULL DEFAULT 'access_token' COMMENT 'token 响应中 access_token 字段路径',
+    `user_info_token_header`     VARCHAR(128) NOT NULL DEFAULT 'Authorization' COMMENT 'userinfo 请求的 token header 名称',
+    `user_info_token_prefix`     VARCHAR(32) NOT NULL DEFAULT 'Bearer' COMMENT 'userinfo token 前缀；留空不加前缀',
+    `subject_fields`             VARCHAR(500) NOT NULL COMMENT '第三方用户唯一标识字段路径，逗号或空格分隔',
+    `display_name_fields`        VARCHAR(500) DEFAULT NULL COMMENT '第三方显示名字段路径，按顺序取首个非空值',
+    `description`                VARCHAR(500) DEFAULT NULL COMMENT '描述',
+    `creator_id`                 BIGINT DEFAULT NULL COMMENT '创建人ID',
+    `create_time`                DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    `updater_id`                 BIGINT DEFAULT NULL COMMENT '修改人ID',
+    `update_time`                DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    `is_deleted`                 TINYINT(1) NOT NULL DEFAULT 0 COMMENT '逻辑删除标记:0-未删除,1-已删除',
+    PRIMARY KEY (`id`),
+    KEY `idx_third_party_auth_provider_code` (`code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='第三方 OAuth2 登录平台配置';
+
+-- 第三方登录平台配置预留认证适配器类型，用于后续企业微信、CAS、SAML 等非标准协议适配器。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'third_party_auth_provider'
+          AND COLUMN_NAME = 'adapter'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `third_party_auth_provider` ADD COLUMN `adapter` VARCHAR(32) NOT NULL DEFAULT ''STANDARD_OAUTH2'' COMMENT ''认证适配器类型'' AFTER `status`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- 第三方登录平台图标地址，用于登录页和账号绑定页展示平台图标。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'third_party_auth_provider'
+          AND COLUMN_NAME = 'icon_url'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `third_party_auth_provider` ADD COLUMN `icon_url` VARCHAR(512) DEFAULT NULL COMMENT ''平台图标地址'' AFTER `display_name`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- 是否允许用户使用本地用户名密码登录；关闭后仅允许第三方账号登录。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_user'
+          AND COLUMN_NAME = 'local_login_enabled'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `sys_user` ADD COLUMN `local_login_enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT ''是否允许本地密码登录:0否,1是'' AFTER `must_change_password`'
 );
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;

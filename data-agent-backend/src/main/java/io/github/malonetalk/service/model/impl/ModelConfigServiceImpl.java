@@ -35,6 +35,7 @@ import io.github.malonetalk.service.model.ModelEndpointService;
 import io.github.malonetalk.spi.model.ModelConfigBo;
 import io.github.malonetalk.spi.model.ModelFactory;
 import io.github.malonetalk.spi.model.ModelProviderDescriptorBo;
+import io.github.malonetalk.utils.CredentialEncryptor;
 import io.github.malonetalk.utils.LogValueUtils;
 import java.util.List;
 import java.util.Map;
@@ -61,6 +62,7 @@ public class ModelConfigServiceImpl implements ModelConfigService {
     private final ModelFactory modelFactory;
     private final ModelConfigConverter converter;
     private final ModelConnectionTester connectionTester;
+    private final CredentialEncryptor encryption;
 
     @Override
     public List<ModelConfigItemBo> listShared() {
@@ -197,7 +199,8 @@ public class ModelConfigServiceImpl implements ModelConfigService {
         config.setOwnerUserId(ownerUserId);
         config.setEndpointId(endpoint.getId());
         config.setModelName(request.modelName().strip());
-        config.setApiKey(apiKey);
+        // apiKey 来自请求明文，入库前加密。
+        config.setApiKey(encryption.encrypt(apiKey));
         config.setThinkingEnabled(Boolean.TRUE.equals(request.thinkingEnabled()));
         config.setStatus(Status.ACTIVE.getCode());
         config.setDescription(trimToNull(request.description()));
@@ -215,15 +218,28 @@ public class ModelConfigServiceImpl implements ModelConfigService {
         ModelConfigPo config = requireScoped(id, ownerUserId);
         ModelEndpointPo endpoint = endpointService.requireEnabled(request.endpointId());
         requireUniqueName(ownerUserId, request.name().strip(), Optional.of(id));
-        String apiKey =
-                StringUtils.hasText(request.apiKey())
-                        ? request.apiKey().strip()
-                        : config.getApiKey();
+        boolean apiKeyProvided = StringUtils.hasText(request.apiKey());
+        boolean clearApiKey = Boolean.TRUE.equals(request.clearApiKey());
+        // 复用时验证原凭证确实可读，重填或清除时允许覆盖无法解密的旧值。
+        String apiKey;
+        if (apiKeyProvided) {
+            apiKey = request.apiKey().strip();
+        } else if (clearApiKey) {
+            apiKey = null;
+        } else {
+            apiKey = encryption.decrypt(config.getApiKey(), ErrorType.MODEL_API_KEY_INVALID);
+        }
         validateApiKey(endpoint, apiKey);
         config.setName(request.name().strip());
         config.setEndpointId(endpoint.getId());
         config.setModelName(request.modelName().strip());
-        config.setApiKey(apiKey);
+        // 仅当请求提供了新的明文 apiKey 或明确清除时更新；否则沿用已加密的旧值。
+        if (apiKeyProvided) {
+            config.setApiKey(encryption.encrypt(apiKey));
+        } else if (clearApiKey) {
+            // 写空串而不是 null，确保 MyBatis-Plus 默认策略下也会落库清除。
+            config.setApiKey("");
+        }
         config.setThinkingEnabled(Boolean.TRUE.equals(request.thinkingEnabled()));
         config.setDescription(trimToNull(request.description()));
         requireSuccess(configMapper.updateById(config), "Failed to update model configuration.");
@@ -263,7 +279,8 @@ public class ModelConfigServiceImpl implements ModelConfigService {
         String apiKey = trimToNull(request.apiKey());
         if (!StringUtils.hasText(apiKey) && request.configId() != null) {
             ModelConfigPo saved = requireScoped(request.configId(), ownerUserId);
-            apiKey = saved.getApiKey();
+            // 从库中取的是密文，解密；请求传入的明文直接用于连接测试。
+            apiKey = encryption.decrypt(saved.getApiKey(), ErrorType.MODEL_API_KEY_INVALID);
         }
         validateApiKey(endpoint, apiKey);
         ModelConfigBo config =

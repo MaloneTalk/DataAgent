@@ -21,8 +21,10 @@ cp docker/.env.example docker/.env
 
 在首次启动前编辑 `docker/.env`。
 
+- `DATA_AGENT_MASTER_KEY` 必填。首次从仓库根目录运行 `bash docker/generate-master-key.sh`，用输出替换同名配置行。只有 Compose 文件时，可用 `openssl rand -base64 32` 生成变量值。独立备份此密钥，同一元数据库的所有实例和后续启动都要使用相同的值。
 - `DB_PASSWORD` 是新建 MySQL 实例的 root 密码，默认值为 `root`。使用已有数据库时，填写该实例的实际密码。
 - `JWT_SECRET` 需至少 32 个 UTF-8 字节。可运行 `openssl rand -hex 32`，将输出保存为固定值。留空或过短时，后端会生成临时密钥，重启后需重新登录。
+- 如需启用 GitHub、飞书、钉钉或企业微信第三方登录，设置 `THIRD_PARTY_AUTH_PUBLIC_BASE_URL` 为前端与 `/api` 的同源外部访问地址（例如 `http://localhost:3000`），并在系统管理 → 第三方登录中维护平台配置，详见[配置](configuration.md)。
 
 > 示例 Compose 为开发调试启用了 JVM 远程调试。生产部署请在 `backend` 中删除 `JAVA_TOOL_OPTIONS` 调试配置和 `5005:5005` 端口映射，并检查 MySQL 和后端端口的开放范围。
 
@@ -47,6 +49,8 @@ docker compose -f docker/docker-compose.yml up -d
 修改 `docker/.env` 后执行 `docker compose -f docker/docker-compose.yml up -d`，重新创建受影响的容器。
 
 ### 升级已有部署
+
+启动前确认已配置 `DATA_AGENT_MASTER_KEY`，已有密钥请原样保留。之前没有配置过时，按[环境变量配置](#环境变量配置)生成一次。升级脚本仅扩展字段容量。若提示旧凭证无法读取，请在数据源管理或模型配置中重新输入对应的密码、连接 URL 或 API Key 并保存。多个配置同时报错时，先核对部署使用的主密钥。
 
 MySQL 镜像只初始化新数据卷。升级时先备份元数据库及持久化目录，包括结果快照、CSV 上传文件和 JDBC 驱动。以下示例使用仓库自带的 MySQL 服务，在仓库根目录用 Bash 执行。请使用与目标后端版本配套的 [migration.sql](../sql/migration.sql)。如果只下载了 Compose 文件，请在原部署目录执行命令，将 `-f docker/docker-compose.yml` 改为 `-f docker-compose.yml`，并把脚本路径换成实际保存的位置。
 
@@ -150,6 +154,7 @@ mysql -u root -p data_agent < sql/migration.sql
 export DB_URL="jdbc:mysql://localhost:3306/data_agent?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true"
 export DB_USERNAME="root"
 export DB_PASSWORD="你的密码"
+export DATA_AGENT_MASTER_KEY="替换为已备份的主密钥"
 ```
 
 ### 3.2 模型配置（启动后通过页面配置）
@@ -161,7 +166,7 @@ export DB_PASSWORD="你的密码"
 3. 普通用户在「我的模型」中只能选择管理员提供的启用接入点，填写自己的 API Key 和模型名称。
 4. 新建会话时从可用模型中选择一个创建；会话创建后模型不可切换。
 
-支持 `openai` / `ollama` / `dashscope` / `anthropic` / `gemini`。API Key 当前明文存储于元数据库，管理接口不返回明文。详见 [configuration.md](configuration.md#2-模型配置)。
+支持 `openai` / `ollama` / `dashscope` / `anthropic` / `gemini`。API Key 加密存储，管理接口只返回是否已配置。详见 [configuration.md](configuration.md#2-模型配置)。
 
 ### 3.3 认证配置（JWT）
 
@@ -212,7 +217,7 @@ npm run dev
 > **先分清两类数据库**：「数据源管理」里配置的是 **Agent 要连接、执行 SQL 数据分析的目标数据库**（你的业务库），不是第 2 步准备的元数据库 `data_agent`（后端存放语义层/数据源配置/会话的库）。元数据库在后端启动时通过环境变量 `DB_URL` 指定，不在页面上配置。
 
 1. 打开 http://localhost:3000；空库时按初始化页面创建第一个超级管理员账号并登录，在「资源管理 → 模型配置」中维护模型接入点和全局模型配置并测试连接。普通用户可以在「我的模型」中添加私有配置；没有任何可用模型时 AI 问数不可用。
-2. 在「资源管理 → 数据源管理」中新增业务库，点击「测试并保存」；仅连接通过后才创建，随后点击「激活」。列表中的「测试连接」可复测，「查看表」可确认数据库可见的表与视图，「表语义」可直达该源的语义配置。新建数据源默认禁用，查看物理表不会自动同步语义。内置 MySQL 驱动始终可用，其他驱动可先在「资源管理 → JDBC 驱动管理」通过常用驱动预设或 Maven 坐标安装；后端会按驱动自动识别 MySQL / PostgreSQL / Oracle / ClickHouse / SQL Server / 达梦 / OceanBase / SQLite，未识别的驱动按自定义模板手动填写连接 URL，PostgreSQL 可额外填写 schema。要分析本地文件，先按 [CSV 导入](csv-import.md) 配置并导入，等待任务 READY。
+2. 在「资源管理 → 数据源管理」中新增业务库，点击「测试并保存」；仅连接通过后才创建，随后点击「激活」。列表中的「测试连接」可复测，「查看表」可确认数据库可见的表与视图，「表语义」可直达该源的语义配置。新建数据源默认禁用，查看物理表不会自动同步语义。默认内置 MySQL 驱动，其他内置驱动可通过应用配置添加；其他驱动通常可直接在「资源管理 → JDBC 驱动管理」通过常用驱动预设或 Maven 坐标安装；如果驱动需要封装特殊认证或企业自定义逻辑，管理员可上传实现 `java.sql.Driver` 的自包含 jar/zip 驱动包，避免修改后端源码和反复构建镜像；后端会按驱动自动识别 MySQL / PostgreSQL / Oracle / ClickHouse / SQL Server / 达梦 / OceanBase / SQLite，未识别的驱动按自定义模板手动填写连接 URL，PostgreSQL 可额外填写 schema。要分析本地文件，先按 [CSV 导入](csv-import.md) 配置并导入，等待任务 READY。
 3. 在「语义管理 → 表语义 → 同步表或视图」选择物理表或普通视图，再把相关表/列映射成业务语言。进入「语义管理 → 指标口径」定义指标。可按业务配置计算方式、结果类型、单位、倍率和币种，例如分转元的倍率为 `0.01`，百分比的倍率为 `1`，只在展示时乘以100。完整规则见 [指标业务属性](semantic-layer.md#5-指标业务属性)。CSV 就绪表已自动同步，可直接完善语义。
 4. 进入聊天界面，在顶部选择模型和数据源，模型在会话创建后锁定；数据源留空表示全部可访问的启用数据源。输入类似：*"上个月各区域销售额是多少？请用柱状图展示。"*，观察流式回答、SQL 与图表。新会话 ID 由服务端分配，反问续接保持当轮数据源选择，见[会话协议](architecture.md#会话与数据源协议)。
 5. 在「资产管理 → 数据证据」查看回答涉及的 SQL 执行、指标、Python 和表列来源；报告与 CSV 导出也可在资产管理中查看。

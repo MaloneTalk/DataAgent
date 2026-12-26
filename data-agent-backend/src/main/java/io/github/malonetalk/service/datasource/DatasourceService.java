@@ -27,7 +27,7 @@ public interface DatasourceService {
     /** 校验数据源类型并实际验证连接，成功后保存外部数据库配置；初始状态为停用，测试状态为成功。 */
     void save(DatasourceDto request);
 
-    /** 更新已有外部数据库配置，未提交新密码时保留旧密码；清空旧测试状态并释放缓存连接池，CSV 托管数据源不允许修改。 */
+    /** 更新外部数据库配置，密码和连接 URL 留空时保留原值，可显式清除可选 URL。保存后清空测试状态并释放连接池，CSV 托管数据源不可修改。 */
     void update(Integer id, DatasourceDto request);
 
     /** 确认数据源存在且非 CSV 托管类型后删除记录并释放其连接池；调用入口负责数据源删除权限。 */

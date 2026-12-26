@@ -38,6 +38,7 @@ public enum PermissionEnum {
     DATA_DATASOURCE_SET_STATUS("data:datasource:set-status", "数据源：启停", "数据源"),
     JDBC_DRIVER_READ("data:jdbc-driver:read", "JDBC 驱动：查看", "数据源"),
     JDBC_DRIVER_MANAGE("data:jdbc-driver:manage", "JDBC 驱动：管理", "数据源"),
+    JDBC_DRIVER_UPLOAD("data:jdbc-driver:upload", "JDBC 驱动：上传", "数据源"),
     DATA_SCHEMA_READ("data:schema:read", "表结构：查看", "表结构"),
     DATA_CSV_IMPORT("data:csv:import", "CSV：导入", "数据源"),
     DATA_CSV_DELETE("data:csv:delete", "CSV：删除", "数据源"),
@@ -85,6 +86,8 @@ public enum PermissionEnum {
     SYS_MODEL_READ("sys:model:read", "模型配置：查看", "模型配置"),
     SYS_MODEL_UPDATE("sys:model:update", "模型配置：修改", "模型配置"),
     SYS_MODEL_SET_STATUS("sys:model:set-status", "模型配置：启停", "模型配置"),
+    SYS_THIRD_PARTY_AUTH_READ("sys:third-party-auth:read", "第三方登录：查看", "第三方登录"),
+    SYS_THIRD_PARTY_AUTH_MANAGE("sys:third-party-auth:manage", "第三方登录：管理", "第三方登录"),
     ACCESS_PAT_MANAGE("access:pat:manage", "访问令牌：管理", "访问令牌");
 
     private final String code;

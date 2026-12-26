@@ -25,6 +25,7 @@ import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.dto.AssignRoleDto;
 import io.github.malonetalk.model.dto.BatchCreateUserDto;
 import io.github.malonetalk.model.dto.BatchUpdateUserStatusDto;
+import io.github.malonetalk.model.dto.LocalLoginUpdateDto;
 import io.github.malonetalk.model.dto.ResetPasswordDto;
 import io.github.malonetalk.model.dto.UserCreateDto;
 import io.github.malonetalk.model.dto.UserPageQuery;
@@ -111,6 +112,16 @@ public class SysUserController {
             @PathVariable Integer id, @RequestParam @Min(0) @Max(1) Integer status) {
         sysUserService.updateStatus(holder.checkAndGet(), id, status);
         return BooleanVo.TRUE;
+    }
+
+    /** 管理员启停用户的本地密码登录，用于第三方平台不可用时恢复登录、或关闭指定账号的密码入口。 */
+    @PutMapping("/{id}/local-login")
+    @RequirePermission(PermissionEnum.SYS_USER_UPDATE)
+    public UserVo updateLocalLogin(
+            @PathVariable Integer id, @Valid @RequestBody LocalLoginUpdateDto dto) {
+        return userConverter.toVo(
+                sysUserService.updateLocalLoginEnabled(
+                        holder.checkAndGet(), id, Boolean.TRUE.equals(dto.enabled())));
     }
 
     /** 批量启用或禁用用户，已达到目标状态的用户会被忽略，返回实际更新数量。 */

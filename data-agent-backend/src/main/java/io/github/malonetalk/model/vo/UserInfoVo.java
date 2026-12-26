@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.model.vo;
 
+import java.time.LocalDateTime;
 import java.util.Set;
 import lombok.Builder;
 
@@ -26,7 +27,10 @@ public record UserInfoVo(
         String username,
         String displayName,
         Integer roleId,
+        String roleName,
         boolean superAdmin,
         boolean mustChangePassword,
+        boolean localLoginEnabled,
+        LocalDateTime createTime,
         Set<String> permissions)
         implements BaseVo {}

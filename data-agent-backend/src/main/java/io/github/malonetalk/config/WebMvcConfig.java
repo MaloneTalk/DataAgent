@@ -41,6 +41,10 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/auth/register",
                         "/api/auth/setup",
                         "/api/auth/setup-status",
+                        "/api/auth/providers",
+                        "/api/auth/oauth/*/login",
+                        "/api/auth/oauth/*/callback",
+                        "/api/auth/oauth/exchange",
                         "/api/version",
                         "/error");
         registry.addInterceptor(agentAuthInterceptor)

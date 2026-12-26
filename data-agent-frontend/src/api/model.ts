@@ -72,6 +72,7 @@ export interface ModelConfigRequest {
   endpointId: number;
   modelName: string;
   apiKey?: string;
+  clearApiKey?: boolean;
   thinkingEnabled?: boolean;
   description?: string;
 }

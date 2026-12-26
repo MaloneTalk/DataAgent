@@ -113,6 +113,14 @@ public final class ErrorMessages {
     public static final String DATASOURCE_CONNECTION_FAILED =
             "Datasource connection validation failed.";
 
+    /** 区分无法读取的凭证，错误信息不包含凭证内容。 */
+    public static final String DATASOURCE_PASSWORD_INVALID =
+            "Stored datasource password cannot be read.";
+
+    public static final String DATASOURCE_URL_INVALID =
+            "Stored JDBC connection URL cannot be read.";
+    public static final String MODEL_API_KEY_INVALID = "Stored model API key cannot be read.";
+
     /** 后端未安装对应数据库的 JDBC 驱动。 */
     public static final String JDBC_DRIVER_NOT_FOUND = "The required JDBC driver is not installed.";
 
@@ -150,6 +158,10 @@ public final class ErrorMessages {
     /** JDBC 驱动文件存储读写失败。 */
     public static final String JDBC_DRIVER_STORAGE_FAILED =
             "Failed to read or write JDBC driver files.";
+
+    /** 当前部署已禁用 JDBC 驱动运行时扩展。 */
+    public static final String JDBC_DRIVER_RUNTIME_EXTENSION_DISABLED =
+            "JDBC driver runtime extension is disabled in this deployment.";
 
     /** 逻辑关系类型非法或不受支持。 */
     public static final String INVALID_RELATION_TYPE = "Relation type is invalid.";
@@ -239,7 +251,7 @@ public final class ErrorMessages {
     /** 修改密码时当前密码不正确。 */
     public static final String INVALID_OLD_PASSWORD = "The current password is incorrect.";
 
-    /** 外部身份源用户不支持重置密码。 */
+    /** 缺少本地密码哈希的账号不支持重置密码。 */
     public static final String PASSWORD_RESET_UNSUPPORTED =
             "Password reset is not supported for external identity users.";
 
@@ -375,6 +387,96 @@ public final class ErrorMessages {
     /** 系统已经完成初始化。 */
     public static final String SYSTEM_ALREADY_INITIALIZED =
             "The system has already been initialized.";
+
+    /** 第三方登录平台不可用。 */
+    public static final String THIRD_PARTY_PROVIDER_NOT_FOUND =
+            "The third-party login provider is not available.";
+
+    /** 第三方登录平台标识已存在。 */
+    public static final String THIRD_PARTY_PROVIDER_CODE_ALREADY_EXISTS =
+            "The third-party provider code already exists.";
+
+    /** 第三方登录平台标识不可修改。 */
+    public static final String THIRD_PARTY_PROVIDER_CODE_IMMUTABLE =
+            "The third-party provider code cannot be changed.";
+
+    /** 第三方登录平台仍被绑定。 */
+    public static final String THIRD_PARTY_PROVIDER_IN_USE =
+            "The third-party provider is still bound by users and cannot be deleted.";
+
+    /** 第三方登录平台配置无效。 */
+    public static final String THIRD_PARTY_PROVIDER_CONFIG_INVALID =
+            "The third-party provider configuration is invalid.";
+
+    /** 第三方客户端密钥无法读取。 */
+    public static final String THIRD_PARTY_CLIENT_SECRET_INVALID =
+            "The saved third-party client secret cannot be read.";
+
+    /** 第三方授权状态无效。 */
+    public static final String THIRD_PARTY_AUTH_STATE_INVALID =
+            "The third-party authorization state is invalid or expired.";
+
+    /** 第三方平台认证失败。 */
+    public static final String THIRD_PARTY_AUTH_FAILED = "Third-party authentication failed.";
+
+    /** 第三方平台应用权限不足。 */
+    public static final String THIRD_PARTY_AUTH_PERMISSION_DENIED =
+            "The third-party provider app lacks the required permissions.";
+
+    /** 服务器出口 IP 不在第三方平台可信 IP 白名单中。 */
+    public static final String THIRD_PARTY_AUTH_IP_NOT_ALLOWED =
+            "The server outbound IP is not in the third-party provider trusted IP allowlist.";
+
+    /** 第三方平台客户端配置无效。 */
+    public static final String THIRD_PARTY_AUTH_CLIENT_INVALID =
+            "The third-party provider client configuration is invalid.";
+
+    /** 第三方授权码无效或已过期。 */
+    public static final String THIRD_PARTY_AUTH_CODE_INVALID =
+            "The third-party authorization code is invalid or expired.";
+
+    /** 第三方平台授权范围配置无效。 */
+    public static final String THIRD_PARTY_AUTH_SCOPE_INVALID =
+            "The third-party provider scope configuration is invalid.";
+
+    /** 第三方平台授权请求无效。 */
+    public static final String THIRD_PARTY_AUTH_REQUEST_INVALID =
+            "The third-party authorization request is invalid.";
+
+    /** 用户取消第三方授权。 */
+    public static final String THIRD_PARTY_AUTH_DENIED = "Third-party authorization was denied.";
+
+    /** 第三方账号未绑定本地账号。 */
+    public static final String THIRD_PARTY_ACCOUNT_NOT_BOUND =
+            "The third-party account is not bound to a local account.";
+
+    /** 第三方身份已绑定到其他本地账号。 */
+    public static final String THIRD_PARTY_IDENTITY_ALREADY_BOUND =
+            "The third-party account is already bound to another local account.";
+
+    /** 当前账号已绑定该平台。 */
+    public static final String THIRD_PARTY_PROVIDER_ALREADY_BOUND =
+            "The current account already has a binding for this provider.";
+
+    /** 登录交换码无效。 */
+    public static final String THIRD_PARTY_EXCHANGE_CODE_INVALID =
+            "The third-party login exchange code is invalid or expired.";
+
+    /** 账号已禁用本地密码登录。 */
+    public static final String LOCAL_LOGIN_DISABLED =
+            "Local password sign-in is disabled for this account. Use a third-party account to sign"
+                    + " in.";
+
+    /** 至少需要保留一种可用登录方式。 */
+    public static final String LOCAL_LOGIN_LAST_METHOD_REQUIRED =
+            "At least one usable sign-in method must remain.";
+
+    /** 仍有用户仅依赖该第三方平台登录。 */
+    public static final String THIRD_PARTY_PROVIDER_REQUIRED_FOR_LOGIN =
+            "Some users can only sign in with this provider and cannot have it disabled.";
+
+    /** 请求频率超过限制。 */
+    public static final String REQUEST_RATE_LIMITED = "Too many requests. Please try again later.";
 
     /** 结果快照过期、文件缺失或历史引用失效。 */
     public static final String RESULT_UNAVAILABLE = "Result has expired or is unavailable.";

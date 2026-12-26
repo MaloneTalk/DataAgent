@@ -51,6 +51,12 @@ const errors = {
     NO_ACTIVE_DATASOURCE: 'No active data source is available',
     UNSUPPORTED_DATASOURCE_TYPE: 'This data source type is not supported',
     DATASOURCE_CONNECTION_FAILED: 'Datasource connection validation failed',
+    DATASOURCE_PASSWORD_INVALID:
+      'Stored datasource password cannot be read. Re-enter the password in Data Sources and save.',
+    DATASOURCE_URL_INVALID:
+      'Stored JDBC connection URL cannot be read. Re-enter the connection URL in Data Sources and save.',
+    MODEL_API_KEY_INVALID:
+      'Stored model API key cannot be read. Re-enter the API key in Model Configuration and save.',
     JDBC_DRIVER_NOT_FOUND: 'The required JDBC driver is not installed',
     JDBC_DRIVER_COORDINATES_INVALID: 'Invalid or unsupported Maven coordinates',
     JDBC_DRIVER_ARTIFACT_NOT_FOUND:
@@ -61,6 +67,8 @@ const errors = {
       'The JDBC driver installation was interrupted by a service restart. Retry.',
     JDBC_DRIVER_INVALID: 'The dependency is not a valid JDBC driver package',
     JDBC_DRIVER_CLASS_REQUIRED: 'Multiple JDBC driver classes were found; select one',
+    JDBC_DRIVER_RUNTIME_EXTENSION_DISABLED:
+      'JDBC driver runtime extension is disabled in this deployment; only built-in drivers are available',
     JDBC_DRIVER_IN_USE: 'The JDBC driver is still used by data sources and cannot be deleted',
     JDBC_DRIVER_LOAD_FAILED: 'Failed to load the JDBC driver class',
     JDBC_DRIVER_STORAGE_FAILED: 'Failed to read or write JDBC driver files',
@@ -97,7 +105,8 @@ const errors = {
     DOMAIN_IN_USE: 'The domain is still referenced by tables and cannot be deleted.',
     USERNAME_ALREADY_EXISTS: 'The username is already taken. Please choose another one.',
     INVALID_OLD_PASSWORD: 'The current password is incorrect',
-    PASSWORD_RESET_UNSUPPORTED: 'Password reset is not supported for external identity users',
+    PASSWORD_RESET_UNSUPPORTED:
+      'Password reset is not supported for accounts without a local password hash',
     INVITE_CODE_INVALID: 'The invite code is invalid or expired. Please check and try again.',
     INVITE_CODE_USAGE_CONFLICT: 'The invite code is being used. Please try again later.',
     METRIC_CLARIFICATION_REQUIRED: 'Metric selection requires clarification first',
@@ -147,8 +156,46 @@ const errors = {
     LOGIN_RATE_LIMITED: 'Too many failed login attempts. Please try again later.',
     INVALID_CREDENTIALS: 'Incorrect username or password',
     ACCOUNT_DISABLED: 'The account is disabled. Please contact an administrator',
+    LOCAL_LOGIN_DISABLED:
+      'Local password sign-in is disabled for this account. Please use a third-party account.',
+    LOCAL_LOGIN_LAST_METHOD_REQUIRED: 'At least one usable sign-in method must remain.',
+    THIRD_PARTY_PROVIDER_REQUIRED_FOR_LOGIN:
+      'Some users can only sign in with this provider, so it cannot be disabled.',
     PASSWORD_CHANGE_REQUIRED: 'Please change your password before continuing.',
     SYSTEM_ALREADY_INITIALIZED: 'The system has already been initialized. Please sign in.',
+    THIRD_PARTY_PROVIDER_NOT_FOUND: 'This third-party sign-in provider is not available',
+    THIRD_PARTY_PROVIDER_CODE_ALREADY_EXISTS: 'The provider code is already in use',
+    THIRD_PARTY_PROVIDER_CODE_IMMUTABLE: 'The provider code cannot be changed after creation',
+    THIRD_PARTY_PROVIDER_IN_USE:
+      'This provider still has user bindings. Unbind them first or disable the provider.',
+    THIRD_PARTY_PROVIDER_CONFIG_INVALID: 'The third-party provider configuration is invalid',
+    THIRD_PARTY_CLIENT_SECRET_INVALID:
+      'The saved client secret cannot be read. Save the secret again.',
+    THIRD_PARTY_AUTH_STATE_INVALID:
+      'The third-party authorization state is invalid or expired. Please try again.',
+    THIRD_PARTY_AUTH_FAILED: 'Third-party authentication failed. Please try again later.',
+    THIRD_PARTY_AUTH_PERMISSION_DENIED:
+      'The third-party provider app lacks the required permissions. Contact an administrator to check the provider permissions.',
+    THIRD_PARTY_AUTH_IP_NOT_ALLOWED:
+      'The server outbound IP is not in the third-party provider trusted IP allowlist. Contact an administrator to configure the allowlist.',
+    THIRD_PARTY_AUTH_CLIENT_INVALID:
+      'The third-party provider client configuration is invalid. Contact an administrator to check the Client ID, Secret, and callback URL/trusted domain.',
+    THIRD_PARTY_AUTH_CODE_INVALID:
+      'The third-party authorization code is invalid or expired. Please start sign-in again.',
+    THIRD_PARTY_AUTH_SCOPE_INVALID:
+      'The third-party provider scope configuration is invalid. Contact an administrator to check the scopes.',
+    THIRD_PARTY_AUTH_REQUEST_INVALID:
+      'The third-party authorization request is invalid. Contact an administrator to check the provider configuration.',
+    THIRD_PARTY_AUTH_DENIED: 'Third-party authorization was cancelled',
+    THIRD_PARTY_ACCOUNT_NOT_BOUND:
+      'This third-party account is not bound to a local account. Sign in with your local account and bind it first.',
+    THIRD_PARTY_IDENTITY_ALREADY_BOUND:
+      'This third-party account is already bound to another local account',
+    THIRD_PARTY_PROVIDER_ALREADY_BOUND:
+      'Your account already has a binding for this provider. Unbind it before binding another account.',
+    THIRD_PARTY_EXCHANGE_CODE_INVALID:
+      'The third-party sign-in exchange code is invalid or expired. Please sign in again.',
+    REQUEST_RATE_LIMITED: 'Too many requests. Please try again later.',
   },
 };
 

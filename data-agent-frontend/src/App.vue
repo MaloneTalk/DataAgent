@@ -31,6 +31,7 @@
     () =>
       route.path === '/login' ||
       route.path === '/register' ||
+      route.path === '/oauth/callback' ||
       route.path === '/setup' ||
       route.path === '/change-password',
   );

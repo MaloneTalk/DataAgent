@@ -27,5 +27,6 @@ public record ModelConfigRequest(
         @NotNull(message = "endpointId 不能为空") Integer endpointId,
         @NotBlank(message = "modelName 不能为空") @Size(max = 128) String modelName,
         @Size(max = 500) String apiKey,
+        Boolean clearApiKey,
         Boolean thinkingEnabled,
         @Size(max = 500) String description) {}

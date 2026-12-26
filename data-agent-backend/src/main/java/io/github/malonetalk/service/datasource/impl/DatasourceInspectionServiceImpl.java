@@ -31,6 +31,7 @@ import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.DatasourceService;
 import io.github.malonetalk.service.datasource.JdbcDriverQueryService;
 import io.github.malonetalk.service.datasource.TableAvailabilityService;
+import io.github.malonetalk.utils.CredentialEncryptor;
 import java.sql.SQLException;
 import java.util.Comparator;
 import java.util.List;
@@ -50,6 +51,7 @@ public class DatasourceInspectionServiceImpl implements DatasourceInspectionServ
     private final SchemaReader schemaReader;
     private final DatasourceConverter converter;
     private final TableAvailabilityService csvAccess;
+    private final CredentialEncryptor encryption;
 
     @Override
     public DatasourceTestBo testConnection(Integer id) {
@@ -68,7 +70,7 @@ public class DatasourceInspectionServiceImpl implements DatasourceInspectionServ
 
     @Override
     public DatasourceTestBo testConfiguration(DatasourceDto request) {
-        DatasourcePo datasource = converter.toPo(request);
+        DatasourcePo datasource = converter.toPo(request, encryption);
         datasource.setType(jdbcDrivers.resolveTemplate(request.driverId()).getCode());
         return testConnection(datasource);
     }

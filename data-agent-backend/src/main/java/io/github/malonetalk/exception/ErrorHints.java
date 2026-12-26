@@ -42,8 +42,8 @@ public final class ErrorHints {
     /** 修改密码时原密码不正确。 */
     public static final String INVALID_OLD_PASSWORD = "请输入正确的当前密码。";
 
-    /** 外部身份源账号不支持重置密码。 */
-    public static final String PASSWORD_RESET_UNSUPPORTED = "请通过外部身份源管理该账号的密码。";
+    /** 缺少本地密码哈希的账号不支持重置密码。 */
+    public static final String PASSWORD_RESET_UNSUPPORTED = "该账号缺少本地密码哈希，请联系管理员检查账号数据。";
 
     /** 邀请码无效、已禁用、已过期或使用次数已耗尽时重新确认邀请码。 */
     public static final String INVITE_CODE_INVALID = "请确认邀请码是否有效、已启用且未过期；如需帮助请联系管理员。";
@@ -105,6 +105,12 @@ public final class ErrorHints {
     /** 数据源连接失败时检查连接参数。 */
     public static final String DATASOURCE_CONNECTION_FAILED = "请检查地址、端口、数据库名、账号密码、驱动及网络后重试。";
 
+    /** 留空只会保留旧值，明确提示需要重填的字段。 */
+    public static final String DATASOURCE_PASSWORD_INVALID = "请在数据源管理中重新输入密码并保存。";
+
+    public static final String DATASOURCE_URL_INVALID = "请在数据源管理中重新输入连接 URL 并保存。";
+    public static final String MODEL_API_KEY_INVALID = "请在模型配置中重新输入 API Key 并保存。";
+
     /** 由管理员安装 JDBC 驱动并重试。 */
     public static final String INSTALL_JDBC_DRIVER = "请联系管理员在 JDBC 驱动管理中安装所需驱动后再重试。";
 
@@ -118,6 +124,10 @@ public final class ErrorHints {
 
     /** 检查网络和仓库服务后可重试。 */
     public static final String CHECK_JDBC_DRIVER_REPOSITORY = "请检查仓库地址、网络连接和仓库服务状态后重试。";
+
+    /** JDBC 驱动运行时扩展已关闭时只能使用内置驱动。 */
+    public static final String ENABLE_JDBC_DRIVER_RUNTIME_EXTENSION =
+            "请联系管理员在应用配置中开启 JDBC 驱动运行时扩展，或改用已配置的内置驱动。";
 
     /** 重新提交安装。 */
     public static final String RETRY_JDBC_DRIVER_INSTALL = "请重新提交 JDBC 驱动安装。";
@@ -349,6 +359,83 @@ public final class ErrorHints {
     /** 强制改密时先完成密码修改并重新登录。 */
     public static final String PASSWORD_CHANGE_REQUIRED = "请先修改密码，然后重新登录后再继续操作。";
 
+    /** 本地登录被禁用时改用已绑定的第三方平台登录。 */
+    public static final String LOCAL_LOGIN_DISABLED = "请使用已绑定的第三方账号登录，或联系管理员恢复本地登录。";
+
+    /** 操作会移除最后一种登录方式时先绑定或启用其他登录方式。 */
+    public static final String LOCAL_LOGIN_LAST_METHOD_REQUIRED = "请先绑定至少一个已启用的第三方平台，或保持本地密码登录启用。";
+
+    /** 平台停用会影响仅依赖该平台登录的用户时先恢复这些用户的本地登录。 */
+    public static final String THIRD_PARTY_PROVIDER_REQUIRED_FOR_LOGIN =
+            "请先为受影响用户启用本地登录或绑定其他第三方平台后再停用该平台。";
+
     /** 系统已初始化时使用已有账号登录，不能再次创建超级管理员。 */
     public static final String SYSTEM_ALREADY_INITIALIZED = "请使用已创建的管理员账号登录。";
+
+    /** 第三方平台不可用时检查配置或选择其他登录方式。 */
+    public static final String THIRD_PARTY_PROVIDER_NOT_FOUND = "请检查服务端第三方登录配置，或使用用户名密码登录。";
+
+    /** 平台标识重复时更换编码。 */
+    public static final String THIRD_PARTY_PROVIDER_CODE_ALREADY_EXISTS = "请更换未被使用的平台标识后重新提交。";
+
+    /** 平台标识不可修改时使用原编码。 */
+    public static final String THIRD_PARTY_PROVIDER_CODE_IMMUTABLE = "平台标识创建后不可修改，如需使用其他标识请新建平台配置。";
+
+    /** 平台仍有绑定时先解绑或改为停用。 */
+    public static final String THIRD_PARTY_PROVIDER_IN_USE = "请先解除该平台下所有用户绑定，或将该平台停用。";
+
+    /** 配置无效时修正必填字段和 URL。 */
+    public static final String THIRD_PARTY_PROVIDER_CONFIG_INVALID =
+            "请检查平台配置的必填字段、URL 协议和参数名称后重新提交。";
+
+    /** 密钥无法解密时检查主密钥并重新保存 client secret。 */
+    public static final String THIRD_PARTY_CLIENT_SECRET_INVALID =
+            "请确认 DATA_AGENT_MASTER_KEY 未发生变化，并重新保存该平台的 client secret。";
+
+    /** 授权状态失效时重新发起登录或绑定。 */
+    public static final String THIRD_PARTY_AUTH_STATE_INVALID = "请返回登录页或账号绑定页后重新发起授权。";
+
+    /** 第三方平台请求失败时稍后重试或检查平台配置。 */
+    public static final String THIRD_PARTY_AUTH_FAILED = "请稍后重试；若持续失败，请联系管理员检查第三方平台配置和网络。";
+
+    /** 第三方平台权限不足时由管理员开通接口权限。 */
+    public static final String THIRD_PARTY_AUTH_PERMISSION_DENIED = "请管理员在第三方平台控制台开通相应用户信息接口权限后重试。";
+
+    /** 服务器 IP 不在白名单时由管理员加入可信 IP。 */
+    public static final String THIRD_PARTY_AUTH_IP_NOT_ALLOWED =
+            "请管理员在第三方平台后台将服务器出口 IP 加入可信 IP 白名单。";
+
+    /** 客户端配置无效时检查凭证和回调地址。 */
+    public static final String THIRD_PARTY_AUTH_CLIENT_INVALID =
+            "请管理员检查第三方平台的 Client ID、Client Secret、回调地址或可信域名配置。";
+
+    /** 授权码失效时重新发起授权。 */
+    public static final String THIRD_PARTY_AUTH_CODE_INVALID = "请返回登录页或账号绑定页重新发起授权。";
+
+    /** 授权范围配置无效时检查 Scopes。 */
+    public static final String THIRD_PARTY_AUTH_SCOPE_INVALID = "请管理员检查第三方平台的授权范围（scope）配置。";
+
+    /** 授权请求无效时检查授权地址和参数。 */
+    public static final String THIRD_PARTY_AUTH_REQUEST_INVALID = "请管理员检查第三方平台的授权地址和参数配置。";
+
+    /** 用户拒绝授权时重新发起并同意授权。 */
+    public static final String THIRD_PARTY_AUTH_DENIED = "如需继续，请重新发起授权并同意平台授权。";
+
+    /** 未绑定账号时先使用本地账号登录后绑定。 */
+    public static final String THIRD_PARTY_ACCOUNT_NOT_BOUND =
+            "请先使用本地账号登录，在账号绑定中绑定该第三方账号后再使用第三方登录。";
+
+    /** 已绑定其他账号时先在原账号解绑。 */
+    public static final String THIRD_PARTY_IDENTITY_ALREADY_BOUND =
+            "该第三方账号已绑定其他本地账号，请先在原账号中解绑，或联系管理员处理。";
+
+    /** 当前账号已有平台绑定时先解绑。 */
+    public static final String THIRD_PARTY_PROVIDER_ALREADY_BOUND =
+            "当前账号已绑定该平台，请先解绑原绑定后再绑定新的第三方账号。";
+
+    /** 交换码失效时重新发起第三方登录。 */
+    public static final String THIRD_PARTY_EXCHANGE_CODE_INVALID = "请返回登录页重新发起第三方登录。";
+
+    /** 请求过频时稍后重试。 */
+    public static final String REQUEST_RATE_LIMITED = "请稍后重试，避免短时间内重复提交请求。";
 }

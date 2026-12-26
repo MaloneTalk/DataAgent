@@ -65,9 +65,7 @@ public class AuthController {
                         dto.password(),
                         request.getRemoteAddr(),
                         request.getHeader("User-Agent"));
-        return new LoginVo(
-                login.token(),
-                userConverter.toInfoVo(login.user().user(), login.user().permissions()));
+        return new LoginVo(login.token(), userConverter.toInfoVo(login.user()));
     }
 
     /** 查询系统是否需要首次初始化超级管理员；公开接口，由前端引导进入初始化页。 */
@@ -92,7 +90,7 @@ public class AuthController {
     @LoginRequired(allowWhenPasswordChangeRequired = true)
     public UserInfoVo me() {
         var info = authentication.userInfo(userContextHolder.checkAndGet());
-        return userConverter.toInfoVo(info.user(), info.permissions());
+        return userConverter.toInfoVo(info);
     }
 
     @PostMapping("/change-password")

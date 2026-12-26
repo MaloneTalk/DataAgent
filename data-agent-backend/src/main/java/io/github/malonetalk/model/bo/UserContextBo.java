@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.model.bo;
 
+import java.time.LocalDateTime;
 import lombok.Builder;
 
 @Builder
@@ -26,4 +27,12 @@ public record UserContextBo(
         String displayName,
         Integer roleId,
         Boolean superAdmin,
-        Boolean mustChangePassword) {}
+        Boolean mustChangePassword,
+        Boolean localLoginEnabled,
+        LocalDateTime createTime) {
+
+    /** 仅在本地登录启用时才要求修改密码；重新启用本地登录后原始标记自动恢复生效。 */
+    public boolean passwordChangeRequired() {
+        return Boolean.TRUE.equals(mustChangePassword) && !Boolean.FALSE.equals(localLoginEnabled);
+    }
+}

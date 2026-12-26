@@ -280,7 +280,7 @@ data-agent-cli maintenance call datasource.create --input @datasource.json
 
 `maintenance list` 返回操作名、说明和读写属性。调用前用 `maintenance describe <name>` 核对参数。写操作需先向用户说明影响并取得确认。密码等敏感参数使用文件或 stdin 输入，不写入命令历史、日志或回复。
 
-例如新建数据源时，先通过 `datasource.driver.list` 查找可用驱动，按 `datasource.create` 的参数说明填写 `driverId`（内置 MySQL 为 `0`）和连接信息。创建成功的数据源默认停用，确认后再用 `datasource.activate` 启用。
+例如新建数据源时，先通过 `datasource.driver.list` 查找可用驱动，按 `datasource.create` 的参数说明填写 `driverId`（默认内置 MySQL 为 `-1`，实际以内置驱动配置和 `datasource.driver.list` 返回为准）和连接信息。创建成功的数据源默认停用，确认后再用 `datasource.activate` 启用。
 
 直接调用 REST 时，使用 `GET /agent/maintenance/operations` 获取目录，`GET /agent/maintenance/operations/{name}` 获取定义，再向 `POST /agent/maintenance/operations/{name}` 提交一个扁平 JSON 对象，路径、查询和请求体参数放在同一层。
 

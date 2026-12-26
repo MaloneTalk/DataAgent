@@ -20,10 +20,15 @@ package io.github.malonetalk.infrastructure.datasource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.model.po.DatasourcePo;
+import io.github.malonetalk.properties.JdbcDriverProperties;
+import io.github.malonetalk.utils.CredentialEncryptor;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.instrumentation.jdbc.datasource.JdbcTelemetry;
 import java.net.ServerSocket;
@@ -35,8 +40,32 @@ import org.junit.jupiter.api.Timeout;
 /** 池初始化失败的转译逻辑：缺驱动必须给出可操作的业务提示，而不是裸 INTERNAL_ERROR。 */
 class DynamicDataSourceManagerTest {
 
+    private final CredentialEncryptor encryption = mock(CredentialEncryptor.class);
+
     private final DynamicDataSourceManager manager =
-            new DynamicDataSourceManager(JdbcTelemetry.create(OpenTelemetry.noop()), null);
+            new DynamicDataSourceManager(
+                    JdbcTelemetry.create(OpenTelemetry.noop()),
+                    null,
+                    encryption,
+                    new BuiltinJdbcDriverRegistry(mysqlProperties()));
+
+    {
+        // 这里只关心连接池与 URL 拼接逻辑，加解密由 CredentialEncryptorTest 覆盖；幂等透传。
+        when(encryption.decrypt(any(), any())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    private static JdbcDriverProperties mysqlProperties() {
+        JdbcDriverProperties properties = new JdbcDriverProperties();
+        JdbcDriverProperties.BuiltinDriver mysql = new JdbcDriverProperties.BuiltinDriver();
+        mysql.setId(-1);
+        mysql.setName("MySQL");
+        mysql.setDriverClassName("com.mysql.cj.jdbc.Driver");
+        mysql.setGroupId("com.mysql");
+        mysql.setArtifactId("mysql-connector-j");
+        mysql.setVersion("9.6.0");
+        properties.setBuiltins(java.util.List.of(mysql));
+        return properties;
+    }
 
     @Test
     void missingDriverYieldsActionableBusinessException() {

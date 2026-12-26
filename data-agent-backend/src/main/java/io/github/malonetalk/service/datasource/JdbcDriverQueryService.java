@@ -38,6 +38,6 @@ public interface JdbcDriverQueryService {
     /** 按精确 Maven 坐标查询全部未删除的驱动记录（含不同驱动类、安装中、待确认、失败），按 ID 倒序。 */
     List<JdbcDriverPo> findByCoordinates(String groupId, String artifactId, String version);
 
-    /** 根据数据源选择的驱动解析连接模板：内置 MySQL 及已知驱动映射到对应模板，其余返回自定义模板；驱动不存在或未就绪时报错。 */
+    /** 根据数据源选择的驱动解析连接模板：内置驱动及已知驱动映射到对应模板，其余返回自定义模板；驱动不存在或未就绪时报错。 */
     DataSourceType resolveTemplate(Integer driverId);
 }

@@ -29,12 +29,16 @@ import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
+import io.github.malonetalk.infrastructure.datasource.BuiltinJdbcDriverRegistry;
 import io.github.malonetalk.infrastructure.datasource.DataSourceType;
+import io.github.malonetalk.mapper.DatasourceMapper;
 import io.github.malonetalk.mapper.JdbcDriverArtifactMapper;
 import io.github.malonetalk.mapper.JdbcDriverMapper;
 import io.github.malonetalk.model.converter.JdbcDriverConverter;
+import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.JdbcDriverArtifactPo;
 import io.github.malonetalk.model.po.JdbcDriverPo;
+import io.github.malonetalk.properties.JdbcDriverProperties;
 import java.util.List;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,27 +49,46 @@ class JdbcDriverQueryServiceImplTest {
 
     private final JdbcDriverMapper driverMapper = mock(JdbcDriverMapper.class);
     private final JdbcDriverArtifactMapper artifactMapper = mock(JdbcDriverArtifactMapper.class);
+    private final DatasourceMapper datasourceMapper = mock(DatasourceMapper.class);
+    private final JdbcDriverProperties driverProperties = new JdbcDriverProperties();
+    private final BuiltinJdbcDriverRegistry builtinDrivers =
+            new BuiltinJdbcDriverRegistry(driverProperties);
     private final JdbcDriverQueryServiceImpl service =
             new JdbcDriverQueryServiceImpl(
-                    driverMapper, artifactMapper, Mappers.getMapper(JdbcDriverConverter.class));
+                    driverMapper,
+                    artifactMapper,
+                    datasourceMapper,
+                    Mappers.getMapper(JdbcDriverConverter.class),
+                    builtinDrivers);
 
     @BeforeEach
     void setUpTableInfo() {
+        JdbcDriverProperties.BuiltinDriver mysql = new JdbcDriverProperties.BuiltinDriver();
+        mysql.setId(-1);
+        mysql.setName("MySQL");
+        mysql.setDriverClassName("com.mysql.cj.jdbc.Driver");
+        mysql.setGroupId("com.mysql");
+        mysql.setArtifactId("mysql-connector-j");
+        mysql.setVersion("9.6.0");
+        mysql.setDescription("后端内置 MySQL 驱动");
+        driverProperties.setBuiltins(List.of(mysql));
         MybatisConfiguration configuration = new MybatisConfiguration();
         MapperBuilderAssistant assistant = new MapperBuilderAssistant(configuration, "");
         TableInfoHelper.initTableInfo(assistant, JdbcDriverPo.class);
         TableInfoHelper.initTableInfo(assistant, JdbcDriverArtifactPo.class);
+        TableInfoHelper.initTableInfo(assistant, DatasourcePo.class);
     }
 
     @Test
     void emptyDriverListFallsBackToBuiltinMysql() {
         when(driverMapper.selectList(any())).thenReturn(List.of());
+        when(datasourceMapper.selectList(any())).thenReturn(List.of());
 
         var drivers = service.findAll();
 
         assertEquals(1, drivers.size());
         var driver = drivers.get(0).driver();
-        assertEquals(0, driver.getId());
+        assertEquals(-1, driver.getId());
         assertEquals("MySQL", driver.getName());
         assertEquals("com.mysql.cj.jdbc.Driver", driver.getDriverClassName());
         assertEquals("READY", driver.getStatus());
@@ -83,11 +106,12 @@ class JdbcDriverQueryServiceImplTest {
         postgres.setStatus("READY");
         when(driverMapper.selectList(any())).thenReturn(List.of(postgres));
         when(artifactMapper.selectList(any())).thenReturn(List.of());
+        when(datasourceMapper.selectList(any())).thenReturn(List.of());
 
         var drivers = service.findAll();
 
         assertEquals(2, drivers.size());
-        assertEquals(0, drivers.get(0).driver().getId());
+        assertEquals(-1, drivers.get(0).driver().getId());
         assertEquals("mysql", drivers.get(0).templateCode());
         assertEquals(2, drivers.get(1).driver().getId());
         assertEquals("postgresql", drivers.get(1).templateCode());
@@ -96,14 +120,15 @@ class JdbcDriverQueryServiceImplTest {
     @Test
     void builtinMysqlCoordinatesResolveToBuiltinDriver() {
         when(driverMapper.selectList(any())).thenReturn(List.of());
-        JdbcDriverPo builtin = service.requireById(0).driver();
+        when(datasourceMapper.selectCount(any())).thenReturn(0L);
+        JdbcDriverPo builtin = service.requireById(-1).driver();
 
         var drivers =
                 service.findByCoordinates(
                         builtin.getGroupId(), builtin.getArtifactId(), builtin.getVersion());
 
         assertEquals(1, drivers.size());
-        assertEquals(0, drivers.get(0).getId());
+        assertEquals(-1, drivers.get(0).getId());
         assertEquals("com.mysql.cj.jdbc.Driver", drivers.get(0).getDriverClassName());
     }
 
@@ -121,7 +146,7 @@ class JdbcDriverQueryServiceImplTest {
         custom.setStatus("READY");
         when(driverMapper.selectById(3)).thenReturn(custom);
 
-        assertEquals(DataSourceType.MYSQL, service.resolveTemplate(0));
+        assertEquals(DataSourceType.MYSQL, service.resolveTemplate(-1));
         assertEquals(DataSourceType.POSTGRESQL, service.resolveTemplate(2));
         assertEquals(DataSourceType.CUSTOM, service.resolveTemplate(3));
 

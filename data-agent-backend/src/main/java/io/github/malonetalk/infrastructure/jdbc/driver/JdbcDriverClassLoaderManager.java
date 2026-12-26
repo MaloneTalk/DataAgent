@@ -82,12 +82,26 @@ public class JdbcDriverClassLoaderManager {
                 new JdbcDriverClassLoader(
                         urls, JdbcDriverClassLoaderManager.class.getClassLoader());
         try {
-            Class<?> type = Class.forName(descriptor.driverClassName(), true, classLoader);
-            if (!Driver.class.isAssignableFrom(type)) {
-                throw new ClassCastException(
-                        "Not a java.sql.Driver: " + descriptor.driverClassName());
-            }
-            Driver driver = (Driver) type.getDeclaredConstructor().newInstance();
+            Driver driver =
+                    JdbcDriverThreadContextWrapper.call(
+                            classLoader,
+                            () -> {
+                                try {
+                                    Class<?> type =
+                                            Class.forName(
+                                                    descriptor.driverClassName(),
+                                                    true,
+                                                    classLoader);
+                                    if (!Driver.class.isAssignableFrom(type)) {
+                                        throw new ClassCastException(
+                                                "Not a java.sql.Driver: "
+                                                        + descriptor.driverClassName());
+                                    }
+                                    return (Driver) type.getDeclaredConstructor().newInstance();
+                                } catch (ReflectiveOperationException e) {
+                                    throw new DriverLoadFailure(e);
+                                }
+                            });
             log.info(
                     "Loaded JDBC driver: driverId={}, driverClass={}",
                     driverId,
@@ -96,9 +110,10 @@ public class JdbcDriverClassLoaderManager {
         } catch (Throwable e) {
             deregisterManagedDrivers(driverId, classLoader);
             closeQuietly(classLoader);
+            Throwable cause = e instanceof DriverLoadFailure failure ? failure.getCause() : e;
             throw BusinessErrorBuilder.forType(ErrorType.JDBC_DRIVER_LOAD_FAILED)
                     .message("加载 JDBC 驱动类失败：" + descriptor.driverClassName())
-                    .cause(e)
+                    .cause(cause)
                     .toException();
         }
     }
@@ -123,6 +138,12 @@ public class JdbcDriverClassLoaderManager {
             classLoader.close();
         } catch (IOException ignored) {
             // 关闭失败不影响原始加载错误。
+        }
+    }
+
+    private static final class DriverLoadFailure extends RuntimeException {
+        private DriverLoadFailure(Throwable cause) {
+            super(cause);
         }
     }
 }

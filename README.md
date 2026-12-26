@@ -30,7 +30,9 @@ curl -fsSLO https://raw.githubusercontent.com/MaloneTalk/DataAgent/main/docker/d
 curl -fsSL https://raw.githubusercontent.com/MaloneTalk/DataAgent/main/docker/.env.example -o .env
 ```
 
-首次部署前设置 `DB_PASSWORD` 和 `JWT_SECRET`。示例默认使用数据库密码 `root`，并开放 JVM 远程调试端口 `5005`。生产部署请删除后端的 `JAVA_TOOL_OPTIONS` 调试配置和 `5005:5005` 端口映射。密钥生成方式见[环境变量配置](docs/getting-started.md#环境变量配置)。
+首次部署前在 `.env` 中设置 `DB_PASSWORD`、`JWT_SECRET` 和必填的 `DATA_AGENT_MASTER_KEY`。首次用 `openssl rand -base64 32` 生成独立的主密钥，单独备份，重启和升级时复用。密钥生成方式见[环境变量配置](docs/getting-started.md#环境变量配置)。
+
+示例默认使用数据库密码 `root`，并开放 JVM 远程调试端口 `5005`。生产部署请删除后端的 `JAVA_TOOL_OPTIONS` 调试配置和 `5005:5005` 端口映射。
 
 启动服务：
 
@@ -82,10 +84,10 @@ DeepSeek Harness 用户无需手动安装 CLI 或 Skill：在 DSH 的「插件�
 - **自然语言查数**：基于 LLM + ReAct 工具调用，把自然语言转为 SQL 并在目标库执行；完整有界结果保存为 `result_id`，对话只展示最多 100 行预览，全程流式输出。
 - **Python 数据分析**：读取未截断 `result_id` 的完整快照，执行相关性、回归、分布检验等统计分析；结果不超过 100 行且完整文本不超过 16000 字符时完整展示，否则自动导出完整文件，仅返回摘要与下载链接。
 - **多模型可切换**：内置 OpenAI 兼容接口 / Ollama / 通义 DashScope / Anthropic / Gemini 等提供商，可在前端维护接入点与模型配置、测试连接并按会话选择模型，换底座模型不影响已沉淀的业务知识。
-- **多数据源与运行时 JDBC 驱动**：连接与元数据读取基于 JDBC 标准 API，内置连接模板覆盖 MySQL / PostgreSQL / Oracle / ClickHouse / SQL Server / 达梦 / OceanBase / SQLite 及自定义模板；MySQL 驱动始终内置，其他驱动可在「JDBC 驱动管理」中按 Maven 坐标安装并通过隔离类加载器加载。实际查询还受目标库方言和 SQL 授权支持范围约束。
+- **多数据源与运行时 JDBC 驱动**：连接与元数据读取基于 JDBC 标准 API，内置连接模板覆盖 MySQL / PostgreSQL / Oracle / ClickHouse / SQL Server / 达梦 / OceanBase / SQLite 及自定义模板；默认内置 MySQL 驱动，也可通过应用配置注册多个内置驱动；其他驱动可在「JDBC 驱动管理」中按 Maven 坐标安装并通过隔离类加载器加载。实际查询还受目标库方言和 SQL 授权支持范围约束。
 - **同一会话多数据源**：聊天页支持多选数据源，通过 `datasourceIds` 限定范围；未选择时使用当前用户所有可访问的启用数据源，工具按 `datasource_id` 执行。
 
-  > 内置 MySQL 驱动始终可用；其他 JDBC 驱动可在「JDBC 驱动管理」中通过前端常见驱动预设或手填 Maven 坐标安装，无需重新构建后端。连接模板由所选驱动类名自动识别，PostgreSQL 支持指定 schema；驱动目录与仓库配置见 [docs/configuration.md](docs/configuration.md#4-查询数据源)。
+  > 默认内置 MySQL 驱动，可通过 `jdbc-drivers.builtins` 配置多个内置驱动。通常直接在「JDBC 驱动管理」中通过常见预设或填写 Maven 坐标安装标准驱动即可；如果驱动需要封装 Kerberos、Azure AD、OCI 等特殊认证或企业内部逻辑，可将实现 `java.sql.Driver` 的驱动和依赖打包成自包含 jar/zip 后上传，无需修改后端源码、适配分支或重新构建镜像。连接模板由所选驱动类名自动识别，PostgreSQL 支持指定 schema；驱动目录与仓库配置见 [docs/configuration.md](docs/configuration.md#4-查询数据源)。
 - **语义层**：按领域组织表、列、关系与指标口径，LLM 通过工具查找业务问题对应的数据对象。
 - **普通视图分析**：表与普通视图统一同步和维护语义，展示 `TABLE` / `VIEW` 类型，并按对象及输出列分别授权。
 - **数据源连接检查**：新增时测试通过后保存，支持复测已保存连接、实时查看表与视图，并直接进入该源的表语义配置，见 [数据源配置](docs/configuration.md#测试连接与查看物理对象)。
@@ -97,6 +99,7 @@ DeepSeek Harness 用户无需手动安装 CLI 或 Skill：在 DSH 的「插件�
 - **会话式分析**：SSE 流式回答，会话历史可追溯、可调试。
 - **角色与数据权限**：按功能权限点授权，表白名单与隐藏列黑名单同时作用于语义工具、SQL 查询和导出；会话与资产按归属隔离。支持复制角色、套用功能权限预设和查看权限变更日志。
 - **账号安全与初始化**：空库首次访问通过页面引导创建超级管理员，支持批量创建用户和邀请码注册；登录失败按“用户名 + IP”限流并显示剩余次数/锁定倒计时；管理员创建或重置密码的用户首次登录必须改密；改密或重置密码通过 JWT 会话版本使旧 token 立即失效。
+- **第三方登录**：支持 GitHub、飞书、钉钉、企业微信等平台的账号绑定与快捷登录，本地账号保持主身份；管理员可维护平台配置、图标和模板，登录页在密码登录与第三方平台选择间切换。
 - **资产与数据证据**：内置报表、CSV 导出与数据证据视图，记录回答涉及的 SQL、指标、Python 执行及表列来源。
 - **Skill 系统**：从文件系统 / Git / Nacos 多源加载可复用的查询流程（"已验证查询模式"）。
 - **MCP 配置管理（开发中）**：提供外部 MCP Server 的配置增删改查与启停状态管理；当前尚未将外部 MCP 工具接入 Agent 工具箱。

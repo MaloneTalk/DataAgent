@@ -4,7 +4,7 @@
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as
  * published by the Free Software Foundation, either version 3 of the
- * License, or (at your option) any later version.
+ * License, or any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -16,96 +16,38 @@
  -->
 
 <script setup lang="ts">
-  import { ref, reactive, computed, onBeforeUnmount } from 'vue';
+  import { ref, reactive, computed } from 'vue';
   import { useI18n } from 'vue-i18n';
-  import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
-  import {
-    confirmJdbcDriverClass,
-    getJdbcDriver,
-    installJdbcDriver,
-    type JdbcDriver,
-  } from '@/api/jdbcDriver';
-  import { translateErrorCode } from '@/i18n/errorMessages';
+  import type { FormInstance, FormRules } from 'element-plus';
+  import { useUserStore } from '@/stores/user';
+  import { installJdbcDriver, type JdbcDriver } from '@/api/jdbcDriver';
   import { useFieldErrors } from '@/composables/useFieldErrors';
+  import { useJdbcDriverDialog } from '../composables/useJdbcDriverDialog';
 
   const props = defineProps<{ driver?: JdbcDriver }>();
   const dialogVisible = defineModel<boolean>({ required: true });
   const emit = defineEmits<{ saved: [] }>();
   const { t } = useI18n();
+  const userStore = useUserStore();
+  const canManage = computed(() => userStore.hasPermission('data:jdbc-driver:manage'));
   const formRef = ref<FormInstance>();
-  const loading = ref(false);
-  const currentDriver = ref<JdbcDriver | undefined>(
-    props.driver &&
-      (props.driver.status === 'PENDING_CONFIRM' || props.driver.status === 'INSTALLING')
-      ? props.driver
-      : undefined,
-  );
-  const selectedDriverClass = ref(props.driver?.candidateDriverClasses[0] ?? '');
-  const choosingExisting = ref(false);
-  const installError = ref('');
-  const installWarning = ref('');
-  let pollTimer: ReturnType<typeof setTimeout> | undefined;
-  const installing = computed(() => currentDriver.value?.status === 'INSTALLING');
+  const {
+    loading,
+    currentDriver,
+    selectedDriverClass,
+    choosingExisting,
+    installError,
+    installWarning,
+    installing,
+    handleInstallResult,
+    handleConfirm,
+    handleChooseExisting,
+  } = useJdbcDriverDialog({
+    driver: props.driver,
+    dialogVisible,
+    onSaved: () => emit('saved'),
+  });
 
-  const clearPoll = () => {
-    if (pollTimer) {
-      clearTimeout(pollTimer);
-      pollTimer = undefined;
-    }
-  };
-
-  const pollDriver = async (id: number) => {
-    try {
-      const driver = await getJdbcDriver(id);
-      if (!dialogVisible.value) {
-        clearPoll();
-        return;
-      }
-      handleDriverStatus(driver);
-    } catch {
-      loading.value = false;
-      clearPoll();
-    }
-  };
-
-  const schedulePoll = (id: number) => {
-    clearPoll();
-    pollTimer = setTimeout(() => pollDriver(id), 1000);
-  };
-
-  const handleDriverStatus = (driver: JdbcDriver) => {
-    choosingExisting.value = false;
-    currentDriver.value = driver;
-    if (driver.status === 'INSTALLING') {
-      loading.value = false;
-      schedulePoll(driver.id);
-      return;
-    }
-    if (driver.status === 'PENDING_CONFIRM') {
-      loading.value = false;
-      clearPoll();
-      selectedDriverClass.value = driver.candidateDriverClasses[0] ?? '';
-      return;
-    }
-    if (driver.status === 'READY') {
-      clearPoll();
-      loading.value = false;
-      currentDriver.value = undefined;
-      ElMessage.success(t('datasource.driver.installSuccess'));
-      emit('saved');
-      dialogVisible.value = false;
-      return;
-    }
-    clearPoll();
-    loading.value = false;
-    currentDriver.value = undefined;
-    const message =
-      translateErrorCode(driver.errorCode) ??
-      driver.errorMessage ??
-      t('datasource.driver.installFailed');
-    installError.value = message;
-    ElMessage.error(message);
-  };
   const driverPresets = [
     {
       key: 'mysql',
@@ -214,78 +156,17 @@
     if (!valid) return;
     loading.value = true;
     try {
-      const driver = await installJdbcDriver({
+      const result = await installJdbcDriver({
         coordinates: `${form.groupId.trim()}:${form.artifactId.trim()}:${form.version.trim()}`,
         name: form.name.trim() || undefined,
         description: form.description,
       });
-      if (driver.status === 'READY' && driver.candidateDriverClasses.length > 1) {
-        loading.value = false;
-        currentDriver.value = driver;
-        choosingExisting.value = true;
-        selectedDriverClass.value = '';
-        emit('saved');
-        return;
-      }
-      if (driver.status === 'READY') {
-        loading.value = false;
-        installWarning.value = t('datasource.driver.alreadyInstalled');
-        return;
-      }
-      if (driver.status === 'INSTALLING') {
-        emit('saved');
-      }
-      handleDriverStatus(driver);
+      handleInstallResult(result);
     } catch (error) {
       loading.value = false;
       applyFieldErrors(error);
     }
   };
-
-  const handleConfirm = async () => {
-    if (loading.value || !currentDriver.value || !selectedDriverClass.value) return;
-    loading.value = true;
-    try {
-      const driver = await confirmJdbcDriverClass(
-        currentDriver.value.id,
-        selectedDriverClass.value,
-      );
-      handleDriverStatus(driver);
-    } catch {
-      loading.value = false;
-      // 错误由统一拦截器提示。
-    }
-  };
-
-  const handleChooseExisting = async () => {
-    if (loading.value || !currentDriver.value || !selectedDriverClass.value) return;
-    loading.value = true;
-    try {
-      const driver = await installJdbcDriver({
-        coordinates: `${currentDriver.value.groupId}:${currentDriver.value.artifactId}:${currentDriver.value.version}`,
-        driverClassName: selectedDriverClass.value,
-      });
-      if (driver.status === 'READY') {
-        loading.value = false;
-        choosingExisting.value = false;
-        currentDriver.value = undefined;
-        installWarning.value = t('datasource.driver.alreadyInstalled');
-        return;
-      }
-      if (driver.status === 'INSTALLING') {
-        emit('saved');
-      }
-      handleDriverStatus(driver);
-    } catch {
-      loading.value = false;
-      // 错误由统一拦截器提示。
-    }
-  };
-
-  onBeforeUnmount(clearPoll);
-  if (props.driver?.status === 'INSTALLING') {
-    schedulePoll(props.driver.id);
-  }
 </script>
 
 <template>
@@ -339,16 +220,16 @@
         :title="t('datasource.driver.noCandidates')"
         class="dialog-tip"
       />
-    </template>
-    <template v-else>
       <el-alert
-        type="info"
+        v-if="currentDriver.status === 'PENDING_CONFIRM' && !canManage"
+        type="error"
         :closable="false"
         show-icon
-        :title="t('datasource.driver.repositoryTip')"
-        :description="t('datasource.driver.repositoryTipDescription')"
+        :title="t('datasource.driver.confirmPermissionRequired')"
         class="dialog-tip"
       />
+    </template>
+    <template v-else>
       <el-alert
         v-if="installWarning"
         type="warning"
@@ -363,6 +244,14 @@
         :closable="false"
         show-icon
         :title="installError"
+        class="dialog-tip"
+      />
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        :title="t('datasource.driver.repositoryTip')"
+        :description="t('datasource.driver.repositoryTipDescription')"
         class="dialog-tip"
       />
       <el-form ref="formRef" :model="form" :rules="rules" :disabled="loading" label-width="auto">
@@ -436,7 +325,7 @@
         v-else-if="currentDriver && currentDriver.status === 'PENDING_CONFIRM'"
         type="primary"
         :loading="loading"
-        :disabled="!selectedDriverClass"
+        :disabled="!selectedDriverClass || !canManage"
         @click="handleConfirm"
       >
         {{ t('datasource.driver.confirm') }}

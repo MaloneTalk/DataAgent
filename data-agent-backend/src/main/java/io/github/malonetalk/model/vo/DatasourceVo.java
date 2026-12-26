@@ -34,7 +34,7 @@ public record DatasourceVo(
         String databaseName,
         String schemaName,
         String username,
-        String connectionUrl,
+        boolean hasConnectionUrl,
         String status,
         String testStatus,
         String description,

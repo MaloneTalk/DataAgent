@@ -11,7 +11,7 @@
 | `spring.datasource.url` | `jdbc:mysql://localhost:3306/data_agent?...` | 支持 `${DB_URL:...}` 环境变量覆盖 |
 | `spring.datasource.username` | `root` | 支持 `${DB_USERNAME:...}` |
 | `spring.datasource.password` | `root` | 支持 `${DB_PASSWORD:...}` |
-| `spring.datasource.driver-class-name` | `com.mysql.cj.jdbc.Driver` | 元数据库 JDBC 驱动类，需与 `BuiltinJdbcDriver` 保持一致 |
+| `spring.datasource.driver-class-name` | `com.mysql.cj.jdbc.Driver` | 元数据库 JDBC 驱动类，需与默认内置 MySQL 驱动配置保持一致 |
 
 建库使用 `sql/data_source.sql`，数据库更新使用 `sql/migration.sql`，操作步骤集中在[准备元数据库](getting-started.md#2-准备元数据库)。CSV 物理库和账号需另行配置，见 [CSV 导入](csv-import.md)；表、视图与指标配置见[语义层](semantic-layer.md)。
 
@@ -25,7 +25,7 @@
 - **新建会话绑定模型**：创建会话时必须提交 `modelConfigId`，可用范围是启用的全局配置和当前用户启用的私有配置；会话创建后不提供切换模型接口，若配置或接入点后续被停用、删除，该会话对话返回 `MODEL_NOT_CONFIGURED`。
 - **连接测试**：`POST /api/model-config/shared/test` 和 `POST /api/model-config/mine/test` 使用最小探活请求验证模型名称、API Key 与接入点；失败时区分鉴权、超时和服务调用错误，不返回或记录 API Key。
 - **Provider**：当前内置 `openai`（OpenAI 兼容）、`ollama`、`dashscope`（通义）、`anthropic`、`gemini`。Provider 列表和能力由 `GET /api/model-config/providers` 动态返回；`baseUrl` 留空时使用对应 SDK 默认地址。
-- **密钥存储**：API Key 当前在元数据库明文保存，管理接口和列表永不返回完整 Key；编辑时留空表示保留已有 Key。请限制元数据库账号、网络与备份访问权限。
+- **凭证存储** 使用必填的 `DATA_AGENT_MASTER_KEY` 加密数据源密码、手填的 JDBC URL 和模型 API Key。主密钥须为 32 字节随机值的 Base64 编码，生成和备份见[环境变量配置](getting-started.md#环境变量配置)。模型配置只返回 `hasApiKey`，编辑时留空保留已有 Key。提示凭证无法读取时，请先检查主密钥，再重新输入对应字段并保存。
 - 没有可用模型时，聊天页显示不可用状态；创建会话和流式对话接口也会同步校验并返回错误。
 
 相关权限与接口：
@@ -60,27 +60,43 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 
 「数据源管理」中配置的是 **Agent 连接并执行 SQL 数据分析的目标数据库**（你的业务库），与后端自身使用的元数据库（MySQL `data_agent`，见上文第 1 节）是两回事：元数据库由环境变量 `DB_URL` 指定，目标数据源在页面或 API 中配置。
 
-后端默认只内置 MySQL 驱动（用于元数据库与 CSV 导入）。其他 JDBC 驱动通过「资源管理 → JDBC 驱动管理」按 Maven 坐标安装，后端使用 Maven Resolver 从配置的仓库解析并下载完整运行时依赖，保存到外部目录。
+后端默认通过 `jdbc-drivers.builtins` 配置内置 MySQL 驱动（用于元数据库与 CSV 导入），可以在该列表中配置多个内置驱动；内置驱动列表只读取应用配置，不扫描 classpath 自动发现。其他 JDBC 驱动通过「资源管理 → JDBC 驱动管理」按 Maven 坐标安装，后端使用 Maven Resolver 从配置的仓库解析并下载完整运行时依赖，保存到外部目录。
 
 | 配置 | 说明 |
 | --- | --- |
 | `jdbc-drivers.directory` / `JDBC_DRIVERS_DIRECTORY` | 驱动 jar 存储目录，默认 `.local/jdbc-drivers`；Docker 部署需挂载持久化卷 |
+| `jdbc-drivers.runtime-extension-enabled` / `JDBC_DRIVER_RUNTIME_EXTENSION_ENABLED` | 是否允许运行时扩展 JDBC 驱动，默认 `true`；设为 `false` 时禁止 Maven 安装、上传驱动包及确认候选驱动类，仅可使用配置的内置驱动 |
+| `jdbc-drivers.builtins[].id` | 内置驱动固定 ID，必须为负数，避免与数据库自增驱动 ID 冲突；默认 MySQL 为 `-1` |
+| `jdbc-drivers.builtins[].name` | 内置驱动显示名称 |
+| `jdbc-drivers.builtins[].driver-class-name` | 内置 JDBC 驱动类 |
+| `jdbc-drivers.builtins[].group-id` / `artifact-id` / `version` | 内置驱动 Maven 坐标，用于列表展示和安装冲突识别 |
+| `jdbc-drivers.builtins[].description` | 内置驱动描述 |
 | `jdbc-drivers.repositories[].id` | 仓库标识，省略时按顺序生成 |
 | `jdbc-drivers.repositories[].url` | Maven 仓库地址，默认 `https://repo.maven.apache.org/maven2`，可追加内网 Nexus、Artifactory 或 `file://` 仓库 |
 | `jdbc-drivers.repositories[].username/password` | 私有仓库认证信息，建议通过环境变量注入 |
+| `jdbc-drivers.upload.max-zip-entries` / `JDBC_DRIVER_UPLOAD_MAX_ZIP_ENTRIES` | 上传 zip 允许的最大条目数，默认 500 |
+| `jdbc-drivers.upload.max-jars` / `JDBC_DRIVER_UPLOAD_MAX_JARS` | 上传 zip 允许的最大 jar 数量，默认 200 |
+| `jdbc-drivers.upload.max-uncompressed-bytes` / `JDBC_DRIVER_UPLOAD_MAX_UNCOMPRESSED_BYTES` | 上传 zip 解压后最大总字节数，默认 512 MiB |
+
+默认 `application.properties` 只配置 MySQL 内置驱动。如需增加内置 PostgreSQL 等其他驱动，先在 `pom.xml` 引入对应 JDBC 驱动依赖，再在 `jdbc-drivers.builtins` 中按索引追加配置（例如 `jdbc-drivers.builtins[1].id=-2`）。每个内置驱动的 ID 必须唯一且为负数，驱动类、名称和 Maven 坐标由配置提供，不扫描 classpath 自动发现。`.properties` 文件按 ISO-8859-1 读取，配置值包含中文等非 ASCII 字符时需写成 `\uXXXX` 转义形式。
 
 驱动管理行为：
 
-- 内置 MySQL 驱动始终显示在列表首位（`id=0`），供元数据库、CSV 导入和 MySQL 数据源使用，不能被删除；按内置 MySQL 的实际坐标和版本再次安装会复用该内置驱动并提示已安装，安装其他 MySQL 版本或与其他内置驱动不同的版本仍作为独立版本处理；其他驱动安装在外部目录，Docker Compose 已挂载 `data-agent-jdbc-drivers` 卷到 `/app/jdbc-drivers`；
+- `jdbc-drivers.builtins` 配置的内置驱动按配置顺序显示在列表前部，ID 必须为负数（默认 MySQL 为 `-1`），不能被删除；按内置驱动的实际坐标和版本再次安装会复用该内置驱动并提示已安装，安装其他版本仍作为独立版本处理；其他驱动安装在外部目录，Docker Compose 已挂载 `data-agent-jdbc-drivers` 卷到 `/app/jdbc-drivers`；
 - 前端安装弹窗提供 MySQL、PostgreSQL、Oracle、ClickHouse、SQL Server、达梦、OceanBase、SQLite 的常用坐标预设，也可以直接填写 `groupId`、`artifactId`、`version`；仅支持精确版本，不支持版本范围、`LATEST` 或 SNAPSHOT；
 - 安装时可填写自定义驱动名称，留空默认使用 `artifactId`；描述字段会保存并在驱动列表展示；
 - 安装是异步任务：`POST /api/jdbc-driver` 立即返回 `INSTALLING` 记录，后端线程池通过 Maven Resolver 解析完整运行时依赖（排除 test/provided/optional），记录依赖清单和 SHA-256，并扫描 `java.sql.Driver` 实现类；单个候选自动就绪，多个候选时变为 `PENDING_CONFIRM` 等待管理员确认，未找到驱动类或安装失败时变为 `FAILED`、记录 `errorCode`/`errorMessage` 并清理文件；
 - 前端安装弹窗和驱动列表会自动轮询安装中状态；常见失败原因区分坐标格式错误、仓库中不存在该制品、仓库网络/服务失败、非 JDBC 驱动包等错误码；
 - 同一 Maven 坐标包含多个 `java.sql.Driver` 实现时可共存多条驱动记录：先安装一个驱动类后，再次提交同一坐标并指定 `driverClassName` 会复用已下载依赖、复制到独立驱动目录并创建新驱动记录；删除单个驱动不影响其他驱动类；
 - 驱动 jar 使用独立 `URLClassLoader` 隔离加载：JDBC API、JDK 和日志类父优先，驱动自身依赖子优先；删除未被数据源引用的驱动时会关闭连接池/类加载器并注销 `DriverManager` 中的驱动；
-- 删除仍被数据源引用的驱动会返回冲突错误；升级驱动通过安装新版本并在数据源中切换实现。
+- 删除仍被数据源引用的驱动会返回冲突错误；升级驱动通过安装新版本并在数据源中切换实现；
+- `jdbc-drivers.runtime-extension-enabled=false` 时，`POST /api/jdbc-driver`、`POST /api/jdbc-driver/upload` 和 `PUT /api/jdbc-driver/{id}/driver-class` 返回 `JDBC_DRIVER_RUNTIME_EXTENSION_DISABLED`；已安装的外部驱动记录和文件保留，页面隐藏安装和上传按钮；可通过 `GET /api/jdbc-driver/runtime-extension` 查询当前开关状态；
+- 支持管理员上传自包含的 `.jar` 或 `.zip` 驱动包（zip 内包含驱动 jar 及其依赖 jar）：用于封装 Kerberos、Azure AD、OCI 等复杂认证逻辑的自定义 JDBC 驱动。上传包不解析 Maven 传递依赖，认证配置由驱动内部通过连接 URL 参数或环境变量读取；上传文件会保存在外部驱动目录，记录来源 `UPLOAD`、原始文件名和 SHA-256。上传 jar 会在后端 JVM 内执行，需限制为管理员并记录操作日志。
+- 上传接口为 `POST /api/jdbc-driver/upload`（multipart：`file`、可选 `name`/`description`），需要独立的 `data:jdbc-driver:upload` 权限；Maven 安装、确认驱动类、删除仍需要 `data:jdbc-driver:manage`。
 
-对应接口：`GET /api/jdbc-driver`（列表，始终包含内置 MySQL）、`GET /api/jdbc-driver/{id}`、`POST /api/jdbc-driver`（安装）、`PUT /api/jdbc-driver/{id}/driver-class`（确认候选驱动类）、`DELETE /api/jdbc-driver/{id}`（删除）。CLI 维护操作为 `datasource.driver.list/get/install/confirmClass/delete`。
+通常应优先使用 Maven 坐标安装官方标准驱动。只有在驱动需要封装 Kerberos、Azure AD、OCI 等特殊认证，或需要企业内部连接逻辑时，才建议自行按 JDBC 标准实现 `java.sql.Driver` 并打包为自包含 jar/zip 上传。这样驱动维护与后端版本解耦，后续合并后端代码更新时不需要再次修改源码或重新构建镜像；认证参数通过 JDBC URL 参数、环境变量或 JVM 系统属性传入。
+
+对应接口：`GET /api/jdbc-driver`（列表，始终包含已配置的内置驱动）、`GET /api/jdbc-driver/{id}`、`POST /api/jdbc-driver`（安装）、`PUT /api/jdbc-driver/{id}/driver-class`（确认候选驱动类）、`DELETE /api/jdbc-driver/{id}`（删除）。CLI 维护操作为 `datasource.driver.list/get/install/confirmClass/delete`。
 
 数据源配置只需选择已安装的 JDBC 驱动，后端根据驱动类名自动识别连接模板，请求中不再传 `type`；未识别的驱动按自定义模板处理：
 
@@ -88,11 +104,11 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 - `custom` 模板不会自动拼接 URL，必须手动填写完整 `connectionUrl`；
 - URL 模板只影响连接 URL、测试 URL 生成及少量方言行为，驱动类由已安装的 JDBC 驱动提供；
 - PostgreSQL 数据源可填写可选的 `schemaName`，后端会合并为连接 URL 的 `currentSchema` 参数（已有 `connectionUrl` 中的其他参数会保留，已有 `currentSchema` 会被覆盖）；留空时使用数据库账号默认 `search_path`；
-- 数据源列表返回 `driverName` / `driverValid` 用于展示绑定驱动；`driverId=0`、CSV 托管数据源和 MySQL 默认源显示 `MySQL`，驱动记录不存在或未就绪显示为无效。
+- 数据源列表返回 `driverName` / `driverValid` 用于展示绑定驱动；绑定内置驱动的数据源（默认 MySQL 为 `driverId=-1`）、CSV 托管数据源显示对应名称，驱动记录不存在或未就绪显示为无效。
 
-> **驱动权限**：查看驱动需要 `data:jdbc-driver:read`，安装、确认驱动类和删除需要 `data:jdbc-driver:manage`；`datasource-admin` 预设已包含这两项权限。数据源维护角色也需要驱动只读权限，以便在编辑数据源时选择驱动。
+> **驱动权限**：查看驱动需要 `data:jdbc-driver:read`，从 Maven 安装、确认驱动类和删除需要 `data:jdbc-driver:manage`，上传驱动包需要独立的 `data:jdbc-driver:upload`；`datasource-admin` 预设包含 `read/manage`，上传权限需要显式授予。数据源维护角色也需要驱动只读权限，以便在编辑数据源时选择驱动。
 
-[升级已有部署](getting-started.md#升级已有部署)时，迁移脚本会创建驱动相关表并增加 `datasource.driver_id`、`datasource.schema_name` 列。已有 MySQL 和 CSV 数据源可继续使用内置驱动。其他未绑定驱动的数据源会显示 `driverValid=false`，需安装并绑定对应驱动后重新测试连接。
+[升级已有部署](getting-started.md#升级已有部署)时，迁移脚本会创建驱动相关表、增加 `datasource.driver_id`、`datasource.schema_name` 列，并将旧版 `driver_id=0` 的默认内置 MySQL 引用迁移为 `-1`。已有 MySQL 和 CSV 数据源可继续使用内置驱动。其他未绑定驱动的数据源会显示 `driverValid=false`，需安装并绑定对应驱动后重新测试连接。
 
 `export_table(result_id, title)` 从本会话未截断的查询或 Python 快照生成 CSV，不重新查询数据库。导出行数上限由 `analysis-results.max-rows` 控制，默认 10000 行。CSV 作为同一 Result ID 的附件保存到文件目录，不写数据库。
 
@@ -107,10 +123,11 @@ DSH 插件的 `baseUrl`、`token`、`timeoutMs` 在 DSH 插件页的 `dataagent`
 ### 数据源接口与会话范围
 
 - 新增数据源时点击「测试并保存」，连接成功后才创建；新建数据源默认停用，激活后才能分析。聊天页顶部支持多选数据源，留空时使用全部可访问的启用数据源；请求通过 `datasourceIds` 传递范围，反问续接保持当轮选择并重新校验权限。
-- 创建和更新时 `name`、`driverId` 必填，内置 MySQL 传 `driverId: 0`，`type` 由后端根据驱动自动识别；可选字段未传或为 `null` 时保留原值，可选字符串可用 `""` 清空，密码传空字符串仍保留原密码。编辑保存不自动测试连接，会将 `testStatus` 清为未测试；请保存后点击「测试连接」。更新、删除会清理该源的连接池缓存。
+- 创建和更新时 `name`、`driverId` 必填，默认内置 MySQL 传 `driverId: -1`，具体内置驱动 ID 以配置和驱动列表为准，`type` 由后端根据驱动自动识别。编辑保存后 `testStatus` 重置为未测试，请点击「测试连接」。更新、删除会清理该源的连接池缓存。
+- 更新时省略可选字段或传 `null` 保留原值。密码与 `connectionUrl` 留空也会保留原值。要改回按主机、端口和数据库名连接，请勾选清除 URL，或在更新请求中省略 `connectionUrl` 并传 `clearConnectionUrl: true`。SQLite 和自定义驱动必须保留或重填完整 URL。
 - 删除为逻辑删除，保留语义及会话数据源范围。已选择的数据源被删除或撤权后，后续工具调用会拒绝；可在下一条消息中调整数据源选择。
-- 数据源创建、更新、删除与启停接口返回 `data: { "value": true }`；列表与摘要选项的 `data` 仍是数组，字段查询仍是表名到列名数组的映射。读取接口不返回密码。
-- `GET /api/jdbc-driver` 返回已安装驱动列表（始终包含内置 MySQL）；`GET /api/datasource` 的返回项包含 `driverName` / `driverValid` 展示字段。
+- 数据源创建、更新、删除与启停接口返回 `data: { "value": true }`。列表和详情只通过 `hasConnectionUrl` 标记是否配置了连接 URL，不返回密码或连接 URL。
+- `GET /api/jdbc-driver` 返回已配置内置驱动和已安装驱动列表；`GET /api/datasource` 的返回项包含 `driverName` / `driverValid` 展示字段。
 - `GET /api/datasource/options` 供聊天、表语义、逻辑外键与指标页面共享，按表授权过滤，只含 `id`、`name`、`type`、`status`。
 - `GET /api/datasource/{id}/objects` 返回已同步对象的 `tableName` 与 `objectType`，`/{id}/columns` 返回列信息，均用于角色数据范围配置，要求 `sys:role:grant`。
 
@@ -216,9 +233,47 @@ export JWT_EXPIRATION_HOURS="24"
 
 - JWT 在 `sub` 中保存用户 ID，在 `ver` 中保存 `token_version`。`AuthInterceptor` 每次请求校验账号启用状态、会话版本和强制改密标记；`ver` 缺失、非法或与数据库不一致均返回 `UNAUTHORIZED`。升级到版本校验后旧 token 缺少 `ver` 会失效，需要重新登录。
 - 禁用用户由每次请求的账号状态检查立即失效；改密或重置密码通过 `token_version` 使旧 JWT 立即失效。PAT 认证路径不校验 JWT 版本，改密码不影响 PAT。
-- `AuthInterceptor` 负责 `/api/**` 的 JWT 认证、身份建立和清理；登录、邀请码注册、初始化状态、初始化及版本查询（`GET /api/version`）允许匿名访问。`@LoginRequired` 声明只需登录的接口，`allowWhenPasswordChangeRequired` 默认 `false`，方法级声明优先于类级；固定功能权限仍由 `@RequirePermission` 和方法切面校验，未声明策略的接口默认拒绝。
+- `AuthInterceptor` 负责 `/api/**` 的 JWT 认证、身份建立和清理；登录、邀请码注册、初始化状态、初始化、第三方登录平台列表、第三方登录授权与回调、一次性交换码换 token 以及版本查询（`GET /api/version`）允许匿名访问。`@LoginRequired` 声明只需登录的接口，`allowWhenPasswordChangeRequired` 默认 `false`，方法级声明优先于类级；固定功能权限仍由 `@RequirePermission` 和方法切面校验，未声明策略的接口默认拒绝。
 - 外部 Agent 访问受保护的 `/agent/**` 接口时，通过 `User-Agent` 携带客户端版本，并使用 Bearer PAT。`/agent/public/skill` 仅校验版本，`/agent/public/meta` 无需认证或版本校验。PAT 管理接口 `/api/auth/pats` 使用 JWT 和 `access:pat:manage` 权限。详见[接口与令牌范围](external-agent.md#2-接口与令牌范围)。
 - 「系统管理」中可配置角色功能权限、表白名单与隐藏列黑名单，再为用户分配一个角色。Agent 语义工具、SQL 查询、导出与相关管理操作均执行后端权限校验；权限变更在后续请求和敏感工具调用时重新读取，不写入 JWT。`GET /api/auth/me` 返回当前用户、角色、超级管理员标记、强制改密标记与有效权限编码，前端据此控制路由和按钮。完整授权规则见 [permissions.md](permissions.md)。
+
+### 第三方登录绑定（标准 OAuth2 / 企业微信）
+
+第三方账号只作为本地账号的绑定方式，不替代本地账号。本地账号始终保留用户名密码，可绑定多个第三方平台；同一第三方身份只能绑定一个本地账号，同一本地账号每个平台保留一条有效绑定。解绑后仍可使用本地密码登录。
+
+- 数据表：`sys_user_identity` 保存 `(user_id, provider, external_user_id, external_display_name)` 及审计字段，使用逻辑删除保留解绑历史，不在数据库建立唯一约束；唯一性由 `ThirdPartyIdentityService` 在事务内锁定 `third_party_auth_provider` 配置行（`SELECT ... FOR UPDATE`）后检查并插入，避免并发重复绑定。`third_party_auth_provider` 由管理员维护第三方登录平台配置（标准 OAuth2 / 企业微信），`client_secret` 使用 `CredentialEncryptor` 加密保存。旧版 `sys_user.idp_type/idp_user_id` 字段由 `sql/migration.sql` 清理。
+- 标准 OAuth2 实现：`StandardOAuth2Adapter` 使用 Spring Security `spring-security-oauth2-core` 的 `OAuth2AuthorizationRequest`、`OAuth2AccessToken`、`OAuth2AccessTokenResponse`、`ClientAuthenticationMethod`、`AuthorizationGrantType` 模型，HTTP 调用使用现有 `RestClient`；只支持授权码模式和 userinfo 身份获取，不支持 OIDC/id_token。配置项覆盖端点、客户端凭据、scopes、token 请求格式（FORM/JSON）、客户端认证方式、token 参数名映射（兼容钉钉的 `clientId/clientSecret/grantType` 以及不发送 `redirect_uri`）、access token 字段路径、userinfo token header/prefix 以及用户标识/昵称字段路径。userinfo 的嵌套路径使用点号分隔，多个候选字段用逗号或空格分隔并按顺序取首个非空值。
+- 回调地址：由全局 `third-party-auth.public-base-url`（环境变量 `THIRD_PARTY_AUTH_PUBLIC_BASE_URL`）与平台 `code` 自动生成 `{publicBaseUrl}/api/auth/oauth/{code}/callback`，不再由管理员逐平台填写。`code` 创建后不可修改。管理员在后台复制回调地址到第三方平台应用配置即可。
+- 管理员配置接口：`/api/sys/third-party-auth` 提供列表、详情、创建、更新、启用、停用和删除；读取需要 `sys:third-party-auth:read`，管理需要 `sys:third-party-auth:manage`。删除仍存在用户绑定的平台返回 `THIRD_PARTY_PROVIDER_IN_USE`；`client_secret` 更新时留空保留原密文，接口永不返回明文。前端「系统管理 → 第三方登录」提供 GitHub、飞书、钉钉、企业微信模板及自定义标准 OAuth2 配置，模板只预填表单字段，不提交到后端。企业微信配置使用 `clientId` 填写企业 CorpID、`clientSecret` 填写应用 Secret，并在 `authorizationUri` 查询参数中带上 `agentid=应用 AgentID`（例如 `https://login.work.weixin.qq.com/wwlogin/sso/login?agentid=1000000`）；企业微信后台还需配置可信域名（需完成归属验证和 ICP 备案验证）、应用可见范围及企业可信 IP 白名单。平台配置支持可选的 `icon_url`（管理接口字段 `iconUrl`），可为空或配置 http/https 地址/站内路径，用于登录页和账号绑定页展示平台图标；前端在图标缺失或加载失败时回退显示平台名称首字母。
+- 协议适配器：平台配置表含 `adapter` 字段，默认 `STANDARD_OAUTH2`。核心流程通过 `ThirdPartyAuthAdapterRegistry` 按 `adapter` 分派，适配器只负责授权跳转和回调身份解析；回调接口把全部查询参数和一次性 state 附加属性交给适配器，因此后续 CAS、SAML 等非标准流程可实现 `ThirdPartyAuthAdapter` 接入，而不改动绑定、交换码和 JWT 主流程。当前内置适配器为标准 OAuth2（`STANDARD_OAUTH2`）和企业微信（`WECOM`）：企业微信适配器从 `authorizationUri` 读取 `agentid` 并生成 Web 登录链接，缓存企业应用 access_token，再用授权 code 调用 `auth/getuserinfo` 解析 `userid`/`openid`。
+- 错误归类：第三方返回的授权或平台错误码会映射为具体业务码，便于前端直接提示原因，包括 `THIRD_PARTY_AUTH_PERMISSION_DENIED`（应用权限不足）、`THIRD_PARTY_AUTH_IP_NOT_ALLOWED`（服务器出口 IP 未加入可信白名单，如企业微信 `60020`）、`THIRD_PARTY_AUTH_CLIENT_INVALID`（客户端或可信域名配置无效）、`THIRD_PARTY_AUTH_CODE_INVALID`（授权码无效或过期）、`THIRD_PARTY_AUTH_SCOPE_INVALID`（授权范围配置错误）和 `THIRD_PARTY_AUTH_REQUEST_INVALID`（授权请求无效）；无法归类时回退 `THIRD_PARTY_AUTH_FAILED`。
+- 用户接口：`GET /api/auth/providers` 返回启用平台；`GET /api/auth/oauth/{provider}/login` 发起登录授权；`POST /api/auth/oauth/{provider}/bind` 由已登录用户发起绑定并返回授权地址；`GET /api/auth/oauth/{provider}/callback` 处理回调，统一重定向到 `frontend-result-path`（默认 `/oauth/callback`），通过 `result=login|bound|error` 及 `code`/`provider`/`error` 参数返回结果，由前端结果页决定跳转 `/chat`、`/settings/bindings` 或展示错误；登录成功后前端调用 `POST /api/auth/oauth/exchange` 换取现有格式 JWT。`GET /api/auth/bindings` 和 `DELETE /api/auth/bindings/{provider}` 需要登录。长期 JWT 不放入 URL，第三方 access token 不持久化。
+- 绑定冲突返回 `THIRD_PARTY_IDENTITY_ALREADY_BOUND`（第三方身份已绑定其他账号）或 `THIRD_PARTY_PROVIDER_ALREADY_BOUND`（当前账号已有该平台绑定）；未绑定第三方账号登录返回 `THIRD_PARTY_ACCOUNT_NOT_BOUND`；state 和一次性交换码失效分别返回 `THIRD_PARTY_AUTH_STATE_INVALID`、`THIRD_PARTY_EXCHANGE_CODE_INVALID`；平台不可用返回 `THIRD_PARTY_PROVIDER_NOT_FOUND`。
+- 安全加固：发起登录/绑定时设置短时效 `HttpOnly + SameSite=Lax` flow Cookie，state 和一次性交换码绑定同一 flowId，跨浏览器复制回调链接无法完成登录/绑定；登录失败限流和 state/交换码使用 Caffeine 限制容量和自动过期；OAuth 公共接口使用 Bucket4j 令牌桶按 IP 限流；第三方端点在保存配置时校验 HTTP 主机白名单并拒绝默认解析到回环/私网/链路本地地址的主机。
+- 当前 state 和一次性交换码保存在单实例有界内存中，TTL 由 `third-party-auth.state-ttl`（默认 10 分钟）和 `third-party-auth.exchange-code-ttl`（默认 2 分钟）控制，容量由 `state-max-entries` / `exchange-code-max-entries` 控制，HTTP 请求超时由 `connect-timeout` / `read-timeout` 控制；多实例部署需要把状态存储和限流改为共享存储。
+
+| 配置键/环境变量 | 说明 |
+| --- | --- |
+| `third-party-auth.public-base-url` / `THIRD_PARTY_AUTH_PUBLIC_BASE_URL` | 前端与 `/api` 的同源外部访问基地址，用于生成 OAuth2 回调地址和前端跳转地址；Docker Compose 默认 `http://localhost:3000`，生产环境改为实际域名 |
+| `third-party-auth.frontend-result-path` / `THIRD_PARTY_AUTH_FRONTEND_RESULT_PATH` | 前端统一认证结果页路径，默认 `/oauth/callback`；登录、绑定和错误结果都跳转到该路径，由前端决定后续业务路由 |
+| `third-party-auth.state-ttl` / `THIRD_PARTY_AUTH_STATE_TTL` | 授权 state 有效期，默认 `10m` |
+| `third-party-auth.exchange-code-ttl` / `THIRD_PARTY_AUTH_EXCHANGE_CODE_TTL` | 一次性登录交换码有效期，默认 `2m` |
+| `third-party-auth.state-max-entries` / `THIRD_PARTY_AUTH_STATE_MAX_ENTRIES` | 单实例 state 缓存最大条目数，默认 `10000` |
+| `third-party-auth.exchange-code-max-entries` / `THIRD_PARTY_AUTH_EXCHANGE_CODE_MAX_ENTRIES` | 单实例交换码缓存最大条目数，默认 `10000` |
+| `third-party-auth.allowed-http-hosts` / `THIRD_PARTY_AUTH_ALLOWED_HTTP_HOSTS` | 允许使用 `http` 的端点主机白名单，逗号分隔；默认 `localhost,127.0.0.1,::1` |
+| `third-party-auth.allowed-private-hosts` / `THIRD_PARTY_AUTH_ALLOWED_PRIVATE_HOSTS` | 允许解析到私网/回环地址的端点主机白名单，适用于内网自建 IdP；默认空 |
+| `third-party-auth.connect-timeout` / `THIRD_PARTY_AUTH_CONNECT_TIMEOUT` | 访问第三方端点连接超时，默认 `5s` |
+| `third-party-auth.read-timeout` / `THIRD_PARTY_AUTH_READ_TIMEOUT` | 访问第三方端点读取超时，默认 `15s` |
+| `rate-limit.cache.maximum-size` / `RATE_LIMIT_CACHE_MAXIMUM_SIZE` | 本地限流 Bucket 缓存最大条目数，默认 `10000` |
+| `rate-limit.cache.expire-after-access` / `RATE_LIMIT_CACHE_EXPIRE_AFTER_ACCESS` | 本地限流 Bucket 空闲过期时间，默认 `30m` |
+| `rate-limit.policies.oauth-login.capacity` / `RATE_LIMIT_OAUTH_LOGIN_CAPACITY` | 登录授权入口按 IP 的令牌桶容量，默认 `60` |
+| `rate-limit.policies.oauth-login.window` / `RATE_LIMIT_OAUTH_LOGIN_WINDOW` | 登录授权入口令牌桶时间窗口，默认 `1m` |
+| `rate-limit.policies.oauth-bind.capacity` / `RATE_LIMIT_OAUTH_BIND_CAPACITY` | 绑定授权入口按 `userId + IP` 的令牌桶容量，默认 `30` |
+| `rate-limit.policies.oauth-bind.window` / `RATE_LIMIT_OAUTH_BIND_WINDOW` | 绑定授权入口令牌桶时间窗口，默认 `1m` |
+| `rate-limit.policies.oauth-callback.capacity` / `RATE_LIMIT_OAUTH_CALLBACK_CAPACITY` | 回调入口按 IP 的令牌桶容量，默认 `60` |
+| `rate-limit.policies.oauth-callback.window` / `RATE_LIMIT_OAUTH_CALLBACK_WINDOW` | 回调入口令牌桶时间窗口，默认 `1m` |
+| `rate-limit.policies.oauth-exchange.capacity` / `RATE_LIMIT_OAUTH_EXCHANGE_CAPACITY` | 交换码入口按 IP 的令牌桶容量，默认 `60` |
+| `rate-limit.policies.oauth-exchange.window` / `RATE_LIMIT_OAUTH_EXCHANGE_WINDOW` | 交换码入口令牌桶时间窗口，默认 `1m` |
 
 ### 用户管理、批量创建与邀请码注册
 
@@ -230,7 +285,7 @@ export JWT_EXPIRATION_HOURS="24"
 
 ## 8. 安全提示
 
-- 不要把 `JWT_SECRET` 或任何模型 API Key 写入仓库；模型 API Key 在页面录入并明文保存于元数据库，请限制元数据库访问权限。
+- 不要把 `DATA_AGENT_MASTER_KEY`、`JWT_SECRET` 或模型 API Key 写入仓库。限制元数据库和备份的访问权限，主密钥与数据库备份分开保管。
 - 生产环境必须设置长度不少于 32 字节的 `JWT_SECRET`；留空只适合本地开发。
 - 登录限流保存在单实例内存中，多实例部署时各实例独立计数；登录成功日志包含 IP 与 UA，请按部署环境控制日志访问权限。
 - 目标数据源的连接信息会保存在元数据库中，请限制元数据库账号、网络与备份访问权限。

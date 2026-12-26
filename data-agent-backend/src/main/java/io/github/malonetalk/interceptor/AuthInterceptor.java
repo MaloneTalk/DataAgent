@@ -73,7 +73,7 @@ public class AuthInterceptor implements AsyncHandlerInterceptor {
                         .message("Endpoint has no access policy.")
                         .toException();
             }
-            if (Boolean.TRUE.equals(context.mustChangePassword())
+            if (context.passwordChangeRequired()
                     && (loginRequired == null
                             || !loginRequired.allowWhenPasswordChangeRequired())) {
                 throw BusinessErrorBuilder.forType(ErrorType.PASSWORD_CHANGE_REQUIRED)

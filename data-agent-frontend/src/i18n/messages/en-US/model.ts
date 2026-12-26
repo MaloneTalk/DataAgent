@@ -55,6 +55,7 @@ const messages = {
     deleteConfirm:
       'Delete model configuration "{name}"? Existing sessions using this configuration will no longer be available.',
     testNeedInput: 'Please select an endpoint and enter a model name first',
+    clearApiKey: 'Clear the saved API Key',
     latencySuffix: ' ({ms}ms)',
     apiKey: {
       configured: 'Configured',

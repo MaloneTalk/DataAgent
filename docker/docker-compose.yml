@@ -1,7 +1,6 @@
 # Data Agent Docker Compose Configuration
 #
-# 所有配置项都有合理的默认值，可以直接启动。
-# 如需自定义配置：cp .env.example .env，然后编辑 .env。
+# 首次部署请复制 .env.example 为 .env，并设置 DATA_AGENT_MASTER_KEY。
 #
 
 services:
@@ -57,6 +56,15 @@ services:
       JWT_SECRET: ${JWT_SECRET:-}
       JWT_EXPIRATION_HOURS: ${JWT_EXPIRATION_HOURS:-24}
 
+      # 凭证加密主密钥用于数据源密码、JDBC URL 和模型 API Key。
+      DATA_AGENT_MASTER_KEY: ${DATA_AGENT_MASTER_KEY:-}
+
+      # 第三方 OAuth2 回调使用的外部站点地址；Compose 默认前端端口 3000。
+      THIRD_PARTY_AUTH_PUBLIC_BASE_URL: ${THIRD_PARTY_AUTH_PUBLIC_BASE_URL:-http://localhost:3000}
+      THIRD_PARTY_AUTH_FRONTEND_RESULT_PATH: ${THIRD_PARTY_AUTH_FRONTEND_RESULT_PATH:-/oauth/callback}
+      THIRD_PARTY_AUTH_ALLOWED_HTTP_HOSTS: ${THIRD_PARTY_AUTH_ALLOWED_HTTP_HOSTS:-localhost,127.0.0.1,::1}
+      THIRD_PARTY_AUTH_ALLOWED_PRIVATE_HOSTS: ${THIRD_PARTY_AUTH_ALLOWED_PRIVATE_HOSTS:-}
+
       CSV_DATASOURCE_ID: ${CSV_DATASOURCE_ID:-0}
       CSV_IMPORT_DIRECTORY: /app/csv-imports
       CSV_WRITER_URL: ${CSV_WRITER_URL:-}
@@ -67,6 +75,7 @@ services:
       ANALYSIS_RESULTS_MAX_ROWS: ${ANALYSIS_RESULTS_MAX_ROWS:-10000}
 
       JDBC_DRIVERS_DIRECTORY: /app/jdbc-drivers
+      JDBC_DRIVER_RUNTIME_EXTENSION_ENABLED: ${JDBC_DRIVER_RUNTIME_EXTENSION_ENABLED:-true}
 
       # OpenTelemetry（可选）：配合 docker/observability 的 Grafana LGTM 栈查看 trace/metrics/logs
       TRACING_OTLP_EXPORT_ENABLED: ${TRACING_OTLP_EXPORT_ENABLED:-false}

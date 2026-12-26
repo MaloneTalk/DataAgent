@@ -26,5 +26,6 @@ public record UserVo(
         Integer roleId,
         Boolean superAdmin,
         Integer status,
+        Boolean localLoginEnabled,
         LocalDateTime createTime)
         implements BaseVo {}

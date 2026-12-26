@@ -63,6 +63,8 @@
   const testLoading = ref(false);
   const testingRowId = ref<number | null>(null);
   const editingId = ref<number | null>(null);
+  const editingHasApiKey = ref(false);
+  const clearApiKey = ref(false);
   const formRef = ref<FormInstance>();
   const form = reactive({
     name: '',
@@ -74,6 +76,12 @@
   });
 
   const isShared = computed(() => props.scope === 'shared');
+  const canClearApiKey = computed(
+    () =>
+      editingId.value != null &&
+      editingHasApiKey.value &&
+      selectedProvider.value?.requiresApiKey === false,
+  );
 
   const selectedProvider = computed<ModelProviderDescriptor | undefined>(() => {
     const endpoint = endpoints.value.find(item => item.id === form.endpointId);
@@ -105,6 +113,10 @@
       if (active) void loadAll();
     },
   );
+
+  watch(canClearApiKey, canClear => {
+    if (!canClear) clearApiKey.value = false;
+  });
 
   async function fetchEndpointOptions() {
     if (isShared.value) {
@@ -154,6 +166,8 @@
 
   async function openCreate() {
     editingId.value = null;
+    editingHasApiKey.value = false;
+    clearApiKey.value = false;
     form.name = '';
     form.endpointId = undefined;
     form.modelName = '';
@@ -169,6 +183,8 @@
 
   async function openEdit(row: ModelConfig) {
     editingId.value = row.id;
+    editingHasApiKey.value = row.hasApiKey;
+    clearApiKey.value = false;
     form.name = row.name;
     form.endpointId = row.endpointId;
     form.modelName = row.modelName;
@@ -187,7 +203,8 @@
       name: form.name.trim(),
       endpointId: form.endpointId!,
       modelName: form.modelName.trim(),
-      apiKey: apiKey || undefined,
+      apiKey: clearApiKey.value ? undefined : apiKey || undefined,
+      clearApiKey: clearApiKey.value || undefined,
       thinkingEnabled: form.thinkingEnabled,
       description: form.description.trim() || undefined,
     };
@@ -227,10 +244,10 @@
     testLoading.value = true;
     try {
       const payload = {
-        configId: editingId.value ?? undefined,
+        configId: clearApiKey.value ? undefined : (editingId.value ?? undefined),
         endpointId: form.endpointId,
         modelName: form.modelName.trim(),
-        apiKey: form.apiKey.trim() || undefined,
+        apiKey: clearApiKey.value ? undefined : form.apiKey.trim() || undefined,
         thinkingEnabled: form.thinkingEnabled,
       };
       const result = isShared.value ? await testSharedModel(payload) : await testMyModel(payload);
@@ -432,12 +449,16 @@
             v-model="form.apiKey"
             type="password"
             show-password
+            :disabled="clearApiKey"
             :placeholder="
               editingId == null
                 ? t('model.config.form.apiKeyPlaceholder')
                 : t('model.config.form.apiKeyKeepPlaceholder')
             "
           />
+          <el-checkbox v-if="canClearApiKey" v-model="clearApiKey">
+            {{ t('model.config.clearApiKey') }}
+          </el-checkbox>
         </el-form-item>
         <el-form-item
           v-if="selectedProvider?.supportsThinking"

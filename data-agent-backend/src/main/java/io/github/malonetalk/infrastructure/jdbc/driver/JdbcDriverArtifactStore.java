@@ -58,6 +58,20 @@ public class JdbcDriverArtifactStore {
         return rootDirectory().resolve(String.valueOf(driverId));
     }
 
+    public Path uploadFilePath(Integer driverId, String extension) {
+        Path directory = driverDirectory(driverId).resolve("upload");
+        try {
+            Files.createDirectories(directory);
+            return directory.resolve("source." + extension);
+        } catch (IOException e) {
+            throw storageError("创建 JDBC 驱动上传目录失败", e);
+        }
+    }
+
+    public void deleteUploadDirectory(Integer driverId) {
+        deleteDirectory(driverDirectory(driverId).resolve("upload"));
+    }
+
     public void writeDescriptor(
             Integer driverId, String driverClassName, List<String> jarFileNames) {
         Path file = driverDirectory(driverId).resolve("descriptor.json");
@@ -114,7 +128,10 @@ public class JdbcDriverArtifactStore {
     }
 
     public void deleteDriverDirectory(Integer driverId) {
-        Path directory = driverDirectory(driverId);
+        deleteDirectory(driverDirectory(driverId));
+    }
+
+    private void deleteDirectory(Path directory) {
         if (!Files.exists(directory)) {
             return;
         }

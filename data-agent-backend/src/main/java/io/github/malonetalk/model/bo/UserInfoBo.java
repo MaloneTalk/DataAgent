@@ -19,4 +19,4 @@ package io.github.malonetalk.model.bo;
 
 import java.util.Set;
 
-public record UserInfoBo(UserContextBo user, Set<String> permissions) {}
+public record UserInfoBo(UserContextBo user, String roleName, Set<String> permissions) {}

@@ -23,9 +23,10 @@ import io.github.malonetalk.enums.JdbcDriverStatus;
 import io.github.malonetalk.enums.Status;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
-import io.github.malonetalk.infrastructure.datasource.BuiltinJdbcDriver;
+import io.github.malonetalk.infrastructure.datasource.BuiltinJdbcDriverRegistry;
 import io.github.malonetalk.infrastructure.datasource.DataSourceType;
 import io.github.malonetalk.mapper.DatasourceMapper;
+import io.github.malonetalk.model.bo.BuiltinJdbcDriverBo;
 import io.github.malonetalk.model.bo.DatasourceViewBo;
 import io.github.malonetalk.model.bo.JdbcDriverBo;
 import io.github.malonetalk.model.po.DatasourcePo;
@@ -47,6 +48,7 @@ import org.springframework.stereotype.Service;
 public class DatasourceQueryServiceImpl implements DatasourceQueryService {
     private final DatasourceMapper dataSourceMapper;
     private final JdbcDriverQueryService jdbcDrivers;
+    private final BuiltinJdbcDriverRegistry builtinDrivers;
 
     /** 将缺失数据源转为业务错误，供后续操作复用同一存在性约束。 */
     @Override
@@ -118,12 +120,17 @@ public class DatasourceQueryServiceImpl implements DatasourceQueryService {
             return new DatasourceViewBo(datasource, DataSourceType.MYSQL.getDisplayName(), true);
         }
         Integer driverId = datasource.getDriverId();
-        if (BuiltinJdbcDriver.isBuiltinId(driverId)
-                || (driverId == null
-                        && BuiltinJdbcDriver.TEMPLATE.getCode().equals(datasource.getType()))) {
-            return new DatasourceViewBo(datasource, BuiltinJdbcDriver.NAME, true);
+        Optional<BuiltinJdbcDriverBo> builtin = builtinDrivers.findById(driverId);
+        if (builtin.isPresent()) {
+            return new DatasourceViewBo(datasource, builtin.get().name(), true);
         }
         if (driverId == null) {
+            Optional<BuiltinJdbcDriverBo> defaultBuiltin =
+                    DataSourceType.fromCode(datasource.getType())
+                            .flatMap(builtinDrivers::findByTemplate);
+            if (defaultBuiltin.isPresent()) {
+                return new DatasourceViewBo(datasource, defaultBuiltin.get().name(), true);
+            }
             return new DatasourceViewBo(datasource, null, false);
         }
         JdbcDriverPo driver = drivers.get(driverId);

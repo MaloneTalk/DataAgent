@@ -111,12 +111,11 @@ public class SysUserPasswordMigration {
 
     private void printUser(SysUserBo user) {
         System.out.printf(
-                "%n[id=%d] username=%s, displayName=%s, roleId=%s, idpType=%s, status=%s%n",
+                "%n[id=%d] username=%s, displayName=%s, roleId=%s, status=%s%n",
                 user.getId(),
                 user.getUsername(),
                 user.getDisplayName(),
                 user.getRoleId(),
-                user.getIdpType(),
                 user.getStatus());
     }
 

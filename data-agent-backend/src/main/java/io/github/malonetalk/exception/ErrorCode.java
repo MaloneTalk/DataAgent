@@ -103,6 +103,15 @@ public enum ErrorCode {
     /** 数据源连接验证失败。 */
     DATASOURCE_CONNECTION_FAILED,
 
+    /** 已保存的数据源密码无法读取。 */
+    DATASOURCE_PASSWORD_INVALID,
+
+    /** 已保存的 JDBC URL 无法读取。 */
+    DATASOURCE_URL_INVALID,
+
+    /** 已保存的模型 API Key 无法读取。 */
+    MODEL_API_KEY_INVALID,
+
     /** 后端未安装对应数据库的 JDBC 驱动。 */
     JDBC_DRIVER_NOT_FOUND,
 
@@ -132,6 +141,9 @@ public enum ErrorCode {
 
     /** JDBC 驱动文件存储读写失败。 */
     JDBC_DRIVER_STORAGE_FAILED,
+
+    /** 当前部署已禁用 JDBC 驱动运行时扩展。 */
+    JDBC_DRIVER_RUNTIME_EXTENSION_DISABLED,
 
     /** 逻辑关系类型非法或不受支持。 */
     INVALID_RELATION_TYPE,
@@ -205,7 +217,7 @@ public enum ErrorCode {
     /** 修改密码时当前密码不正确。 */
     INVALID_OLD_PASSWORD,
 
-    /** 外部身份源用户不支持重置密码。 */
+    /** 缺少本地密码哈希的账号不支持重置密码。 */
     PASSWORD_RESET_UNSUPPORTED,
 
     /** 邀请码无效、已禁用、已过期或使用次数已耗尽。 */
@@ -334,8 +346,77 @@ public enum ErrorCode {
     /** 账号必须先修改密码才能继续访问受保护接口。 */
     PASSWORD_CHANGE_REQUIRED,
 
+    /** 账号已禁用本地密码登录，需要使用第三方账号登录。 */
+    LOCAL_LOGIN_DISABLED,
+
+    /** 操作会导致用户没有任何可用的登录方式。 */
+    LOCAL_LOGIN_LAST_METHOD_REQUIRED,
+
+    /** 仍有用户仅依赖该第三方平台登录，不能停用平台。 */
+    THIRD_PARTY_PROVIDER_REQUIRED_FOR_LOGIN,
+
     /** 系统已完成首次初始化，不能再次创建初始超级管理员。 */
-    SYSTEM_ALREADY_INITIALIZED;
+    SYSTEM_ALREADY_INITIALIZED,
+
+    /** 第三方登录平台不存在或未启用。 */
+    THIRD_PARTY_PROVIDER_NOT_FOUND,
+
+    /** 第三方登录平台标识已被占用。 */
+    THIRD_PARTY_PROVIDER_CODE_ALREADY_EXISTS,
+
+    /** 第三方登录平台标识创建后不可修改。 */
+    THIRD_PARTY_PROVIDER_CODE_IMMUTABLE,
+
+    /** 第三方登录平台仍被用户绑定，不能删除。 */
+    THIRD_PARTY_PROVIDER_IN_USE,
+
+    /** 第三方登录平台配置不完整或格式无效。 */
+    THIRD_PARTY_PROVIDER_CONFIG_INVALID,
+
+    /** 已保存的第三方客户端密钥无法解密。 */
+    THIRD_PARTY_CLIENT_SECRET_INVALID,
+
+    /** 第三方授权 state 无效、已过期或已使用。 */
+    THIRD_PARTY_AUTH_STATE_INVALID,
+
+    /** 第三方平台授权或用户信息请求失败。 */
+    THIRD_PARTY_AUTH_FAILED,
+
+    /** 第三方平台应用缺少接口或数据权限。 */
+    THIRD_PARTY_AUTH_PERMISSION_DENIED,
+
+    /** 服务器出口 IP 不在第三方平台可信 IP 白名单中。 */
+    THIRD_PARTY_AUTH_IP_NOT_ALLOWED,
+
+    /** 第三方平台客户端凭证或回调地址配置无效。 */
+    THIRD_PARTY_AUTH_CLIENT_INVALID,
+
+    /** 第三方授权码无效、已过期或已使用。 */
+    THIRD_PARTY_AUTH_CODE_INVALID,
+
+    /** 第三方平台授权范围配置无效。 */
+    THIRD_PARTY_AUTH_SCOPE_INVALID,
+
+    /** 第三方平台授权请求参数或配置无效。 */
+    THIRD_PARTY_AUTH_REQUEST_INVALID,
+
+    /** 用户在第三方平台取消了授权。 */
+    THIRD_PARTY_AUTH_DENIED,
+
+    /** 第三方账号尚未绑定本地账号。 */
+    THIRD_PARTY_ACCOUNT_NOT_BOUND,
+
+    /** 该第三方身份已绑定到其他本地账号。 */
+    THIRD_PARTY_IDENTITY_ALREADY_BOUND,
+
+    /** 当前本地账号已绑定该平台，需要先解绑再绑定其他身份。 */
+    THIRD_PARTY_PROVIDER_ALREADY_BOUND,
+
+    /** 一次性登录交换码无效、已过期或已使用。 */
+    THIRD_PARTY_EXCHANGE_CODE_INVALID,
+
+    /** 请求频率超过当前限流策略。 */
+    REQUEST_RATE_LIMITED;
 
     /** 返回既有对外业务码；枚举名称属于兼容契约，不应随展示文案改名。 */
     public String getCode() {

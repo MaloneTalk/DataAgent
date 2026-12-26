@@ -37,6 +37,7 @@ import io.github.malonetalk.service.permission.RolePermissionService;
 import io.github.malonetalk.service.permission.SysRoleService;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,6 +55,14 @@ public class SysRoleServiceImpl implements SysRoleService {
     @Override
     public List<RoleBo> listAll() {
         return sysRoleMapper.selectAll().stream().map(roleConverter::toResponse).toList();
+    }
+
+    @Override
+    public Optional<String> findName(Integer roleId) {
+        if (roleId == null || roleId <= 0) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(sysRoleMapper.selectById(roleId)).map(SysRolePo::getName);
     }
 
     @Override

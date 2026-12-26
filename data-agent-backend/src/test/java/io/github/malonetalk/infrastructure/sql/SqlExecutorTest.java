@@ -102,6 +102,10 @@ class SqlExecutorTest {
                                 "Unknown column 'title' in 'field list'", "42S22", 1054));
         DynamicDataSourceManager manager = mock(DynamicDataSourceManager.class);
         when(manager.getOrCreateDataSource(datasource)).thenReturn(dataSource);
+        when(manager.withDriverClassLoader(any(), any()))
+                .thenAnswer(
+                        invocation ->
+                                ((java.util.function.Supplier<?>) invocation.getArgument(1)).get());
         SqlExecutor sqlExecutor = new SqlExecutor(manager);
 
         BusinessException error =

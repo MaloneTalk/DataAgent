@@ -17,6 +17,9 @@
  */
 package io.github.malonetalk.model.converter;
 
+import io.github.malonetalk.enums.JdbcDriverSourceType;
+import io.github.malonetalk.enums.JdbcDriverStatus;
+import io.github.malonetalk.model.bo.BuiltinJdbcDriverBo;
 import io.github.malonetalk.model.bo.JdbcDriverArtifactBo;
 import io.github.malonetalk.model.bo.JdbcDriverBo;
 import io.github.malonetalk.model.po.JdbcDriverArtifactPo;
@@ -41,11 +44,32 @@ public interface JdbcDriverConverter {
 
     JdbcDriverArtifactVo toArtifactVo(JdbcDriverArtifactBo artifact);
 
+    default JdbcDriverPo toPo(BuiltinJdbcDriverBo builtin) {
+        JdbcDriverPo driver = new JdbcDriverPo();
+        driver.setId(builtin.id());
+        driver.setName(builtin.name());
+        driver.setSourceType(JdbcDriverSourceType.MAVEN.name());
+        driver.setGroupId(builtin.groupId());
+        driver.setArtifactId(builtin.artifactId());
+        driver.setVersion(builtin.version());
+        driver.setDriverClassName(builtin.driverClassName());
+        driver.setCandidateDriverClasses(builtin.driverClassName());
+        driver.setStatus(JdbcDriverStatus.READY.name());
+        driver.setDescription(builtin.description());
+        return driver;
+    }
+
+    default JdbcDriverBo toBo(BuiltinJdbcDriverBo builtin, long usageCount) {
+        return new JdbcDriverBo(toPo(builtin), List.of(), builtin.templateCode(), usageCount);
+    }
+
     default JdbcDriverVo toVo(JdbcDriverBo bo) {
         JdbcDriverPo d = bo.driver();
         return new JdbcDriverVo(
                 d.getId(),
                 d.getName(),
+                d.getSourceType(),
+                d.getOriginalFileName(),
                 d.getGroupId(),
                 d.getArtifactId(),
                 d.getVersion(),
@@ -57,6 +81,11 @@ public interface JdbcDriverConverter {
                 d.getErrorCode(),
                 d.getErrorMessage(),
                 d.getDescription(),
+                bo.artifacts().stream()
+                        .mapToLong(
+                                artifact -> artifact.fileSize() == null ? 0L : artifact.fileSize())
+                        .sum(),
+                bo.usageCount(),
                 bo.artifacts().stream().map(this::toArtifactVo).toList(),
                 d.getCreatorId(),
                 d.getCreateTime(),

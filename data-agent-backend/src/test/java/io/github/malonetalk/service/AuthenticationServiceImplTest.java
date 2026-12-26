@@ -29,6 +29,7 @@ import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.dto.RegisterDto;
 import io.github.malonetalk.service.permission.InviteCodeService;
 import io.github.malonetalk.service.permission.PermissionService;
+import io.github.malonetalk.service.permission.SysRoleService;
 import io.github.malonetalk.service.permission.SysUserService;
 import io.github.malonetalk.service.permission.impl.AuthenticationServiceImpl;
 import io.github.malonetalk.service.permission.impl.LoginAttemptLimiter;
@@ -38,13 +39,21 @@ import org.junit.jupiter.api.Test;
 class AuthenticationServiceImplTest {
 
     private final SysUserService users = mock(SysUserService.class);
+    private final SysRoleService roles = mock(SysRoleService.class);
     private final InviteCodeService inviteCodes = mock(InviteCodeService.class);
     private final PermissionService permissions = mock(PermissionService.class);
     private final JwtUtils jwtUtil = mock(JwtUtils.class);
     private final LoginAttemptLimiter limiter = mock(LoginAttemptLimiter.class);
     private final AuthenticationServiceImpl service =
             new AuthenticationServiceImpl(
-                    users, inviteCodes, permissions, jwtUtil, mock(UserConverter.class), limiter);
+                    users,
+                    roles,
+                    inviteCodes,
+                    permissions,
+                    jwtUtil,
+                    mock(UserConverter.class),
+                    limiter,
+                    mock(io.github.malonetalk.spi.lock.KeyedLock.class));
 
     @Test
     void registerConsumesInviteThenCreatesUserWithoutIssuingToken() {

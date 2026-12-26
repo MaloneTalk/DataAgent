@@ -20,11 +20,11 @@ package io.github.malonetalk.model.converter;
 import io.github.malonetalk.model.bo.BatchCreatedUserBo;
 import io.github.malonetalk.model.bo.SysUserBo;
 import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.bo.UserInfoBo;
 import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.model.vo.BatchCreatedUserVo;
 import io.github.malonetalk.model.vo.UserInfoVo;
 import io.github.malonetalk.model.vo.UserVo;
-import java.util.Set;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -43,6 +43,18 @@ public interface UserConverter {
 
     BatchCreatedUserVo toBatchCreatedUserVo(BatchCreatedUserBo bo);
 
+    @Mapping(target = "userId", source = "user.userId")
+    @Mapping(target = "username", source = "user.username")
+    @Mapping(target = "displayName", source = "user.displayName")
+    @Mapping(target = "roleId", source = "user.roleId")
+    @Mapping(target = "superAdmin", source = "user.superAdmin")
+    @Mapping(
+            target = "mustChangePassword",
+            expression = "java(info.user().passwordChangeRequired())")
+    @Mapping(
+            target = "localLoginEnabled",
+            expression = "java(!Boolean.FALSE.equals(info.user().localLoginEnabled()))")
+    @Mapping(target = "createTime", source = "user.createTime")
     @Mapping(target = "permissions", source = "permissions")
-    UserInfoVo toInfoVo(UserContextBo user, Set<String> permissions);
+    UserInfoVo toInfoVo(UserInfoBo info);
 }

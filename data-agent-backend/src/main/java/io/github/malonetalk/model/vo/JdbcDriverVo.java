@@ -23,6 +23,8 @@ import java.util.List;
 public record JdbcDriverVo(
         Integer id,
         String name,
+        String sourceType,
+        String originalFileName,
         String groupId,
         String artifactId,
         String version,
@@ -34,6 +36,8 @@ public record JdbcDriverVo(
         String errorCode,
         String errorMessage,
         String description,
+        long sizeBytes,
+        long usageCount,
         List<JdbcDriverArtifactVo> artifacts,
         Long creatorId,
         LocalDateTime createTime,

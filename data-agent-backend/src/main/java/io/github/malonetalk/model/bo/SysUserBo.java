@@ -34,10 +34,9 @@ public class SysUserBo {
     private String displayName;
     private Integer roleId;
     private Boolean superAdmin;
-    private String idpType;
-    private String idpUserId;
     private Integer status;
     private Boolean mustChangePassword;
+    private Boolean localLoginEnabled;
     private Integer tokenVersion;
     private LocalDateTime createTime;
 }

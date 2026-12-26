@@ -21,12 +21,16 @@ import io.github.malonetalk.model.bo.RoleBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.dto.RoleRequest;
 import java.util.List;
+import java.util.Optional;
 
 /** 角色业务契约；实现与事务边界位于 impl 包。 */
 public interface SysRoleService {
 
     /** 返回全部角色的名称和描述等业务信息，供角色管理及用户角色选择使用；入口负责读取或分配角色权限。 */
     List<RoleBo> listAll();
+
+    /** 按角色 ID 查询角色名称，供当前用户信息展示；未分配角色或角色已删除时返回空。 */
+    Optional<String> findName(Integer roleId);
 
     /** 检查角色名称未被占用后创建角色，返回持久化后的角色信息；新角色不自动获得功能或数据权限。 */
     RoleBo create(RoleRequest request);
