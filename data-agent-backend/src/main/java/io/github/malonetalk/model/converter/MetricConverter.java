@@ -35,6 +35,7 @@ import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.model.vo.MetricInfoVo;
 import io.github.malonetalk.utils.MetricAliasUtils;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -136,6 +137,17 @@ public interface MetricConverter {
     @Mapping(target = "definitionHash", source = "version.definitionHash")
     @Mapping(target = "stage", constant = "RESOLVED")
     MetricUse toResolvedUse(MetricInfoBo metric, MetricChoiceBo version);
+
+    /** 只从本轮已确认的根指标生成聊天证据，按 ID 关联对应的版本。 */
+    default List<MetricUse> toResolvedUses(
+            List<MetricResolutionBo> resolved, List<MetricChoiceBo> selected) {
+        var versions = new HashMap<Integer, MetricChoiceBo>();
+        selected.forEach(choice -> versions.put(choice.id(), choice));
+        return resolved.stream()
+                .map(MetricResolutionBo::root)
+                .map(root -> toResolvedUse(root, versions.get(root.getId())))
+                .toList();
+    }
 
     /** 依赖沿用本次执行的根版本，证据与查询使用同一份已授权定义。 */
     default List<MetricUse> metricUses(

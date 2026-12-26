@@ -54,6 +54,12 @@ public interface MetricClarificationService {
      */
     boolean confirmChoice(ToolCallContext context, String choiceId, String metricKey);
 
+    /**
+     * 固定权限校验拒绝确认后，复核指标读取权限，仅在确已撤权时清除当前会话的待选状态。
+     * @param context 被拒绝调用的用户与会话
+     */
+    void clearIfRevoked(ToolCallContext context);
+
     /** 要求当前会话没有未完成的指标澄清，否则阻止后续 SQL、导出等数据操作。 */
     void requireResolved(ToolCallContext context);
 

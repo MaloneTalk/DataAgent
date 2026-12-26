@@ -19,6 +19,9 @@ package io.github.malonetalk.service.cli.impl;
 
 import io.agentscope.core.tool.ToolParam;
 import io.github.malonetalk.annotation.CliTool;
+import io.github.malonetalk.annotation.RequirePermission;
+import io.github.malonetalk.common.ToolCallConstants;
+import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.service.metric.MetricClarificationService;
@@ -34,8 +37,9 @@ public class ConfirmMetricChoiceTool implements DataAgentTool {
 
     private final MetricClarificationService clarification;
 
+    @RequirePermission(value = PermissionEnum.SEMANTIC_METRIC_READ, userId = "#ctx.userId()")
     @CliTool(
-            name = "confirm_metric_choice",
+            name = ToolCallConstants.CONFIRM_METRIC_CHOICE,
             description =
                     """
                     使用当前候选组的 choiceId 记录用户明确选择的指标 key。

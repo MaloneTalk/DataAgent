@@ -102,7 +102,7 @@ public final class MetricMatcher {
     }
 
     /** 起点递增、同起点长词在前。只需比较最远终点，同一区间的不同指标都要保留。 */
-    private static List<Hit> outermost(List<Hit> hits) {
+    public static List<Hit> outermost(List<Hit> hits) {
         var ordered =
                 hits.stream()
                         .sorted(

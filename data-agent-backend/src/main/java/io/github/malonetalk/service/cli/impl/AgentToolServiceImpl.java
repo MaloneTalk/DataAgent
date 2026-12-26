@@ -17,6 +17,9 @@
  */
 package io.github.malonetalk.service.cli.impl;
 
+import io.github.malonetalk.common.ToolCallConstants;
+import io.github.malonetalk.exception.BusinessException;
+import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.helper.tool.ToolExceptionMapper;
 import io.github.malonetalk.infrastructure.cli.AgentToolInvoker;
 import io.github.malonetalk.model.bo.AgentToolCallResultBo;
@@ -25,6 +28,7 @@ import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.service.cli.AgentToolService;
+import io.github.malonetalk.service.metric.MetricClarificationService;
 import io.micrometer.tracing.Tracer;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +41,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class AgentToolServiceImpl implements AgentToolService {
     private final AgentToolInvoker invoker;
+    private final MetricClarificationService clarification;
     private final ToolExceptionMapper toolExceptions;
     private final AgentToolContextBuilder contexts;
     private final Tracer tracer;
@@ -64,7 +69,20 @@ public class AgentToolServiceImpl implements AgentToolService {
                         .build();
         ToolResultBo result =
                 toolExceptions.runOperation(
-                        name, Optional.of(logContext), () -> invoker.invoke(name, input, context));
+                        name, Optional.of(logContext), () -> invoke(name, input, context));
         return new AgentToolCallResultBo(result, traceId);
+    }
+
+    private ToolResultBo invoke(String name, Map<String, Object> input, ToolCallContext context) {
+        try {
+            return invoker.invoke(name, input, context);
+        } catch (BusinessException denied) {
+            // 权限切面先于确认事务执行。单独提交撤权清理，原拒绝仍交给工具出口处理。
+            if (ToolCallConstants.CONFIRM_METRIC_CHOICE.equals(name)
+                    && denied.getErrorCode() == ErrorCode.FORBIDDEN) {
+                clarification.clearIfRevoked(context);
+            }
+            throw denied;
+        }
     }
 }

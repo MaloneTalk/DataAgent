@@ -227,7 +227,7 @@ data-agent-cli tools call get_table_schema --session-id analysis-1 --json \
 - `AMBIGUOUS` 且 `requiresClarification=true`：展示候选 key、简短说明、来源表和可见的时间列，等待用户明确选择，不能默认采用第一名。澄清完成前，服务端会阻止当前会话执行数据操作。每次只返回当前组候选，如有 `metadata.matchedTerm`，向用户标明正在确认的词。重读后若仍为 `AMBIGUOUS`，请用户选择当前组并再次确认、重读。全部确认后，`RESOLVED` 一并返回所选指标和独立命中的指标。
 - `NOT_FOUND`：若 `metadata.restartRequired=true`，表示本轮选择已失效，使用原始 `hint` 重新检索。其他情况请用户补充名称或 key，不能自动套用建议项。
 
-单组可读候选超过 64 个、整轮匹配超过 128 个不同的可读指标或各冲突组合计超过 128 个候选项时，工具返回 `METRIC_CANDIDATE_LIMIT_EXCEEDED`，请缩小范围或使用完整 key。用户选择后，沿用首次查询的 session 通过 `confirm_metric_choice` 工具确认。将当前组的 `metadata.choiceId` 原样传入 `choice_id`，每次切换组都要使用新标识。重读时保留原始 `hint`，以优先展示用户提到的维度。
+单组可读候选超过 64 个、去除被可读长词覆盖的短词后仍匹配超过 128 个不同的可读指标或各冲突组合计超过 128 个候选项时，工具返回 `METRIC_CANDIDATE_LIMIT_EXCEEDED`，请缩小范围或使用完整 key。用户选择后，沿用首次查询的 session 通过 `confirm_metric_choice` 工具确认。将当前组的 `metadata.choiceId` 原样传入 `choice_id`，每次切换组都要使用新标识。重读时保留原始 `hint`，以优先展示用户提到的维度。
 
 ```bash
 data-agent-cli tools call confirm_metric_choice --session-id analysis-1 --json \

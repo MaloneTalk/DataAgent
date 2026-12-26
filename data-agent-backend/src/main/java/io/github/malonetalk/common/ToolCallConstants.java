@@ -30,6 +30,8 @@ public final class ToolCallConstants {
     /** 查询真实数据的预览工具；模型和 REST 入口统一使用此名称。 */
     public static final String QUERY_METRICS = "query_metrics";
 
+    public static final String CONFIRM_METRIC_CHOICE = "confirm_metric_choice";
+
     public static final String PREVIEW_DATA = "preview_data";
 
     /** 仅用于读取旧会话的查询结果和证据，不再注册为可调用工具。 */

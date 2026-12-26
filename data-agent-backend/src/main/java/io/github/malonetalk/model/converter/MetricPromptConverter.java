@@ -225,7 +225,7 @@ public class MetricPromptConverter {
         StringBuilder text = new StringBuilder();
         if (!term.isEmpty()) text.append("“").append(term).append("”对应哪个指标？");
         else text.append("请选择本次使用的指标。");
-        text.append("请回复编号或完整 metricKey：\n");
+        text.append("请回复编号或完整 metricKey，数字 key 请写成 key=数字：\n");
         for (int i = 0; i < items.size(); i++) {
             var metric = items.get(i);
             text.append(i + 1)
@@ -240,7 +240,8 @@ public class MetricPromptConverter {
                 text.append(" ").append(metric.description());
             text.append('\n');
         }
-        if (count > items.size()) text.append("共有 ").append(count).append(" 个候选，其他候选请使用完整 key。\n");
+        if (count > items.size())
+            text.append("共有 ").append(count).append(" 个候选，其他候选请用 key=完整标识。\n");
         return text.toString();
     }
 }

@@ -36,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -90,6 +91,17 @@ public class MetricChoiceConverter {
         state.setCreatorId(context.userId().longValue());
         state.setUpdaterId(context.userId().longValue());
         return state;
+    }
+
+    public Map<Integer, MetricChoiceBo> versionsById(Map<Integer, MetricResolutionBo> available) {
+        return available.values().stream()
+                .map(this::toChoice)
+                .collect(Collectors.toMap(MetricChoiceBo::id, Function.identity()));
+    }
+
+    public List<MetricResolutionBo> selectedDefinitions(
+            Pending pending, Map<Integer, MetricResolutionBo> available) {
+        return pending.selected().stream().map(choice -> available.get(choice.id())).toList();
     }
 
     public Group<MetricResolutionBo> currentGroup(

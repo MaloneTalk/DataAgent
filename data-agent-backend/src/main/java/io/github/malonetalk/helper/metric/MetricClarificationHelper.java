@@ -18,10 +18,14 @@
 package io.github.malonetalk.helper.metric;
 
 import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_DISPLAY_LIMIT;
+import static io.github.malonetalk.common.SemanticConstants.METRIC_HINT_LIMIT;
 
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
 import io.github.malonetalk.model.bo.MetricChoiceBo.Pending;
 import io.github.malonetalk.model.bo.MetricLookupBo.Group;
+import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.po.MetricClarificationPo;
 import io.github.malonetalk.utils.MetricAliasUtils;
 import java.util.ArrayList;
@@ -29,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /** 会话内指标选择规则。调用方持有行锁并负责保存变更。 */
@@ -47,7 +52,67 @@ public final class MetricClarificationHelper {
         resetChoice(state);
     }
 
-    public static String versionKey(Integer datasourceId, MetricChoiceBo version) {
+    public static void requireLookupInput(Optional<String> metricKey, Optional<String> hint) {
+        if (metricKey.filter(value -> !value.isBlank()).isEmpty()
+                && hint.filter(value -> !value.isBlank()).isEmpty()) {
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("metric_key 和 hint 至少填写一项")
+                    .toException();
+        }
+        if (hint.filter(h -> h.length() > METRIC_HINT_LIMIT).isPresent())
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("指标检索 hint 最多 " + METRIC_HINT_LIMIT + " 个字符")
+                    .toException();
+    }
+
+    /** 同名 key 删除重建后不再是原候选。仅保留本轮授权且 ID、key 都吻合的定义。 */
+    public static Map<Integer, MetricResolutionBo> availableDefinitions(
+            Pending stored, List<MetricResolutionBo> readable) {
+        var keys =
+                stored.all()
+                        .distinct()
+                        .collect(Collectors.toMap(MetricChoiceBo::id, MetricChoiceBo::metricKey));
+        return readable.stream()
+                .filter(r -> r.root().getMetricKey().equalsIgnoreCase(keys.get(r.root().getId())))
+                .collect(Collectors.toMap(r -> r.root().getId(), r -> r));
+    }
+
+    public static void forgetConflicts(
+            Map<String, MetricChoiceBo> versions, Integer datasourceId, Pending choices) {
+        // 新歧义使冲突候选的旧确认失效，禁止用先前读取过的另一个 key 跳过本次选择。
+        choices.groups().stream()
+                .flatMap(group -> group.candidates().stream())
+                .forEach(c -> versions.remove(versionKey(datasourceId, c)));
+    }
+
+    /** 合并所有已选版本，返回是否需要更新已读记录。 */
+    public static boolean mergeVersions(
+            Map<String, MetricChoiceBo> versions,
+            Integer datasourceId,
+            List<MetricChoiceBo> selected) {
+        boolean changed = false;
+        for (var version : selected) {
+            var old = versions.put(versionKey(datasourceId, version), version);
+            if (!version.equals(old)) changed = true;
+        }
+        return changed;
+    }
+
+    public static void requireVersions(
+            Map<String, MetricChoiceBo> known,
+            Integer datasourceId,
+            List<MetricChoiceBo> versions) {
+        for (var version : versions) {
+            if (!version.equals(known.get(versionKey(datasourceId, version)))) {
+                throw BusinessErrorBuilder.forType(ErrorType.METRIC_RESOLUTION_STALE)
+                        .message("当前会话未读取该指标或口径已变化：" + version.metricKey())
+                        .hint("请在同一会话和数据源用 get_metric_caliber 重新读取该 metric_key，取得 RESOLVED 后再查询。")
+                        .toException();
+            }
+        }
+    }
+
+    private static String versionKey(Integer datasourceId, MetricChoiceBo version) {
         return datasourceId + ":" + version.metricKey();
     }
 
@@ -97,20 +162,26 @@ public final class MetricClarificationHelper {
 
     public static Optional<MetricChoiceBo> selectChoice(
             List<MetricChoiceBo> candidates, String reply) {
-        String normalized = MetricAliasUtils.normalize(reply);
-        // Exact keys take precedence over numeric choices.
-        var byKey =
-                candidates.stream()
-                        .filter(candidate -> candidate.metricKey().equalsIgnoreCase(reply.strip()))
-                        .toList();
-        if (byKey.size() == 1) return Optional.of(byKey.get(0));
-        String choice = normalized.replaceFirst("^(请选择|选择|选)\\s*", "");
-        return IntStream.range(0, Math.min(candidates.size(), METRIC_CANDIDATE_DISPLAY_LIMIT))
-                .filter(
-                        i ->
-                                choice.equals(Integer.toString(i + 1))
-                                        || choice.equals(Character.toString('a' + i)))
+        String raw = reply.strip();
+        // 数字按界面显示的编号解释。显式 key= 可选择数字 key 或未展示的候选。
+        if (raw.regionMatches(true, 0, "key=", 0, 4))
+            return byKey(candidates, raw.substring(4).strip());
+        String choice = MetricAliasUtils.normalize(raw).replaceFirst("^(请选择|选择|选)\\s*", "");
+        int displayed = Math.min(candidates.size(), METRIC_CANDIDATE_DISPLAY_LIMIT);
+        for (int i = 0; i < displayed; i++) {
+            if (choice.equals(Integer.toString(i + 1))) return Optional.of(candidates.get(i));
+        }
+        // 超出展示范围的编号不得意外确认同名 key。非数字沿用完整 key 优先的规则。
+        if (choice.matches("[0-9]+")) return Optional.empty();
+        var exact = byKey(candidates, raw);
+        if (exact.isPresent()) return exact;
+        return IntStream.range(0, displayed)
+                .filter(i -> choice.equals(Character.toString('a' + i)))
                 .mapToObj(candidates::get)
                 .findFirst();
+    }
+
+    private static Optional<MetricChoiceBo> byKey(List<MetricChoiceBo> candidates, String key) {
+        return candidates.stream().filter(c -> c.metricKey().equalsIgnoreCase(key)).findFirst();
     }
 }

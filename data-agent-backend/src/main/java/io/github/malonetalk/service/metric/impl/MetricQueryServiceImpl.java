@@ -28,6 +28,7 @@ import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.metric.MetricMatcher;
+import io.github.malonetalk.helper.metric.MetricMatcher.Hit;
 import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
 import io.github.malonetalk.mapper.DatasourceMapper;
 import io.github.malonetalk.mapper.MetricInfoMapper;
@@ -51,6 +52,7 @@ import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
 import io.github.malonetalk.utils.MetricAliasUtils;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -302,33 +304,53 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                                         .stream());
     }
 
+    /** 每轮只授权未被更长命中包含的词。长词无可读定义时，下一轮再检查其覆盖的短词。 */
     private Optional<MetricLookupBo> matchReadable(
-            Integer datasourceId, DataPermissionScopeBo scope, List<MetricMatcher.Hit> hits) {
-        if (hits.isEmpty()) return Optional.empty();
-        var terms = new LinkedHashMap<String, List<String>>();
-        for (var hit : hits) terms.putIfAbsent(hit.term(), hit.keys());
-        var keys = terms.values().stream().flatMap(List::stream).distinct().toList();
-        Map<String, MetricResolutionBo> byKey = new HashMap<>();
-        // 授权后限制进入排序的不同指标数，读到上限外第一项即可停止，不截断候选。
-        int limit = terms.size() == 1 ? MAX_GROUP_SIZE : MAX_CANDIDATES;
-        readable(datasourceId, scope, keys)
-                .limit(limit + 1L)
-                .forEach(r -> byKey.put(r.root().getMetricKey(), r));
-        if (byKey.isEmpty()) return Optional.empty();
-        if (byKey.size() > limit) throw candidateLimit();
-        terms.replaceAll((term, values) -> values.stream().filter(byKey::containsKey).toList());
-        var readableHits = new ArrayList<MetricMatcher.Hit>();
-        for (var hit : hits) {
-            var visible = terms.get(hit.term());
-            if (!visible.isEmpty())
-                readableHits.add(new MetricMatcher.Hit(hit.start(), hit.term(), visible));
+            Integer datasourceId, DataPermissionScopeBo scope, List<Hit> hits) {
+        var checked = new HashSet<String>();
+        var byKey = new HashMap<String, MetricResolutionBo>();
+        while (!hits.isEmpty()) {
+            var outer = MetricMatcher.outermost(hits);
+            var terms = new LinkedHashMap<String, List<String>>();
+            for (var hit : outer) terms.putIfAbsent(hit.term(), hit.keys());
+            var keys = new ArrayList<String>();
+            for (var candidates : terms.values()) {
+                for (var key : candidates) {
+                    if (checked.add(key)) keys.add(key);
+                }
+            }
+
+            // 这些词一旦可读就不会再被短词覆盖。只多读一个可读结果即可判定超限。
+            // 回退后命中词可能变少，已有可读结果仍按整轮预算计算，单组限制在分组时校验。
+            int limit = byKey.isEmpty() && terms.size() == 1 ? MAX_GROUP_SIZE : MAX_CANDIDATES;
+            readable(datasourceId, scope, keys)
+                    .limit(limit + 1L - byKey.size())
+                    .forEach(r -> byKey.put(r.root().getMetricKey(), r));
+            if (byKey.size() > limit) throw candidateLimit();
+            terms.replaceAll((term, values) -> values.stream().filter(byKey::containsKey).toList());
+            var hidden = new HashSet<String>();
+            for (var entry : terms.entrySet()) {
+                if (entry.getValue().isEmpty()) hidden.add(entry.getKey());
+            }
+            if (hidden.isEmpty()) {
+                var visible =
+                        outer.stream()
+                                .map(h -> new Hit(h.start(), h.term(), terms.get(h.term())))
+                                .toList();
+                return Optional.of(matchedLookup(MetricMatcher.rank(visible), byKey));
+            }
+            hits = hits.stream().filter(h -> !hidden.contains(h.term())).toList();
         }
-        var matched = MetricMatcher.rank(readableHits);
+        return Optional.empty();
+    }
+
+    private MetricLookupBo matchedLookup(
+            MetricMatcher.Matches matched, Map<String, MetricResolutionBo> byKey) {
         var candidates = matched.candidates().stream().map(byKey::get).toList();
         if (candidates.size() + matched.conflicts().size() > METRIC_QUERY_LIMIT)
             throw BusinessErrorBuilder.forType(ErrorType.METRIC_SEARCH_LIMIT_EXCEEDED)
                     .toException();
-        if (matched.conflicts().isEmpty()) return Optional.of(MetricLookupBo.resolved(candidates));
+        if (matched.conflicts().isEmpty()) return MetricLookupBo.resolved(candidates);
         // 同一 key 可参与多组，另按实际保存的候选项数约束会话大小。
         int count = 0;
         for (var group : matched.conflicts()) {
@@ -337,7 +359,7 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                 throw candidateLimit();
         }
         var groups = matched.conflicts().stream().map(group -> group.map(byKey::get)).toList();
-        return Optional.of(MetricLookupBo.ambiguous(candidates, groups));
+        return MetricLookupBo.ambiguous(candidates, groups);
     }
 
     private static BusinessException candidateLimit() {
