@@ -53,6 +53,7 @@ public record MetricLookupBo(
     public enum Status {
         RESOLVED,
         AMBIGUOUS,
+        REREAD_REQUIRED,
         NOT_FOUND
     }
 }

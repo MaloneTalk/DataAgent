@@ -18,6 +18,7 @@
 package io.github.malonetalk.service.metric;
 
 import io.github.malonetalk.model.bo.MetricChoiceBo;
+import io.github.malonetalk.model.bo.MetricChoiceBo.Prompt;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.bo.UserContextBo;
@@ -39,8 +40,13 @@ public interface MetricClarificationService {
             Optional<String> metricKey,
             Optional<String> hint);
 
-    /** 将待选指标转换为服务端生成的问题并绑定工具调用；没有待选项时返回 empty。 */
-    Optional<String> prepareQuestion(ToolCallContext context, String toolCallId);
+    /**
+     * 复核当前组选项，只在需要用户选择时绑定提问。
+     * @param context 原调用者和会话
+     * @param toolCallId 本次提问的工具调用标识
+     * @return 用户问题或模型重查指令，没有待处理的指标时返回 empty
+     */
+    Optional<Prompt> prepareQuestion(ToolCallContext context, String toolCallId);
 
     /** 仅接收已绑定指标问题的用户回复并重新校验候选版本；无匹配问题时返回 empty。 */
     Optional<String> acceptUserReply(ToolCallContext context, String toolCallId, String reply);
@@ -50,7 +56,7 @@ public interface MetricClarificationService {
      * @param context 原调用者与会话
      * @param choiceId 本次展示的候选组标识
      * @param metricKey 用户选定的候选 key
-     * @return 确认成功时为 true，组已切换或候选已变化时为 false
+     * @return 确认成功时为 true，组已切换、候选已变化或与已确认的 key 不符时为 false
      */
     boolean confirmChoice(ToolCallContext context, String choiceId, String metricKey);
 

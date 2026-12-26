@@ -138,6 +138,7 @@ Agent 查询前按需调用语义工具：
 - `RESOLVED` 的 `items` 列出独立命中的指标。每项包含 `metricKey`、`name` 和 `sourceTable`。所有基础指标共用同一可见时间列时提供 `timeField`。按 `sourceTable` 从 `dimensionsByTable` 获取分组字段，同一张表只列一次。分组使用维度的 `field`，有说明时附带 `name`。
 - 同表维度提示需要 `data:schema:read`，只列出有权使用、标记为维度、地点或时间的可见字段，优先展示问题中提到的字段。一次最多提示 32 个维度，按不同来源表平均分配名额。与同表命中指标 key 同名的字段不会列入提示。`dimensionsTruncated=true` 表示还有更多。其他字段和跨表关联用 `get_table_schema` 核实。
 - `AMBIGUOUS` 且 `requiresClarification=true` 表示存在冲突。`candidates` 只列当前组前 3 项，包含 key、名称、简短说明、来源表和可见的共同时间列（如有），`candidateCount` 是当前组的可读候选总数。不同命中词即使候选相同也分别确认，`matchedTerm`（如有）表示当前组的命中词。每次请用户选择一组，同时传入所选 `metric_key` 和原始 `hint` 重读，以便优先展示问题提到的维度。若仍为 `AMBIGUOUS`，继续确认当前返回的候选。全部确认后，`RESOLVED` 一并返回所选指标和独立命中的指标。
+- `REREAD_REQUIRED` 且 `requiresClarification=false` 表示当前组已确认，但重读的 key 缺失或不匹配。将 `confirmedMetricKey` 作为 `metric_key`，在同一会话和数据源带原始 `hint` 重读，无需再次确认。此时仍不能执行查询。
 - `NOT_FOUND` 表示没有确认任何指标。已知 key 时请核对拼写和数据源。
 
 例如 `get_metric_caliber(hint="按城市看销售额和订单量")` 命中同一来源的两个指标，返回的检索结果示例如下。
@@ -161,7 +162,7 @@ Agent 查询前按需调用语义工具：
 
 严格澄清状态持久化到 `metric_clarification`，按用户与会话隔离。出现冲突后，指标执行、SQL、Python、图表、报告和导出工具统一拒绝执行，返回 `METRIC_CLARIFICATION_REQUIRED`。模型自行改传候选 key 或查询另一个指标不能解除阻塞。聊天通过现有 `ask_user` 展示服务端生成、顺序固定的候选，只有回复该次提问才能确认。数字回复只表示展示的编号，超出范围时须重新选择。要指定数字 key，请回复 `key=1` 这样的完整标识，其他 key 可直接回复。普通聊天输入及其他提问的回复不能确认指标。确认后需带上所选 `metric_key` 和原始 `hint` 重读，直到取得 `RESOLVED`。会话按数据源保存已读取指标的 ID、key 和口径版本。出现新歧义时，所有冲突组候选的旧确认失效。清空会话同时清除待选项和已读版本。同一数据源新增或删除指标、修改检索词或改变收录范围时，整轮选择失效，请用原始 `hint` 重新检索。确认及重读都会检查当前指标和权限；口径变化会保存新候选并要求重新确认；不可用的候选会移除。如已选指标、独立命中或任意一整组候选失效，本轮选择终止。重读时若返回 `NOT_FOUND` 且 `restartRequired=true`，请用原始 `hint` 重新检索。若原数据源停用或权限撤销，系统在复核时清除失效的待选项。仅切换数据源不能解除有效的澄清。删除聊天也会清空待选内容。
 
-外部 Agent 取得用户明确选择后，在同一 `X-Session-Id` 调用 `confirm_metric_choice`。把当前组返回的 `metadata.choiceId` 原样传入 `choice_id`，例如 `{"choice_id":"<当前组的 choiceId>","metric_key":"paid_sales"}`。`metadata.confirmed=false` 时重新查询，按最新候选请用户选择。确认成功后以所选 `metric_key` 和原始 `hint` 重读。若仍有歧义，使用新返回的 `choiceId` 逐组确认，直到 `RESOLVED`。只有用户明确选择才能提交确认。参见[外部调用示例](external-agent.md#查询指标口径与关联路径)。
+外部 Agent 取得用户明确选择后，在同一 `X-Session-Id` 调用 `confirm_metric_choice`。把当前组返回的 `metadata.choiceId` 原样传入 `choice_id`，例如 `{"choice_id":"<当前组的 choiceId>","metric_key":"paid_sales"}`。`metadata.confirmed=false` 时用原始 `hint` 重新检索，仅在 `AMBIGUOUS` 时再次询问。确认成功后以所选 `metric_key` 和原始 `hint` 重读。若仍有歧义，使用新返回的 `choiceId` 逐组确认，直到 `RESOLVED`。只有用户明确选择才能提交确认。参见[外部调用示例](external-agent.md#查询指标口径与关联路径)。
 
 目录、未命中推荐和独立候选只展示当前用户可读取的已绑定来源指标。目录返回 `metric_key`、`name`、`description` 和 `unit`。候选和建议返回 `metricKey`、`name` 和 `description`。这些说明最多 80 个字符。`hint` 未命中时，至少两个字符的片段可从名称、别名和 key 获得最多 5 个 `suggestions`，优先前缀和较短的补全。建议只能作为线索，确认后须用 key 重新检索。
 

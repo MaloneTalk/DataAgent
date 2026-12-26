@@ -337,7 +337,7 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                         outer.stream()
                                 .map(h -> new Hit(h.start(), h.term(), terms.get(h.term())))
                                 .toList();
-                return Optional.of(matchedLookup(MetricMatcher.rank(visible), byKey));
+                return Optional.of(matchedLookup(MetricMatcher.groupOutermost(visible), byKey));
             }
             hits = hits.stream().filter(h -> !hidden.contains(h.term())).toList();
         }

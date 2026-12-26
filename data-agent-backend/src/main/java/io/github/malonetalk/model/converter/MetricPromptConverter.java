@@ -43,7 +43,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class MetricPromptConverter {
-    public static final String RESTART = "指标或候选已变化或不可用，请用原始 hint 重新检索，按返回结果继续确认。";
+    public static final String RESTART = "指标或候选已变化或不可用，请用原始 hint 重新检索指标口径，仅在 AMBIGUOUS 时再次询问。";
     private static final int DIMENSION_LIMIT = 32;
     private final MetricConverter converter;
     private final JsonUtils json;
@@ -87,6 +87,20 @@ public class MetricPromptConverter {
                         + "\n"
                         + formatChoiceQuestion(group.term(), choices, count),
                 metadata);
+    }
+
+    /** 已确认的组不再提供可提交的候选，只提示按同一 key 重读。 */
+    public ToolResultBo rereadRequired(Integer datasourceId, String key) {
+        var metadata = metadata(datasourceId, MetricLookupBo.Status.REREAD_REQUIRED);
+        metadata.put("confirmedMetricKey", key);
+        return new ToolResultBo("REREAD_REQUIRED " + rereadInstruction(key), metadata);
+    }
+
+    public String rereadInstruction(String key) {
+        return "用户已选择 confirmedMetricKey="
+                + json.toJson(key)
+                + "。请在同一数据源用此 metric_key 和原始 hint 重读指标口径，无需重复确认。"
+                + "仅在返回 AMBIGUOUS 时询问下一组，取得 RESOLVED 后再继续。";
     }
 
     public ToolResultBo notFound(Integer datasourceId, MetricLookupBo lookup) {

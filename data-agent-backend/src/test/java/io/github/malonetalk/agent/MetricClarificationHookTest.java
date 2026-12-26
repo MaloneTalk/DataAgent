@@ -31,6 +31,7 @@ import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ToolUseBlock;
 import io.github.malonetalk.common.ToolCallConstants;
+import io.github.malonetalk.model.bo.MetricChoiceBo.Prompt;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.service.metric.MetricClarificationService;
 import java.util.List;
@@ -60,7 +61,7 @@ class MetricClarificationHookTest {
                         .build();
         String question = "Should sales use the ordered amount or the amount paid?";
         when(clarification.prepareQuestion(context, original.getId()))
-                .thenReturn(Optional.of(question));
+                .thenReturn(Optional.of(Prompt.ask(question)));
 
         var result = hook.onEvent(reasoningEvent(original)).block();
         var updated =

@@ -36,6 +36,7 @@ import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.MetricClarificationMapper;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
 import io.github.malonetalk.model.bo.MetricChoiceBo.Pending;
+import io.github.malonetalk.model.bo.MetricChoiceBo.Prompt;
 import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
@@ -107,11 +108,16 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
             if (refreshed.status() == RefreshStatus.INVALIDATED)
                 return prompts.invalidated(datasourceId);
             if (!datasourceId.equals(state.getDatasourceId())) throw required();
-            var pending = advance(refreshed.choices(), state.getConfirmedMetricKey(), metricKey);
+            String confirmed = state.getConfirmedMetricKey();
+            var pending = advance(refreshed.choices(), confirmed, metricKey);
             if (!pending.groups().isEmpty()) {
                 // 仅切组时保存新标识，最后一组与已读版本一并提交。
-                if (!pending.choiceId().equals(refreshed.choices().choiceId()))
+                if (!pending.choiceId().equals(refreshed.choices().choiceId())) {
                     savePending(state, pending);
+                } else if (!confirmed.isEmpty()) {
+                    // 已确认但重读的 key 不匹配，不能把已锁定的候选再次交给用户选择。
+                    return prompts.rereadRequired(datasourceId, confirmed);
+                }
                 var current = converter.currentGroup(pending, refreshed.available());
                 return prompts.ambiguous(datasourceId, current, externalChoiceId(context, pending));
             }
@@ -178,18 +184,20 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
     /** Replaces a pending chat question with server-owned options before it reaches the client. */
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     @Override
-    public Optional<String> prepareQuestion(ToolCallContext context, String toolCallId) {
+    public Optional<Prompt> prepareQuestion(ToolCallContext context, String toolCallId) {
         var locked = lockPending(context);
         if (locked.isEmpty()) return Optional.empty();
         var state = locked.get();
         var refreshed = refreshPending(state, context);
         if (refreshed.status() == RefreshStatus.INVALIDATED)
-            return Optional.of(MetricPromptConverter.RESTART);
-        if (!state.getConfirmedMetricKey().isEmpty()) return Optional.empty();
+            return Optional.of(Prompt.retry(MetricPromptConverter.RESTART));
+        if (!state.getConfirmedMetricKey().isEmpty())
+            return Optional.of(
+                    Prompt.retry(prompts.rereadInstruction(state.getConfirmedMetricKey())));
         state.setQuestionToolCallId(toolCallId);
         save(state);
         var current = converter.currentGroup(refreshed.choices(), refreshed.available());
-        return Optional.of(prompts.formatChoiceQuestion(current));
+        return Optional.of(Prompt.ask(prompts.formatChoiceQuestion(current)));
     }
 
     /** Only replies to the specific server-owned metric question can acknowledge a chat choice. */
@@ -215,11 +223,7 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
         }
         var key = selected.get().metricKey();
         confirm(state, key);
-        return Optional.of(
-                "用户已明确选择 metricKey="
-                        + key
-                        + "。请同时传入此 metric_key 和原始 hint 重读。若仍为 AMBIGUOUS，用 ask_user 询问当前组，取得"
-                        + " RESOLVED 后再继续。");
+        return Optional.of(prompts.rereadInstruction(key));
     }
 
     /** 显式用户选择确认，通过外部 CLI 工具暴露，不注册到内置聊天 Agent。 */

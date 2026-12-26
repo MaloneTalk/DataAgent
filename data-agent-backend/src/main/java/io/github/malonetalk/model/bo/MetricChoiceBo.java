@@ -24,6 +24,17 @@ import java.util.stream.Stream;
 
 /** Identity and definition version offered to the user, without an entire metric snapshot. */
 public record MetricChoiceBo(Integer id, String metricKey, String definitionHash) {
+    /** 只有待选组可以向用户提问，失效或已确认时将下一步指令交回模型。 */
+    public record Prompt(String text, boolean retryLookup) {
+        public static Prompt ask(String question) {
+            return new Prompt(question, false);
+        }
+
+        public static Prompt retry(String instruction) {
+            return new Prompt(instruction, true);
+        }
+    }
+
     /** 逐组澄清只保存命中词、标识与版本。已选项和独立命中等所有组完成后再写入已读版本。 */
     public record Pending(
             long searchVersion,

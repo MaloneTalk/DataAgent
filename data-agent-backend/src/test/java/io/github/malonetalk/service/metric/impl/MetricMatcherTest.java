@@ -85,7 +85,7 @@ class MetricMatcherTest {
         var index = terms.build(0);
         String query = MetricAliasUtils.normalize(hint);
         var exact = MetricMatcher.exact(index, query);
-        return MetricMatcher.rank(exact.isEmpty() ? MetricMatcher.phrases(index, query) : exact)
-                .candidates();
+        var hits = exact.isEmpty() ? MetricMatcher.phrases(index, query) : exact;
+        return MetricMatcher.groupOutermost(MetricMatcher.outermost(hits)).candidates();
     }
 }

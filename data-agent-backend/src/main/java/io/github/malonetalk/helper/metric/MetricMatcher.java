@@ -56,6 +56,10 @@ public final class MetricMatcher {
                 }
             }
         }
+        // 同起点长词优先。权限回退只删除不可读的词，剩余命中的顺序不变。
+        hits.sort(
+                Comparator.comparingInt(Hit::start)
+                        .thenComparing(Comparator.comparingInt(Hit::end).reversed()));
         return hits;
     }
 
@@ -73,9 +77,8 @@ public final class MetricMatcher {
                 .toList();
     }
 
-    /** 同一段重叠命中只选一个指标。分离的歧义逐组确认，独立命中留到最终结果。 */
-    public static Matches rank(List<Hit> hits) {
-        var retained = outermost(hits);
+    /** 按位置对已去除包含关系的可读命中分组，同一段重叠命中只选一个指标。 */
+    public static Matches groupOutermost(List<Hit> retained) {
         var independent = new LinkedHashSet<String>();
         var conflicts = new LinkedHashSet<Group<String>>();
         for (int start = 0; start < retained.size(); ) {
@@ -101,15 +104,8 @@ public final class MetricMatcher {
         return new Matches(List.copyOf(independent), List.copyOf(conflicts));
     }
 
-    /** 起点递增、同起点长词在前。只需比较最远终点，同一区间的不同指标都要保留。 */
-    public static List<Hit> outermost(List<Hit> hits) {
-        var ordered =
-                hits.stream()
-                        .sorted(
-                                Comparator.comparingInt(Hit::start)
-                                        .thenComparing(
-                                                Comparator.comparingInt(Hit::end).reversed()))
-                        .toList();
+    /** 输入沿用 exact 或 phrases 的位置顺序，只比较最远终点，保留同一区间的不同指标。 */
+    public static List<Hit> outermost(List<Hit> ordered) {
         List<Hit> kept = new ArrayList<>();
         for (Hit hit : ordered) {
             if (!kept.isEmpty()) {
