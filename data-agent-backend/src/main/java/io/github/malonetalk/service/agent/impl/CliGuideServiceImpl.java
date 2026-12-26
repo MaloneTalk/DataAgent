@@ -17,7 +17,9 @@
  */
 package io.github.malonetalk.service.agent.impl;
 
+import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.enums.AgentClient;
+import io.github.malonetalk.model.converter.ClientToolPresentationConverter;
 import io.github.malonetalk.properties.ClientCompatibilityProperties;
 import io.github.malonetalk.service.agent.CliGuideService;
 import java.util.List;
@@ -27,8 +29,15 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class CliGuideServiceImpl implements CliGuideService {
-    // TODO: 评估根据 @CliTool 注册信息动态生成指南，避免与实际暴露的工具契约不一致；
-    //  同时评估 CLI 与 DSH 是否能共用一份模板并按客户端渲染差异，消除两套硬编码流程。
+    private static final String METRIC_RULES =
+"""
+- 已知 metric_key 时优先精确检索。仅在 RESOLVED 后使用 items 中的 key，可同时命中多个独立指标。同表分组按 sourceTable 取 dimensionsByTable 中的 field。
+- AMBIGUOUS 时展示当前组的命中词和候选差异，等待用户明确选择。每组使用新返回的 choiceId，不得默认取第一项。
+- %s
+- 确认成功后用选定的 metric_key 和原始 hint 重读。REREAD_REQUIRED 时使用 confirmedMetricKey 重读，无需再次询问。
+- confirmed=false 或 restartRequired=true 时在同一数据源仅传原始 hint 重新检索。仅在 AMBIGUOUS 时继续询问。NOT_FOUND 的建议不能直接用于查询。
+""";
+
     private static final String CLI_SKILL_CONTENT =
 """
 ## 推荐问数流程
@@ -93,11 +102,7 @@ public class CliGuideServiceImpl implements CliGuideService {
 - query_metrics 和 preview_data 展示最多 100 行、16000 字符的预览，只返回有限预览结果。
 - truncated=true 的结果不完整，不要根据部分样本推断全量统计或给出完整结论。
 - 不同数据源的同名表不能混用。
-- 指标优先使用 metric_key 精确查询。检查 lookupStatus，只有 RESOLVED 才能使用 items 中的指标 key。
-- AMBIGUOUS 且 requiresClarification=true 时须向用户展示当前组候选并取得明确选择。重读后仍有歧义时重复此步骤，不能默认取第一名。
-- 获得用户选择后执行 `tools call confirm_metric_choice --input '{"choice_id":"<当前组的 choiceId>","metric_key":"<metric-key>"}'`，沿用同一 --session-id；metadata.confirmed=false 时用原始 hint 重新检索，仅在 AMBIGUOUS 时再次询问，metadata.confirmed=true 后同时传选定的 metric_key 和原始 hint 重读，保留维度提示的优先级。
-- REREAD_REQUIRED 时将 confirmedMetricKey 作为 metric_key，带原始 hint 重读，无需再次确认。
-- RESOLVED 可包含多个独立指标，同表分组按 sourceTable 取 dimensionsByTable 对应表下的 field。NOT_FOUND 不得自动套用建议指标。
+%s
 
 ## 示例：完整一次查询
 
@@ -154,18 +159,26 @@ data-agent-cli tools call preview_data \\
 - `dataagent_query_metrics` 和 `dataagent_preview_data` 展示最多 100 行、16000 字符的预览，只返回有限预览结果。
 - truncated=true 的结果不完整，不要根据部分样本推断全量统计或给出完整结论。
 - 不同数据源的同名表不能混用。
-- 指标优先使用 metric_key 精确查询。检查 lookupStatus，只有 RESOLVED 才能使用 items 中的指标 key。
-- AMBIGUOUS 且 requiresClarification=true 时须向用户展示当前组候选并取得明确选择。重读后仍有歧义时重复此步骤，不能默认取第一名。
-- 获得用户选择后调用 `dataagent_confirm_metric_choice`，提交当前组的 choiceId 作为 choice_id 和所选 metric_key，沿用同一会话；返回 false 时用原始 hint 重新检索，仅在 AMBIGUOUS 时再次询问，true 后同时传选定的 metric_key 和原始 hint 重读，保留维度提示的优先级。
-- REREAD_REQUIRED 时将 confirmedMetricKey 作为 metric_key，带原始 hint 重读，无需再次确认。
-- RESOLVED 可包含多个独立指标，同表分组按 sourceTable 取 dimensionsByTable 对应表下的 field。NOT_FOUND 不得自动套用建议指标。
+%s
 """;
 
     private final ClientCompatibilityProperties compatibilityProperties;
 
     @Override
     public String skill(AgentClient client) {
-        return client == AgentClient.DSH ? DSH_SKILL_CONTENT : CLI_SKILL_CONTENT;
+        var tool =
+                ClientToolPresentationConverter.toolClientName(
+                        client, ToolCallConstants.CONFIRM_METRIC_CHOICE);
+        boolean dsh = client == AgentClient.DSH;
+        var confirm =
+                dsh
+                        ? "在同一会话调用 `" + tool + "`，提交当前组的 choice_id 和所选 metric_key。"
+                        : "沿用同一 --session-id，执行 `data-agent-cli tools call "
+                                + tool
+                                + " --input '{\"choice_id\":\"<当前组的"
+                                + " choiceId>\",\"metric_key\":\"<metric-key>\"}'`。";
+        var guide = dsh ? DSH_SKILL_CONTENT : CLI_SKILL_CONTENT;
+        return guide.formatted(METRIC_RULES.formatted(confirm).stripTrailing());
     }
 
     @Override

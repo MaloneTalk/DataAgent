@@ -17,24 +17,26 @@
  */
 package io.github.malonetalk.service.metric.impl;
 
-import static io.github.malonetalk.common.SemanticConstants.METRIC_QUERY_LIMIT;
+import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_LIMIT;
+import static io.github.malonetalk.common.SemanticConstants.METRIC_GROUP_LIMIT;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
-import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.metric.MetricMatcher;
-import io.github.malonetalk.helper.metric.MetricMatcher.Hit;
 import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
 import io.github.malonetalk.mapper.DatasourceMapper;
 import io.github.malonetalk.mapper.MetricInfoMapper;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
+import io.github.malonetalk.model.bo.MetricLookupBo.Hit;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.MetricSearchIndexBo;
 import io.github.malonetalk.model.bo.ToolResultBo;
@@ -55,7 +57,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -63,7 +64,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.ConcurrentLruCache;
 
 /** Read-only metric lookup and paging; definition writes and their locks belong to MetricService. */
 @Service
@@ -71,8 +71,6 @@ import org.springframework.util.ConcurrentLruCache;
 public class MetricQueryServiceImpl implements MetricQueryService {
     private static final int CATALOG_SIZE = 20;
     private static final int SUGGESTION_LIMIT = 5;
-    private static final int MAX_CANDIDATES = 128;
-    private static final int MAX_GROUP_SIZE = 64;
     private static final int CANDIDATE_BATCH = 64;
     // 检索阶段仅取名称、别名与定位字段，较大批次减少往返。依赖解析仍按小批次限制展开规模。
     private static final int SEARCH_BATCH = 512;
@@ -80,11 +78,8 @@ public class MetricQueryServiceImpl implements MetricQueryService {
     private final SemanticMetadataQueryService metadata;
     private final DatasourceMapper datasources;
 
-    // 版本属于缓存键，旧事务只能读写自己的快照。容量限制也覆盖旧版本。
-    private record IndexKey(Integer datasourceId, long version) {}
-
-    private final ConcurrentLruCache<IndexKey, MetricSearchIndexBo> indexes =
-            new ConcurrentLruCache<>(16, key -> buildIndex(key.datasourceId(), key.version()));
+    private final Cache<Integer, MetricSearchIndexBo> indexes =
+            Caffeine.newBuilder().maximumSize(16).build();
     private final MetricInfoMapper metricInfoMapper;
     private final MetricConverter metricConverter;
     private final MetricPromptConverter metricPromptConverter;
@@ -233,6 +228,21 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                 .map(DatasourcePo::getMetricSearchVersion);
     }
 
+    private MetricSearchIndexBo indexFor(Integer datasourceId, long version) {
+        var current = indexes.getIfPresent(datasourceId);
+        if (current != null && current.version() == version) return current;
+        // 按数据源原子重建。迟到的旧事务只使用自己的快照，不能覆盖已缓存的新版本。
+        var index =
+                indexes.asMap()
+                        .compute(
+                                datasourceId,
+                                (id, cached) ->
+                                        cached != null && cached.version() >= version
+                                                ? cached
+                                                : buildIndex(id, version));
+        return index.version() == version ? index : buildIndex(datasourceId, version);
+    }
+
     private MetricSearchIndexBo buildIndex(Integer datasourceId, long version) {
         var terms = new MetricConverter.SearchTerms();
         Optional<Position> cursor = Optional.empty();
@@ -275,12 +285,22 @@ public class MetricQueryServiceImpl implements MetricQueryService {
             return MetricLookupBo.notFound(List.of());
         var version = searchVersion(datasourceId);
         if (version.isEmpty()) return MetricLookupBo.notFound(List.of());
-        var index = indexes.get(new IndexKey(datasourceId, version.get()));
+        var index = indexFor(datasourceId, version.get());
         String normalized = MetricAliasUtils.normalize(query);
         // 只有可读的完整匹配才有优先权，避免未授权指标遮挡短语。
-        var exact = matchReadable(datasourceId, scope, MetricMatcher.exact(index, normalized));
+        var exact =
+                matchReadable(
+                        datasourceId,
+                        scope,
+                        index.version(),
+                        MetricMatcher.exact(index, normalized));
         if (exact.isPresent()) return exact.get();
-        var phrases = matchReadable(datasourceId, scope, MetricMatcher.phrases(index, normalized));
+        var phrases =
+                matchReadable(
+                        datasourceId,
+                        scope,
+                        index.version(),
+                        MetricMatcher.phrases(index, normalized));
         if (phrases.isPresent()) return phrases.get();
         var related = MetricMatcher.suggestions(index, normalized);
         var suggestions =
@@ -306,27 +326,27 @@ public class MetricQueryServiceImpl implements MetricQueryService {
 
     /** 每轮只授权未被更长命中包含的词。长词无可读定义时，下一轮再检查其覆盖的短词。 */
     private Optional<MetricLookupBo> matchReadable(
-            Integer datasourceId, DataPermissionScopeBo scope, List<Hit> hits) {
+            Integer datasourceId, DataPermissionScopeBo scope, long version, List<Hit> hits) {
         var checked = new HashSet<String>();
         var byKey = new HashMap<String, MetricResolutionBo>();
         while (!hits.isEmpty()) {
             var outer = MetricMatcher.outermost(hits);
             var terms = new LinkedHashMap<String, List<String>>();
             for (var hit : outer) terms.putIfAbsent(hit.term(), hit.keys());
-            var keys = new ArrayList<String>();
-            for (var candidates : terms.values()) {
-                for (var key : candidates) {
-                    if (checked.add(key)) keys.add(key);
-                }
-            }
+            var keys = terms.values().stream().flatMap(List::stream).filter(checked::add).toList();
 
             // 这些词一旦可读就不会再被短词覆盖。只多读一个可读结果即可判定超限。
             // 回退后命中词可能变少，已有可读结果仍按整轮预算计算，单组限制在分组时校验。
-            int limit = byKey.isEmpty() && terms.size() == 1 ? MAX_GROUP_SIZE : MAX_CANDIDATES;
+            int limit =
+                    byKey.isEmpty() && terms.size() == 1
+                            ? METRIC_GROUP_LIMIT
+                            : METRIC_CANDIDATE_LIMIT;
             readable(datasourceId, scope, keys)
                     .limit(limit + 1L - byKey.size())
                     .forEach(r -> byKey.put(r.root().getMetricKey(), r));
-            if (byKey.size() > limit) throw candidateLimit();
+            if (byKey.size() > limit)
+                throw BusinessErrorBuilder.forType(ErrorType.METRIC_CANDIDATE_LIMIT_EXCEEDED)
+                        .toException();
             terms.replaceAll((term, values) -> values.stream().filter(byKey::containsKey).toList());
             var hidden = new HashSet<String>();
             for (var entry : terms.entrySet()) {
@@ -337,34 +357,13 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                         outer.stream()
                                 .map(h -> new Hit(h.start(), h.term(), terms.get(h.term())))
                                 .toList();
-                return Optional.of(matchedLookup(MetricMatcher.groupOutermost(visible), byKey));
+                return Optional.of(
+                        metricConverter.toLookup(
+                                MetricMatcher.groupOutermost(visible), byKey, version));
             }
             hits = hits.stream().filter(h -> !hidden.contains(h.term())).toList();
         }
         return Optional.empty();
-    }
-
-    private MetricLookupBo matchedLookup(
-            MetricMatcher.Matches matched, Map<String, MetricResolutionBo> byKey) {
-        var candidates = matched.candidates().stream().map(byKey::get).toList();
-        if (candidates.size() + matched.conflicts().size() > METRIC_QUERY_LIMIT)
-            throw BusinessErrorBuilder.forType(ErrorType.METRIC_SEARCH_LIMIT_EXCEEDED)
-                    .toException();
-        if (matched.conflicts().isEmpty()) return MetricLookupBo.resolved(candidates);
-        // 同一 key 可参与多组，另按实际保存的候选项数约束会话大小。
-        int count = 0;
-        for (var group : matched.conflicts()) {
-            count += group.candidates().size();
-            if (group.candidates().size() > MAX_GROUP_SIZE || count > MAX_CANDIDATES)
-                throw candidateLimit();
-        }
-        var groups = matched.conflicts().stream().map(group -> group.map(byKey::get)).toList();
-        return MetricLookupBo.ambiguous(candidates, groups);
-    }
-
-    private static BusinessException candidateLimit() {
-        return BusinessErrorBuilder.forType(ErrorType.METRIC_CANDIDATE_LIMIT_EXCEEDED)
-                .toException();
     }
 
     @Override

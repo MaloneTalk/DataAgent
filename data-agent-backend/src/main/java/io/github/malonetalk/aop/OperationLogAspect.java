@@ -19,6 +19,7 @@ package io.github.malonetalk.aop;
 
 import io.github.malonetalk.annotation.OperationLog;
 import io.github.malonetalk.utils.LogValueUtils;
+import io.github.malonetalk.utils.TransactionUtils;
 import java.lang.reflect.Method;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Future;
@@ -36,8 +37,6 @@ import org.springframework.core.annotation.Order;
 import org.springframework.expression.ExpressionException;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** 只记录同步业务完成摘要；位于权限校验之后、事务拦截器之外，异常交由最终出口记录一次。 */
 @Aspect
@@ -88,24 +87,8 @@ public class OperationLogAspect {
                                 resourceId,
                                 roleId,
                                 TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
-        afterCommit(completed);
+        TransactionUtils.afterCommit(completed);
         return result;
-    }
-
-    /** 外层事务仍在进行时延迟成功日志，避免参与事务的方法返回后又整体回滚。 */
-    private void afterCommit(Runnable completed) {
-        if (TransactionSynchronizationManager.isActualTransactionActive()
-                && TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(
-                    new TransactionSynchronization() {
-                        @Override
-                        public void afterCommit() {
-                            completed.run();
-                        }
-                    });
-        } else {
-            completed.run();
-        }
     }
 
     /** 只解析声明的标识字段；日志配置错误降级为缺失标识，不改变已完成的业务结果。 */

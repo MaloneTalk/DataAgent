@@ -38,16 +38,24 @@ public record MetricChoiceBo(Integer id, String metricKey, String definitionHash
     /** 逐组澄清只保存命中词、标识与版本。已选项和独立命中等所有组完成后再写入已读版本。 */
     public record Pending(
             long searchVersion,
+            String hintHash,
             String choiceId,
             List<MetricChoiceBo> selected,
             List<Group<MetricChoiceBo>> groups) {
-        public static final Pending EMPTY = new Pending(0, "", List.of(), List.of());
+        /** 保留原问题的摘要，只有在同一数据源重查该问题才能解除阻塞。 */
+        public static Pending restart(String hintHash) {
+            return new Pending(0, hintHash, "", List.of(), List.of());
+        }
 
         /** 新的一组或新一版候选必须使用不同的确认标识，即使候选 key 完全相同。 */
         public static Pending start(
-                long version, List<MetricChoiceBo> selected, List<Group<MetricChoiceBo>> groups) {
+                long version,
+                String hintHash,
+                List<MetricChoiceBo> selected,
+                List<Group<MetricChoiceBo>> groups) {
             return new Pending(
                     version,
+                    hintHash,
                     groups.isEmpty() ? "" : UUID.randomUUID().toString(),
                     selected,
                     groups);

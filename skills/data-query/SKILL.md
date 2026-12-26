@@ -10,7 +10,7 @@ description: 查询业务数据时核对指标口径、选择多表关联方案�
 1. 数据源未确定时用 `get_datasources` 查看可选范围。存在多个数据源时，按来源分别传 `datasource_id`，同一条 SQL 只使用一个数据源。
 2. 按需用 `get_domains` 和 `get_tables` 查找相关表，核对每行代表的业务对象。日期、星期、节假日、调休和日期差优先用 `get_date_info` 确认。
 3. 涉及指标时先用 `get_metric_caliber` 获取指标 key、来源表和维度。浏览目录时省略 `metric_key` 和 `hint`，有下一页时将 `nextCursor` 传入 `cursor`，省略 `page`。已知 `metric_key` 时优先按它查询，否则用 `hint` 提供名称、别名或原问题。
-4. 返回 `AMBIGUOUS` 且 `requiresClarification=true` 时，用 `ask_user` 展示当前命中词、候选编号、key、简短说明、来源表和可见的时间列。数字回复表示候选编号，指定数字 key 时请用户回复 `key=数字`。等待用户选择，再用选定的 `metric_key` 和原始 `hint` 重读。若返回 `REREAD_REQUIRED`，将 `confirmedMetricKey` 作为 `metric_key`，带原始 `hint` 重读，无需重复询问。仅在 `AMBIGUOUS` 时继续询问当前组，直到取得 `RESOLVED`。若提示本轮选择失效，用原始 `hint` 重新检索。多个独立指标可一次检索，检查返回的 key 是否覆盖问题中的所有指标。
+4. 返回 `AMBIGUOUS` 且 `requiresClarification=true` 时，用 `ask_user` 展示当前命中词、候选编号、key、简短说明、来源表和可见的时间列。数字回复表示候选编号，指定数字 key 时请用户回复 `key=数字`。等待用户选择，再用选定的 `metric_key` 和原始 `hint` 重读。若返回 `REREAD_REQUIRED`，将 `confirmedMetricKey` 作为 `metric_key`，带原始 `hint` 重读，无需重复询问。仅在 `AMBIGUOUS` 时继续询问当前组，直到取得 `RESOLVED`。若提示本轮选择失效，在原会话和数据源用原始 `hint` 重新检索，省略 `metric_key`。多个独立指标可一次检索，检查返回的 key 是否覆盖问题中的所有指标。
 
 ## 执行已定义指标
 

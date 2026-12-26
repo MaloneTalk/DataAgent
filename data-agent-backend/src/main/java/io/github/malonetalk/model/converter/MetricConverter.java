@@ -24,6 +24,7 @@ import io.github.malonetalk.model.bo.MetricDefinitionSnapshotBo;
 import io.github.malonetalk.model.bo.MetricDependencyGraphBo.Node;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Comparison;
 import io.github.malonetalk.model.bo.MetricInfoBo;
+import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.MetricSearchIndexBo;
 import io.github.malonetalk.model.bo.MetricSummaryBo;
@@ -95,6 +96,17 @@ public interface MetricConverter {
         if (description == null || description.codePointCount(0, description.length()) <= 80)
             return description;
         return description.substring(0, description.offsetByCodePoints(0, 79)) + "…";
+    }
+
+    /** 复用本次已授权定义，待选组绑定实际命中的检索版本。 */
+    default MetricLookupBo toLookup(
+            MetricLookupBo.Matches matches,
+            Map<String, MetricResolutionBo> byKey,
+            long searchVersion) {
+        var selected = matches.candidates().stream().map(byKey::get).toList();
+        if (matches.conflicts().isEmpty()) return MetricLookupBo.resolved(selected);
+        var groups = matches.conflicts().stream().map(group -> group.map(byKey::get)).toList();
+        return MetricLookupBo.ambiguous(searchVersion, selected, groups);
     }
 
     /** 分页填充新索引，只保留检索词和 key。同名与共享别名在授权后消歧。 */

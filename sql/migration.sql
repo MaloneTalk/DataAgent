@@ -1591,20 +1591,6 @@ PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
 
--- 数据源内的指标检索版本，与指标变更同步提交。
-SET @migration_sql = IF(
-    EXISTS(
-        SELECT 1 FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datasource'
-          AND COLUMN_NAME = 'metric_search_version'
-    ),
-    'SELECT 1',
-    'ALTER TABLE `datasource` ADD COLUMN `metric_search_version` BIGINT NOT NULL DEFAULT 0 COMMENT ''指标检索版本'' AFTER `test_status`'
-);
-PREPARE migration_statement FROM @migration_sql;
-EXECUTE migration_statement;
-DEALLOCATE PREPARE migration_statement;
-
 -- 异步安装记录保留结构化错误码，便于前端区分坐标不存在、非 JDBC 驱动和仓库网络错误。
 SET @migration_sql = IF(
     EXISTS(
@@ -1868,6 +1854,20 @@ SET @migration_sql = IF(
     ),
     'SELECT 1',
     'ALTER TABLE `sys_user` ADD COLUMN `local_login_enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT ''是否允许本地密码登录:0否,1是'' AFTER `must_change_password`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- 数据源内的指标检索版本，与指标变更同步提交。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'datasource'
+          AND COLUMN_NAME = 'metric_search_version'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `datasource` ADD COLUMN `metric_search_version` BIGINT NOT NULL DEFAULT 0 COMMENT ''指标检索版本'' AFTER `test_status`'
 );
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;

@@ -133,7 +133,7 @@ public final class MetricDefinitionResolver {
                             timeFields.size() == 1
                                     ? timeFields.iterator().next()
                                     : Optional.empty())
-                    .dimensions(List::of)
+                    .dimensions(List.of())
                     .build();
         }
 

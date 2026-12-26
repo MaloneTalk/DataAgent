@@ -16,8 +16,8 @@ description: 一句话描述这个 Skill 做什么。
 
 1. 使用 `get_datasources` 确认目标数据源
 2. 使用 `get_domains`、`get_tables` 选择数据域和表或普通视图
-3. 指标场景先用 `get_metric_caliber` 检索指标 key、来源表和维度，已知标识时传 `metric_key`，名称或别名查找用 `hint`。若返回 `requiresClarification=true`，调用 `ask_user` 展示当前组候选的来源表和可见时间列，请用户选择，再按选定 key 和原始 `hint` 重读。若返回 `REREAD_REQUIRED`，用 `confirmedMetricKey` 和原始 `hint` 直接重读。取得 `RESOLVED` 后再执行查询
-4. 已配置的指标在同一会话、同一数据源下逐个读取到 `RESOLVED`，再用 `query_metrics` 传入 `metric_keys` 查询。分组或筛选前用 `get_table_schema` 核对字段。口径变化时重新读取，无法执行时说明原因，不用手写 SQL 替代
+3. 指标场景先用 `get_metric_caliber` 检索指标 key、来源表和维度，已知标识时传 `metric_key`，名称或别名查找用 `hint`。若返回 `requiresClarification=true`，调用 `ask_user` 展示当前组候选的来源表和可见时间列，请用户选择，再按选定 key 和原始 `hint` 重读。若返回 `REREAD_REQUIRED`，用 `confirmedMetricKey` 和原始 `hint` 直接重读。若返回 `restartRequired=true`，用原始 `hint` 重查，省略 `metric_key`。取得 `RESOLVED` 后再执行查询
+4. 在同一会话、同一数据源下确认 `RESOLVED` 已覆盖要查询的所有指标，再用 `query_metrics` 传入 `metric_keys` 查询。分组或筛选前用 `get_table_schema` 核对字段。口径变化时重新读取，无法执行时说明原因，不用手写 SQL 替代
 5. 普通查询先用 `get_table_schema` 获取字段，多表场景传 `target_tables` 查询候选路径，只采用 `ALLOWED` 方案，再读取其他参与表和中间表的字段。使用 `preview_data` 执行只读 SELECT
 6. 多数据源时在上述工具中显式传入 `datasource_id`。两种查询均返回有界预览与 `result_id`，完整结果保存在快照中
 7. 检查 `truncated`，只有未截断结果才能作为 Python、图表、报告或导出的完整输入；预览省略不等于快照被截断。需要图表时，用返回的 Result ID 调用 `generate_chart`

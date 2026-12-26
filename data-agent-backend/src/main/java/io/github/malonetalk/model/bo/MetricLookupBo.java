@@ -23,26 +23,39 @@ import java.util.function.Function;
 /** 只有精确或完整短语命中才能确认，建议不能写入会话的已读版本。 */
 public record MetricLookupBo(
         Status status,
+        long searchVersion,
         List<MetricResolutionBo> resolutions,
         List<Group<MetricResolutionBo>> conflicts,
         List<MetricInfoBo> suggestions) {
     public static MetricLookupBo resolved(List<MetricResolutionBo> resolutions) {
-        return new MetricLookupBo(Status.RESOLVED, resolutions, List.of(), List.of());
+        return new MetricLookupBo(Status.RESOLVED, 0, resolutions, List.of(), List.of());
     }
 
     public static MetricLookupBo ambiguous(
-            List<MetricResolutionBo> selected, List<Group<MetricResolutionBo>> conflicts) {
-        return new MetricLookupBo(Status.AMBIGUOUS, selected, conflicts, List.of());
+            long searchVersion,
+            List<MetricResolutionBo> selected,
+            List<Group<MetricResolutionBo>> conflicts) {
+        return new MetricLookupBo(Status.AMBIGUOUS, searchVersion, selected, conflicts, List.of());
     }
 
     public static MetricLookupBo notFound(List<MetricInfoBo> suggestions) {
-        return new MetricLookupBo(Status.NOT_FOUND, List.of(), List.of(), suggestions);
+        return new MetricLookupBo(Status.NOT_FOUND, 0, List.of(), List.of(), suggestions);
     }
 
-    /** 同一批候选可能命中不同的词，必须按词分别确认。 */
-    public record Group<T>(String term, List<T> candidates) {
+    /** 按 key 保存可读的独立命中和歧义分组。 */
+    public record Matches(List<String> candidates, List<Group<String>> conflicts) {}
+
+    /** 名称或别名在归一化问题中的半开区间。 */
+    public record Hit(int start, String term, List<String> keys) {
+        public int end() {
+            return start + term.length();
+        }
+    }
+
+    /** 仅链式交叉命中需要保留原区间，选择后可继续处理没有重叠的词。 */
+    public record Group<T>(String term, List<T> candidates, List<Hit> overlaps) {
         public <R> Group<R> map(Function<T, R> mapper) {
-            return new Group<>(term, candidates.stream().map(mapper).toList());
+            return new Group<>(term, candidates.stream().map(mapper).toList(), overlaps);
         }
     }
 

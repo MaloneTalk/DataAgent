@@ -86,7 +86,8 @@ analysis-results.directory/
 
 | 组件 | 职责 |
 | --- | --- |
-| `MetricQueryService` | 每个数据源仅缓存最新版本的名称、别名和 key 索引。同一数据源的索引重建互斥，增删指标、检索字段或收录条件变化时在写事务内更新 `datasource.metric_search_version`，检索时按当前权限校验命中项 |
+| `MetricQueryService` | 按数据源原子更新名称、别名和 key 索引，最多缓存 16 个数据源，每个只保留最新版。旧事务按自身快照检索，不覆盖新版。增删指标、检索字段或收录条件变化时在写事务内更新 `datasource.metric_search_version`，命中项按当前权限校验 |
+| `MetricClarificationService` | 按用户和会话保存候选、原问题的归一化摘要和已读版本。候选或口径变化时整轮作废，待原问题重查期间仍拦截数据操作 |
 | `MetricExecutionService` | 校验指标定义与已读版本，编译查询并复用查询预览与快照流程 |
 | `QueryPreviewService` | 查询预览、结果快照发布与工具结果组装 |
 | `SqlExecutionService` | SQL 表列授权、JOIN 校验及 JDBC 执行编排 |

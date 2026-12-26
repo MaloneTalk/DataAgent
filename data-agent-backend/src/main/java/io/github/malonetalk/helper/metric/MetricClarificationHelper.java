@@ -25,14 +25,14 @@ import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
 import io.github.malonetalk.model.bo.MetricChoiceBo.Pending;
 import io.github.malonetalk.model.bo.MetricLookupBo.Group;
-import io.github.malonetalk.model.bo.MetricResolutionBo;
+import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.po.MetricClarificationPo;
 import io.github.malonetalk.utils.MetricAliasUtils;
-import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -52,7 +52,16 @@ public final class MetricClarificationHelper {
         resetChoice(state);
     }
 
-    public static void requireLookupInput(Optional<String> metricKey, Optional<String> hint) {
+    public static void requireLookupInput(
+            ToolCallContext context, Optional<String> metricKey, Optional<String> hint) {
+        if (context.userId() == null
+                || context.sessionId() == null
+                || context.sessionId().isBlank()
+                || context.sessionId().length() > 255) {
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("指标查询需要有效的用户和会话")
+                    .toException();
+        }
         if (metricKey.filter(value -> !value.isBlank()).isEmpty()
                 && hint.filter(value -> !value.isBlank()).isEmpty()) {
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
@@ -63,18 +72,6 @@ public final class MetricClarificationHelper {
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                     .message("指标检索 hint 最多 " + METRIC_HINT_LIMIT + " 个字符")
                     .toException();
-    }
-
-    /** 同名 key 删除重建后不再是原候选。仅保留本轮授权且 ID、key 都吻合的定义。 */
-    public static Map<Integer, MetricResolutionBo> availableDefinitions(
-            Pending stored, List<MetricResolutionBo> readable) {
-        var keys =
-                stored.all()
-                        .distinct()
-                        .collect(Collectors.toMap(MetricChoiceBo::id, MetricChoiceBo::metricKey));
-        return readable.stream()
-                .filter(r -> r.root().getMetricKey().equalsIgnoreCase(keys.get(r.root().getId())))
-                .collect(Collectors.toMap(r -> r.root().getId(), r -> r));
     }
 
     public static void forgetConflicts(
@@ -116,48 +113,29 @@ public final class MetricClarificationHelper {
         return datasourceId + ":" + version.metricKey();
     }
 
-    /** 已选项或整组候选失效时终止本轮，禁止把剩余部分标为完整命中。 */
-    public static Pending refresh(Pending stored, Map<Integer, MetricChoiceBo> readable) {
-        var groups = new ArrayList<Group<MetricChoiceBo>>();
-        for (var group : stored.groups()) {
-            var available =
-                    group.candidates().stream()
-                            .map(c -> readable.get(c.id()))
-                            .filter(Objects::nonNull)
-                            .toList();
-            if (available.isEmpty()) return Pending.EMPTY;
-            groups.add(new Group<>(group.term(), available));
+    /** 只消费已确认并按同一 key 重读的当前组。链式交叉中不相交的词仍须参与后续选择。 */
+    public static Pending advance(Pending pending, String confirmed) {
+        var current = pending.groups().get(0);
+        var chosen = byKey(current.candidates(), confirmed).orElseThrow();
+        var selected = new LinkedHashSet<>(pending.selected());
+        selected.add(chosen);
+        var groups = new LinkedHashSet<Group<MetricChoiceBo>>();
+        if (!current.overlaps().isEmpty()) {
+            var byKey =
+                    current.candidates().stream()
+                            .collect(
+                                    Collectors.toMap(
+                                            MetricChoiceBo::metricKey, Function.identity()));
+            var remaining = MetricMatcher.remaining(current.overlaps(), chosen.metricKey());
+            remaining.candidates().forEach(key -> selected.add(byKey.get(key)));
+            remaining.conflicts().forEach(group -> groups.add(group.map(byKey::get)));
         }
-        var selected = new ArrayList<MetricChoiceBo>();
-        for (var choice : stored.selected()) {
-            var current = readable.get(choice.id());
-            if (current == null) return Pending.EMPTY;
-            // 版本变化的已选项需再次确认，不能随其他组直接写入新版本。
-            if (choice.equals(current)) selected.add(current);
-            else groups.add(new Group<>("", List.of(current)));
-        }
-        if (!stored.choiceId().isEmpty()
-                && stored.groups().equals(groups)
-                && stored.selected().equals(selected)) return stored;
-        return Pending.start(stored.searchVersion(), selected, groups);
-    }
-
-    /** 只消费用户已确认并按同一 key 重读的当前组，模型改传其他 key 不能跳过选择。 */
-    public static Pending advance(Pending pending, String confirmed, Optional<String> metricKey) {
-        if (confirmed.isEmpty()
-                || metricKey.filter(key -> key.strip().equalsIgnoreCase(confirmed)).isEmpty())
-            return pending;
-        var choice =
-                pending.current().stream()
-                        .filter(c -> c.metricKey().equalsIgnoreCase(confirmed))
-                        .findFirst()
-                        .orElseThrow();
-        var selected = new ArrayList<>(pending.selected());
-        if (!selected.contains(choice)) selected.add(choice);
+        groups.addAll(pending.groups().subList(1, pending.groups().size()));
         return Pending.start(
                 pending.searchVersion(),
-                selected,
-                pending.groups().subList(1, pending.groups().size()));
+                pending.hintHash(),
+                List.copyOf(selected),
+                List.copyOf(groups));
     }
 
     public static Optional<MetricChoiceBo> selectChoice(

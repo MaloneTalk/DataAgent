@@ -18,6 +18,7 @@
 package io.github.malonetalk.service.metric.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import io.github.malonetalk.annotation.OperationLog;
 import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.helper.metric.MetricValueHelper;
 import io.github.malonetalk.mapper.DatasourceMapper;
@@ -39,7 +40,6 @@ import io.github.malonetalk.utils.MetricAliasUtils;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,7 +49,6 @@ import org.springframework.util.StringUtils;
  * Metric commands serialize definition validation and writes with CSV publication/deletion through
  * the datasource lock. Query-only callers use MetricQueryService and do not enter this workflow.
  */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class MetricServiceImpl implements MetricService {
@@ -63,6 +62,7 @@ public class MetricServiceImpl implements MetricService {
     private final MetricDefinitionService definitions;
     private final MetricValueHelper values;
 
+    @OperationLog(value = "metric.create", userId = "#user.userId()", resourceId = "#result.id")
     @Transactional
     @Override
     public MetricInfoBo create(MetricCreateDto dto, UserContextBo user) {
@@ -85,6 +85,7 @@ public class MetricServiceImpl implements MetricService {
         return metricConverter.toBo(po);
     }
 
+    @OperationLog(value = "metric.update", userId = "#user.userId()", resourceId = "#id")
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @Override
     public MetricInfoBo update(Integer id, MetricUpdateDto dto, UserContextBo user) {
@@ -119,9 +120,10 @@ public class MetricServiceImpl implements MetricService {
         return metricConverter.toBo(po);
     }
 
+    @OperationLog(value = "metric.delete", userId = "#userId", resourceId = "#id")
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @Override
-    public void delete(Integer id) {
+    public void delete(Integer id, Integer userId) {
         if (id == null) {
             throw new IllegalArgumentException("id 不能为空");
         }

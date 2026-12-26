@@ -43,7 +43,8 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class MetricPromptConverter {
-    public static final String RESTART = "指标或候选已变化或不可用，请用原始 hint 重新检索指标口径，仅在 AMBIGUOUS 时再次询问。";
+    public static final String RESTART =
+            "指标或候选已变化或不可用，请在原数据源用原始 hint 重新检索，省略 metric_key。仅在 AMBIGUOUS 时再次询问。";
     private static final int DIMENSION_LIMIT = 32;
     private final MetricConverter converter;
     private final JsonUtils json;
@@ -128,6 +129,12 @@ public class MetricPromptConverter {
         item.put("metricKey", root.getMetricKey());
         item.put("name", root.getName());
         item.put("sourceTable", resolved.tableName().orElseThrow());
+        // 解释业务口径时只给出说明摘要和计算类型，完整表达式、过滤和依赖留在服务端。
+        Optional.ofNullable(root.getDescription())
+                .filter(s -> !s.isBlank())
+                .ifPresent(text -> item.put("description", converter.summaryDescription(text)));
+        Optional.ofNullable(root.getCalculationType())
+                .ifPresent(type -> item.put("calculationType", type.name()));
         resolved.timeField().ifPresent(field -> item.put("timeField", field));
         return item;
     }
@@ -149,7 +156,7 @@ public class MetricPromptConverter {
             var outputs = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
             metrics.forEach(r -> outputs.add(r.root().getMetricKey()));
             var columns =
-                    metrics.get(0).dimensions().get().stream()
+                    metrics.get(0).dimensions().stream()
                             .filter(c -> !outputs.contains(c.getColumnName()))
                             .collect(Collectors.partitioningBy(c -> mentioned(c, query)));
             var ordered = Stream.concat(columns.get(true).stream(), columns.get(false).stream());

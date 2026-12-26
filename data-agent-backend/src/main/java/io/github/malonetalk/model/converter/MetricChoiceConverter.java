@@ -28,6 +28,7 @@ import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.po.MetricClarificationPo;
 import io.github.malonetalk.utils.JsonUtils;
+import io.github.malonetalk.utils.MetricAliasUtils;
 import io.github.malonetalk.utils.Sha256Utils;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -72,13 +73,20 @@ public class MetricChoiceConverter {
         }
     }
 
+    /** 只保存归一化摘要，不将用户原问题再复制到澄清记录中。 */
+    public String hintHash(String hint) {
+        return Sha256Utils.sha256Hex(
+                MetricAliasUtils.normalize(hint).getBytes(StandardCharsets.UTF_8));
+    }
+
     /** 同一指标可出现在多组中，本次快照内只计算一次版本。 */
-    public Pending toPending(MetricLookupBo lookup, long searchVersion) {
+    public Pending toPending(MetricLookupBo lookup, String hint) {
         var versions = new HashMap<Integer, MetricChoiceBo>();
         Function<MetricResolutionBo, MetricChoiceBo> choice =
                 r -> versions.computeIfAbsent(r.root().getId(), id -> toChoice(r));
         return Pending.start(
-                searchVersion,
+                lookup.searchVersion(),
+                hintHash(hint),
                 lookup.resolutions().stream().map(choice).toList(),
                 lookup.conflicts().stream().map(group -> group.map(choice)).toList());
     }
@@ -93,20 +101,14 @@ public class MetricChoiceConverter {
         return state;
     }
 
-    public Map<Integer, MetricChoiceBo> versionsById(Map<Integer, MetricResolutionBo> available) {
-        return available.values().stream()
-                .map(this::toChoice)
-                .collect(Collectors.toMap(MetricChoiceBo::id, Function.identity()));
-    }
-
-    public List<MetricResolutionBo> selectedDefinitions(
-            Pending pending, Map<Integer, MetricResolutionBo> available) {
-        return pending.selected().stream().map(choice -> available.get(choice.id())).toList();
+    /** 以完整候选版本定位可读定义，校验后可直接用原候选取回对应口径。 */
+    public Map<MetricChoiceBo, MetricResolutionBo> byChoice(List<MetricResolutionBo> readable) {
+        return readable.stream().collect(Collectors.toMap(this::toChoice, Function.identity()));
     }
 
     public Group<MetricResolutionBo> currentGroup(
-            Pending pending, Map<Integer, MetricResolutionBo> available) {
-        return pending.groups().get(0).map(choice -> available.get(choice.id()));
+            Pending pending, Map<MetricChoiceBo, MetricResolutionBo> available) {
+        return pending.groups().get(0).map(available::get);
     }
 
     public void setCandidates(MetricClarificationPo target, Pending pending) {
@@ -127,16 +129,13 @@ public class MetricChoiceConverter {
 
     public Pending read(String json) {
         try {
-            // 旧单组会话沿用迁移时的初始版本，复核后再签发本组确认标识。
             var node = objectMapper.readTree(json);
-            if (node.isArray()) {
-                if (node.isEmpty()) return Pending.EMPTY;
-                var group = objectMapper.treeToValue(node, MetricChoiceBo[].class);
-                return new Pending(0, "", List.of(), List.of(new Group<>("", List.of(group))));
-            }
-            // 不完整的待选记录不能用于确认，交给业务层终止本轮。
-            if (!node.hasNonNull("choiceId") || !node.hasNonNull("searchVersion"))
-                return Pending.EMPTY;
+            // 缺少原问题摘要的旧会话只能通过 hint 重新检索，不能沿用旧确认或编号。
+            if (!node.hasNonNull("hintHash")
+                    || !node.hasNonNull("choiceId")
+                    || !node.hasNonNull("searchVersion")
+                    || !node.path("groups").isArray()
+                    || !node.path("selected").isArray()) return Pending.restart("");
             return objectMapper.treeToValue(node, Pending.class);
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Cannot read metric candidates", exception);

@@ -48,10 +48,11 @@ public class GetMetricCaliberTool implements DataAgentTool {
 
     private static final String DESCRIPTION =
             """
-            按名称、别名、完整 key 或原问题检索。items 包含指标 key、来源表和共同时间字段，按 sourceTable 从 dimensionsByTable 获取可见分组维度。省略 metric_key 和 hint 浏览目录。
+            按名称、别名、完整 key 或原问题检索。items 提供指标 key、来源表及可用的说明摘要、计算类型和共同时间字段，按 sourceTable 从 dimensionsByTable 获取可见分组维度。省略 metric_key 和 hint 浏览目录。
             RESOLVED 可包含多个独立指标，将所需 key 在同一会话交给 query_metrics。目录和未命中建议不能直接执行。
             AMBIGUOUS 每次只展示当前命中词的候选。重读时同时传选定的 metric_key 和原始 hint，优先展示问题中的维度。重读后仍为 AMBIGUOUS 时，继续请用户选择当前组，直到 RESOLVED。禁止自行选取或提前执行查询。
             REREAD_REQUIRED 表示当前组已确认。将 confirmedMetricKey 作为 metric_key，带原始 hint 重读，不再询问用户。
+            restartRequired=true 时，在原会话和数据源仅用原始 hint 重新检索，省略 metric_key。
             """;
 
     @CliTool(

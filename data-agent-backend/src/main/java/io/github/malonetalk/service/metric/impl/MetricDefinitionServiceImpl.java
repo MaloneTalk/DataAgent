@@ -57,7 +57,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.function.SingletonSupplier;
 
 @Service
 @RequiredArgsConstructor
@@ -85,7 +84,7 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
                     .message("同一数据源存在重复的有效指标 key: " + metricKey)
                     .toException();
         var resolved = resolveForRead(() -> resolver(snapshot).resolve(metricKey), scope);
-        return Optional.of(withDimensions(resolved, () -> dimensions(snapshot, scope)));
+        return Optional.of(withDimensions(resolved, dimensions(snapshot, scope)));
     }
 
     @Override
@@ -113,8 +112,8 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
         if (metricKeys.isEmpty()) return List.of();
         var snapshot = dependencySnapshot(datasourceId, metricKeys);
         var resolver = resolver(snapshot);
-        // 只在已确认且允许展示维度时遍历来源列。同批共享结果，不重新查询数据库。
-        var dimensions = SingletonSupplier.of(() -> dimensions(snapshot, scope));
+        // 同批按表共享可见列，避免在结果对象中保留整份定义快照。
+        var dimensions = dimensions(snapshot, scope);
         // 派生指标沿用解析后的共同来源表。
         return metricKeys.stream()
                 .flatMap(key -> readable(key, scope, resolver).stream())
@@ -124,9 +123,9 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
     }
 
     private MetricResolutionBo withDimensions(
-            MetricResolutionBo resolved, Supplier<Map<String, List<ColumnInfo>>> dimensions) {
+            MetricResolutionBo resolved, Map<String, List<ColumnInfo>> dimensions) {
         return resolved.withDimensions(
-                () -> resolved.tableName().map(dimensions.get()::get).orElseGet(List::of));
+                resolved.tableName().map(dimensions::get).orElseGet(List::of));
     }
 
     /** 复用本批解析的表列快照。指标可读不代表用户有权发现来源表上的其他维度。 */
@@ -146,7 +145,9 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
                                         || c.getSemanticType() == ColumnSemanticType.LOCATION
                                         || c.getSemanticType() == ColumnSemanticType.TIME)
                 .filter(c -> scope.canColumn(c.getTableName(), c.getColumnName()))
-                .collect(Collectors.groupingBy(ColumnInfo::getTableName));
+                .collect(
+                        Collectors.groupingBy(
+                                ColumnInfo::getTableName, Collectors.toUnmodifiableList()));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

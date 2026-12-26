@@ -17,7 +17,15 @@
  */
 package io.github.malonetalk.helper.metric;
 
+import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_LIMIT;
+import static io.github.malonetalk.common.SemanticConstants.METRIC_GROUP_LIMIT;
+import static io.github.malonetalk.common.SemanticConstants.METRIC_QUERY_LIMIT;
+
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.MetricLookupBo.Group;
+import io.github.malonetalk.model.bo.MetricLookupBo.Hit;
+import io.github.malonetalk.model.bo.MetricLookupBo.Matches;
 import io.github.malonetalk.model.bo.MetricSearchIndexBo;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -28,6 +36,9 @@ import java.util.stream.Stream;
 
 /** Deterministic matching; ranking never resolves two definitions of the same term. */
 public final class MetricMatcher {
+    private static final Comparator<Hit> LONGEST_FIRST =
+            Comparator.comparingInt((Hit hit) -> hit.term().length()).reversed();
+
     private MetricMatcher() {}
 
     public static List<Hit> exact(MetricSearchIndexBo index, String query) {
@@ -77,7 +88,7 @@ public final class MetricMatcher {
                 .toList();
     }
 
-    /** 按位置对已去除包含关系的可读命中分组，同一段重叠命中只选一个指标。 */
+    /** 按位置对可读命中分组，链式交叉中的首尾词可能同时成立。 */
     public static Matches groupOutermost(List<Hit> retained) {
         var independent = new LinkedHashSet<String>();
         var conflicts = new LinkedHashSet<Group<String>>();
@@ -86,22 +97,32 @@ public final class MetricMatcher {
             // 去掉包含关系后终点单调，和前一项相交即属于同一组。
             while (end < retained.size() && retained.get(end).start() < retained.get(end - 1).end())
                 end++;
+            var hits = retained.subList(start, end);
             var group =
-                    retained.subList(start, end).stream()
-                            .sorted(Comparator.comparingInt(Hit::length).reversed())
+                    hits.stream()
+                            .sorted(LONGEST_FIRST)
                             .flatMap(hit -> hit.keys().stream())
                             .distinct()
                             .toList();
             if (group.size() == 1) independent.add(group.get(0));
             else {
-                // 只合并同词的重复提及，不能仅凭候选相同跳过另一处选择。
-                var terms =
-                        retained.subList(start, end).stream().map(Hit::term).distinct().toList();
-                conflicts.add(new Group<>(String.join(" / ", terms), group));
+                var terms = hits.stream().map(Hit::term).distinct().toList();
+                conflicts.add(new Group<>(String.join(" / ", terms), group, overlaps(hits)));
             }
             start = end;
         }
-        return new Matches(List.copyOf(independent), List.copyOf(conflicts));
+        var matches = new Matches(List.copyOf(independent), List.copyOf(conflicts));
+        checkLimits(matches);
+        return matches;
+    }
+
+    /** 首尾相交时整组互斥。其余只保留相对位置，同一组词重复出现也只需确认一次。 */
+    private static List<Hit> overlaps(List<Hit> hits) {
+        var first = hits.get(0);
+        if (hits.get(hits.size() - 1).start() < first.end()) return List.of();
+        return hits.stream()
+                .map(hit -> new Hit(hit.start() - first.start(), hit.term(), hit.keys()))
+                .toList();
     }
 
     /** 输入沿用 exact 或 phrases 的位置顺序，只比较最远终点，保留同一区间的不同指标。 */
@@ -131,15 +152,40 @@ public final class MetricMatcher {
         return value >= 'a' && value <= 'z' || value >= '0' && value <= '9' || value == '_';
     }
 
-    public record Matches(List<String> candidates, List<Group<String>> conflicts) {}
-
-    public record Hit(int start, String term, List<String> keys) {
-        int end() {
-            return start + length();
+    /** 去掉包含关系后终点递增。贪心选最早结束的区间，预留链式交叉最多能产生的指标数。 */
+    private static void checkLimits(Matches matches) {
+        int outputs = matches.candidates().size();
+        int count = 0;
+        for (var group : matches.conflicts()) {
+            if (group.overlaps().isEmpty()) {
+                outputs++;
+                count += group.candidates().size();
+            } else {
+                int end = 0;
+                for (var hit : group.overlaps()) {
+                    count += hit.keys().size();
+                    if (hit.start() >= end) {
+                        outputs++;
+                        end = hit.end();
+                    }
+                }
+            }
+            if (group.candidates().size() > METRIC_GROUP_LIMIT || count > METRIC_CANDIDATE_LIMIT)
+                throw BusinessErrorBuilder.forType(ErrorType.METRIC_CANDIDATE_LIMIT_EXCEEDED)
+                        .toException();
         }
+        if (outputs > METRIC_QUERY_LIMIT)
+            throw BusinessErrorBuilder.forType(ErrorType.METRIC_SEARCH_LIMIT_EXCEEDED)
+                    .toException();
+    }
 
-        int length() {
-            return term.length();
-        }
+    /** 选定词只排除与它直接相交的词。一个 key 匹配多个词时沿用候选展示顺序。 */
+    public static Matches remaining(List<Hit> hits, String key) {
+        var chosen =
+                hits.stream().filter(h -> h.keys().contains(key)).min(LONGEST_FIRST).orElseThrow();
+        return groupOutermost(
+                hits.stream()
+                        .filter(h -> h.end() <= chosen.start() || h.start() >= chosen.end())
+                        .toList());
     }
 }
