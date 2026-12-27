@@ -19,13 +19,14 @@ package io.github.malonetalk.model.bo;
 
 import java.util.List;
 import java.util.function.Function;
+import lombok.With;
 
 /** 只有精确或完整短语命中才能确认，建议不能写入会话的已读版本。 */
 public record MetricLookupBo(
         Status status,
         List<MetricResolutionBo> resolutions,
         List<Group<MetricResolutionBo>> conflicts,
-        List<MetricInfoBo> suggestions) {
+        @With List<MetricInfoBo> suggestions) {
     public static MetricLookupBo resolved(List<MetricResolutionBo> resolutions) {
         return new MetricLookupBo(Status.RESOLVED, resolutions, List.of(), List.of());
     }
@@ -35,8 +36,8 @@ public record MetricLookupBo(
         return new MetricLookupBo(Status.AMBIGUOUS, selected, conflicts, List.of());
     }
 
-    public static MetricLookupBo notFound(List<MetricInfoBo> suggestions) {
-        return new MetricLookupBo(Status.NOT_FOUND, List.of(), List.of(), suggestions);
+    public static MetricLookupBo notFound() {
+        return new MetricLookupBo(Status.NOT_FOUND, List.of(), List.of(), List.of());
     }
 
     /** 按 key 保存可读的独立命中和歧义分组。 */

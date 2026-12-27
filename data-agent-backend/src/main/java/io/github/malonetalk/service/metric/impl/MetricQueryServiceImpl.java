@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.service.metric.impl;
 
+import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_DISPLAY_LIMIT;
 import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_LIMIT;
 import static io.github.malonetalk.common.SemanticConstants.METRIC_GROUP_LIMIT;
 
@@ -246,7 +247,7 @@ public class MetricQueryServiceImpl implements MetricQueryService {
             var resolved =
                     definitions.findAuthorized(
                             datasourceId, metricKey.get(), scope, includeDimensions);
-            if (resolved.isEmpty()) return MetricLookupBo.notFound(List.of());
+            if (resolved.isEmpty()) return MetricLookupBo.notFound();
             // 只有通过定义授权的用户才能区分未绑定来源与不存在。
             if (resolved.get().tableName().isEmpty())
                 throw BusinessErrorBuilder.forType(ErrorType.METRIC_SOURCE_MISSING).toException();
@@ -263,21 +264,23 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                         query,
                         MetricMatcher.exact(terms, query));
         if (exact.isPresent()) return exact.get();
-        var phrases =
-                matchReadable(
-                        datasourceId,
-                        scope,
-                        includeDimensions,
-                        query,
-                        MetricMatcher.phrases(terms, query));
-        if (phrases.isPresent()) return phrases.get();
-        var related = MetricMatcher.suggestions(terms, query);
+        var phrases = MetricMatcher.phrases(terms, query);
+        var lookup =
+                matchReadable(datasourceId, scope, includeDimensions, query, phrases)
+                        .orElseGet(MetricLookupBo::notFound);
+        // 多指标和歧义组沿用原选择流程，单个短语命中时才额外提示更完整的名称。
+        if (!lookup.conflicts().isEmpty() || lookup.resolutions().size() > 1) return lookup;
+        var matchedKey =
+                lookup.resolutions().stream().findFirst().map(r -> r.root().getMetricKey());
+        var related = MetricMatcher.suggestions(terms, query, matchedKey);
+        if (related.isEmpty()) return lookup;
+        int limit = matchedKey.isPresent() ? METRIC_CANDIDATE_DISPLAY_LIMIT : SUGGESTION_LIMIT;
         var suggestions =
                 readable(datasourceId, scope, related, false)
-                        .limit(SUGGESTION_LIMIT)
+                        .limit(limit)
                         .map(MetricResolutionBo::root)
                         .toList();
-        return MetricLookupBo.notFound(suggestions);
+        return lookup.withSuggestions(suggestions);
     }
 
     private Stream<MetricResolutionBo> readable(

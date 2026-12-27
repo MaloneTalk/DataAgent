@@ -50,7 +50,7 @@ public record MetricChoiceBo(Integer id, String metricKey, String definitionHash
             return groups.isEmpty() && selected.isEmpty() && hintHash.isEmpty();
         }
 
-        /** 已确认或失效的组不再展示候选，只提示补充原问题或取消。 */
+        /** 已确认或失效的组不再展示候选，避免重复选择。 */
         public boolean awaitingChoice(String confirmedKey) {
             return !groups.isEmpty() && confirmedKey.isEmpty();
         }

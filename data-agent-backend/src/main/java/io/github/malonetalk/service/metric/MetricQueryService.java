@@ -50,7 +50,7 @@ public interface MetricQueryService {
      * @param hint 名称、别名、key 或问题，最多 4096 个字符
      * @param user 当前调用者
      * @param includeDimensions 当前调用者是否可读取来源表的维度提示
-     * @return 命中定义、待澄清候选或未命中的相关建议
+     * @return 命中定义、待澄清候选，以及单指标短语命中或未命中时的相关建议
      */
     MetricLookupBo lookupCaliber(
             Integer datasourceId,

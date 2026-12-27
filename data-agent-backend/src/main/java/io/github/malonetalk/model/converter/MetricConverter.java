@@ -81,7 +81,12 @@ public interface MetricConverter {
     @Mapping(target = "metricKey", source = "metricKey")
     @Mapping(target = "name", source = "name")
     @Mapping(target = "description", qualifiedByName = "summaryDescription")
+    @Mapping(target = "valueType", source = "valueType")
+    @Mapping(target = "unit", source = "unit")
+    @Mapping(target = "currencyCode", source = "currencyCode")
     MetricCandidateBo toSuggestion(MetricInfoBo metric);
+
+    List<MetricCandidateBo> toSuggestions(List<MetricInfoBo> metrics);
 
     /** 将工具边界的缺省参数统一转换为内部查询请求。 */
     default MetricExecutionRequestBo toExecutionRequest(

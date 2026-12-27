@@ -221,13 +221,15 @@ data-agent-cli tools call get_table_schema --session-id analysis-1 --json \
   --input '{"datasource_id":1,"table_name":"orders","target_tables":["customers","regions"]}'
 ```
 
-先识别用户要查的指标，保留口径限定并排除仅用于分组或筛选的字段。`metric_key` 精确查询稳定 key，`hint` 按名称、别名或整句问题查找，同时传入时 key 优先。遇到否定、排除或纠正时，`hint` 只传最终要查的指标及其口径限定。本轮重读、重查沿用首次传入的 `hint`。按 `metadata.lookupStatus` 处理返回结果。
+先识别用户要查的指标，保留口径限定并排除仅用于分组或筛选的字段。`metric_key` 精确查询稳定 key，`hint` 按名称、别名或整句问题查找，同时传入时 key 优先。遇到否定、排除或纠正时，`hint` 只传最终要查的指标及其口径限定。重读或重查时，从调用历史取回触发本轮澄清时实际传入的 `hint`，勿用用户原句替代改写过的 `hint`。按 `metadata.lookupStatus` 处理返回结果。
 
 - `RESOLVED` 的 `metadata.items` 可能只覆盖部分目标。逐项核对 `name`、命中词 `matchedTerm`（如有）、说明、结果类型 `valueType`、单位 `unit` 和币种 `currencyCode`（如有）。只补查遗漏或不符的目标。补查时若 `matchedTerm` 只覆盖部分名称，核实未命中的业务限定，仍不确定先问用户。每项包含 `metricKey`、`name` 和 `sourceTable`，可选字段 `description` 提供最多 80 个字符的说明，`calculationType` 标明计算类型。有共同可见时间列时提供 `timeField`。有 `data:schema:read` 权限时，按 `sourceTable` 查找 `metadata.dimensionsByTable`，使用对应的 `field` 进行同表分组。更多维度和跨表关系用 `get_table_schema` 查询。
 - `AMBIGUOUS` 且 `requiresClarification=true`：展示候选 key、简短说明、已配置的结果类型、单位和币种、来源表和可见的时间列，等待用户明确选择，不能默认采用第一名。澄清完成前，服务端会阻止当前会话执行数据操作。每次只返回当前组候选，如有 `metadata.matchedTerm`，向用户标明正在确认的词。重读后若仍为 `AMBIGUOUS`，请用户选择当前组并再次确认、重读。全部确认后，`RESOLVED` 一并返回所选指标和独立命中的指标。
 - `REREAD_REQUIRED` 表示当前组已确认，但重读的 key 或原始 `hint` 缺失或不匹配。将 `metadata.confirmedMetricKey` 作为 `metric_key`，在同一会话和数据源带原始 `hint` 重读，无需再次确认。
 - `CANCEL_REQUIRED` 表示交叉短语无法唯一确定指标组合、候选无法恢复或原问题重查超限。
 - `NOT_FOUND`：若 `metadata.restartRequired=true`，表示本轮选择已失效。在原会话和数据源用原始 `hint` 重新检索，省略 `metric_key`。其他情况请用户补充名称或 key，不能自动套用建议项。
+
+`RESOLVED` 通过短语只命中一个指标时，`metadata.suggestions` 可列出最多 3 个正式名称包含完整 `hint` 的其他指标。`NOT_FOUND` 可提供最多 5 条建议。两种建议均提供已配置的 `valueType`、`unit` 和 `currencyCode`，须经用户确认后按 `metric_key` 重新检索，不能直接执行。
 
 用户可以在任一组取消整轮澄清。当前组没有合适的指标、收到 `CANCEL_REQUIRED` 或找不回原始 `hint` 时，请用户决定是否取消。用户明确同意后，在同一会话调用 `confirm_metric_choice`，传 `{"choice_id":"<当前响应中的 choiceId>","cancel":true}`，省略 `metric_key`。收到 `metadata.cancelled=true` 后可拆分问题重新检索。取消不会确认任何指标。
 

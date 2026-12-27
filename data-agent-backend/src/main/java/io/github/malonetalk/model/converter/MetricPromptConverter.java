@@ -45,10 +45,11 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class MetricPromptConverter {
     public static final String RESTART =
-            "指标或候选已变化或不可用，请在原数据源用原始 hint 重新检索，省略 metric_key。仅在 AMBIGUOUS 时再次选择指标。";
+            "指标或候选已变化或不可用，请从触发本轮澄清的工具调用中找回原始 hint，在原数据源用该 hint 重查，省略 metric_key。仅在 AMBIGUOUS"
+                    + " 时再次选择指标。";
     private static final String CANCEL_REASON = "本轮无法确定唯一的指标组合、候选无法恢复或检索超限。";
     private static final String CANCEL_QUESTION = CANCEL_REASON + "是否取消本轮并拆分问题重新检索？如同意，请回复“取消本轮”。";
-    private static final String RECOVERY_QUESTION = "要继续本轮指标查询，请补充最初的完整问题。如要放弃，请回复“取消本轮”。";
+    private static final String RECOVERY_QUESTION = "是否取消本轮指标澄清，按当前需求重新检索？如同意，请回复“取消本轮”。";
     private static final int DIMENSION_LIMIT = 32;
     private final MetricConverter converter;
     private final JsonUtils json;
@@ -63,12 +64,15 @@ public class MetricPromptConverter {
 
     public ToolResultBo resolved(
             Integer datasourceId,
-            List<MetricResolutionBo> resolved,
+            MetricLookupBo lookup,
             Optional<String> hint,
             boolean includeDimensions,
             List<MetricUse> evidence) {
         var metadata = metadata(datasourceId, MetricLookupBo.Status.RESOLVED);
+        var resolved = lookup.resolutions();
         metadata.put("items", resolved.stream().map(r -> converter.toCandidate(r, true)).toList());
+        if (!lookup.suggestions().isEmpty())
+            metadata.put("suggestions", converter.toSuggestions(lookup.suggestions()));
         if (includeDimensions)
             addDimensions(metadata, resolved, hint.map(MetricAliasUtils::normalize).orElse(""));
         // 正文只序列化公开字段，聊天证据单独附在元数据上。
@@ -101,7 +105,7 @@ public class MetricPromptConverter {
                 "CANCEL_REQUIRED " + CANCEL_REASON + cancelAction(metadata, choiceId), metadata);
     }
 
-    /** 无法找回原始问题时复用当前组的标识，用户同意前仍然保留阻塞。 */
+    /** 无法找回原始 hint 时复用当前组的标识，用户同意前仍然保留阻塞。 */
     private String cancelAction(Map<String, Object> metadata, Optional<String> choiceId) {
         if (choiceId.isEmpty()) return "请用 ask_user 询问用户是否取消本轮。";
         metadata.put("choiceId", choiceId.get());
@@ -124,13 +128,13 @@ public class MetricPromptConverter {
     public String rereadInstruction(String key) {
         return "用户已选择 confirmedMetricKey="
                 + json.toJson(key)
-                + "。请在同一数据源用此 metric_key 和原始 hint 重读指标口径，无需重复确认。"
+                + "。请从触发本轮澄清的工具调用中找回原始 hint，在同一数据源用此 metric_key 和该 hint 重读，无需重复确认。"
                 + "仅在返回 AMBIGUOUS 时询问下一组，取得 RESOLVED 后再继续。";
     }
 
     public ToolResultBo notFound(Integer datasourceId, List<MetricInfoBo> related) {
         var metadata = metadata(datasourceId, MetricLookupBo.Status.NOT_FOUND);
-        var suggestions = related.stream().map(converter::toSuggestion).toList();
+        var suggestions = converter.toSuggestions(related);
         metadata.put("suggestions", suggestions);
         return new ToolResultBo(
                 suggestions.isEmpty()
@@ -247,7 +251,7 @@ public class MetricPromptConverter {
                 .toList();
     }
 
-    /** 已确认或已失效时只允许补充原问题或明确取消，避免用户重复选择。 */
+    /** 已确认或已失效时只询问是否取消，避免重复选择或要求用户还原检索词。 */
     public String recoveryQuestion(boolean cancelRequired) {
         return cancelRequired ? CANCEL_QUESTION : RECOVERY_QUESTION;
     }

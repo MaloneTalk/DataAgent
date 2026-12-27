@@ -44,7 +44,7 @@ public interface MetricClarificationService {
             Optional<String> hint);
 
     /**
-     * 复核当前组选项，绑定选择、补充原问题或取消本轮的提问。
+     * 复核当前组选项，绑定选择指标或取消本轮的提问。
      * @param context 原调用者和会话
      * @param toolCallId 本次提问的工具调用标识
      * @return 本次向用户展示的问题，没有待处理的指标时返回 empty

@@ -33,6 +33,7 @@ import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
 import io.github.malonetalk.model.bo.MetricChoiceBo.Pending;
 import io.github.malonetalk.model.bo.MetricChoiceBo.Snapshot;
+import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.MetricLookupBo.Status;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
@@ -132,9 +133,9 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
             return prompts.notFound(datasourceId, lookup.suggestions());
         }
         if (lookup.status() == Status.RESOLVED) {
+            // 补全建议只供核对，不能计入已读版本或聊天证据。
             var selected = lookup.resolutions().stream().map(converter::toChoice).toList();
-            return resolved(
-                    state, context, access.dimensions(), lookup.resolutions(), selected, hint);
+            return resolved(state, context, access.dimensions(), lookup, selected, hint);
         }
         var choices = converter.snapshot(lookup, hint.orElseThrow()).pending();
         var versions = converter.readVersions(state.getResolvedMetricsJson());
@@ -193,9 +194,10 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
             if (pending.cancelRequired())
                 return invalidate(state, context, pending, "overlapping terms");
             if (pending.groups().isEmpty()) {
-                var resolved = pending.selected().stream().map(available::get).toList();
-                return resolved(
-                        state, context, access.dimensions(), resolved, pending.selected(), hint);
+                var selected = pending.selected();
+                var lookup =
+                        MetricLookupBo.resolved(selected.stream().map(available::get).toList());
+                return resolved(state, context, access.dimensions(), lookup, selected, hint);
             }
             pending = store.savePending(state, pending);
         }
@@ -227,10 +229,10 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
             MetricClarificationPo state,
             ToolCallContext context,
             boolean dimensions,
-            List<MetricResolutionBo> resolved,
+            MetricLookupBo lookup,
             List<MetricChoiceBo> selected,
             Optional<String> hint) {
-        var datasourceId = resolved.get(0).root().getDatasourceId();
+        var datasourceId = lookup.resolutions().get(0).root().getDatasourceId();
         var versions = converter.readVersions(state.getResolvedMetricsJson());
         boolean changed = mergeVersions(versions, datasourceId, selected);
         if (changed || hasPending(state)) {
@@ -241,11 +243,11 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
         // 指标可读不授予浏览其他字段的权限，维度提示沿用表结构读取权限。
         return prompts.resolved(
                 datasourceId,
-                resolved,
+                lookup,
                 hint,
                 dimensions,
                 context.execution().isPresent()
-                        ? metricConverter.toResolvedUses(resolved, selected)
+                        ? metricConverter.toResolvedUses(lookup.resolutions(), selected)
                         : List.of());
     }
 
@@ -306,7 +308,7 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
         if (!pending.awaitingChoice(state.getConfirmedMetricKey())) {
             state.setQuestionToolCallId("");
             store.save(state);
-            // 用户补充的原问题保留原文交给模型重读，仍须通过原问题摘要校验。
+            // 未明确取消时保留本轮，重读仍须通过原始 hint 校验。
             if (!pending.cancelRequired()) return Optional.empty();
             return Optional.of("尚未取消，请重新调用 ask_user 征求用户同意。");
         }
@@ -326,8 +328,7 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
                                 identifier(context.userId()),
                                 identifier(context.sessionId()),
                                 identifier(selected.get().id())));
-        return Optional.of(
-                prompts.rereadInstruction(key) + "若找不回原始 hint，用 ask_user 询问用户要补充原问题还是取消本轮。");
+        return Optional.of(prompts.rereadInstruction(key) + "若无法找回原始 hint，用 ask_user 询问是否取消本轮。");
     }
 
     /** 迟到的重试不能确认下一组或取消新的提问，即使两个组共享相同 key。 */

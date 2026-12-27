@@ -31,13 +31,13 @@ import org.springframework.stereotype.Service;
 public class CliGuideServiceImpl implements CliGuideService {
     private static final String METRIC_RULES =
 """
-- 先区分目标指标、分组和筛选，可将口语转为业务名称，保留口径限定。已知 metric_key 时精确检索，否则用 hint 传名称或别名，简单问题可传原句。遇到否定、排除或纠正时，只传最终要查的指标。原始 hint 指触发本轮澄清时实际传入的值。
-- RESOLVED 可能只覆盖部分目标。逐项核对 items 中的名称、matchedTerm、说明、valueType、unit 和 currencyCode（如有）。只对遗漏或不符的目标按完整名称或别名补查。若 matchedTerm 只匹配部分名称，须核实未命中的业务限定，仍不确定先问用户，不能用近似指标替代。仅查询核对过的 key。同表分组按 sourceTable 取 dimensionsByTable 中的 field。
+- 先区分目标指标、分组和筛选，可将口语转为业务名称，保留口径限定。已知 metric_key 时精确检索，否则用 hint 传名称或别名，简单问题可传原句。遇到否定、排除或纠正时，只传最终要查的指标。重读和重查时从调用历史中取回触发本轮澄清时实际传入的 hint，勿用用户原句替代改写过的 hint。
+- RESOLVED 可能只覆盖部分目标。逐项核对 items 中的名称、matchedTerm、说明、valueType、unit 和 currencyCode（如有）。只对遗漏或不符的目标按完整名称或别名补查。若 matchedTerm 只匹配部分名称，须核实未命中的业务限定，仍不确定先问用户，不能用近似指标替代。仅查询核对过的 items 中的 key。同表分组按 sourceTable 取 dimensionsByTable 中的 field。
 - AMBIGUOUS 时展示当前组的命中词和候选差异，等待用户明确选择。每组使用新返回的 choiceId，不得默认取第一项。
 - 在同一会话调用 `%s`，传入当前组的 choiceId 作为 choice_id 和用户选定的 metric_key。
 - 当前组没有合适的指标、遇到 CANCEL_REQUIRED 或找不回原始 hint 时，请用户决定是否取消本轮。用户明确同意后用同一确认工具传当前 choice_id 和 cancel=true，省略 metric_key。cancelled=true 后可重新检索。
 - 确认成功后用选定的 metric_key 和原始 hint 重读。REREAD_REQUIRED 时使用 confirmedMetricKey 和原始 hint 重读，无需再次询问。
-- confirmed=false 或 restartRequired=true 时在同一数据源仅传原始 hint 重新检索。仅在 AMBIGUOUS 时再次选择指标。NOT_FOUND 的建议不能直接用于查询。
+- confirmed=false 或 restartRequired=true 时在同一数据源仅传原始 hint 重新检索。仅在 AMBIGUOUS 时再次选择指标。RESOLVED 和 NOT_FOUND 中的 suggestions 仅供参考，用户确认后须按 metric_key 重新检索。
 """;
 
     private static final String CLI_SKILL_CONTENT =

@@ -36,6 +36,7 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 /** Deterministic matching; ranking never resolves two definitions of the same term. */
@@ -127,7 +128,8 @@ public final class MetricMatcher {
     }
 
     /** 部分词只用于推荐。优先前缀和较短的补全，同词优先正式名称，权限校验后再截断。 */
-    public static List<String> suggestions(Map<String, List<TermKey>> terms, String query) {
+    public static List<String> suggestions(
+            Map<String, List<TermKey>> terms, String query, Optional<String> matchedKey) {
         if (query.length() < 2) return List.of();
         return terms.entrySet().stream()
                 .filter(e -> e.getKey().length() > query.length() && e.getKey().contains(query))
@@ -136,6 +138,11 @@ public final class MetricMatcher {
                                 Comparator.comparingInt((String term) -> term.indexOf(query))
                                         .thenComparingInt(String::length)))
                 .flatMap(e -> e.getValue().stream().sorted(NAME_FIRST))
+                // 已命中短语时，只补充正式名称包含完整检索词的其他指标。
+                .filter(
+                        k ->
+                                matchedKey.isEmpty()
+                                        || k.officialName() && !k.key().equals(matchedKey.get()))
                 .map(TermKey::key)
                 .distinct()
                 .toList();
