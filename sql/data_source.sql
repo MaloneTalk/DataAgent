@@ -299,6 +299,7 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
     `is_super_admin` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否超级管理员:0否,1是',
     `status`        TINYINT NOT NULL DEFAULT 1 COMMENT '1=启用 0=禁用',
     `must_change_password` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否必须修改密码:0否,1是',
+    `local_login_enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否允许本地密码登录:0否,1是',
     `token_version` INT NOT NULL DEFAULT 0 COMMENT 'JWT会话版本，改密或重置密码时递增',
     `creator_id`    BIGINT       DEFAULT NULL COMMENT '创建人ID',
     `create_time`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',

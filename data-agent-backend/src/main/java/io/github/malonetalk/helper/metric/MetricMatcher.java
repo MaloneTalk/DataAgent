@@ -23,20 +23,21 @@ import static io.github.malonetalk.common.SemanticConstants.METRIC_QUERY_LIMIT;
 
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
-import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo.Group;
 import io.github.malonetalk.model.bo.MetricLookupBo.Hit;
+import io.github.malonetalk.model.bo.MetricLookupBo.MatchField;
 import io.github.malonetalk.model.bo.MetricLookupBo.Matches;
 import io.github.malonetalk.model.bo.MetricLookupBo.TermKey;
-import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.po.MetricInfoPo;
 import io.github.malonetalk.utils.MetricAliasUtils;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /** Deterministic matching; ranking never resolves two definitions of the same term. */
@@ -45,29 +46,39 @@ public final class MetricMatcher {
     private static final int MAX_PHRASE_HITS = 4096;
     private static final Comparator<Hit> LONGEST_FIRST =
             Comparator.comparingInt((Hit hit) -> hit.term().length()).reversed();
-    private static final Comparator<TermKey> NAME_FIRST =
-            Comparator.comparing(TermKey::officialName).reversed();
 
     private MetricMatcher() {}
 
-    /** 同一问题跨批次合并同名项。标识仅参与完整匹配和补全，句中短语只看名称、别名。 */
+    /** 按规范词合并各批次。只收录能命中或补全本次输入的词，不为每个指标另建词表。 */
     public static void collectTerms(
             Map<String, List<TermKey>> terms, List<MetricInfoPo> rows, String query) {
         for (var row : rows) {
             String key = row.getMetricKey();
             if (key == null || key.isBlank()) continue;
-            String id = MetricAliasUtils.normalize(key);
-            if (id.equals(query) || query.length() >= 2 && id.contains(query))
-                terms.computeIfAbsent(id, ignored -> new ArrayList<>())
-                        .add(new TermKey(key, false));
-            for (String term : MetricAliasUtils.searchTerms(row.getName(), row.getAliases())) {
-                if (term.equals(query)
-                        || term.length() >= 2 && query.contains(term)
-                        || query.length() >= 2 && term.contains(query)) {
-                    var keys = terms.computeIfAbsent(term, ignored -> new ArrayList<>());
-                    keys.add(new TermKey(key, isOfficialName(term, row.getName())));
-                }
-            }
+            collect(terms, query, MetricAliasUtils.normalize(key), key, MatchField.KEY);
+            String name = MetricAliasUtils.normalize(row.getName());
+            collect(terms, query, name, key, MatchField.NAME);
+            MetricAliasUtils.shortName(name)
+                    .ifPresent(term -> collect(terms, query, term, key, MatchField.SHORT_NAME));
+            MetricAliasUtils.forEachSearchAlias(
+                    row.getAliases(), term -> collect(terms, query, term, key, MatchField.ALIAS));
+        }
+    }
+
+    private static void collect(
+            Map<String, List<TermKey>> terms,
+            String query,
+            String term,
+            String key,
+            MatchField field) {
+        if (term.isEmpty()) return;
+        // 标识只允许整体匹配或补全，不能从一句话中截取 key 自动确认。
+        if (term.equals(query)
+                || field != MatchField.KEY
+                        && MetricAliasUtils.isPhrase(term)
+                        && query.contains(term)
+                || MetricSuggestions.mayComplete(term, field, query)) {
+            terms.computeIfAbsent(term, ignored -> new ArrayList<>()).add(new TermKey(key, field));
         }
     }
 
@@ -77,27 +88,14 @@ public final class MetricMatcher {
         return keys.isEmpty() ? List.of() : List.of(new Hit(0, query, keys));
     }
 
-    /** 同词的可读候选按整句 key、正式名称、别名稳定排序。排序只决定展示和编号，不替用户选择。 */
-    public static List<String> rankedKeys(
-            String query,
-            String term,
-            List<String> keys,
-            Map<String, MetricResolutionBo> readable) {
-        return keys.stream()
-                .filter(readable::containsKey)
-                .sorted(
-                        Comparator.comparingInt(
-                                key -> priority(query, term, readable.get(key).root())))
+    /** 只在可读范围内按命中字段排序，同一指标多字段命中时保留最强的依据。 */
+    public static List<TermKey> rankedKeys(List<TermKey> candidates, Set<String> readable) {
+        var seen = new HashSet<String>();
+        return candidates.stream()
+                .filter(candidate -> readable.contains(candidate.key()))
+                .sorted(Comparator.comparing(TermKey::field))
+                .filter(candidate -> seen.add(candidate.key()))
                 .toList();
-    }
-
-    private static int priority(String query, String term, MetricInfoBo metric) {
-        if (query.equals(MetricAliasUtils.normalize(metric.getMetricKey()))) return 0;
-        return isOfficialName(term, metric.getName()) ? 1 : 2;
-    }
-
-    private static boolean isOfficialName(String term, String name) {
-        return term.equals(MetricAliasUtils.normalize(name));
     }
 
     /** 仅当没有可读的整句命中时扫描短语，保留位置供授权后消歧。 */
@@ -105,13 +103,13 @@ public final class MetricMatcher {
         List<Hit> hits = new ArrayList<>();
         for (var entry : terms.entrySet()) {
             String term = entry.getKey();
-            if (term.length() < 2 || term.length() >= query.length()) continue;
+            if (!MetricAliasUtils.isPhrase(term) || term.length() >= query.length()) continue;
             var keys = entry.getValue().stream().map(TermKey::key).toList();
             for (int start = query.indexOf(term);
                     start >= 0;
                     start = query.indexOf(term, start + 1)) {
                 int end = start + term.length();
-                if (hasBoundaries(query, term, start, end)) {
+                if (MetricAliasUtils.hasBoundaries(query, term, start, end)) {
                     if (hits.size() >= MAX_PHRASE_HITS)
                         throw BusinessErrorBuilder.forType(
                                         ErrorType.METRIC_CANDIDATE_LIMIT_EXCEEDED)
@@ -127,25 +125,13 @@ public final class MetricMatcher {
         return hits;
     }
 
-    /** 部分词只用于推荐。优先前缀和较短的补全，同词优先正式名称，权限校验后再截断。 */
-    public static List<String> suggestions(
-            Map<String, List<TermKey>> terms, String query, Optional<String> matchedKey) {
-        if (query.length() < 2) return List.of();
-        return terms.entrySet().stream()
-                .filter(e -> e.getKey().length() > query.length() && e.getKey().contains(query))
-                .sorted(
-                        Map.Entry.comparingByKey(
-                                Comparator.comparingInt((String term) -> term.indexOf(query))
-                                        .thenComparingInt(String::length)))
-                .flatMap(e -> e.getValue().stream().sorted(NAME_FIRST))
-                // 已命中短语时，只补充正式名称包含完整检索词的其他指标。
-                .filter(
-                        k ->
-                                matchedKey.isEmpty()
-                                        || k.officialName() && !k.key().equals(matchedKey.get()))
-                .map(TermKey::key)
-                .distinct()
-                .toList();
+    /** 同一词的所有位置共用一份已授权、按字段排序的 key，重复出现时不重复展开候选。 */
+    public static Matches groupVisible(List<Hit> hits, Map<String, List<TermKey>> visibleTerms) {
+        var keys = new HashMap<String, List<String>>();
+        visibleTerms.forEach(
+                (term, values) -> keys.put(term, values.stream().map(TermKey::key).toList()));
+        return groupOutermost(
+                hits.stream().map(h -> new Hit(h.start(), h.term(), keys.get(h.term()))).toList());
     }
 
     /** 按位置对可读命中分组，链式交叉中的首尾词可能同时成立。 */
@@ -192,19 +178,6 @@ public final class MetricMatcher {
             if (kept.isEmpty() || hit.end() > kept.get(kept.size() - 1).end()) kept.add(hit);
         }
         return kept;
-    }
-
-    private static boolean hasBoundaries(String query, String term, int start, int end) {
-        return (!isIdentifier(term.charAt(0))
-                        || start == 0
-                        || !isIdentifier(query.charAt(start - 1)))
-                && (!isIdentifier(term.charAt(term.length() - 1))
-                        || end == query.length()
-                        || !isIdentifier(query.charAt(end)));
-    }
-
-    private static boolean isIdentifier(char value) {
-        return value >= 'a' && value <= 'z' || value >= '0' && value <= '9' || value == '_';
     }
 
     /** 去掉包含关系后终点递增。贪心选最早结束的区间，预留链式交叉最多能产生的指标数。 */

@@ -31,8 +31,8 @@ import org.springframework.stereotype.Service;
 public class CliGuideServiceImpl implements CliGuideService {
     private static final String METRIC_RULES =
 """
-- 先区分目标指标、分组和筛选，可将口语转为业务名称，保留口径限定。已知 metric_key 时精确检索，否则用 hint 传名称或别名，简单问题可传原句。遇到否定、排除或纠正时，只传最终要查的指标。重读和重查时从调用历史中取回触发本轮澄清时实际传入的 hint，勿用用户原句替代改写过的 hint。
-- RESOLVED 可能只覆盖部分目标。逐项核对 items 中的名称、matchedTerm、说明、valueType、unit 和 currencyCode（如有）。只对遗漏或不符的目标按完整名称或别名补查。若 matchedTerm 只匹配部分名称，须核实未命中的业务限定，仍不确定先问用户，不能用近似指标替代。仅查询核对过的 items 中的 key。同表分组按 sourceTable 取 dimensionsByTable 中的 field。
+- 先结合上下文确定用户最终要查的指标，区分分组、筛选和排除项。已知 metric_key 时精确检索，否则用 hint 传名称或别名。工具按词匹配，不判断否定或纠正。仅当原句提及的指标都要查时才传原句，其他情况只传最终目标并保留口径限定。重读和重查时从调用历史取回实际传入的 hint。
+- RESOLVED 后按原问题逐项核对 items，剔除明确排除的指标。核对名称（包括括号内的限定）、命中词 matchedTerm、命中来源 matchedBy、说明、valueType、unit 和 currencyCode（如有）。只对遗漏或不符的目标按完整名称或别名补查。若 matchedTerm 只匹配部分名称，须核实未命中的业务限定，仍不确定先问用户。仅查询核对过的 key。同表分组按 sourceTable 取 dimensionsByTable 中的 field。
 - AMBIGUOUS 时展示当前组的命中词和候选差异。若只命中部分名称，提醒用户核对原问题的口径限定。等待用户明确选择，每组使用新返回的 choiceId，不得默认取第一项。
 - 在同一会话调用 `%s`，传入当前组的 choiceId 作为 choice_id 和用户选定的 metric_key。
 - 当前组没有合适的指标、遇到 CANCEL_REQUIRED 或找不回原始 hint 时，请用户决定是否取消本轮。用户明确同意后用同一确认工具传当前 choice_id 和 cancel=true，省略 metric_key。cancelled=true 后可重新检索。

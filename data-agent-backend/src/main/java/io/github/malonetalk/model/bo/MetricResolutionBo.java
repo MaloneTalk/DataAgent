@@ -31,7 +31,7 @@ public record MetricResolutionBo(
         Set<String> referencedColumns,
         Optional<String> timeField,
         @With List<ColumnInfo> dimensions,
-        @With Optional<String> matchedTerm) {
+        @With Optional<MetricLookupBo.Match> match) {
     /** 解析器按根指标优先的顺序收集依赖。 */
     public MetricInfoBo root() {
         return metrics.get(0);

@@ -30,6 +30,9 @@ import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Order;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.TimeRange;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
+import io.github.malonetalk.model.bo.MetricLookupBo.Match;
+import io.github.malonetalk.model.bo.MetricLookupBo.MatchField;
+import io.github.malonetalk.model.bo.MetricLookupBo.TermKey;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.MetricSummaryBo;
 import io.github.malonetalk.model.dto.MetricCreateDto;
@@ -113,6 +116,7 @@ public interface MetricConverter {
     /** 仅展示经过可见性校验的物理时间列，不能回传原始表达式。 */
     default MetricCandidateBo toCandidate(MetricResolutionBo resolution, boolean resolved) {
         var metric = resolution.root();
+        var match = resolved ? resolution.match() : Optional.<Match>empty();
         return MetricCandidateBo.builder()
                 .metricKey(metric.getMetricKey())
                 .name(metric.getName())
@@ -120,7 +124,8 @@ public interface MetricConverter {
                 .sourceTable(resolution.tableName().orElseThrow())
                 .timeField(resolution.timeField().orElse(null))
                 .calculationType(resolved ? metric.getCalculationType() : null)
-                .matchedTerm(resolved ? resolution.matchedTerm().orElse(null) : null)
+                .matchedTerm(match.map(Match::term).orElse(null))
+                .matchedBy(match.map(Match::field).orElse(null))
                 .valueType(metric.getValueType())
                 .unit(metric.getUnit())
                 .currencyCode(metric.getCurrencyCode())
@@ -135,11 +140,16 @@ public interface MetricConverter {
         return description.substring(0, description.offsetByCodePoints(0, 79)) + "…";
     }
 
+    default MetricLookupBo toKeyLookup(MetricResolutionBo resolution, String key) {
+        var match = new Match(key, MatchField.KEY);
+        return MetricLookupBo.resolved(List.of(resolution.withMatch(Optional.of(match))));
+    }
+
     /** 复用本次检索已授权的定义，按命中顺序组装结果。 */
     default MetricLookupBo toLookup(
             MetricLookupBo.Matches matches,
             Map<String, MetricResolutionBo> byKey,
-            Map<String, List<String>> visibleTerms) {
+            Map<String, List<TermKey>> visibleTerms) {
         // 仅当同一 key 参与歧义且对应多个词时才省略命中词，其他指标仍展示首个可读命中。
         var ambiguousKeys =
                 matches.conflicts().stream()
@@ -147,11 +157,13 @@ public interface MetricConverter {
                         .collect(Collectors.toSet());
         var matched = new HashMap<String, MetricResolutionBo>();
         for (var entry : visibleTerms.entrySet()) {
-            var term = Optional.of(entry.getKey());
-            for (var key : entry.getValue()) {
+            for (var candidate : entry.getValue()) {
+                var key = candidate.key();
                 var resolution = byKey.get(key);
-                if (!matched.containsKey(key)) matched.put(key, resolution.withMatchedTerm(term));
-                else if (ambiguousKeys.contains(key)) matched.put(key, resolution);
+                if (!matched.containsKey(key)) {
+                    var match = new Match(entry.getKey(), candidate.field());
+                    matched.put(key, resolution.withMatch(Optional.of(match)));
+                } else if (ambiguousKeys.contains(key)) matched.put(key, resolution);
             }
         }
         var selected = matches.candidates().stream().map(matched::get).toList();

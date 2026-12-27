@@ -33,6 +33,7 @@ public record MetricCandidateBo(
         String timeField,
         MetricCalculationType calculationType,
         String matchedTerm,
+        MetricLookupBo.MatchField matchedBy,
         MetricValueType valueType,
         String unit,
         String currencyCode) {}

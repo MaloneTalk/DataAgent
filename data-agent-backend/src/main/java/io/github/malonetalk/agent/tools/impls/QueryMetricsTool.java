@@ -64,8 +64,8 @@ public class QueryMetricsTool implements DataAgentTool {
             @ToolParam(
                             name = "metric_keys",
                             description =
-                                    "1 至 32 个不重复的指标 key。每个 key 都须在同一会话、同一数据源经 get_metric_caliber 取得"
-                                            + " RESOLVED，口径变化后须重新读取。")
+                                    "仅传用户最终要求输出的 1 至 32 个不重复的指标 key，勿照搬全部检索结果。每个 key 都须在同一会话、同一数据源经"
+                                            + " get_metric_caliber 取得 RESOLVED，口径变化后须重新读取。")
                     List<String> keys,
             @ToolParam(name = "dimensions", description = "分组字段数组，最多 32 个，默认不分组。", required = false)
                     List<String> dimensions,
