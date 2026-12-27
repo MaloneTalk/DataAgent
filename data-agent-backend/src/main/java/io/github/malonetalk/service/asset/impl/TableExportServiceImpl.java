@@ -154,6 +154,10 @@ public class TableExportServiceImpl implements TableExportService {
     public TableExportResource findDownload(String sessionId, String id, AccessScope scope) {
         RequestAssertUtils.requireNotBlank(sessionId, "sessionId cannot be blank.");
         RequestAssertUtils.requireNotBlank(id, "id cannot be blank.");
+        // 旧库 CSV 没有可重验的来源快照，仅允许超级管理员按全量审计范围下载。
+        if (scope.userId().isPresent())
+            throw BusinessErrorBuilder.forType(ErrorType.LEGACY_EXPORT_DOWNLOAD_FORBIDDEN)
+                    .toException();
         TableExport record = legacyExports.selectById(id);
         if (record == null || !Objects.equals(record.getSessionId(), sessionId))
             throw exportNotFound(id);

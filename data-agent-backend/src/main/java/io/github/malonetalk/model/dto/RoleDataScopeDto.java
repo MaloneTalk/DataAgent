@@ -22,8 +22,14 @@ import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import java.util.Map;
 
-/** Complete table and hidden-column permissions for one datasource. */
+/** 指定数据源下的完整表、列和行授权。 */
 public record RoleDataScopeDto(
         @NotNull Integer datasourceId,
         @NotNull List<@NotBlank String> tableNames,
-        @NotNull Map<@NotBlank String, @NotNull List<@NotBlank String>> hiddenColumns) {}
+        @NotNull Map<@NotBlank String, @NotNull List<@NotBlank String>> hiddenColumns,
+        @NotNull Map<@NotBlank String, @NotNull RowPolicy> rowPolicies,
+        @NotBlank String scopeVersion) {
+    public record RowPolicy(String mode, List<Condition> conditions) {}
+
+    public record Condition(String column, String operator, String source, List<String> values) {}
+}

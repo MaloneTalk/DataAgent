@@ -23,10 +23,14 @@ import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.helper.permission.RowPolicyHelper;
 import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
 import io.github.malonetalk.helper.sql.SqlExpressionHelper;
 import io.github.malonetalk.infrastructure.datasource.DataSourceType;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
+import io.github.malonetalk.model.bo.RowPolicyBo;
+import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.converter.RowPermissionConverter;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
@@ -37,8 +41,15 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import lombok.Getter;
+import lombok.experimental.Accessors;
 import net.sf.jsqlparser.expression.Alias;
-import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.JdbcNamedParameter;
+import net.sf.jsqlparser.expression.operators.conditional.AndExpression;
+import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
+import net.sf.jsqlparser.expression.operators.relational.InExpression;
+import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.select.FromItem;
@@ -48,19 +59,25 @@ import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.SetOperationList;
 
 /** 单次授权的访问者：登记作用域、校验字段并把物理表替换为授权列投影，状态不跨请求共享。 */
+@Accessors(fluent = true)
 final class SqlProjectionAuthorizer {
+    private final UserContextBo user;
+    @Getter private final Map<String, List<RowPolicyBo.Resolved>> appliedRows = new HashMap<>();
+    @Getter private final Map<String, Object> parameters = new HashMap<>();
     private final SemanticMetadataQueryService semanticMetadata;
     private final DataPermissionScopeBo scope;
     private final Integer datasourceId;
     private final String identifierQuote;
     private final Map<String, Set<String>> previousColumns;
-    private final Map<String, List<ColumnInfo>> visibleColumns = new HashMap<>();
+    @Getter private final Map<String, List<ColumnInfo>> visibleColumns = new HashMap<>();
 
     SqlProjectionAuthorizer(
             SemanticMetadataQueryService semanticMetadata,
             DataPermissionScopeBo scope,
             DatasourcePo datasource,
-            Map<String, Set<String>> previousColumns) {
+            Map<String, Set<String>> previousColumns,
+            UserContextBo user) {
+        this.user = user;
         this.semanticMetadata = semanticMetadata;
         this.scope = scope;
         this.previousColumns = previousColumns;
@@ -125,7 +142,13 @@ final class SqlProjectionAuthorizer {
         select.getSelectItems()
                 .forEach(
                         item -> {
+                            int before = parameters.size();
                             expressions.inspect(item.getExpression());
+                            // 部分驱动把无别名表达式原文作为列名，不能让内嵌子查询的权限条件进入预览和导出。
+                            if (item.getAlias() == null && parameters.size() != before)
+                                throw BusinessErrorBuilder.forType(
+                                                ErrorType.SQL_SUBQUERY_ALIAS_REQUIRED)
+                                        .toException();
                             query.addOutput(item);
                         });
         expressions.inspect(select.getWhere());
@@ -173,43 +196,93 @@ final class SqlProjectionAuthorizer {
     private List<ColumnInfo> authorizedColumns(String name) {
         return visibleColumns.computeIfAbsent(
                 name,
-                tableName ->
-                        semanticMetadata.columns(datasourceId, tableName).stream()
-                                .filter(SemanticAvailabilityHelper::hasPhysicalColumn)
-                                .filter(c -> scope.canColumn(tableName, c.getColumnName()))
-                                .toList());
+                tableName -> {
+                    var columns = semanticMetadata.columns(datasourceId, tableName);
+                    // 校验过滤字段须使用完整元数据，随后才剔除隐藏列。
+                    appliedRows.put(tableName, resolveRows(tableName, columns));
+                    return columns.stream()
+                            .filter(SemanticAvailabilityHelper::hasPhysicalColumn)
+                            .filter(c -> scope.canColumn(tableName, c.getColumnName()))
+                            .toList();
+                });
+    }
+
+    private List<RowPolicyBo.Resolved> resolveRows(String table, List<ColumnInfo> columns) {
+        // 托管 CSV 中超级管理员仍受就绪表范围限制，但不绑定普通角色的行权限。
+        if (Boolean.TRUE.equals(user.superAdmin())) return List.of();
+        var policy = scope.rowPolicy(table);
+        if (policy.mode() == RowPolicyBo.Mode.ALL) return List.of();
+        if (policy.mode() != RowPolicyBo.Mode.FILTERED || policy.conditions().isEmpty())
+            throw invalidPolicy();
+        try {
+            var byName = RowPolicyHelper.indexColumns(columns);
+            return policy.conditions().stream()
+                    .map(
+                            condition ->
+                                    RowPermissionConverter.toResolved(
+                                            condition,
+                                            RowPolicyHelper.requireType(condition, byName),
+                                            user.userId()))
+                    .toList();
+        } catch (BusinessException ex) {
+            // 配置管理员可见具体校验原因，查询用户只能获知当前表不可用。
+            throw switch (ex.getErrorCode()) {
+                case ROW_POLICY_COLUMN_UNAVAILABLE,
+                        ROW_POLICY_TYPE_UNSUPPORTED,
+                        ROW_POLICY_INTEGER_INVALID,
+                        ROW_POLICY_VALUE_INVALID ->
+                        BusinessErrorBuilder.forType(ErrorType.ROW_POLICY_UNAVAILABLE)
+                                .cause(ex)
+                                .toException();
+                default -> ex;
+            };
+        }
+    }
+
+    private Expression predicate(RowPolicyBo.Resolved condition) {
+        var column = new Column(quote(condition.column()));
+        var values =
+                condition.values().stream()
+                        .map(
+                                value -> {
+                                    if (parameters.size() >= RowPolicyBo.MAX_PARAMETERS)
+                                        throw BusinessErrorBuilder.forType(
+                                                        ErrorType.ROW_POLICY_LIMIT_EXCEEDED)
+                                                .toException();
+                                    String key = "row_" + parameters.size();
+                                    parameters.put(key, value);
+                                    return new JdbcNamedParameter(key);
+                                })
+                        .toList();
+        return condition.operator() == RowPolicyBo.Operator.EQ
+                ? new EqualsTo(column, values.get(0))
+                : new InExpression(column, new ParenthesedExpressionList<>(values));
+    }
+
+    private static BusinessException invalidPolicy() {
+        return BusinessErrorBuilder.forType(ErrorType.ROW_POLICY_UNAVAILABLE).toException();
     }
 
     private FromItem restrictTable(Table table, String name, List<ColumnInfo> columns) {
-        String projection =
-                columns.stream()
-                        .map(c -> quote(c.getColumnName()))
-                        .collect(Collectors.joining(", "));
-        if (projection.isEmpty()) throw denied();
-        try {
-            ParenthesedSelect restricted = new ParenthesedSelect();
-            restricted.setSelect(
-                    (Select)
-                            CCJSqlParserUtil.parse(
-                                    "SELECT " + projection + " FROM " + quote(name)));
-            restricted.setAlias(
-                    table.getAlias() == null
-                            ? new Alias(table.getName(), false)
-                            : table.getAlias());
-            return restricted;
-        } catch (Exception ex) {
-            throw denied();
-        }
+        if (columns.isEmpty()) throw denied();
+        var projection = new PlainSelect().withFromItem(new Table(quote(name)));
+        columns.forEach(c -> projection.addSelectItem(new Column(quote(c.getColumnName()))));
+        // 每处物理来源独立过滤，保留 LEFT JOIN 的左表行和外层聚合语义。
+        appliedRows.get(name).stream()
+                .map(this::predicate)
+                .reduce(AndExpression::new)
+                .ifPresent(projection::setWhere);
+        var restricted = new ParenthesedSelect();
+        restricted.setSelect(projection);
+        restricted.setAlias(
+                table.getAlias() == null ? new Alias(table.getName(), false) : table.getAlias());
+        return restricted;
     }
 
     private String quote(String identifier) {
         return identifierQuote
                 + identifier.replace(identifierQuote, identifierQuote + identifierQuote)
                 + identifierQuote;
-    }
-
-    Map<String, List<ColumnInfo>> visibleColumns() {
-        return visibleColumns;
     }
 
     private static BusinessException denied() {

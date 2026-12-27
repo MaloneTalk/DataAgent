@@ -32,20 +32,31 @@ export interface RoleRequest {
   description: string;
 }
 
-export interface TablePermissionResponse {
-  datasourceId: number;
-  tableNames: string[];
+export interface RowCondition {
+  column: string;
+  operator: 'EQ' | 'IN';
+  source: 'FIXED' | 'CURRENT_USER_ID';
+  values: string[];
+}
+
+export interface RowPolicy {
+  mode: 'ALL' | 'FILTERED' | 'INVALID';
+  conditions: RowCondition[];
+}
+
+export type RowColumnType = 'INTEGER' | 'TEXT' | 'UNAVAILABLE';
+export type TableColumnTypes = Record<string, RowColumnType>;
+
+export function canFilter(type: RowColumnType | undefined, source: RowCondition['source']) {
+  return type === 'INTEGER' || (type === 'TEXT' && source === 'FIXED');
 }
 
 export interface RoleDataScopeRequest {
   datasourceId: number;
   tableNames: string[];
   hiddenColumns: Record<string, string[]>;
-}
-
-export interface ColumnPermissionResponse {
-  tableName: string;
-  columnNames: string[];
+  rowPolicies: Record<string, RowPolicy>;
+  scopeVersion: string;
 }
 
 export interface RoleCapabilityLog {
@@ -83,30 +94,19 @@ export function getActiveInviteCount(roleId: number) {
     .then(res => res.data.data);
 }
 
-export function getPermissions(roleId: number) {
+interface RoleDataScope extends RoleDataScopeRequest {
+  columnTypes: Record<string, TableColumnTypes>;
+}
+
+export function getDataScope(roleId: number, datasourceId: number) {
   return request
-    .get<ApiResponse<TablePermissionResponse[]>>(`/sys/role/${roleId}/permissions`)
+    .get<ApiResponse<RoleDataScope>>(`/sys/role/${roleId}/data-scope`, { params: { datasourceId } })
     .then(res => res.data.data);
 }
 
 export function saveDataScope(roleId: number, payload: RoleDataScopeRequest) {
   return request
-    .put<ApiResponse<boolean>>(`/sys/role/${roleId}/data-scope`, payload)
-    .then(res => res.data.data);
-}
-
-export function getColumnPermissions(roleId: number, datasourceId: number) {
-  return request
-    .get<ApiResponse<ColumnPermissionResponse[]>>(`/sys/role/${roleId}/columns`, {
-      params: { datasourceId },
-    })
-    .then(res => res.data.data);
-}
-
-/** 一次性获取数据源下所有表的列名，避免 N 次请求。 */
-export function getAllTableColumns(datasourceId: number) {
-  return request
-    .get<ApiResponse<Record<string, string[]>>>(`/datasource/${datasourceId}/columns`)
+    .put<ApiResponse<null>>(`/sys/role/${roleId}/data-scope`, payload)
     .then(res => res.data.data);
 }
 

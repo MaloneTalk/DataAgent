@@ -1858,3 +1858,58 @@ SET @migration_sql = IF(
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
+
+-- 表授权与行策略同生效。停服升级，宽度与 table_info 和 column_info 一致。
+SET @migration_sql = IF(
+    EXISTS(SELECT 1 FROM information_schema.COLUMNS
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_hidden_column'
+             AND COLUMN_NAME IN ('table_name', 'column_name') AND CHARACTER_MAXIMUM_LENGTH < 255),
+    'ALTER TABLE role_hidden_column
+        MODIFY table_name VARCHAR(255) NOT NULL COMMENT ''物理表名'',
+        MODIFY column_name VARCHAR(255) NOT NULL COMMENT ''列名（记录存在即对角色不可见）''',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+-- 两列由同一条 DDL 添加。仅在首次回填期间允许 NULL，便于中断后续跑。
+SET @migration_sql = IF(
+    EXISTS(SELECT 1 FROM information_schema.COLUMNS
+           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_table_permission'
+             AND COLUMN_NAME = 'scope_mode'),
+    'SELECT 1',
+    'ALTER TABLE role_table_permission
+        MODIFY table_name VARCHAR(255) NOT NULL COMMENT ''物理表名（与 table_info.table_name 一致）'',
+        ADD scope_mode VARCHAR(16) NULL AFTER table_name,
+        ADD conditions_json JSON NULL AFTER scope_mode'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @init_row_grants = EXISTS(
+    SELECT 1 FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_table_permission'
+      AND COLUMN_NAME = 'scope_mode' AND IS_NULLABLE = 'YES'
+);
+-- 只有从未启用行权限的库可初始化为 ALL。已有独立行规则时先禁止访问，保留原表供转换。
+SET @has_row_rules = EXISTS(
+    SELECT 1 FROM information_schema.TABLES
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_row_permission'
+);
+UPDATE role_table_permission
+SET scope_mode = IF(@has_row_rules, 'LEGACY', 'ALL'),
+    conditions_json = JSON_ARRAY(), update_time = update_time
+WHERE @init_row_grants AND scope_mode IS NULL AND conditions_json IS NULL;
+
+SET @migration_sql = IF(
+    @init_row_grants,
+    'ALTER TABLE role_table_permission
+        MODIFY scope_mode VARCHAR(16) NOT NULL COMMENT ''ALL 或 FILTERED'',
+        MODIFY conditions_json JSON NOT NULL COMMENT ''行过滤条件数组，ALL 时为空数组''',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;

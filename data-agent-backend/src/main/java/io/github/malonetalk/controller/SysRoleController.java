@@ -32,6 +32,7 @@ import io.github.malonetalk.model.vo.BatchQueryVo;
 import io.github.malonetalk.model.vo.ColumnPermissionResponse;
 import io.github.malonetalk.model.vo.ListVo;
 import io.github.malonetalk.model.vo.RoleCapabilityLogVo;
+import io.github.malonetalk.model.vo.RoleDataScopeVo;
 import io.github.malonetalk.model.vo.RoleResponse;
 import io.github.malonetalk.model.vo.ScalarVo;
 import io.github.malonetalk.model.vo.TablePermissionResponse;
@@ -126,6 +127,13 @@ public class SysRoleController {
             @PathVariable Integer roleId, @Valid @RequestBody SaveColumnPermissionRequest request) {
         permissions.saveColumnPermissions(holder.checkAndGet(), roleId, request);
         return new ScalarVo<>(null);
+    }
+
+    @GetMapping("/{roleId}/data-scope")
+    @RequirePermission(PermissionEnum.SYS_ROLE_GRANT)
+    public RoleDataScopeVo dataScope(
+            @PathVariable Integer roleId, @RequestParam Integer datasourceId) {
+        return converter.toVo(permissions.getDataScope(holder.checkAndGet(), roleId, datasourceId));
     }
 
     @PutMapping("/{roleId}/data-scope")

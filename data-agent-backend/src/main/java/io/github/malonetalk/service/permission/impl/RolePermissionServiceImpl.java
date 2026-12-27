@@ -25,6 +25,7 @@ import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.helper.permission.RowPolicyHelper;
 import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.RoleCapabilityLogMapper;
 import io.github.malonetalk.mapper.RoleCapabilityMapper;
@@ -34,24 +35,31 @@ import io.github.malonetalk.mapper.SysRoleMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.ColumnPermissionBo;
 import io.github.malonetalk.model.bo.RoleCapabilityLogBo;
+import io.github.malonetalk.model.bo.RoleDataScopeBo;
+import io.github.malonetalk.model.bo.RowPolicyBo;
 import io.github.malonetalk.model.bo.TablePermissionBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.RoleConverter;
+import io.github.malonetalk.model.converter.RowPermissionConverter;
 import io.github.malonetalk.model.dto.BaseBatchQueryDto;
 import io.github.malonetalk.model.dto.RoleDataScopeDto;
 import io.github.malonetalk.model.dto.SaveColumnPermissionRequest;
 import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
+import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.RoleCapabilityLogPo;
-import io.github.malonetalk.model.po.RoleHiddenColumnPo;
+import io.github.malonetalk.model.po.RoleTablePermissionPo;
 import io.github.malonetalk.service.permission.RolePermissionService;
 import io.github.malonetalk.utils.PageQueryUtils;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -65,6 +73,7 @@ public class RolePermissionServiceImpl implements RolePermissionService {
     private final SysRoleMapper roleMapper;
     private final RoleConverter converter;
     private final RoleCapabilityLogMapper capabilityLogs;
+    private final RowPermissionConverter rowConverter;
 
     @Override
     public IPage<RoleCapabilityLogBo> getCapabilityLogs(Integer roleId, BaseBatchQueryDto query) {
@@ -133,29 +142,67 @@ public class RolePermissionServiceImpl implements RolePermissionService {
         return converter.toTablePermissions(roleTablePermissionMapper.selectByRoleId(roleId));
     }
 
-    /** 校验数据源表列后，原子替换角色的表白名单与对应隐藏列。 */
+    @Override
+    @RequirePermission(value = PermissionEnum.SYS_ROLE_GRANT, userId = "#actor.userId()")
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public RoleDataScopeBo getDataScope(UserContextBo actor, Integer roleId, Integer datasourceId) {
+        requireRole(roleId);
+        var types = RowPolicyHelper.columnTypes(columnMetadata.selectByDatasourceId(datasourceId));
+        return currentScope(roleId, datasourceId, types);
+    }
+
+    private RoleDataScopeBo currentScope(
+            Integer roleId, Integer datasourceId, Map<String, Map<String, String>> columnTypes) {
+        return rowConverter.scope(
+                roleId,
+                datasourceId,
+                roleTablePermissionMapper.selectWithPolicies(roleId, Optional.of(datasourceId)),
+                roleHiddenColumnMapper.selectByRoleAndDatasource(roleId, datasourceId),
+                columnTypes);
+    }
+
+    /** 锁定角色后检查当前版本，避免旧弹窗覆盖已收紧的限制。表、列、行在同一事务内替换。 */
     @Transactional
     @Override
     @RequirePermission(value = PermissionEnum.SYS_ROLE_GRANT, userId = "#actor.userId()")
     @OperationLog(
             value = "role.data_scope.update",
             userId = "#actor.userId()",
-            resourceId = "#roleId")
+            resourceId = "#request.datasourceId()",
+            roleId = "#roleId")
     public void saveDataScope(UserContextBo actor, Integer roleId, RoleDataScopeDto request) {
         lockGrantRole(roleId);
-        validateTables(request.datasourceId(), request.tableNames());
-        if (!new HashSet<>(request.tableNames()).equals(request.hiddenColumns().keySet())) {
-            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
-                    .message("Hidden columns must match granted tables.")
-                    .toException();
+        var datasourceId = request.datasourceId();
+        var current = currentScope(roleId, datasourceId, Map.of());
+        if (!current.scopeVersion().equals(request.scopeVersion()))
+            throw BusinessErrorBuilder.forType(ErrorType.ROLE_DATA_SCOPE_CHANGED).toException();
+        var tables = validateTables(datasourceId, request.tableNames());
+        if (!tables.equals(request.hiddenColumns().keySet())
+                || !tables.equals(request.rowPolicies().keySet()))
+            throw BusinessErrorBuilder.forType(ErrorType.ROLE_DATA_SCOPE_INCOMPLETE).toException();
+
+        var byTable = columnsByTable(datasourceId);
+        var grants = new ArrayList<RoleTablePermissionPo>();
+        for (var table : request.tableNames()) {
+            var byName = validateHiddenColumns(byTable, table, request.hiddenColumns().get(table));
+            var policy = RowPermissionConverter.fromRequest(request.rowPolicies().get(table));
+            for (var condition : policy.conditions()) {
+                var type = RowPolicyHelper.requireType(condition, byName);
+                if (condition.source() == RowPolicyBo.Source.FIXED)
+                    RowPermissionConverter.fixedValues(condition, type);
+            }
+            grants.add(rowConverter.toRow(roleId, datasourceId, table, policy));
         }
-        validateHiddenColumns(request.datasourceId(), request.hiddenColumns());
-        var hiddenColumns =
-                converter.toHiddenColumns(roleId, request.datasourceId(), request.hiddenColumns());
-        replaceDataScope(roleId, request.datasourceId(), request.tableNames(), hiddenColumns);
+        var hidden = converter.toHiddenColumns(roleId, datasourceId, request.hiddenColumns());
+
+        // 全部校验和转换完成后再整体替换。未选中任何表时撤销该角色在此数据源的全部表授权。
+        roleTablePermissionMapper.deleteByRoleAndDatasource(roleId, datasourceId);
+        roleHiddenColumnMapper.deleteByRoleAndDatasource(roleId, datasourceId);
+        if (!grants.isEmpty()) roleTablePermissionMapper.insert(grants);
+        if (!hidden.isEmpty()) roleHiddenColumnMapper.insert(hidden);
     }
 
-    /** 替换角色的表白名单，并保留仍获授权表已有的隐藏列配置。 */
+    /** 旧接口只能缩减表范围，不能绕过完整保存为新表授予全部行。 */
     @Transactional
     @Override
     @RequirePermission(value = PermissionEnum.SYS_ROLE_GRANT, userId = "#actor.userId()")
@@ -163,19 +210,26 @@ public class RolePermissionServiceImpl implements RolePermissionService {
     public void savePermissions(
             UserContextBo actor, Integer roleId, SaveTablePermissionRequest request) {
         lockGrantRole(roleId);
-        validateTables(request.datasourceId(), request.tableNames());
-        var granted = new HashSet<>(request.tableNames());
-        var retainedColumns =
-                roleHiddenColumnMapper
-                        .selectByRoleAndDatasource(roleId, request.datasourceId())
-                        .stream()
-                        .filter(column -> granted.contains(column.getTableName()))
+        var datasourceId = request.datasourceId();
+        var requested = validateTables(datasourceId, request.tableNames());
+        var current = roleTablePermissionMapper.selectByRoleAndDatasource(roleId, datasourceId);
+        var revoked =
+                current.stream()
+                        .map(RoleTablePermissionPo::getTableName)
+                        .collect(Collectors.toCollection(HashSet::new));
+        if (!revoked.containsAll(requested))
+            throw BusinessErrorBuilder.forType(ErrorType.ROLE_TABLE_GRANT_REQUIRES_DATA_SCOPE)
+                    .toException();
+        // 只批量删除撤销项，保留表的行列明细不动，个别配置损坏也不阻塞其他表撤权。
+        revoked.removeAll(requested);
+        if (revoked.isEmpty()) return;
+        var ids =
+                current.stream()
+                        .filter(table -> revoked.contains(table.getTableName()))
+                        .map(RoleTablePermissionPo::getId)
                         .toList();
-        replaceDataScope(
-                roleId,
-                request.datasourceId(),
-                request.tableNames(),
-                converter.copyHiddenColumns(roleId, retainedColumns));
+        roleTablePermissionMapper.deleteByIds(ids);
+        roleHiddenColumnMapper.deleteByRoleAndTables(roleId, datasourceId, revoked);
     }
 
     /** 确认表已获授权且列有效后，替换该角色在当前表上的隐藏列。 */
@@ -186,70 +240,50 @@ public class RolePermissionServiceImpl implements RolePermissionService {
     public void saveColumnPermissions(
             UserContextBo actor, Integer roleId, SaveColumnPermissionRequest request) {
         lockGrantRole(roleId);
-        boolean granted =
-                roleTablePermissionMapper
-                        .selectByRoleAndDatasource(roleId, request.datasourceId())
-                        .stream()
-                        .anyMatch(table -> table.getTableName().equals(request.tableName()));
-        if (!granted) {
+        var datasourceId = request.datasourceId();
+        var table = request.tableName();
+        var grants = roleTablePermissionMapper.selectByRoleAndDatasource(roleId, datasourceId);
+        if (grants.stream().noneMatch(grant -> grant.getTableName().equals(table))) {
             throw BusinessErrorBuilder.forType(ErrorType.FORBIDDEN)
                     .message("Table is not granted.")
                     .toException();
         }
-        var requestedColumns = Map.of(request.tableName(), request.columnNames());
-        validateHiddenColumns(request.datasourceId(), requestedColumns);
-        var columns = converter.toHiddenColumns(roleId, request.datasourceId(), requestedColumns);
-        roleHiddenColumnMapper.deleteByRoleDatasourceAndTable(
-                roleId, request.datasourceId(), request.tableName());
+        validateHiddenColumns(columnsByTable(datasourceId), table, request.columnNames());
+        var columns =
+                converter.toHiddenColumns(
+                        roleId, datasourceId, Map.of(table, request.columnNames()));
+        roleHiddenColumnMapper.deleteByRoleDatasourceAndTable(roleId, datasourceId, table);
         if (!columns.isEmpty()) roleHiddenColumnMapper.insert(columns);
     }
 
-    private void replaceDataScope(
-            Integer roleId,
-            Integer datasourceId,
-            List<String> tableNames,
-            List<RoleHiddenColumnPo> hiddenColumns) {
-        roleTablePermissionMapper.deleteByRoleAndDatasource(roleId, datasourceId);
-        roleHiddenColumnMapper.deleteByRoleAndDatasource(roleId, datasourceId);
-        if (!tableNames.isEmpty()) {
-            roleTablePermissionMapper.insert(
-                    converter.toTablePermissionRows(roleId, datasourceId, tableNames));
-        }
-        if (!hiddenColumns.isEmpty()) roleHiddenColumnMapper.insert(hiddenColumns);
-    }
-
-    private void validateTables(Integer datasourceId, List<String> tableNames) {
+    private Set<String> validateTables(Integer datasourceId, List<String> tableNames) {
+        var requested = new HashSet<>(tableNames);
         var availableTables =
                 tableMetadata.selectByDatasourceId(datasourceId).stream()
                         .map(t -> t.getTableName())
                         .collect(Collectors.toSet());
-        if (!availableTables.containsAll(tableNames)
-                || new HashSet<>(tableNames).size() != tableNames.size()) {
+        if (!availableTables.containsAll(requested) || requested.size() != tableNames.size()) {
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                     .message("Unknown or duplicate tables.")
                     .toException();
         }
+        return requested;
     }
 
-    /** 检查隐藏列均存在且没有重复；通过后才可构造记录并替换已有授权。 */
-    private void validateHiddenColumns(
-            Integer datasourceId, Map<String, List<String>> requestedColumns) {
-        Map<String, Set<String>> availableColumns =
-                columnMetadata.selectByDatasourceId(datasourceId).stream()
-                        .collect(
-                                Collectors.groupingBy(
-                                        c -> c.getTableName(),
-                                        Collectors.mapping(
-                                                c -> c.getColumnName(), Collectors.toSet())));
-        requestedColumns.forEach(
-                (table, columns) -> {
-                    if (!availableColumns.getOrDefault(table, Set.of()).containsAll(columns)
-                            || new HashSet<>(columns).size() != columns.size()) {
-                        throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
-                                .message("Unknown or duplicate columns.")
-                                .toException();
-                    }
-                });
+    private Map<String, List<ColumnInfo>> columnsByTable(Integer datasourceId) {
+        return columnMetadata.selectByDatasourceId(datasourceId).stream()
+                .collect(Collectors.groupingBy(ColumnInfo::getTableName));
+    }
+
+    /** 校验隐藏列后复用同一张表的列索引检查行条件。 */
+    private Map<String, List<ColumnInfo>> validateHiddenColumns(
+            Map<String, List<ColumnInfo>> byTable, String table, List<String> hidden) {
+        var byName = RowPolicyHelper.indexColumns(byTable.getOrDefault(table, List.of()));
+        if (!byName.keySet().containsAll(hidden) || new HashSet<>(hidden).size() != hidden.size())
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("Unknown or duplicate columns.")
+                    .toException();
+        return byName;
     }
 
     @Override
@@ -284,10 +318,10 @@ public class RolePermissionServiceImpl implements RolePermissionService {
             log.setAfterCodes(codes);
             capabilityLogs.insert(log);
         }
-        var sourceTables = roleTablePermissionMapper.selectByRoleId(sourceRoleId);
+        var sourceTables =
+                roleTablePermissionMapper.selectWithPolicies(sourceRoleId, Optional.empty());
         if (!sourceTables.isEmpty()) {
-            roleTablePermissionMapper.insert(
-                    converter.copyTablePermissionRows(targetRoleId, sourceTables));
+            roleTablePermissionMapper.insert(rowConverter.copyRows(targetRoleId, sourceTables));
         }
         var sourceColumns = roleHiddenColumnMapper.selectByRoleId(sourceRoleId);
         if (!sourceColumns.isEmpty()) {

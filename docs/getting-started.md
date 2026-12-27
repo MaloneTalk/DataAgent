@@ -50,17 +50,22 @@ docker compose -f docker/docker-compose.yml up -d
 
 ### 升级已有部署
 
-启动前确认已配置 `DATA_AGENT_MASTER_KEY`，已有密钥请原样保留。之前没有配置过时，按[环境变量配置](#环境变量配置)生成一次。升级脚本仅扩展字段容量。若提示旧凭证无法读取，请在数据源管理或模型配置中重新输入对应的密码、连接 URL 或 API Key 并保存。多个配置同时报错时，先核对部署使用的主密钥。
+启动前确认已配置 `DATA_AGENT_MASTER_KEY`，已有密钥请原样保留。之前没有配置过时，按[环境变量配置](#环境变量配置)生成一次。若提示旧凭证无法读取，请在数据源管理或模型配置中重新输入对应的密码、连接 URL 或 API Key 并保存。多个配置同时报错时，先核对部署使用的主密钥。
 
-MySQL 镜像只初始化新数据卷。升级时先备份元数据库及持久化目录，包括结果快照、CSV 上传文件和 JDBC 驱动。以下示例使用仓库自带的 MySQL 服务，在仓库根目录用 Bash 执行。请使用与目标后端版本配套的 [migration.sql](../sql/migration.sql)。如果只下载了 Compose 文件，请在原部署目录执行命令，将 `-f docker/docker-compose.yml` 改为 `-f docker-compose.yml`，并把脚本路径换成实际保存的位置。
+MySQL 镜像只初始化新数据卷。升级前先备份元数据库及持久化目录，包括结果快照、CSV 上传文件和 JDBC 驱动。停止所有后端实例后，按[选择迁移脚本](#选择迁移脚本)设置 `migration`，在同一 Bash 终端执行迁移。只下载了 Compose 文件时，请在原部署目录执行命令，将 `-f docker/docker-compose.yml` 改为 `-f docker-compose.yml`。
 
 ```bash
 docker compose -f docker/docker-compose.yml stop frontend backend
-docker compose -f docker/docker-compose.yml exec -T mysql \
-  sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root data_agent' < sql/migration.sql
 ```
 
-如脚本报错，保持后端停止，排除冲突后重新执行脚本。迁移成功后拉取镜像并启动服务。
+选好迁移脚本后执行以下命令。
+
+```bash
+test -s "$migration" && docker compose -f docker/docker-compose.yml exec -T mysql \
+  sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -u root data_agent' < "$migration"
+```
+
+首次启用行权限会将已有表授权初始化为「全部行」。升级中断时保持停服，按当前库表结构重新选择脚本并执行，已生效的行规则不会被覆盖。迁移成功后拉取镜像并启动服务。所有实例升级后再配置行限制，启用后不要混用旧版后端。
 
 ```bash
 docker compose -f docker/docker-compose.yml pull
@@ -68,6 +73,23 @@ docker compose -f docker/docker-compose.yml up -d
 ```
 
 登录后检查「资源管理 → 数据源管理」。如果已有非 MySQL 数据源显示驱动无效，请先[安装对应驱动](configuration.md#4-查询数据源)，再编辑数据源选择该驱动，保存后重新测试连接。
+
+#### 选择迁移脚本
+
+使用与目标后端版本配套的 [migration.sql](../sql/migration.sql)。以下命令在仓库根目录用 Bash 执行，单独下载时请替换文件路径。可在元数据库执行 `SHOW COLUMNS FROM sys_user LIKE 'idp%';` 确认升级起点。
+
+- **已升级到支持第三方登录的版本**，或升级中断时 `idp_type`、`idp_user_id` 已删除任一列，使用增量脚本。历史建索引步骤依赖这两列，不能从头运行。以下命令从第三方登录段开始提取后续所有迁移，使用图形化 SQL 客户端时也可以直接选中该段至文件末尾执行。
+
+  ```bash
+  migration=$(mktemp)
+  sed -n '/^-- 第三方 OAuth2 绑定登录/,$p' sql/migration.sql > "$migration"
+  ```
+
+- **两列都还存在**，使用完整脚本。
+
+  ```bash
+  migration=sql/migration.sql
+  ```
 
 ### 从源码构建镜像（开发）
 
@@ -134,13 +156,13 @@ mysql -u root -p -e "CREATE DATABASE data_agent CHARACTER SET utf8mb4;"
 mysql -u root -p data_agent < sql/data_source.sql
 ```
 
-`sql/data_source.sql` 包含完整的初始化表结构。已有数据库更新时，先备份数据库并停止后端，再执行：
+`sql/data_source.sql` 包含完整的初始化表结构。已有数据库更新时，先备份数据库并停止所有后端实例，按[选择迁移脚本](#选择迁移脚本)设置 `migration`，在同一 Bash 终端执行：
 
 ```bash
-mysql -u root -p data_agent < sql/migration.sql
+test -s "$migration" && mysql -u root -p data_agent < "$migration"
 ```
 
-脚本执行成功后再启动后端；若脚本报告数据冲突，按报错修复后重新执行。
+迁移成功后再启动后端。若升级中断，排除冲突后按当前库表结构重新选择脚本并执行。
 
 分析快照存放在 `analysis-results.directory`（默认 `.local/analysis-results`），不写数据库。每个会话使用独立的 `sessions/{sessionKey}` 目录，保存结果、附件与图表描述；读取时检查会话及用户归属。快照没有自动过期或定时清理。部署时需持久化并备份完整目录，多实例需共享访问。行数和文件大小配置见[结果存储](charts.md#图表与数据限制)。
 

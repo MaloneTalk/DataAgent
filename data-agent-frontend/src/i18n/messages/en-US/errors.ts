@@ -25,7 +25,7 @@ const errors = {
   schemaUpgradeTitle: 'Database upgrade required',
   schemaUpgradeConfirm: 'Got it',
   schemaUpgradeContent:
-    'Back up the database, stop the backend, run sql/migration.sql, then restart the service (see docs/getting-started.md). If you are not an administrator, contact your maintainer.',
+    'Back up the database and stop the backend. Follow the upgrade steps in docs/getting-started.md before restarting. If you are not an administrator, contact your maintainer.',
   codes: {
     BAD_REQUEST: 'Invalid request parameters',
     UNAUTHORIZED: 'Your session has expired. Please sign in again.',
@@ -96,6 +96,29 @@ const errors = {
     USER_PAT_LIMIT_EXCEEDED: 'The active personal access token limit has been reached.',
     ROLE_NAME_ALREADY_EXISTS: 'The role name already exists. Choose another name.',
     ROLE_REFERENCED_BY_USERS: 'The role is still assigned to users and cannot be deleted.',
+    SQL_SUBQUERY_ALIAS_REQUIRED:
+      'Specify an alias for each output expression containing a row-filtered subquery.',
+    LEGACY_EXPORT_DOWNLOAD_FORBIDDEN:
+      'Only super administrators can download legacy exports. Run the query and export again.',
+    ROW_POLICY_COLUMN_UNAVAILABLE:
+      'The row filter column is missing or unavailable. Choose an available column.',
+    ROW_POLICY_TYPE_UNSUPPORTED:
+      'Row filters require a text or integer column. Current user ID requires an integer column.',
+    ROW_POLICY_VALUE_INVALID:
+      'Provide non-blank, distinct row filter values and exactly one value for EQ.',
+    ROW_POLICY_INTEGER_INVALID:
+      'Fixed row filter values for integer columns must be signed 64-bit integers.',
+    ROW_POLICY_LIMIT_EXCEEDED:
+      'Row filter limits exceeded. Use up to 64 conditions per table, 1000 values per set, 512 characters per value and 4096 parameters per table or query.',
+    ROW_POLICY_INVALID: 'Invalid row policy. Check the conditions, columns and values.',
+    ROW_POLICY_UNAVAILABLE: 'Row permissions are missing or invalid. Contact an administrator.',
+    ROW_IDENTITY_UNAVAILABLE: 'The current identity cannot be resolved for row permissions.',
+    ROW_SCOPE_CHANGED: 'Row permissions have changed. Run the query again.',
+    ROLE_DATA_SCOPE_INCOMPLETE:
+      'Provide hidden columns and row permissions for exactly the tables being granted.',
+    ROLE_TABLE_GRANT_REQUIRES_DATA_SCOPE:
+      'To grant a new table, configure its column and row permissions in the data scope.',
+    ROLE_DATA_SCOPE_CHANGED: 'Data permissions have changed. Reopen the data scope dialog.',
     ROLE_HAS_ACTIVE_INVITE_CODES:
       'The role still has active invite codes. Confirm whether to disable them together.',
     RELATION_ALREADY_EXISTS: 'A relation with the same tables and join columns already exists.',

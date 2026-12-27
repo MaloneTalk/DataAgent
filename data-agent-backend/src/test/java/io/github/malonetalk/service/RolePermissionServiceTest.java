@@ -45,6 +45,7 @@ import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.RoleConverter;
+import io.github.malonetalk.model.converter.RowPermissionConverter;
 import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.dto.RoleDataScopeDto;
 import io.github.malonetalk.model.dto.SaveColumnPermissionRequest;
@@ -62,6 +63,7 @@ import io.github.malonetalk.service.permission.RolePermissionService;
 import io.github.malonetalk.service.permission.impl.PermissionServiceImpl;
 import io.github.malonetalk.service.permission.impl.RolePermissionServiceImpl;
 import io.github.malonetalk.service.permission.impl.SysRoleServiceImpl;
+import io.github.malonetalk.utils.JsonUtils;
 import java.sql.Connection;
 import java.util.Arrays;
 import java.util.List;
@@ -76,6 +78,7 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import tools.jackson.databind.json.JsonMapper;
 
 class RolePermissionServiceTest {
     private final RoleCapabilityMapper capabilities = mock(RoleCapabilityMapper.class);
@@ -88,6 +91,15 @@ class RolePermissionServiceTest {
             new PermissionServiceImpl(
                     mock(SysUserMapper.class), capabilities, mock(UserConverter.class));
     private final RoleCapabilityLogMapper capabilityLogs = mock(RoleCapabilityLogMapper.class);
+    private final RowPermissionConverter rowConverter =
+            new RowPermissionConverter(new JsonUtils(JsonMapper.builder().build()));
+    private final RoleDataScopeDto emptyScope =
+            new RoleDataScopeDto(
+                    1,
+                    List.of(),
+                    Map.of(),
+                    Map.of(),
+                    rowConverter.scope(2, 1, List.of(), List.of(), Map.of()).scopeVersion());
     private final RolePermissionService service =
             new RolePermissionServiceImpl(
                     tableMetadata,
@@ -97,7 +109,8 @@ class RolePermissionServiceTest {
                     columns,
                     roles,
                     Mappers.getMapper(RoleConverter.class),
-                    capabilityLogs);
+                    capabilityLogs,
+                    rowConverter);
 
     @Test
     void everyGrantTypeUsesTheSameSuperAdminGuard() {
@@ -123,9 +136,7 @@ class RolePermissionServiceTest {
                 () -> authorizedService.saveCapabilities(actor, 2, Set.of()));
         assertThrows(
                 BusinessException.class,
-                () ->
-                        authorizedService.saveDataScope(
-                                actor, 2, new RoleDataScopeDto(1, List.of(), Map.of())));
+                () -> authorizedService.saveDataScope(actor, 2, emptyScope));
         assertThrows(
                 BusinessException.class,
                 () ->
@@ -145,7 +156,7 @@ class RolePermissionServiceTest {
         when(roles.lockById(2)).thenReturn(2);
         when(capabilities.selectCodes(2)).thenReturn(List.of("analysis:chat:use"));
         service.saveCapabilities(actor, 2, Set.of());
-        service.saveDataScope(actor, 2, new RoleDataScopeDto(1, List.of(), Map.of()));
+        service.saveDataScope(actor, 2, emptyScope);
         verify(capabilities).deleteByRoleId(2);
         verify(tables).deleteByRoleAndDatasource(2, 1);
         verify(columns).deleteByRoleAndDatasource(2, 1);
@@ -221,39 +232,19 @@ class RolePermissionServiceTest {
         TableInfo orderTable = new TableInfo();
         orderTable.setTableName("orders");
         when(tableMetadata.selectByDatasourceId(1)).thenReturn(List.of(orderTable));
-        RoleHiddenColumnPo retained = new RoleHiddenColumnPo();
-        retained.setRoleId(2);
-        retained.setDatasourceId(1);
-        retained.setTableName("orders");
-        retained.setColumnName("phone");
-        RoleHiddenColumnPo removed = new RoleHiddenColumnPo();
-        removed.setTableName("removed");
-        when(columns.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(retained, removed));
+        var grant = new RoleTablePermissionPo();
+        grant.setTableName("orders");
+        var revoked = new RoleTablePermissionPo();
+        revoked.setId(18);
+        revoked.setTableName("removed");
+        when(tables.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(grant, revoked));
 
         service.savePermissions(actor, 2, new SaveTablePermissionRequest(1, List.of("orders")));
 
         var order = inOrder(roles, tables, columns);
         order.verify(roles).lockById(2);
-        order.verify(columns).selectByRoleAndDatasource(2, 1);
-        order.verify(tables).deleteByRoleAndDatasource(2, 1);
-        order.verify(columns).deleteByRoleAndDatasource(2, 1);
-        order.verify(tables)
-                .insert(
-                        argThat(
-                                (List<RoleTablePermissionPo> rows) ->
-                                        rows.size() == 1
-                                                && rows.get(0).getRoleId().equals(2)
-                                                && rows.get(0).getDatasourceId().equals(1)
-                                                && rows.get(0).getTableName().equals("orders")));
-        order.verify(columns)
-                .insert(
-                        argThat(
-                                (List<RoleHiddenColumnPo> rows) ->
-                                        rows.size() == 1
-                                                && rows.get(0).getRoleId().equals(2)
-                                                && rows.get(0).getDatasourceId().equals(1)
-                                                && rows.get(0).getTableName().equals("orders")
-                                                && rows.get(0).getColumnName().equals("phone")));
+        order.verify(tables).deleteByIds(List.of(18));
+        order.verify(columns).deleteByRoleAndTables(2, 1, Set.of("removed"));
     }
 
     @Test
@@ -324,9 +315,7 @@ class RolePermissionServiceTest {
 
         assertThrows(
                 IllegalStateException.class,
-                () ->
-                        transactionalService.saveDataScope(
-                                actor, 2, new RoleDataScopeDto(1, List.of(), Map.of())));
+                () -> transactionalService.saveDataScope(actor, 2, emptyScope));
 
         verify(tables).deleteByRoleAndDatasource(2, 1);
         verify(connection).rollback();

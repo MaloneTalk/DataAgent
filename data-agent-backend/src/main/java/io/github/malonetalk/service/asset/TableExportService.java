@@ -49,7 +49,7 @@ public interface TableExportService {
 
     /**
      * 在指定 sessionId 内按历史导出 ID 读取轻量记录，校验会话一致性及 scope 后再加载 CSV 内容和下载名称。
-     * 仅兼容历史数据库导出；当前快照附件由 ResultSnapshotService 定位并下载。
+     * 历史数据库导出缺少可重验的来源，只允许超级管理员全量范围下载。当前快照附件由 ResultSnapshotService 定位并下载。
      */
     TableExportResource findDownload(String sessionId, String id, AccessScope scope);
 

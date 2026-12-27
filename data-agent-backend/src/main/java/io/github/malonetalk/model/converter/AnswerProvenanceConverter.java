@@ -27,6 +27,7 @@ import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.PythonUse;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.SqlUse;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.TableUse;
+import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.po.AnswerProvenancePo;
 import java.util.List;
 import java.util.Optional;
@@ -40,6 +41,20 @@ import org.springframework.stereotype.Component;
 public class AnswerProvenanceConverter {
 
     private final ObjectMapper objectMapper;
+
+    /** 受限来源按私有快照引用核验，不把隐藏条件或展示文案写入执行证据。 */
+    public static SqlUse toSqlUse(String callId, Optional<String> sql, QuerySnapshotBo snapshot) {
+        var source = snapshot.source();
+        return SqlUse.builder()
+                .callId(callId)
+                .sql(sql.orElse(null))
+                .executedSql(source.rowFiltered() ? null : source.executedSql())
+                .filteredResultId(source.rowFiltered() ? snapshot.resultId() : null)
+                .status("SUCCESS")
+                .returnedRows(source.returnedRows())
+                .truncated(Boolean.TRUE.equals(source.truncated()))
+                .build();
+    }
 
     public Optional<DataEvidenceBo> toEvidence(AnswerProvenancePo stored) {
         return toBo(stored)

@@ -99,7 +99,11 @@ public class ReportContentConverter {
                 .append("- 筛选条件与原始查询：\n\n")
                 .append(fence("sql", snapshot.originalSql()))
                 .append("\n- 实际执行查询：\n\n")
-                .append(fence("sql", source.executedSql()));
+                .append(
+                        fence(
+                                "sql",
+                                ResultSnapshotConverter.displaySql(
+                                        source.executedSql(), source.rowFiltered())));
         if (StringUtils.hasText(snapshot.sourceResultId())) {
             result.append("\n- Python 来源结果：")
                     .append(text(snapshot.sourceResultId()))

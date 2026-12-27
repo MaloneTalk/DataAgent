@@ -22,4 +22,14 @@ import java.util.Set;
 import net.sf.jsqlparser.statement.select.Select;
 
 /** The rewritten query and its visible column snapshot, reused by execution and evidence. */
-public record AuthorizedSqlBo(Select select, Map<String, Set<String>> authorizedColumns) {}
+public record AuthorizedSqlBo(
+        Select select,
+        Map<String, Set<String>> authorizedColumns,
+        Map<String, Object> rowParameters,
+        String rowScopeHash) {
+    public static final String ALL_ROWS = "ALL";
+
+    public AuthorizedSqlBo(Select select, Map<String, Set<String>> authorizedColumns) {
+        this(select, authorizedColumns, Map.of(), ALL_ROWS);
+    }
+}

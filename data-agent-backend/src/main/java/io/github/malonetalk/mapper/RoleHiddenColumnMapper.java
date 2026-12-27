@@ -20,6 +20,7 @@ package io.github.malonetalk.mapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.model.po.RoleHiddenColumnPo;
 import java.util.List;
+import java.util.Set;
 import org.apache.ibatis.annotations.Mapper;
 
 @Mapper
@@ -66,6 +67,15 @@ public interface RoleHiddenColumnMapper extends AuditableMapper<RoleHiddenColumn
         return delete(
                 Wrappers.<RoleHiddenColumnPo>lambdaQuery()
                         .eq(RoleHiddenColumnPo::getRoleId, roleId));
+    }
+
+    default int deleteByRoleAndTables(
+            Integer roleId, Integer datasourceId, Set<String> tableNames) {
+        return delete(
+                Wrappers.<RoleHiddenColumnPo>lambdaQuery()
+                        .eq(RoleHiddenColumnPo::getRoleId, roleId)
+                        .eq(RoleHiddenColumnPo::getDatasourceId, datasourceId)
+                        .in(RoleHiddenColumnPo::getTableName, tableNames));
     }
 
     default int deleteImportedTable(Integer datasourceId, String tableName) {

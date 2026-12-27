@@ -13,7 +13,7 @@
 | `spring.datasource.password` | `root` | 支持 `${DB_PASSWORD:...}` |
 | `spring.datasource.driver-class-name` | `com.mysql.cj.jdbc.Driver` | 元数据库 JDBC 驱动类，需与默认内置 MySQL 驱动配置保持一致 |
 
-建库使用 `sql/data_source.sql`，数据库更新使用 `sql/migration.sql`，操作步骤集中在[准备元数据库](getting-started.md#2-准备元数据库)。CSV 物理库和账号需另行配置，见 [CSV 导入](csv-import.md)；表、视图与指标配置见[语义层](semantic-layer.md)。
+建库使用 `sql/data_source.sql`，已有库升级时按当前表结构[选择迁移脚本](getting-started.md#选择迁移脚本)。操作步骤见[准备元数据库](getting-started.md#2-准备元数据库)。CSV 物理库和账号需另行配置，见 [CSV 导入](csv-import.md)；表、视图与指标配置见[语义层](semantic-layer.md)。
 
 ## 2. 模型配置
 

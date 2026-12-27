@@ -17,11 +17,12 @@
  */
 package io.github.malonetalk.model.converter;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.QueryResult;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.ResultSnapshotMetadataBo;
+import io.github.malonetalk.model.bo.SqlExecutionBo;
 import io.github.malonetalk.model.bo.SqlToolMetadataBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.po.DatasourcePo;
@@ -30,7 +31,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -41,27 +41,39 @@ import org.springframework.stereotype.Component;
 public class ResultSnapshotConverter {
     private final ObjectMapper objectMapper;
 
-    public SqlToolMetadataBo toSqlMetadata(
-            DatasourcePo datasource,
-            String executedSql,
-            QueryResult result,
-            Map<String, Set<String>> authorizedColumns) {
+    /** 受限查询的执行模板含权限列名，报告和证据只显示提示。 */
+    public static String displaySql(String executedSql, boolean rowFiltered) {
+        return rowFiltered ? "-- 已应用行级权限" : executedSql;
+    }
+
+    private SqlToolMetadataBo toSqlMetadata(DatasourcePo datasource, SqlExecutionBo execution) {
+        var result = execution.result();
         return SqlToolMetadataBo.builder()
                 .datasourceId(datasource.getId())
                 .datasourceName(datasource.getName())
                 .databaseName(datasource.getDatabaseName())
-                .executedSql(executedSql)
-                .authorizedColumns(authorizedColumns)
+                .executedSql(execution.executedSql())
+                .authorizedColumns(execution.authorizedColumns())
+                .rowScopeVersion(1)
+                .rowScopeHash(execution.rowScopeHash())
                 .returnedRows(result.rows().size())
                 .truncated(result.truncated())
                 .build();
     }
 
-    public QuerySnapshotBo querySnapshot(String sql, QueryResult result) {
+    /** 用查询结果、执行时的授权范围和指标引用组装私有快照，供后续重验。 */
+    public QuerySnapshotBo querySnapshot(
+            DatasourcePo datasource,
+            String sql,
+            SqlExecutionBo execution,
+            List<MetricUse> metricReferences) {
+        var result = execution.result();
         List<Map<String, Object>> rows = result.rows().stream().map(this::jsonRow).toList();
         return QuerySnapshotBo.builder()
                 .resultId(UUID.randomUUID().toString())
                 .originalSql(sql)
+                .source(toSqlMetadata(datasource, execution))
+                .metricReferences(metricReferences)
                 .result(
                         new QueryResult(
                                 result.columns(), rows, result.totalRows(), result.truncated()))
@@ -86,9 +98,12 @@ public class ResultSnapshotConverter {
 
     /** 工具上下文只携带来源摘要；完整 SQL 和列授权保留在私有快照中，供后续追溯与权限重验。 */
     public Map<String, Object> toPublicMetadata(SqlToolMetadataBo metadata) {
-        Map<String, Object> result = objectMapper.convertValue(metadata, new TypeReference<>() {});
-        result.remove("executedSql");
-        result.remove("authorizedColumns");
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("datasourceId", metadata.datasourceId());
+        result.put("datasourceName", metadata.datasourceName());
+        result.put("databaseName", metadata.databaseName());
+        result.put("returnedRows", metadata.returnedRows());
+        result.put("truncated", metadata.truncated());
         return result;
     }
 

@@ -40,6 +40,7 @@ import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.converter.RowPermissionConverter;
 import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.ColumnInfo;
@@ -57,7 +58,9 @@ import io.github.malonetalk.service.permission.impl.PermissionServiceImpl;
 import io.github.malonetalk.service.semantic.impl.SemanticMetadataQueryServiceImpl;
 import io.github.malonetalk.service.sql.SqlPermissionService;
 import io.github.malonetalk.service.sql.impl.SqlPermissionServiceImpl;
+import io.github.malonetalk.utils.JsonUtils;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.statement.select.Select;
@@ -67,6 +70,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
+import tools.jackson.databind.json.JsonMapper;
 
 class PermissionSimplificationTest {
     private final SysUserMapper users = mock(SysUserMapper.class);
@@ -79,9 +83,11 @@ class PermissionSimplificationTest {
             new PermissionServiceImpl(users, capabilities, converter);
     private final DatasourceQueryService datasources = mock(DatasourceQueryService.class);
     private final CsvImportMapper imports = mock(CsvImportMapper.class);
+    private final RowPermissionConverter rowConverter =
+            new RowPermissionConverter(new JsonUtils(JsonMapper.builder().build()));
     private final DataPermissionService data =
             new DataPermissionServiceImpl(
-                    tables, columns, datasources, new CsvAccessServiceImpl(imports));
+                    tables, columns, datasources, new CsvAccessServiceImpl(imports), rowConverter);
     private final UserContextBo user =
             UserContextBo.builder().userId(7).roleId(2).superAdmin(false).build();
 
@@ -121,7 +127,9 @@ class PermissionSimplificationTest {
         when(capabilities.selectCodes(2)).thenReturn(List.of("analysis:sql:execute"));
         RoleTablePermissionPo table = new RoleTablePermissionPo();
         table.setTableName("orders");
-        when(tables.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(table));
+        table.setScopeMode("ALL");
+        table.setConditionsJson("[]");
+        when(tables.selectWithPolicies(2, Optional.of(1))).thenReturn(List.of(table));
         RoleHiddenColumnPo hidden = new RoleHiddenColumnPo();
         hidden.setTableName("orders");
         hidden.setColumnName("phone");
@@ -138,7 +146,8 @@ class PermissionSimplificationTest {
                                 new SemanticMetadataQueryServiceImpl(
                                         mock(TableInfoMapper.class), metadata),
                                 permissions,
-                                data));
+                                data,
+                                rowConverter));
         factory.setProxyTargetClass(true);
         factory.addAspect(
                 new MethodPermissionAspect(
@@ -149,7 +158,8 @@ class PermissionSimplificationTest {
                 sql.authorize(
                                 7,
                                 datasource,
-                                (Select) CCJSqlParserUtil.parse("SELECT * FROM orders"))
+                                (Select) CCJSqlParserUtil.parse("SELECT * FROM orders"),
+                                Map.of())
                         .select()
                         .toString()
                         .contains("SELECT `id` FROM `orders`"));
@@ -161,7 +171,8 @@ class PermissionSimplificationTest {
                         sql.authorize(
                                 7,
                                 datasource,
-                                (Select) CCJSqlParserUtil.parse("SELECT phone FROM orders")));
+                                (Select) CCJSqlParserUtil.parse("SELECT phone FROM orders"),
+                                Map.of()));
         when(capabilities.selectCodes(2)).thenReturn(List.of());
         assertThrows(
                 BusinessException.class,
@@ -169,7 +180,8 @@ class PermissionSimplificationTest {
                         sql.authorize(
                                 7,
                                 datasource,
-                                (Select) CCJSqlParserUtil.parse("SELECT * FROM orders")));
+                                (Select) CCJSqlParserUtil.parse("SELECT * FROM orders"),
+                                Map.of()));
         when(users.selectAuthProjection(7)).thenReturn(null);
         assertThrows(
                 BusinessException.class,
@@ -177,7 +189,8 @@ class PermissionSimplificationTest {
                         sql.authorize(
                                 7,
                                 datasource,
-                                (Select) CCJSqlParserUtil.parse("SELECT * FROM orders")));
+                                (Select) CCJSqlParserUtil.parse("SELECT * FROM orders"),
+                                Map.of()));
     }
 
     @Test

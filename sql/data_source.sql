@@ -241,7 +241,7 @@ CREATE TABLE IF NOT EXISTS `metric_info` (
 
 -- 指标配置示例见 docs/semantic-layer.md，使用指标管理入口维护来源表和口径。
 
--- 权限管理：角色表 + 表级白名单 + 列级黑名单。
+-- 权限管理：角色表、表级白名单、隐藏列和行范围。
 CREATE TABLE IF NOT EXISTS `sys_role` (
     `id`          INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `name`        VARCHAR(64)  NOT NULL COMMENT '角色名称',
@@ -260,7 +260,9 @@ CREATE TABLE IF NOT EXISTS `role_table_permission` (
     `id`            INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `role_id`       INT NOT NULL COMMENT '角色ID',
     `datasource_id` INT NOT NULL COMMENT '数据源ID',
-    `table_name`    VARCHAR(128) NOT NULL COMMENT '物理表名（与 table_info.table_name 一致）',
+    `table_name`    VARCHAR(255) NOT NULL COMMENT '物理表名（与 table_info.table_name 一致）',
+    `scope_mode`    VARCHAR(16) NOT NULL COMMENT 'ALL 或 FILTERED',
+    `conditions_json` JSON NOT NULL COMMENT '行过滤条件数组，ALL 时为空数组',
     `creator_id`    BIGINT DEFAULT NULL COMMENT '创建人ID',
     `create_time`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `updater_id`    BIGINT DEFAULT NULL COMMENT '修改人ID',
@@ -277,8 +279,8 @@ CREATE TABLE IF NOT EXISTS `role_hidden_column` (
     `id`            INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `role_id`       INT NOT NULL COMMENT '角色ID',
     `datasource_id` INT NOT NULL COMMENT '数据源ID',
-    `table_name`    VARCHAR(128) NOT NULL COMMENT '物理表名',
-    `column_name`   VARCHAR(128) NOT NULL COMMENT '列名（记录存在即对角色不可见）',
+    `table_name`    VARCHAR(255) NOT NULL COMMENT '物理表名',
+    `column_name`   VARCHAR(255) NOT NULL COMMENT '列名（记录存在即对角色不可见）',
     `creator_id`    BIGINT DEFAULT NULL COMMENT '创建人ID',
     `create_time`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `updater_id`    BIGINT DEFAULT NULL COMMENT '修改人ID',

@@ -26,6 +26,7 @@ import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.converter.RowPermissionConverter;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.RoleTablePermissionPo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
@@ -48,26 +49,48 @@ public class DataPermissionServiceImpl implements DataPermissionService {
     private final RoleHiddenColumnMapper columns;
     private final DatasourceQueryService datasources;
     private final TableAvailabilityService csvAccess;
+    private final RowPermissionConverter rowConverter;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Override
     public DataPermissionScopeBo loadScope(UserContextBo user, Integer datasourceId) {
+        return availableScope(user, datasourceId, false);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @Override
+    public DataPermissionScopeBo loadSqlScope(UserContextBo user, Integer datasourceId) {
+        return availableScope(user, datasourceId, true);
+    }
+
+    private DataPermissionScopeBo availableScope(
+            UserContextBo user, Integer datasourceId, boolean withPolicies) {
         return datasources
                 .findById(datasourceId)
                 .map(
                         datasource ->
                                 csvAccess.restrict(
-                                        datasource, loadGrantedScope(user, datasourceId)))
+                                        datasource, grantedScope(user, datasourceId, withPolicies)))
                 .orElseGet(() -> new DataPermissionScopeBo(false, Map.of(), Map.of()));
     }
 
     /** Role grants for management operations; analysis must use loadScope to enforce CSV readiness. */
     @Override
     public DataPermissionScopeBo loadGrantedScope(UserContextBo user, Integer datasourceId) {
+        return grantedScope(user, datasourceId, false);
+    }
+
+    private DataPermissionScopeBo grantedScope(
+            UserContextBo user, Integer datasourceId, boolean withPolicies) {
         if (Boolean.TRUE.equals(user.superAdmin()))
             return new DataPermissionScopeBo(true, Map.of(), Map.of());
         if (user.roleId() == null || user.roleId() <= 0)
             return new DataPermissionScopeBo(false, Map.of(), Map.of());
+        if (withPolicies) {
+            return rowConverter.sqlScope(
+                    tables.selectWithPolicies(user.roleId(), Optional.of(datasourceId)),
+                    hiddenByTable(user, datasourceId));
+        }
         var granted =
                 tables.selectByRoleAndDatasource(user.roleId(), datasourceId).stream()
                         .collect(
@@ -78,9 +101,10 @@ public class DataPermissionServiceImpl implements DataPermissionService {
     }
 
     /** Returns the granted physical name, never the client-supplied spelling. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Override
     public String requireTable(UserContextBo user, Integer datasourceId, String table) {
-        return loadScope(user, datasourceId).requireTable(table);
+        return availableScope(user, datasourceId, false).requireTable(table);
     }
 
     @Override

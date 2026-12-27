@@ -21,7 +21,7 @@ services:
       - "${MYSQL_PORT:-3306}:3306"
     volumes:
       - data-agent-mysql:/var/lib/mysql
-      # 新库由 data-agent-mysql 镜像内置的 data_source.sql 初始化；已有数据库升级时手动执行 sql/migration.sql
+      # 镜像内置 data_source.sql 初始化新库。已有库请先按 docs/getting-started.md 选择迁移脚本。
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci

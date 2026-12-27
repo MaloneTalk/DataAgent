@@ -36,11 +36,13 @@ public record AnswerProvenanceBo(
     /** resultId 只在内部证据中保存，供历史详情按当前授权重新检查。 */
     public record DatasourceUse(Integer id, String name, String databaseName, String resultId) {}
 
+    /** 受限查询只在内部证据中记录 filteredResultId，实际执行模板留在私有快照。 */
     @Builder
     public record SqlUse(
             String callId,
             String sql,
             String executedSql,
+            String filteredResultId,
             String status,
             Integer returnedRows,
             Boolean truncated) {}

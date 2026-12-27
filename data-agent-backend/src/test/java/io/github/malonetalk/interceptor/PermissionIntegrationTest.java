@@ -215,7 +215,10 @@ class PermissionIntegrationTest {
         String columnBody =
                 "{\"datasourceId\":1,\"tableName\":\"orders\",\"columnNames\":[\"phone\"]}";
         String scopeBody =
-                "{\"datasourceId\":1,\"tableNames\":[\"orders\"],\"hiddenColumns\":{\"orders\":[\"phone\"]}}";
+                """
+                {"datasourceId":1,"tableNames":["orders"],"hiddenColumns":{"orders":["phone"]},
+                 "rowPolicies":{"orders":{"mode":"ALL","conditions":[]}},"scopeVersion":"v1"}
+                """;
         mvc.perform(put("/api/sys/role/2/permissions").content(tableBody))
                 .andExpect(status().isOk());
         mvc.perform(put("/api/sys/role/2/columns").content(columnBody)).andExpect(status().isOk());
@@ -232,7 +235,11 @@ class PermissionIntegrationTest {
                         actor,
                         2,
                         new RoleDataScopeDto(
-                                1, List.of("orders"), Map.of("orders", List.of("phone"))));
+                                1,
+                                List.of("orders"),
+                                Map.of("orders", List.of("phone")),
+                                Map.of("orders", new RoleDataScopeDto.RowPolicy("ALL", List.of())),
+                                "v1"));
         clearInvocations(grants);
         storedUser.setRoleId(2);
         storedUser.setSuperAdmin(false);

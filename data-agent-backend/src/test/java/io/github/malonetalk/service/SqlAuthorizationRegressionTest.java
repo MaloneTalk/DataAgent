@@ -34,6 +34,7 @@ import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
+import io.github.malonetalk.model.converter.RowPermissionConverter;
 import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.DatasourcePo;
@@ -49,6 +50,7 @@ import io.github.malonetalk.service.sql.SqlExecutionService;
 import io.github.malonetalk.service.sql.SqlJoinValidationService;
 import io.github.malonetalk.service.sql.impl.SqlExecutionServiceImpl;
 import io.github.malonetalk.service.sql.impl.SqlPermissionServiceImpl;
+import io.github.malonetalk.utils.JsonUtils;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -59,6 +61,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mapstruct.factory.Mappers;
+import tools.jackson.databind.json.JsonMapper;
 
 class SqlAuthorizationRegressionTest {
     private final DatasourcePo datasource = new DatasourcePo();
@@ -82,7 +85,9 @@ class SqlAuthorizationRegressionTest {
         when(capabilities.selectCodes(2)).thenReturn(List.of("analysis:sql:execute"));
         var grant = new RoleTablePermissionPo();
         grant.setTableName("orders");
-        when(tables.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(grant));
+        grant.setScopeMode("ALL");
+        grant.setConditionsJson("[]");
+        when(tables.selectWithPolicies(2, Optional.of(1))).thenReturn(List.of(grant));
         var hidden = new RoleHiddenColumnPo();
         hidden.setTableName("orders");
         hidden.setColumnName("secret");
@@ -90,6 +95,7 @@ class SqlAuthorizationRegressionTest {
         var id = new ColumnInfo();
         id.setColumnName("id");
         when(metadata.selectByDatasourceIdAndTableName(1, "orders")).thenReturn(List.of(id));
+        var rowConverter = new RowPermissionConverter(new JsonUtils(JsonMapper.builder().build()));
         var permissions =
                 new SqlPermissionServiceImpl(
                         new SemanticMetadataQueryServiceImpl(mock(TableInfoMapper.class), metadata),
@@ -99,7 +105,9 @@ class SqlAuthorizationRegressionTest {
                                 tables,
                                 columns,
                                 datasources,
-                                new CsvAccessServiceImpl(mock(CsvImportMapper.class))));
+                                new CsvAccessServiceImpl(mock(CsvImportMapper.class)),
+                                rowConverter),
+                        rowConverter);
         executor =
                 new SqlExecutionServiceImpl(
                         new SqlExecutor(mock(DynamicDataSourceManager.class)),

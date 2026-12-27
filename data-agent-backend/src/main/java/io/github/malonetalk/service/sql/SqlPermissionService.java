@@ -26,14 +26,11 @@ import net.sf.jsqlparser.statement.select.Select;
 /** SQL 授权入口；权限加载与语句改写通过实现类协调。 */
 public interface SqlPermissionService {
     /**
-     * 校验 userId 的 SQL 执行权限及 datasource 上的表列范围，拒绝不可访问的数据引用。
-     * 对受限用户原地改写 select 为授权列投影，返回该 AST 与规范化的可见列清单；不执行查询或校验 JOIN 粒度。
-     */
-    AuthorizedSqlBo authorize(Integer userId, DatasourcePo datasource, Select select);
-
-    /**
-     * 复用已有结果时，按当前权限重新检查原 SQL，并结合 previousColumns 中保存的历史列范围识别撤权。
-     * 对受限用户原地改写传入 select，返回当前授权 AST 和可见列清单；权限不足时拒绝复用结果。
+     * 校验当前用户的 SQL 执行权限、表列和行范围，原地改写查询并返回授权 AST、绑定参数和权限摘要。
+     * @param userId 当前执行用户
+     * @param datasource 查询所属数据源
+     * @param select 待授权的只读语句
+     * @param previousColumns 首次执行传空映射，复用快照时传历史列范围以识别撤权
      */
     AuthorizedSqlBo authorize(
             Integer userId,

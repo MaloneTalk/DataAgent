@@ -19,12 +19,11 @@ package io.github.malonetalk.helper.metric;
 
 import static io.github.malonetalk.helper.metric.MetricQueryValidation.invalid;
 
+import io.github.malonetalk.enums.SqlColumnType;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Filter;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Operator;
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
 import java.util.Set;
 import net.sf.jsqlparser.expression.BooleanValue;
 import net.sf.jsqlparser.expression.DoubleValue;
@@ -45,47 +44,19 @@ import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionLi
 final class MetricFilterHelper {
     private MetricFilterHelper() {}
 
-    private enum Kind {
-        INTEGER(
-                "TINYINT,SMALLINT,MEDIUMINT,INTEGER,INT,BIGINT,INT2,INT4,INT8,INT16,INT32,INT64,UINT8,UINT16,UINT32,UINT64"),
-        DECIMAL(
-                "DECIMAL,NUMERIC,NUMBER,REAL,DOUBLE,DOUBLE"
-                        + " PRECISION,FLOAT,FLOAT4,FLOAT8,FLOAT32,FLOAT64"),
-        TEXT(
-                "CHAR,VARCHAR,VARCHAR2,NCHAR,NVARCHAR,NVARCHAR2,TEXT,TINYTEXT,MEDIUMTEXT,LONGTEXT,BPCHAR,CHARACTER,CHARACTER"
-                    + " VARYING,STRING,FIXEDSTRING,ENUM"),
-        BOOLEAN("BOOL,BOOLEAN"),
-        DATE("DATE,DATE32"),
-        DATETIME(
-                "DATETIME,DATETIME2,DATETIME64,SMALLDATETIME,TIMESTAMP,TIMESTAMP WITHOUT TIME"
-                        + " ZONE");
-
-        private final Set<String> names;
-
-        Kind(String names) {
-            this.names = Set.of(names.split(","));
-        }
-    }
-
     /** 旧元数据可能没有 BIT 位数，不能把它当作布尔列。先检查宽度，再去掉常规长度和精度。 */
-    private static Kind kind(String type, String dialect) {
-        String name = Objects.toString(type, "").trim().toUpperCase(Locale.ROOT);
-        if (name.equals("TINYINT(1)") || name.equals("BIT(1)")) return Kind.BOOLEAN;
+    private static SqlColumnType kind(String type, String dialect) {
+        String name = SqlColumnType.baseName(type);
         if (name.equals("BIT")) throw invalid("BIT 字段缺少位数，请重新同步表结构");
         if (name.startsWith("BIT(")) throw invalid("仅支持 BIT(1) 的布尔值过滤");
-        String base =
-                name.replaceAll("\\(\\d+(?:,\\s*\\d+)?\\)", "").replaceFirst(" UNSIGNED$", "");
-        if ("sqlserver".equals(dialect) && base.equals("TIMESTAMP"))
+        if ("sqlserver".equals(dialect) && name.equals("TIMESTAMP"))
             throw invalid("SQL Server 的 TIMESTAMP 是行版本字段");
-        for (var kind : Kind.values()) {
-            if (kind.names.contains(base)) return kind;
-        }
-        throw invalid("字段物理类型未知或不支持，请核对表结构");
+        return SqlColumnType.findByBaseName(name).orElseThrow(() -> invalid("字段物理类型未知或不支持，请核对表结构"));
     }
 
     static void requireTimeType(String type, String dialect) {
-        Kind kind = kind(type, dialect);
-        if (kind != Kind.DATE && kind != Kind.DATETIME)
+        SqlColumnType kind = kind(type, dialect);
+        if (kind != SqlColumnType.DATE && kind != SqlColumnType.DATETIME)
             throw invalid("指标时间字段须为日期或日期时间类型，不能使用数字或文本时间");
     }
 
@@ -97,8 +68,8 @@ final class MetricFilterHelper {
             if (value != null) throw invalid("判空条件不接受 value");
             return new IsNullExpression(field).withNot(op == Operator.IS_NOT_NULL);
         }
-        Kind kind = kind(type, dialect);
-        if (kind == Kind.BOOLEAN
+        SqlColumnType kind = kind(type, dialect);
+        if (kind == SqlColumnType.BOOLEAN
                 && !Set.of(Operator.EQ, Operator.NE, Operator.IN, Operator.NOT_IN).contains(op))
             throw invalid("布尔字段只支持等值、集合和判空条件");
         if (op == Operator.IN || op == Operator.NOT_IN || op == Operator.BETWEEN) {
@@ -126,9 +97,11 @@ final class MetricFilterHelper {
     }
 
     /** 数组逐项应用相同规则，防止布尔或数值与文本比较时触发数据库隐式转换。 */
-    private static Expression literal(Kind kind, Object value, String dialect) {
-        if (kind == Kind.BOOLEAN && value instanceof Boolean flag) return new BooleanValue(flag);
-        if ((kind == Kind.INTEGER || kind == Kind.DECIMAL) && value instanceof Number number) {
+    private static Expression literal(SqlColumnType kind, Object value, String dialect) {
+        if (kind == SqlColumnType.BOOLEAN && value instanceof Boolean flag)
+            return new BooleanValue(flag);
+        if ((kind == SqlColumnType.INTEGER || kind == SqlColumnType.DECIMAL)
+                && value instanceof Number number) {
             // 仅剩浮点值时已无法恢复原始 JSON 小数，禁止用舍入后的值执行查询。
             if (number instanceof Double || number instanceof Float)
                 throw invalid("无法确认过滤值精度，请提供原始 JSON 数字");
@@ -139,7 +112,7 @@ final class MetricFilterHelper {
                                 : new BigDecimal(number.toString());
                 // 科学计数法可能使数据库按浮点数比较。展开前限制指数，避免小输入生成超长 SQL。
                 if (Math.abs((long) decimal.scale()) > 1000) throw invalid("过滤值的小数位数或指数过大");
-                if (kind == Kind.INTEGER && decimal.stripTrailingZeros().scale() > 0)
+                if (kind == SqlColumnType.INTEGER && decimal.stripTrailingZeros().scale() > 0)
                     throw invalid("整数字段不能使用小数过滤");
                 String digits = decimal.toPlainString();
                 return decimal.scale() > 0 ? new DoubleValue(digits) : new LongValue(digits);
@@ -150,7 +123,7 @@ final class MetricFilterHelper {
         if (!(value instanceof String text)) throw invalid("过滤值与字段类型不匹配");
         return switch (kind) {
             case DATE, DATETIME ->
-                    MetricTimeHelper.filterLiteral(text, kind == Kind.DATETIME, dialect);
+                    MetricTimeHelper.filterLiteral(text, kind == SqlColumnType.DATETIME, dialect);
             case TEXT -> {
                 // 拒绝存在方言转义歧义的反斜杠，单引号只按标准 SQL 字面量转义。
                 if (text.contains("\\") || text.chars().anyMatch(Character::isISOControl))

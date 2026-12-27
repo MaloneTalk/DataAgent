@@ -22,4 +22,7 @@ import java.util.Set;
 
 /** Bounded JDBC result together with the authorized SQL and column provenance. */
 public record SqlExecutionBo(
-        String executedSql, QueryResult result, Map<String, Set<String>> authorizedColumns) {}
+        String executedSql,
+        QueryResult result,
+        Map<String, Set<String>> authorizedColumns,
+        String rowScopeHash) {}

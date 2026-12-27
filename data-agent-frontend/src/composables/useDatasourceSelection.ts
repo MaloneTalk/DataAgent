@@ -18,8 +18,8 @@
 import { ref } from 'vue';
 import { useDatasource } from './useDatasource';
 
-export function useDatasourceSelection() {
-  const datasource = useDatasource();
+export function useDatasourceSelection(load?: Parameters<typeof useDatasource>[0]) {
+  const datasource = useDatasource(load);
   const selectedDatasourceId = ref<number>();
 
   async function loadSelection(preferredId?: number) {

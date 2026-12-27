@@ -20,6 +20,7 @@ package io.github.malonetalk.model.converter;
 import io.github.malonetalk.model.bo.ColumnPermissionBo;
 import io.github.malonetalk.model.bo.RoleBo;
 import io.github.malonetalk.model.bo.RoleCapabilityLogBo;
+import io.github.malonetalk.model.bo.RoleDataScopeBo;
 import io.github.malonetalk.model.bo.TablePermissionBo;
 import io.github.malonetalk.model.dto.RoleRequest;
 import io.github.malonetalk.model.po.RoleCapabilityLogPo;
@@ -29,6 +30,7 @@ import io.github.malonetalk.model.po.RoleTablePermissionPo;
 import io.github.malonetalk.model.po.SysRolePo;
 import io.github.malonetalk.model.vo.ColumnPermissionResponse;
 import io.github.malonetalk.model.vo.RoleCapabilityLogVo;
+import io.github.malonetalk.model.vo.RoleDataScopeVo;
 import io.github.malonetalk.model.vo.RoleResponse;
 import io.github.malonetalk.model.vo.TablePermissionResponse;
 import java.time.LocalDateTime;
@@ -60,6 +62,8 @@ public interface RoleConverter {
 
     /** 将角色记录映射为业务模型。 */
     RoleBo toResponse(SysRolePo role);
+
+    RoleDataScopeVo toVo(RoleDataScopeBo scope);
 
     /** 将新建角色的名称与描述映射为持久化对象，并写入同一创建时间。 */
     @BeanMapping(ignoreByDefault = true)
@@ -107,36 +111,6 @@ public interface RoleConverter {
                 .entrySet()
                 .stream()
                 .map(entry -> new ColumnPermissionBo(entry.getKey(), entry.getValue()))
-                .toList();
-    }
-
-    /** 将已校验的表名单组装为角色表权限记录。 */
-    default List<RoleTablePermissionPo> toTablePermissionRows(
-            Integer roleId, Integer datasourceId, List<String> tableNames) {
-        return tableNames.stream()
-                .map(
-                        tableName -> {
-                            RoleTablePermissionPo row = new RoleTablePermissionPo();
-                            row.setRoleId(roleId);
-                            row.setDatasourceId(datasourceId);
-                            row.setTableName(tableName);
-                            return row;
-                        })
-                .toList();
-    }
-
-    /** 将源角色的表权限复制为指定角色的新记录，不复制主键与审计字段。 */
-    default List<RoleTablePermissionPo> copyTablePermissionRows(
-            Integer roleId, List<RoleTablePermissionPo> source) {
-        return source.stream()
-                .map(
-                        row -> {
-                            RoleTablePermissionPo copy = new RoleTablePermissionPo();
-                            copy.setRoleId(roleId);
-                            copy.setDatasourceId(row.getDatasourceId());
-                            copy.setTableName(row.getTableName());
-                            return copy;
-                        })
                 .toList();
     }
 

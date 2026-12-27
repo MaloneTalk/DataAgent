@@ -31,5 +31,11 @@ public record SqlToolMetadataBo(
         String databaseName,
         String executedSql,
         Map<String, Set<String>> authorizedColumns,
+        Integer rowScopeVersion,
+        String rowScopeHash,
         Integer returnedRows,
-        Boolean truncated) {}
+        Boolean truncated) {
+    public boolean rowFiltered() {
+        return rowScopeHash != null && !AuthorizedSqlBo.ALL_ROWS.equals(rowScopeHash);
+    }
+}

@@ -25,7 +25,7 @@ Data Agent 用自然语言查询业务数据库，并将查询结果用于 Pytho
 1. HTTP 入口解析 JWT，建立当前用户身份。
 2. Controller 校验请求，将用户和会话信息显式传给 Service。
 3. Agent 根据问题读取语义、指标和表结构，再调用工具。
-4. 业务服务检查功能权限、表列范围、会话归属和 JOIN 规则。
+4. 业务服务检查功能权限、表列及行范围、会话归属和 JOIN 规则。
 5. JDBC 执行查询；结果服务保存完整有界快照，工具返回受限预览和结果引用。
 6. Agent 继续分析或生成回答，前端通过 SSE 展示事件；会话和数据证据在收尾阶段保存。
 
@@ -90,7 +90,7 @@ analysis-results.directory/
 | `MetricClarificationService` | 按用户和会话保存候选、原问题与整轮命中的摘要、已读版本。重读按当前权限复核完整命中。候选或口径变化时整轮作废，重查期间仍拦截数据操作。用户可在任一组明确取消本轮，取消不写入已读版本 |
 | `MetricExecutionService` | 校验指标定义与已读版本，编译查询并复用查询预览与快照流程 |
 | `QueryPreviewService` | 查询预览、结果快照发布与工具结果组装 |
-| `SqlExecutionService` | SQL 表列授权、JOIN 校验及 JDBC 执行编排 |
+| `SqlExecutionService` | SQL 表列授权、逐表行过滤、JOIN 校验及 JDBC 执行编排 |
 | `QueryResultService` | 在当前用户和会话范围内解析结果引用，并重新授权 |
 | `ResultSnapshotService` | 快照与附件的保存、归属、取消校验、读取及下载定位 |
 | `PythonAnalysisService` | 读取已授权快照、执行 Python、发布派生结果与附件 |
@@ -105,7 +105,7 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 
 ### 数据证据
 
-`service.provenance` 按 `(sessionId, answerId)` 保存 SQL、指标、Python、导出及可解析的表列来源。证据使用执行时的授权列范围；正常结束标记 `COMPLETE`，中断或异常标记 `PARTIAL`。普通用户只能查看本人会话的证据，超级管理员可查看全部；会话 `read-all` 权限不会扩大数据证据的访问范围。
+`service.provenance` 按 `(sessionId, answerId)` 保存 SQL、指标、Python、导出及可解析的表列来源。证据使用执行时的授权列范围，行过滤生效时隐藏实际执行模板；正常结束标记 `COMPLETE`，中断或异常标记 `PARTIAL`。普通用户只能查看本人会话的证据，超级管理员可查看全部；会话 `read-all` 权限不会扩大数据证据的访问范围。
 
 ## 3. 后端模块划分（按职责）
 

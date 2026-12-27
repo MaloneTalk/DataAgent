@@ -24,7 +24,7 @@ const errors = {
   schemaUpgradeTitle: '数据库需要升级',
   schemaUpgradeConfirm: '知道了',
   schemaUpgradeContent:
-    '请备份数据库并停止后端，执行 sql/migration.sql 后重启服务（参考 docs/getting-started.md）；非管理员请联系维护者。',
+    '请备份数据库并停止后端，按 docs/getting-started.md 中的升级步骤完成迁移后重启服务。非管理员请联系维护者。',
   codes: {
     BAD_REQUEST: '请求参数有误',
     UNAUTHORIZED: '登录已过期或未登录，请重新登录',
@@ -80,6 +80,23 @@ const errors = {
     USER_PAT_LIMIT_EXCEEDED: '活跃的个人访问令牌数量已达上限',
     ROLE_NAME_ALREADY_EXISTS: '角色名称已存在，请更换名称',
     ROLE_REFERENCED_BY_USERS: '角色仍被用户使用，无法删除',
+    SQL_SUBQUERY_ALIAS_REQUIRED: '请给包含受限子查询的输出列指定别名',
+    LEGACY_EXPORT_DOWNLOAD_FORBIDDEN:
+      '历史导出无法核验数据权限，仅超级管理员可下载，请重新查询并导出',
+    ROW_POLICY_COLUMN_UNAVAILABLE: '行权限字段不存在或已失效，请重新选择字段',
+    ROW_POLICY_TYPE_UNSUPPORTED: '行权限仅支持文本和整数列，当前用户 ID 仅支持整数列',
+    ROW_POLICY_VALUE_INVALID: '行权限固定值不能为空或重复，等于条件只接受一个值',
+    ROW_POLICY_INTEGER_INVALID: '整数列的行权限固定值必须是有符号 64 位整数，请检查格式和范围',
+    ROW_POLICY_LIMIT_EXCEEDED:
+      '行权限超出限制，每表最多 64 个条件，每组最多 1000 个值，每值最长 512 个字符，每表及每次查询最多 4096 个参数',
+    ROW_POLICY_INVALID: '行权限配置无效，请检查条件、字段和取值',
+    ROW_POLICY_UNAVAILABLE: '行权限缺失或已失效，请联系管理员重新配置',
+    ROW_IDENTITY_UNAVAILABLE: '无法确定当前用户的行权限身份',
+    ROW_SCOPE_CHANGED: '行权限已变化，请重新查询',
+    ROLE_DATA_SCOPE_INCOMPLETE: '隐藏列和行权限必须逐表配置，并与授权表名单一致',
+    ROLE_TABLE_GRANT_REQUIRES_DATA_SCOPE:
+      '单独保存表名单只能保留或撤销授权，新增表请在数据范围中配置列和行权限',
+    ROLE_DATA_SCOPE_CHANGED: '数据范围已变更，请重新打开授权窗口',
     ROLE_HAS_ACTIVE_INVITE_CODES: '角色仍有启用中的邀请码，请确认是否一并禁用',
     RELATION_ALREADY_EXISTS: '相同表和连接字段的关系已存在',
     RELATION_METADATA_INVALID: '关系引用的表或字段不可用',

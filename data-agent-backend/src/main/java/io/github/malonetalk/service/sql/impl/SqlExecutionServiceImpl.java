@@ -20,6 +20,8 @@ package io.github.malonetalk.service.sql.impl;
 import static io.github.malonetalk.infrastructure.sql.SelectSqlPolicy.applyRowLimit;
 import static io.github.malonetalk.infrastructure.sql.SelectSqlPolicy.parseAllowedSelect;
 
+import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.infrastructure.sql.SqlExecutor;
 import io.github.malonetalk.model.bo.AuthorizedSqlBo;
 import io.github.malonetalk.model.bo.SqlExecutionBo;
@@ -28,9 +30,15 @@ import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.sql.SqlExecutionService;
 import io.github.malonetalk.service.sql.SqlJoinValidationService;
 import io.github.malonetalk.service.sql.SqlPermissionService;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
+import org.springframework.jdbc.core.SqlParameter;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterUtils;
 import org.springframework.stereotype.Service;
 
 /** Authorizes the source SQL before JDBC execution and validates its business JOIN rules. */
@@ -50,18 +58,48 @@ public class SqlExecutionServiceImpl implements SqlExecutionService {
             long maxBytes) {
         var authorized = authorizeSelect(datasource, sql, context.userId());
         String executedSql = applyRowLimit(authorized.select(), maxRows);
+        var query = bind(executedSql, authorized.rowParameters());
         return new SqlExecutionBo(
-                executedSql,
-                executor.execute(datasource, executedSql, context.execution(), maxRows, maxBytes),
-                authorized.authorizedColumns());
+                query.sql(),
+                executor.execute(
+                        datasource,
+                        query.sql(),
+                        query.values(),
+                        context.execution(),
+                        maxRows,
+                        maxBytes),
+                authorized.authorizedColumns(),
+                authorized.rowScopeHash());
+    }
+
+    private record BoundQuery(String sql, List<Object> values) {}
+
+    /** SELECT 中的子查询可能先于 FROM 出现在最终 SQL，参数必须按输出位置绑定，不能使用授权遍历顺序。 */
+    private BoundQuery bind(String sql, Map<String, Object> parameters) {
+        if (parameters.isEmpty()) return new BoundQuery(sql, List.of());
+        try {
+            var parsed = NamedParameterUtils.parseSqlStatement(sql);
+            var source = new MapSqlParameterSource(parameters);
+            var values = NamedParameterUtils.buildValueArray(parsed, source, null);
+            // 每个策略值只分配一个占位符，重复或缺失的参数名都不能执行。
+            var names =
+                    NamedParameterUtils.buildSqlParameterList(parsed, source).stream()
+                            .map(SqlParameter::getName)
+                            .collect(Collectors.toSet());
+            if (values.length != parameters.size() || !names.equals(parameters.keySet()))
+                throw BusinessErrorBuilder.forType(ErrorType.ROW_POLICY_UNAVAILABLE).toException();
+            return new BoundQuery(
+                    NamedParameterUtils.substituteNamedParameters(parsed, source), List.of(values));
+        } catch (InvalidDataAccessApiUsageException ex) {
+            throw BusinessErrorBuilder.forType(ErrorType.ROW_POLICY_UNAVAILABLE)
+                    .cause(ex)
+                    .toException();
+        }
     }
 
     @Override
     public AuthorizedSqlBo authorizeSelect(DatasourcePo datasource, String sql, Integer userId) {
-        var authorized = sqlPermissions.authorize(userId, datasource, parseAllowedSelect(sql));
-        // Authorization rewrites the AST; validate the original query only after access is checked.
-        joinValidation.validate(datasource.getId(), parseAllowedSelect(sql));
-        return authorized;
+        return authorizeSelect(datasource, sql, userId, Map.of());
     }
 
     @Override
@@ -73,6 +111,7 @@ public class SqlExecutionServiceImpl implements SqlExecutionService {
         var authorized =
                 sqlPermissions.authorize(
                         userId, datasource, parseAllowedSelect(sql), previousColumns);
+        // 授权会改写 AST，JOIN 规则仍须对原始查询校验。
         joinValidation.validate(datasource.getId(), parseAllowedSelect(sql));
         return authorized;
     }
