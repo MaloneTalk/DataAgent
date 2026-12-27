@@ -112,6 +112,10 @@ const errors = {
     ROW_POLICY_UNAVAILABLE: 'Row permissions are missing or invalid. Contact an administrator.',
     ROW_IDENTITY_UNAVAILABLE: 'The current identity cannot be resolved for row permissions.',
     ROW_SCOPE_CHANGED: 'Row permissions have changed. Run the query again.',
+    ROLE_DATA_SCOPE_INCOMPLETE:
+      'Provide hidden columns and row permissions for exactly the tables being granted.',
+    ROLE_TABLE_GRANT_REQUIRES_DATA_SCOPE:
+      'To grant a new table, configure its column and row permissions in the data scope.',
     ROLE_DATA_SCOPE_CHANGED: 'Data permissions have changed. Reopen the data scope dialog.',
     ROLE_HAS_ACTIVE_INVITE_CODES:
       'The role still has active invite codes. Confirm whether to disable them together.',

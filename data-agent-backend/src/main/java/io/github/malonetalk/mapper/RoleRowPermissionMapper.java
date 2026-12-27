@@ -29,10 +29,7 @@ public interface RoleRowPermissionMapper extends AuditableMapper<RoleRowPermissi
     default List<RoleRowPermissionPo> selectByRoleId(Integer roleId) {
         return selectList(
                 Wrappers.<RoleRowPermissionPo>lambdaQuery()
-                        .eq(RoleRowPermissionPo::getRoleId, roleId)
-                        .orderByAsc(
-                                RoleRowPermissionPo::getDatasourceId,
-                                RoleRowPermissionPo::getTableName));
+                        .eq(RoleRowPermissionPo::getRoleId, roleId));
     }
 
     default List<RoleRowPermissionPo> selectByRoleAndDatasource(
@@ -40,8 +37,7 @@ public interface RoleRowPermissionMapper extends AuditableMapper<RoleRowPermissi
         return selectList(
                 Wrappers.<RoleRowPermissionPo>lambdaQuery()
                         .eq(RoleRowPermissionPo::getRoleId, roleId)
-                        .eq(RoleRowPermissionPo::getDatasourceId, datasourceId)
-                        .orderByAsc(RoleRowPermissionPo::getTableName));
+                        .eq(RoleRowPermissionPo::getDatasourceId, datasourceId));
     }
 
     default int deleteByRoleAndDatasource(Integer roleId, Integer datasourceId) {

@@ -180,7 +180,7 @@ public class RolePermissionServiceImpl implements RolePermissionService {
         var tables = new HashSet<>(request.tableNames());
         if (!tables.equals(request.hiddenColumns().keySet())
                 || !tables.equals(request.rowPolicies().keySet()))
-            throw BusinessErrorBuilder.forType(ErrorType.ROW_POLICY_INVALID).toException();
+            throw BusinessErrorBuilder.forType(ErrorType.ROLE_DATA_SCOPE_INCOMPLETE).toException();
 
         var columns = validateHiddenColumns(datasourceId, request.hiddenColumns());
         var rows = new ArrayList<RoleRowPermissionPo>();
@@ -223,7 +223,8 @@ public class RolePermissionServiceImpl implements RolePermissionService {
                         .map(RoleTablePermissionPo::getTableName)
                         .collect(Collectors.toCollection(HashSet::new));
         if (!revoked.containsAll(request.tableNames()))
-            throw BusinessErrorBuilder.forType(ErrorType.ROW_POLICY_INVALID).toException();
+            throw BusinessErrorBuilder.forType(ErrorType.ROLE_TABLE_GRANT_REQUIRES_DATA_SCOPE)
+                    .toException();
         // 只批量删除撤销项，保留表的行列明细不动，个别配置损坏也不阻塞其他表撤权。
         request.tableNames().forEach(revoked::remove);
         if (revoked.isEmpty()) return;

@@ -402,6 +402,18 @@ public enum ErrorType {
             ErrorMessages.ROW_SCOPE_CHANGED,
             ErrorHints.RECREATE_RESULT_SNAPSHOT),
 
+    ROLE_DATA_SCOPE_INCOMPLETE(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.ROLE_DATA_SCOPE_INCOMPLETE,
+            ErrorMessages.ROLE_DATA_SCOPE_INCOMPLETE,
+            ErrorHints.CORRECT_REQUEST_PARAMETERS),
+
+    ROLE_TABLE_GRANT_REQUIRES_DATA_SCOPE(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.ROLE_TABLE_GRANT_REQUIRES_DATA_SCOPE,
+            ErrorMessages.ROLE_TABLE_GRANT_REQUIRES_DATA_SCOPE,
+            ErrorHints.CORRECT_REQUEST_PARAMETERS),
+
     ROLE_DATA_SCOPE_CHANGED(
             ErrorStatusCodes.CONFLICT,
             ErrorCode.ROLE_DATA_SCOPE_CHANGED,

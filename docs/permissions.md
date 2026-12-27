@@ -201,7 +201,10 @@ SQL 执行由 `SqlExecutionService` 编排：
 }
 ```
 
-每张授权表都必须有隐藏列和行范围条目。无隐藏列时提交空数组，全部行写作 `{"mode":"ALL","conditions":[]}`。`FIXED` 传字符串数组，`EQ` 只接受一个值，`CURRENT_USER_ID` 不传固定值。撤销全部授权时提交空表列表和两个空对象。如果读取到 `INVALID`，对应表的行权限缺失或损坏，须重新选择行范围或撤销表授权。版本冲突时重新打开数据范围配置。单独保存表名单只能保留或撤销已有授权，单独修改隐藏列不改变行权限。
+每张授权表都必须有隐藏列和行范围条目。无隐藏列时提交空数组，全部行写作 `{"mode":"ALL","conditions":[]}`。`FIXED` 传字符串数组，`EQ` 只接受一个值，`CURRENT_USER_ID` 不传固定值。撤销全部授权时提交空表列表和两个空对象。如果读取到 `INVALID`，对应表的行权限缺失或损坏，须重新选择行范围或撤销表授权。版本冲突时重新打开数据范围配置。
+
+- 隐藏列或行权限的表名集合与授权表名单不一致时，返回 `ROLE_DATA_SCOPE_INCOMPLETE`。
+- 单独保存表名单只能保留或撤销已有授权。新增表会返回 `ROLE_TABLE_GRANT_REQUIRES_DATA_SCOPE`，请通过 `PUT /api/sys/role/{id}/data-scope` 同时提交表、列和行权限。单独修改隐藏列不改变行权限。
 
 授权写入由 Service 事务协调。角色删除和角色分配锁定同一角色记录，避免留下指向已删除角色的用户；被用户引用的角色不能删除。角色仍存在启用中的邀请码时删除默认返回冲突，管理员确认后传 `disableInviteCodes=true`，服务在同一事务内禁用邀请码、清理授权并删除角色。邀请码注册在事务中用 `used_count` CAS 占用次数；邀请码无效、并发注册冲突和用户名重复分别返回 `INVITE_CODE_INVALID`、`INVITE_CODE_USAGE_CONFLICT`、`USERNAME_ALREADY_EXISTS` 等独立业务错误码。
 

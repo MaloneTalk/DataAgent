@@ -223,6 +223,12 @@ public enum ErrorCode {
     /** 行权限已变化，请重新查询。 */
     ROW_SCOPE_CHANGED,
 
+    /** 隐藏列和行权限必须逐表配置，并与授权表名单一致。 */
+    ROLE_DATA_SCOPE_INCOMPLETE,
+
+    /** 单独保存表名单只能保留或撤销授权，新增表请在数据范围中配置列和行权限。 */
+    ROLE_TABLE_GRANT_REQUIRES_DATA_SCOPE,
+
     /** 数据范围已变更，请重新打开授权窗口。 */
     ROLE_DATA_SCOPE_CHANGED,
 

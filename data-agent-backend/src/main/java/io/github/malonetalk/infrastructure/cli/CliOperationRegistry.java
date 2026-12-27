@@ -105,7 +105,7 @@ public class CliOperationRegistry implements SmartInitializingSingleton {
         return requireOperation(name).definition();
     }
 
-    public BaseVo invoke(String name, Map<String, Object> input) {
+    public Optional<Object> invoke(String name, Map<String, Object> input) {
         ExposedOperation operation = requireOperation(name);
         Map<String, Object> remaining = new LinkedHashMap<>();
         if (input != null) {
@@ -121,12 +121,8 @@ public class CliOperationRegistry implements SmartInitializingSingleton {
         }
         try {
             // 必须调用 Spring 代理 Bean，确保 @RequirePermission 等 AOP 切面生效。
-            Object result = operation.method().invoke(operation.bean(), arguments);
-            if (result != null && !(result instanceof BaseVo)) {
-                throw new IllegalStateException(
-                        "CLI operation must return BaseVo: " + operation.name());
-            }
-            return (BaseVo) result;
+            // 返回类型已在注册时校验，交由 HTTP 入口适配具体响应。
+            return Optional.ofNullable(operation.method().invoke(operation.bean(), arguments));
         } catch (InvocationTargetException exception) {
             Throwable cause = exception.getCause();
             if (cause instanceof RuntimeException runtimeException) {

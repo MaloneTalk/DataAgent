@@ -30,6 +30,9 @@ import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
 import java.sql.SQLSyntaxErrorException;
 import java.sql.SQLTimeoutException;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeoutException;
@@ -230,12 +233,53 @@ public class ExceptionResponseMapper {
                     "{} outcome=failed, errorCode={}",
                     context,
                     errorResponse.errorCode(),
-                    exception);
+                    errorForLog(exception, errorResponse.errorCode()));
         } else if (level == Level.INFO) {
             logger.info("{} outcome=cancelled, errorCode={}", context, errorResponse.errorCode());
         } else {
             logger.warn("{} outcome=failed, errorCode={}", context, errorResponse.errorCode());
         }
+    }
+
+    /** JDBC 驱动及其包装异常的消息可能包含 SQL、隐藏列或绑定值。仅对日志副本脱敏，原异常仍用于映射和分级。 */
+    private static Throwable errorForLog(Throwable exception, ErrorCode code) {
+        if (code == ErrorCode.SQL_EXECUTION_FAILED
+                || code == ErrorCode.SQL_TERMINATION_UNCONFIRMED
+                || containsDatabaseFailure(
+                        exception, Collections.newSetFromMap(new IdentityHashMap<>())))
+            return traceWithoutMessages(exception, new IdentityHashMap<>());
+        return exception;
+    }
+
+    private static boolean containsDatabaseFailure(Throwable failure, Set<Throwable> seen) {
+        if (!seen.add(failure)) return false;
+        if (failure instanceof SQLException
+                || failure instanceof DataAccessException
+                || failure instanceof PersistenceException) return true;
+        if (failure.getCause() != null && containsDatabaseFailure(failure.getCause(), seen))
+            return true;
+        for (var suppressed : failure.getSuppressed()) {
+            if (containsDatabaseFailure(suppressed, seen)) return true;
+        }
+        return false;
+    }
+
+    /** 保留异常类型和原始栈帧。关闭 JDBC 资源时的附加异常也可能携带敏感信息，并可能与主异常相互引用。 */
+    private static Throwable traceWithoutMessages(
+            Throwable failure, Map<Throwable, Throwable> copies) {
+        var existing = copies.get(failure);
+        if (existing != null) return existing;
+        var type = failure.getClass().getName();
+        if (failure instanceof SQLException sql) type += " vendorCode=" + sql.getErrorCode();
+        var copy = new Throwable(type);
+        copies.put(failure, copy);
+        copy.setStackTrace(failure.getStackTrace());
+        if (failure.getCause() != null)
+            copy.initCause(traceWithoutMessages(failure.getCause(), copies));
+        for (var suppressed : failure.getSuppressed()) {
+            copy.addSuppressed(traceWithoutMessages(suppressed, copies));
+        }
+        return copy;
     }
 
     /** 错误语义优先于 HTTP 状态；执行预算耗尽与外部依赖超时必须分开处理。 */

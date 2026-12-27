@@ -22,6 +22,7 @@ import io.github.malonetalk.model.bo.CliOperationDefinitionBo;
 import io.github.malonetalk.service.cli.CliOperationService;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -42,7 +43,7 @@ public class CliOperationServiceImpl implements CliOperationService {
     }
 
     @Override
-    public Object invoke(String name, Map<String, Object> input) {
+    public Optional<Object> invoke(String name, Map<String, Object> input) {
         return registry.invoke(name, input);
     }
 }

@@ -92,6 +92,9 @@ const errors = {
     ROW_POLICY_UNAVAILABLE: '行权限缺失或已失效，请联系管理员重新配置',
     ROW_IDENTITY_UNAVAILABLE: '无法确定当前用户的行权限身份',
     ROW_SCOPE_CHANGED: '行权限已变化，请重新查询',
+    ROLE_DATA_SCOPE_INCOMPLETE: '隐藏列和行权限必须逐表配置，并与授权表名单一致',
+    ROLE_TABLE_GRANT_REQUIRES_DATA_SCOPE:
+      '单独保存表名单只能保留或撤销授权，新增表请在数据范围中配置列和行权限',
     ROLE_DATA_SCOPE_CHANGED: '数据范围已变更，请重新打开授权窗口',
     ROLE_HAS_ACTIVE_INVITE_CODES: '角色仍有启用中的邀请码，请确认是否一并禁用',
     RELATION_ALREADY_EXISTS: '相同表和连接字段的关系已存在',

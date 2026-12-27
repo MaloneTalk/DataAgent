@@ -79,16 +79,14 @@ public class AgentMaintenanceController {
     public ResultVo<BaseVo> call(
             @PathVariable String name, @RequestBody(required = false) Map<String, Object> input) {
         long startedAt = System.nanoTime();
-        Object result = operations.invoke(name, input == null ? Map.of() : input);
-        if (result != null && !(result instanceof BaseVo)) {
-            throw new IllegalStateException("CLI operation must return BaseVo: " + name);
-        }
+        var result =
+                operations.invoke(name, input == null ? Map.of() : input).map(BaseVo.class::cast);
         log.info(
                 "operation=cli.maintenance.call operationName={} userId={} outcome=completed"
                         + " durationMs={}",
                 LogValueUtils.identifier(name),
                 LogValueUtils.identifier(users.checkAndGet().userId()),
                 (System.nanoTime() - startedAt) / 1_000_000);
-        return result == null ? ResultVo.success() : ResultVo.success((BaseVo) result);
+        return ResultVo.success(result.orElse(null));
     }
 }

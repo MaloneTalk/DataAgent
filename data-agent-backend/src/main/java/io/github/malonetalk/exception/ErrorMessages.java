@@ -266,6 +266,14 @@ public final class ErrorMessages {
     public static final String ROW_SCOPE_CHANGED =
             "Row permissions have changed. Run the query again.";
 
+    /** 隐藏列和行权限必须逐表配置，并与授权表名单一致。 */
+    public static final String ROLE_DATA_SCOPE_INCOMPLETE =
+            "Provide hidden columns and row permissions for exactly the tables being granted.";
+
+    /** 单独保存表名单只能保留或撤销授权，新增表请在数据范围中配置列和行权限。 */
+    public static final String ROLE_TABLE_GRANT_REQUIRES_DATA_SCOPE =
+            "To grant a new table, configure its column and row permissions in the data scope.";
+
     /** 数据范围已变更，请重新打开授权窗口。 */
     public static final String ROLE_DATA_SCOPE_CHANGED =
             "Data permissions have changed. Reopen the data scope dialog.";
