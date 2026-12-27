@@ -27,4 +27,5 @@ public record RoleDataScopeBo(
         List<String> tableNames,
         Map<String, List<String>> hiddenColumns,
         Map<String, RowPolicyBo> rowPolicies,
+        Map<String, Map<String, String>> columnTypes,
         String scopeVersion) {}

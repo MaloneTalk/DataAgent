@@ -73,7 +73,7 @@ public class CsvAccessServiceImpl implements CsvAccessService {
                                 Collectors.toMap(
                                         row -> normalizeIdentifier(row.getPhysicalTableName()),
                                         CsvImportPo::getPhysicalTableName));
-        return new DataPermissionScopeBo(false, tables, scope.hiddenColumns());
+        return new DataPermissionScopeBo(false, tables, scope.hiddenColumns(), scope.rowPolicies());
     }
 
     @Override

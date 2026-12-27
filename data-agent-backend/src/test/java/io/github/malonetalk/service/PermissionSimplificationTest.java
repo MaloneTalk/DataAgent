@@ -36,7 +36,6 @@ import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.CsvImportMapper;
 import io.github.malonetalk.mapper.RoleCapabilityMapper;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
-import io.github.malonetalk.mapper.RoleRowPermissionMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
@@ -48,7 +47,6 @@ import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.CsvImportPo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.RoleHiddenColumnPo;
-import io.github.malonetalk.model.po.RoleRowPermissionPo;
 import io.github.malonetalk.model.po.RoleTablePermissionPo;
 import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.service.csv.impl.CsvAccessServiceImpl;
@@ -62,6 +60,7 @@ import io.github.malonetalk.service.sql.SqlPermissionService;
 import io.github.malonetalk.service.sql.impl.SqlPermissionServiceImpl;
 import io.github.malonetalk.utils.JsonUtils;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.statement.select.Select;
@@ -78,16 +77,17 @@ class PermissionSimplificationTest {
     private final UserConverter converter = mock(UserConverter.class);
     private final RoleCapabilityMapper capabilities = mock(RoleCapabilityMapper.class);
     private final RoleTablePermissionMapper tables = mock(RoleTablePermissionMapper.class);
-    private final RoleRowPermissionMapper rows = mock(RoleRowPermissionMapper.class);
     private final RoleHiddenColumnMapper columns = mock(RoleHiddenColumnMapper.class);
     private final ColumnSemanticInfoMapper metadata = mock(ColumnSemanticInfoMapper.class);
     private final PermissionService permissions =
             new PermissionServiceImpl(users, capabilities, converter);
     private final DatasourceQueryService datasources = mock(DatasourceQueryService.class);
     private final CsvImportMapper imports = mock(CsvImportMapper.class);
+    private final RowPermissionConverter rowConverter =
+            new RowPermissionConverter(new JsonUtils(JsonMapper.builder().build()));
     private final DataPermissionService data =
             new DataPermissionServiceImpl(
-                    tables, columns, datasources, new CsvAccessServiceImpl(imports), rows);
+                    tables, columns, datasources, new CsvAccessServiceImpl(imports), rowConverter);
     private final UserContextBo user =
             UserContextBo.builder().userId(7).roleId(2).superAdmin(false).build();
 
@@ -127,12 +127,9 @@ class PermissionSimplificationTest {
         when(capabilities.selectCodes(2)).thenReturn(List.of("analysis:sql:execute"));
         RoleTablePermissionPo table = new RoleTablePermissionPo();
         table.setTableName("orders");
-        when(tables.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(table));
-        var row = new RoleRowPermissionPo();
-        row.setTableName("orders");
-        row.setScopeMode("ALL");
-        row.setExpectedRows(1);
-        when(rows.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(row));
+        table.setScopeMode("ALL");
+        table.setConditionsJson("[]");
+        when(tables.selectWithPolicies(2, Optional.of(1))).thenReturn(List.of(table));
         RoleHiddenColumnPo hidden = new RoleHiddenColumnPo();
         hidden.setTableName("orders");
         hidden.setColumnName("phone");
@@ -150,8 +147,7 @@ class PermissionSimplificationTest {
                                         mock(TableInfoMapper.class), metadata),
                                 permissions,
                                 data,
-                                new RowPermissionConverter(
-                                        new JsonUtils(JsonMapper.builder().build()))));
+                                rowConverter));
         factory.setProxyTargetClass(true);
         factory.addAspect(
                 new MethodPermissionAspect(
@@ -162,7 +158,8 @@ class PermissionSimplificationTest {
                 sql.authorize(
                                 7,
                                 datasource,
-                                (Select) CCJSqlParserUtil.parse("SELECT * FROM orders"))
+                                (Select) CCJSqlParserUtil.parse("SELECT * FROM orders"),
+                                Map.of())
                         .select()
                         .toString()
                         .contains("SELECT `id` FROM `orders`"));
@@ -174,7 +171,8 @@ class PermissionSimplificationTest {
                         sql.authorize(
                                 7,
                                 datasource,
-                                (Select) CCJSqlParserUtil.parse("SELECT phone FROM orders")));
+                                (Select) CCJSqlParserUtil.parse("SELECT phone FROM orders"),
+                                Map.of()));
         when(capabilities.selectCodes(2)).thenReturn(List.of());
         assertThrows(
                 BusinessException.class,
@@ -182,7 +180,8 @@ class PermissionSimplificationTest {
                         sql.authorize(
                                 7,
                                 datasource,
-                                (Select) CCJSqlParserUtil.parse("SELECT * FROM orders")));
+                                (Select) CCJSqlParserUtil.parse("SELECT * FROM orders"),
+                                Map.of()));
         when(users.selectAuthProjection(7)).thenReturn(null);
         assertThrows(
                 BusinessException.class,
@@ -190,7 +189,8 @@ class PermissionSimplificationTest {
                         sql.authorize(
                                 7,
                                 datasource,
-                                (Select) CCJSqlParserUtil.parse("SELECT * FROM orders")));
+                                (Select) CCJSqlParserUtil.parse("SELECT * FROM orders"),
+                                Map.of()));
     }
 
     @Test

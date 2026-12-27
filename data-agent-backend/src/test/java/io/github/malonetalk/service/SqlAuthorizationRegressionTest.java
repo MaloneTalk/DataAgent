@@ -31,7 +31,6 @@ import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.CsvImportMapper;
 import io.github.malonetalk.mapper.RoleCapabilityMapper;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
-import io.github.malonetalk.mapper.RoleRowPermissionMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
@@ -40,7 +39,6 @@ import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.RoleHiddenColumnPo;
-import io.github.malonetalk.model.po.RoleRowPermissionPo;
 import io.github.malonetalk.model.po.RoleTablePermissionPo;
 import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.service.csv.impl.CsvAccessServiceImpl;
@@ -76,7 +74,6 @@ class SqlAuthorizationRegressionTest {
         when(datasources.findById(1)).thenReturn(Optional.of(datasource));
         var capabilities = mock(RoleCapabilityMapper.class);
         var tables = mock(RoleTablePermissionMapper.class);
-        var rows = mock(RoleRowPermissionMapper.class);
         var columns = mock(RoleHiddenColumnMapper.class);
         var metadata = mock(ColumnSemanticInfoMapper.class);
         var storedUser = new SysUserPo();
@@ -88,12 +85,9 @@ class SqlAuthorizationRegressionTest {
         when(capabilities.selectCodes(2)).thenReturn(List.of("analysis:sql:execute"));
         var grant = new RoleTablePermissionPo();
         grant.setTableName("orders");
-        when(tables.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(grant));
-        var row = new RoleRowPermissionPo();
-        row.setTableName("orders");
-        row.setScopeMode("ALL");
-        row.setExpectedRows(1);
-        when(rows.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(row));
+        grant.setScopeMode("ALL");
+        grant.setConditionsJson("[]");
+        when(tables.selectWithPolicies(2, Optional.of(1))).thenReturn(List.of(grant));
         var hidden = new RoleHiddenColumnPo();
         hidden.setTableName("orders");
         hidden.setColumnName("secret");
@@ -101,6 +95,7 @@ class SqlAuthorizationRegressionTest {
         var id = new ColumnInfo();
         id.setColumnName("id");
         when(metadata.selectByDatasourceIdAndTableName(1, "orders")).thenReturn(List.of(id));
+        var rowConverter = new RowPermissionConverter(new JsonUtils(JsonMapper.builder().build()));
         var permissions =
                 new SqlPermissionServiceImpl(
                         new SemanticMetadataQueryServiceImpl(mock(TableInfoMapper.class), metadata),
@@ -111,8 +106,8 @@ class SqlAuthorizationRegressionTest {
                                 columns,
                                 datasources,
                                 new CsvAccessServiceImpl(mock(CsvImportMapper.class)),
-                                rows),
-                        new RowPermissionConverter(new JsonUtils(JsonMapper.builder().build())));
+                                rowConverter),
+                        rowConverter);
         executor =
                 new SqlExecutionServiceImpl(
                         new SqlExecutor(mock(DynamicDataSourceManager.class)),

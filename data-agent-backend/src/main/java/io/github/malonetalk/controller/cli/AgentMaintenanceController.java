@@ -27,6 +27,7 @@ import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.vo.BaseVo;
 import io.github.malonetalk.model.vo.CliOperationVo;
 import io.github.malonetalk.model.vo.ListVo;
+import io.github.malonetalk.model.vo.ResultVo;
 import io.github.malonetalk.service.cli.CliOperationService;
 import io.github.malonetalk.utils.LogValueUtils;
 import jakarta.servlet.http.HttpServletResponse;
@@ -75,17 +76,19 @@ public class AgentMaintenanceController {
     }
 
     @PostMapping("/{name}")
-    public BaseVo call(
+    public ResultVo<BaseVo> call(
             @PathVariable String name, @RequestBody(required = false) Map<String, Object> input) {
         long startedAt = System.nanoTime();
-        var result =
-                operations.invoke(name, input == null ? Map.of() : input).map(BaseVo.class::cast);
+        Object result = operations.invoke(name, input == null ? Map.of() : input);
+        if (result != null && !(result instanceof BaseVo)) {
+            throw new IllegalStateException("CLI operation must return BaseVo: " + name);
+        }
         log.info(
                 "operation=cli.maintenance.call operationName={} userId={} outcome=completed"
                         + " durationMs={}",
                 LogValueUtils.identifier(name),
                 LogValueUtils.identifier(users.checkAndGet().userId()),
                 (System.nanoTime() - startedAt) / 1_000_000);
-        return result.orElse(null);
+        return result == null ? ResultVo.success() : ResultVo.success((BaseVo) result);
     }
 }

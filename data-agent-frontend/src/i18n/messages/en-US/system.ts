@@ -261,6 +261,11 @@ const messages = {
   dataScope: {
     title: 'Data scope — {roleName}',
     rows: 'Visible rows',
+    staleGrants: 'These tables or columns are missing. Review and remove the grants before saving.',
+    staleTable: 'Table or view access for “{table}”',
+    staleColumn: 'Hidden column “{column}” in “{table}”',
+    invalidField:
+      'Highlighted fields are missing or have an incompatible type. Fixed values support text and integers. The current user ID requires an integer.',
     invalidRows:
       'Row permissions are missing or invalid. Queries are blocked. Select a row scope or revoke access.',
     allRows: 'All rows',

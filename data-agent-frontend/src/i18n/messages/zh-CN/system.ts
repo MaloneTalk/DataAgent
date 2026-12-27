@@ -255,7 +255,11 @@ const messages = {
   dataScope: {
     title: '数据范围 — {roleName}',
     rows: '可见行',
+    staleGrants: '以下授权已找不到对应的表或列。请核对后移除，保存后生效。',
+    staleTable: '表或视图授权「{table}」',
+    staleColumn: '「{table}」的隐藏列「{column}」',
     invalidRows: '行权限缺失或损坏，查询已暂停。请重新选择可见行或取消表授权。',
+    invalidField: '标红的字段已缺失或类型不匹配。固定值支持文本和整数，当前用户 ID 仅支持整数。',
     allRows: '全部行',
     filtered: '按条件',
     field: '选择字段',

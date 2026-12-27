@@ -75,7 +75,7 @@ public final class ErrorHints {
 
     /** 备份并升级应用数据库后重启服务。 */
     public static final String SCHEMA_UPGRADE_REQUIRED =
-            "请备份数据库并停止后端，执行 sql/migration.sql 后重启服务（参考 docs/getting-started.md）；非管理员请联系维护者。";
+            "请备份数据库并停止后端，按 docs/getting-started.md 中的升级步骤完成迁移后重启服务。非管理员请联系维护者。";
 
     /** 提供合法的客户端 User-Agent 版本。 */
     public static final String CLIENT_VERSION_INVALID =

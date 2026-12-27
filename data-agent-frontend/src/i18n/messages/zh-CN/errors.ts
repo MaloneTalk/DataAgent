@@ -24,7 +24,7 @@ const errors = {
   schemaUpgradeTitle: '数据库需要升级',
   schemaUpgradeConfirm: '知道了',
   schemaUpgradeContent:
-    '请备份数据库并停止后端，执行 sql/migration.sql 后重启服务（参考 docs/getting-started.md）；非管理员请联系维护者。',
+    '请备份数据库并停止后端，按 docs/getting-started.md 中的升级步骤完成迁移后重启服务。非管理员请联系维护者。',
   codes: {
     BAD_REQUEST: '请求参数有误',
     UNAUTHORIZED: '登录已过期或未登录，请重新登录',
@@ -85,7 +85,8 @@ const errors = {
       '历史导出无法核验数据权限，仅超级管理员可下载，请重新查询并导出',
     ROW_POLICY_COLUMN_UNAVAILABLE: '行权限字段不存在或已失效，请重新选择字段',
     ROW_POLICY_TYPE_UNSUPPORTED: '行权限仅支持文本和整数列，当前用户 ID 仅支持整数列',
-    ROW_POLICY_VALUE_INVALID: '行权限固定值无效，请检查空值、重复值和整数格式',
+    ROW_POLICY_VALUE_INVALID: '行权限固定值不能为空或重复，等于条件只接受一个值',
+    ROW_POLICY_INTEGER_INVALID: '整数列的行权限固定值必须是有符号 64 位整数，请检查格式和范围',
     ROW_POLICY_LIMIT_EXCEEDED:
       '行权限超出限制，每表最多 64 个条件，每组最多 1000 个值，每值最长 512 个字符，每表及每次查询最多 4096 个参数',
     ROW_POLICY_INVALID: '行权限配置无效，请检查条件、字段和取值',

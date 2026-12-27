@@ -67,7 +67,7 @@ class SqlExecutorTest {
     @Test
     void sharedSelectEntryPassesParsedSelectToDataAuthorization() {
         DatasourcePo datasource = new DatasourcePo();
-        when(permissions.authorize(eq(7), same(datasource), any(Select.class)))
+        when(permissions.authorize(eq(7), same(datasource), any(Select.class), eq(Map.of())))
                 .thenAnswer(invocation -> new AuthorizedSqlBo(invocation.getArgument(2), Map.of()));
         assertEquals(
                 "SELECT id FROM orders",
@@ -75,7 +75,7 @@ class SqlExecutorTest {
                         .authorizeSelect(datasource, "SELECT id FROM orders;", 7)
                         .select()
                         .toString());
-        verify(permissions).authorize(eq(7), same(datasource), any(Select.class));
+        verify(permissions).authorize(eq(7), same(datasource), any(Select.class), eq(Map.of()));
     }
 
     @Test

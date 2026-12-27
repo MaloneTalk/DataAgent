@@ -52,12 +52,6 @@ public class SqlPermissionServiceImpl implements SqlPermissionService {
 
     @Override
     @RequirePermission(value = PermissionEnum.ANALYSIS_SQL_EXECUTE, userId = "#userId")
-    public AuthorizedSqlBo authorize(Integer userId, DatasourcePo datasource, Select select) {
-        return authorize(userId, datasource, select, Map.of());
-    }
-
-    @Override
-    @RequirePermission(value = PermissionEnum.ANALYSIS_SQL_EXECUTE, userId = "#userId")
     public AuthorizedSqlBo authorize(
             Integer userId,
             DatasourcePo datasource,

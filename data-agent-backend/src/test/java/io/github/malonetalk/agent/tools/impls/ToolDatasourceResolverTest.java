@@ -31,10 +31,10 @@ import io.github.malonetalk.enums.Status;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
-import io.github.malonetalk.mapper.RoleRowPermissionMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.converter.RowPermissionConverter;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.csv.CsvAccessService;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
@@ -56,7 +56,7 @@ class ToolDatasourceResolverTest {
                             mock(RoleHiddenColumnMapper.class),
                             datasources,
                             mock(CsvAccessService.class),
-                            mock(RoleRowPermissionMapper.class)));
+                            mock(RowPermissionConverter.class)));
     private final ToolDatasourceResolver resolver =
             new ToolDatasourceResolver(permissions, dataPermissions, datasources);
 

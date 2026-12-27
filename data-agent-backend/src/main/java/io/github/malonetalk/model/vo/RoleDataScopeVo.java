@@ -28,5 +28,6 @@ public record RoleDataScopeVo(
         List<String> tableNames,
         Map<String, List<String>> hiddenColumns,
         Map<String, RoleDataScopeDto.RowPolicy> rowPolicies,
+        Map<String, Map<String, String>> columnTypes,
         String scopeVersion)
         implements BaseVo {}

@@ -25,7 +25,7 @@ const errors = {
   schemaUpgradeTitle: 'Database upgrade required',
   schemaUpgradeConfirm: 'Got it',
   schemaUpgradeContent:
-    'Back up the database, stop the backend, run sql/migration.sql, then restart the service (see docs/getting-started.md). If you are not an administrator, contact your maintainer.',
+    'Back up the database and stop the backend. Follow the upgrade steps in docs/getting-started.md before restarting. If you are not an administrator, contact your maintainer.',
   codes: {
     BAD_REQUEST: 'Invalid request parameters',
     UNAUTHORIZED: 'Your session has expired. Please sign in again.',
@@ -105,7 +105,9 @@ const errors = {
     ROW_POLICY_TYPE_UNSUPPORTED:
       'Row filters require a text or integer column. Current user ID requires an integer column.',
     ROW_POLICY_VALUE_INVALID:
-      'Invalid fixed row filter value. Check for blanks, duplicates, and invalid integers.',
+      'Provide non-blank, distinct row filter values and exactly one value for EQ.',
+    ROW_POLICY_INTEGER_INVALID:
+      'Fixed row filter values for integer columns must be signed 64-bit integers.',
     ROW_POLICY_LIMIT_EXCEEDED:
       'Row filter limits exceeded. Use up to 64 conditions per table, 1000 values per set, 512 characters per value and 4096 parameters per table or query.',
     ROW_POLICY_INVALID: 'Invalid row policy. Check the conditions, columns and values.',

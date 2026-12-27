@@ -80,12 +80,13 @@ public class SysRoleServiceImpl implements SysRoleService {
             userId = "#actor.userId()")
     @OperationLog(value = "role.copy", userId = "#actor.userId()", resourceId = "#result.id()")
     public RoleBo copy(UserContextBo actor, Integer sourceRoleId, RoleRequest request) {
-        checkNameConflict(request.name(), null);
+        // 先锁源角色再做普通查询，避免可重复读在等待授权更新提交前就建立旧快照。
         if (sysRoleMapper.lockById(sourceRoleId) == null) {
             throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
                     .message("角色不存在")
                     .toException();
         }
+        checkNameConflict(request.name(), null);
         SysRolePo role = roleConverter.toPo(request, LocalDateTime.now());
         sysRoleMapper.insert(role);
         permissions.copyGrants(actor, sourceRoleId, role.getId());

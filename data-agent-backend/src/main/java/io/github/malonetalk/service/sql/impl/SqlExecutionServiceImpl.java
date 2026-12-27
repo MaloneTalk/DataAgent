@@ -99,10 +99,7 @@ public class SqlExecutionServiceImpl implements SqlExecutionService {
 
     @Override
     public AuthorizedSqlBo authorizeSelect(DatasourcePo datasource, String sql, Integer userId) {
-        var authorized = sqlPermissions.authorize(userId, datasource, parseAllowedSelect(sql));
-        // Authorization rewrites the AST; validate the original query only after access is checked.
-        joinValidation.validate(datasource.getId(), parseAllowedSelect(sql));
-        return authorized;
+        return authorizeSelect(datasource, sql, userId, Map.of());
     }
 
     @Override
@@ -114,6 +111,7 @@ public class SqlExecutionServiceImpl implements SqlExecutionService {
         var authorized =
                 sqlPermissions.authorize(
                         userId, datasource, parseAllowedSelect(sql), previousColumns);
+        // 授权会改写 AST，JOIN 规则仍须对原始查询校验。
         joinValidation.validate(datasource.getId(), parseAllowedSelect(sql));
         return authorized;
     }

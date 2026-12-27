@@ -372,6 +372,12 @@ public enum ErrorType {
             ErrorMessages.ROW_POLICY_VALUE_INVALID,
             ErrorHints.CORRECT_REQUEST_PARAMETERS),
 
+    ROW_POLICY_INTEGER_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.ROW_POLICY_INTEGER_INVALID,
+            ErrorMessages.ROW_POLICY_INTEGER_INVALID,
+            ErrorHints.CORRECT_REQUEST_PARAMETERS),
+
     ROW_POLICY_LIMIT_EXCEEDED(
             ErrorStatusCodes.BAD_REQUEST,
             ErrorCode.ROW_POLICY_LIMIT_EXCEEDED,

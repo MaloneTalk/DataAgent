@@ -38,10 +38,28 @@
   const rowPolicies = ref<Record<string, sysRoleApi.RowPolicy>>(Object.create(null));
   const allTables = ref<DatasourceObject[]>([]);
   const checkedTables = ref<string[]>([]);
+  const tableColumns = ref<Record<string, sysRoleApi.TableColumnTypes>>(Object.create(null));
+  const blacklistedColumns = ref<Record<string, string[]>>(Object.create(null));
   const savingPerm = ref(false);
   const loadedScope = ref<{ roleId: number; datasourceId: number; scopeVersion: string } | null>(
     null,
   );
+  // 清理语义元数据后，旧授权可能已没有对应的复选框，必须由管理员显式移除。
+  const staleGrants = computed(() => {
+    const available = new Set(allTables.value.map(table => table.tableName));
+    const stale: { table: string; column?: string }[] = [];
+    for (const table of checkedTables.value) {
+      if (!available.has(table)) {
+        stale.push({ table });
+        continue;
+      }
+      const columns = tableColumns.value[table] ?? {};
+      for (const column of blacklistedColumns.value[table] ?? []) {
+        if (!Object.prototype.hasOwnProperty.call(columns, column)) stale.push({ table, column });
+      }
+    }
+    return stale;
+  });
   const canSave = computed(
     () =>
       permVisible.value &&
@@ -50,10 +68,12 @@
       loadedScope.value !== null &&
       loadedScope.value.roleId === props.roleId &&
       loadedScope.value.datasourceId === selectedDs.value &&
-      checkedTables.value.every(table => isComplete(rowPolicies.value[table])),
+      staleGrants.value.length === 0 &&
+      checkedTables.value.every(isComplete),
   );
 
-  function isComplete(policy?: sysRoleApi.RowPolicy) {
+  function isComplete(table: string) {
+    const policy = rowPolicies.value[table];
     if (!policy) return false;
     if (policy.mode === 'ALL') return true;
     return (
@@ -61,16 +81,18 @@
       policy.conditions.length > 0 &&
       policy.conditions.every(
         c =>
-          c.column &&
+          sysRoleApi.canFilter(tableColumns.value[table]?.[c.column], c.source) &&
           (c.source === 'CURRENT_USER_ID' ||
             (c.values.length > 0 && c.values.every(v => v.trim()))),
       )
     );
   }
 
-  // Column-level state: tableName → all columns, tableName → blacklisted columns
-  const tableColumns = ref<Record<string, string[]>>({});
-  const blacklistedColumns = ref<Record<string, string[]>>({});
+  function removeStaleGrant(table: string, column?: string) {
+    if (column === undefined) toggleTable(table, false);
+    else
+      blacklistedColumns.value[table] = blacklistedColumns.value[table].filter(c => c !== column);
+  }
 
   function toggleTable(tableName: string, checked: boolean) {
     if (checked) {
@@ -88,8 +110,8 @@
     loadedScope.value = null;
     allTables.value = [];
     checkedTables.value = [];
-    tableColumns.value = {};
-    blacklistedColumns.value = {};
+    tableColumns.value = Object.create(null);
+    blacklistedColumns.value = Object.create(null);
     rowPolicies.value = Object.create(null);
   }
 
@@ -115,14 +137,21 @@
       }
       permLoading.value = true;
       try {
-        const [tables, scope, columns] = await Promise.all([
+        const [tables, scope] = await Promise.all([
           getDatasourceObjects(dsId),
           sysRoleApi.getDataScope(roleId, dsId),
-          sysRoleApi.getAllTableColumns(dsId),
         ]);
-        // 授权必须一次加载完整，旧接口响应和缺失的行规则都不能作为空授权提交。
+        const columns = scope.columnTypes;
+        // 只有完整元数据才能判断授权失效，不能把异常响应当成空表或空列名单。
         if (
           !current ||
+          !Array.isArray(tables) ||
+          !columns ||
+          typeof columns !== 'object' ||
+          Array.isArray(columns) ||
+          !Object.values(columns).every(
+            cols => cols && typeof cols === 'object' && !Array.isArray(cols),
+          ) ||
           scope.datasourceId !== dsId ||
           !scope.scopeVersion ||
           !scope.tableNames.every(
@@ -133,7 +162,7 @@
           return;
         allTables.value = tables;
         checkedTables.value = scope.tableNames;
-        tableColumns.value = columns;
+        tableColumns.value = Object.assign(Object.create(null), columns);
         blacklistedColumns.value = Object.assign(Object.create(null), scope.hiddenColumns);
         rowPolicies.value = Object.assign(Object.create(null), scope.rowPolicies);
         loadedScope.value = { roleId, datasourceId: dsId, scopeVersion: scope.scopeVersion };
@@ -200,8 +229,36 @@
       v-loading="permLoading"
       style="margin-top: 8px; max-height: 50vh; overflow-y: auto"
     >
+      <el-alert
+        v-if="staleGrants.length"
+        type="warning"
+        :title="t('system.dataScope.staleGrants')"
+        :closable="false"
+      >
+        <div v-for="({ table, column }, index) in staleGrants" :key="index">
+          {{
+            column === undefined
+              ? t('system.dataScope.staleTable', { table })
+              : t('system.dataScope.staleColumn', { table, column })
+          }}
+          <el-button
+            link
+            type="danger"
+            :disabled="savingPerm"
+            @click="removeStaleGrant(table, column)"
+          >
+            {{ t('system.dataScope.remove') }}
+          </el-button>
+        </div>
+      </el-alert>
+      <el-alert
+        v-if="!permLoading && !loadedScope"
+        type="error"
+        :title="t('errors.loadFailed')"
+        :closable="false"
+      />
       <div
-        v-if="!permLoading && allTables.length === 0"
+        v-else-if="!permLoading && !staleGrants.length && allTables.length === 0"
         style="color: var(--app-text-muted); padding: 16px 0"
       >
         {{ t('system.dataScope.emptyTables') }}
@@ -229,9 +286,7 @@
         </el-checkbox>
         <div
           v-if="
-            checkedTables.includes(tableName) &&
-            tableColumns[tableName] &&
-            tableColumns[tableName].length > 0
+            checkedTables.includes(tableName) && Object.keys(tableColumns[tableName] ?? {}).length
           "
           style="
             margin-top: 6px;
@@ -245,7 +300,7 @@
           </div>
           <el-checkbox-group v-model="blacklistedColumns[tableName]" :disabled="savingPerm">
             <el-checkbox
-              v-for="col in tableColumns[tableName]"
+              v-for="col in Object.keys(tableColumns[tableName])"
               :key="col"
               :value="col"
               style="margin-right: 24px; margin-bottom: 2px"
@@ -263,8 +318,8 @@
         <RowPolicyEditor
           v-if="checkedTables.includes(tableName)"
           v-model="rowPolicies[tableName]"
-          :columns="tableColumns[tableName] ?? []"
-          :complete="isComplete(rowPolicies[tableName])"
+          :columns="tableColumns[tableName] ?? {}"
+          :complete="isComplete(tableName)"
           :disabled="savingPerm"
         />
       </div>

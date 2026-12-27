@@ -18,6 +18,7 @@
 package io.github.malonetalk.model.po;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
@@ -33,4 +34,11 @@ public class RoleTablePermissionPo extends BasePo {
     private Integer roleId;
     private Integer datasourceId;
     private String tableName;
+
+    // 仅授权配置、复制和 SQL 授权需要行策略，普通元数据查询不读取条件 JSON。
+    @TableField(select = false)
+    private String scopeMode;
+
+    @TableField(select = false)
+    private String conditionsJson;
 }

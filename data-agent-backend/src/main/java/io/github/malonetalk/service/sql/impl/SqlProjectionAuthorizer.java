@@ -43,7 +43,6 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import lombok.Getter;
 import lombok.experimental.Accessors;
-import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.Alias;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.JdbcNamedParameter;
@@ -51,7 +50,6 @@ import net.sf.jsqlparser.expression.operators.conditional.AndExpression;
 import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
 import net.sf.jsqlparser.expression.operators.relational.InExpression;
 import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
-import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.select.FromItem;
@@ -71,7 +69,7 @@ final class SqlProjectionAuthorizer {
     private final Integer datasourceId;
     private final String identifierQuote;
     private final Map<String, Set<String>> previousColumns;
-    private final Map<String, List<ColumnInfo>> visibleColumns = new HashMap<>();
+    @Getter private final Map<String, List<ColumnInfo>> visibleColumns = new HashMap<>();
 
     SqlProjectionAuthorizer(
             SemanticMetadataQueryService semanticMetadata,
@@ -212,9 +210,7 @@ final class SqlProjectionAuthorizer {
     private List<RowPolicyBo.Resolved> resolveRows(String table, List<ColumnInfo> columns) {
         // 托管 CSV 中超级管理员仍受就绪表范围限制，但不绑定普通角色的行权限。
         if (Boolean.TRUE.equals(user.superAdmin())) return List.of();
-        var policy =
-                Optional.ofNullable(scope.rowPolicies().get(table))
-                        .orElseThrow(SqlProjectionAuthorizer::invalidPolicy);
+        var policy = scope.rowPolicy(table);
         if (policy.mode() == RowPolicyBo.Mode.ALL) return List.of();
         if (policy.mode() != RowPolicyBo.Mode.FILTERED || policy.conditions().isEmpty())
             throw invalidPolicy();
@@ -232,6 +228,7 @@ final class SqlProjectionAuthorizer {
             throw switch (ex.getErrorCode()) {
                 case ROW_POLICY_COLUMN_UNAVAILABLE,
                         ROW_POLICY_TYPE_UNSUPPORTED,
+                        ROW_POLICY_INTEGER_INVALID,
                         ROW_POLICY_VALUE_INVALID ->
                         BusinessErrorBuilder.forType(ErrorType.ROW_POLICY_UNAVAILABLE)
                                 .cause(ex)
@@ -266,40 +263,25 @@ final class SqlProjectionAuthorizer {
     }
 
     private FromItem restrictTable(Table table, String name, List<ColumnInfo> columns) {
-        String projection =
-                columns.stream()
-                        .map(c -> quote(c.getColumnName()))
-                        .collect(Collectors.joining(", "));
-        if (projection.isEmpty()) throw denied();
-        try {
-            ParenthesedSelect restricted = new ParenthesedSelect();
-            var projectionSql =
-                    (PlainSelect)
-                            CCJSqlParserUtil.parse("SELECT " + projection + " FROM " + quote(name));
-            // 每处物理来源独立过滤，保留 LEFT JOIN 的左表行和外层聚合语义。
-            appliedRows.get(name).stream()
-                    .map(this::predicate)
-                    .reduce(AndExpression::new)
-                    .ifPresent(projectionSql::setWhere);
-            restricted.setSelect(projectionSql);
-            restricted.setAlias(
-                    table.getAlias() == null
-                            ? new Alias(table.getName(), false)
-                            : table.getAlias());
-            return restricted;
-        } catch (JSQLParserException ex) {
-            throw denied();
-        }
+        if (columns.isEmpty()) throw denied();
+        var projection = new PlainSelect().withFromItem(new Table(quote(name)));
+        columns.forEach(c -> projection.addSelectItem(new Column(quote(c.getColumnName()))));
+        // 每处物理来源独立过滤，保留 LEFT JOIN 的左表行和外层聚合语义。
+        appliedRows.get(name).stream()
+                .map(this::predicate)
+                .reduce(AndExpression::new)
+                .ifPresent(projection::setWhere);
+        var restricted = new ParenthesedSelect();
+        restricted.setSelect(projection);
+        restricted.setAlias(
+                table.getAlias() == null ? new Alias(table.getName(), false) : table.getAlias());
+        return restricted;
     }
 
     private String quote(String identifier) {
         return identifierQuote
                 + identifier.replace(identifierQuote, identifierQuote + identifierQuote)
                 + identifierQuote;
-    }
-
-    Map<String, List<ColumnInfo>> visibleColumns() {
-        return visibleColumns;
     }
 
     private static BusinessException denied() {

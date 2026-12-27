@@ -24,18 +24,26 @@ import io.github.malonetalk.exception.ErrorType;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /** Permissions loaded once for one operation, without a cross-request cache. */
 public record DataPermissionScopeBo(
         boolean unrestricted,
         Map<String, String> tables,
         Map<String, Set<String>> hiddenColumns,
-        Map<String, RowPolicyBo> rowPolicies) {
+        Map<String, Supplier<RowPolicyBo>> rowPolicies) {
     public DataPermissionScopeBo(
             boolean unrestricted,
             Map<String, String> tables,
             Map<String, Set<String>> hiddenColumns) {
         this(unrestricted, tables, hiddenColumns, Map.of());
+    }
+
+    /** 只解析本次 SQL 引用的表，缺失或重复的配置禁止使用。 */
+    public RowPolicyBo rowPolicy(String table) {
+        return rowPolicies
+                .getOrDefault(normalizeIdentifier(table), () -> RowPolicyBo.INVALID)
+                .get();
     }
 
     public boolean canTable(String table) {

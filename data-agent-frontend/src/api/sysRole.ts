@@ -44,6 +44,13 @@ export interface RowPolicy {
   conditions: RowCondition[];
 }
 
+export type RowColumnType = 'INTEGER' | 'TEXT' | 'UNAVAILABLE';
+export type TableColumnTypes = Record<string, RowColumnType>;
+
+export function canFilter(type: RowColumnType | undefined, source: RowCondition['source']) {
+  return type === 'INTEGER' || (type === 'TEXT' && source === 'FIXED');
+}
+
 export interface RoleDataScopeRequest {
   datasourceId: number;
   tableNames: string[];
@@ -87,24 +94,19 @@ export function getActiveInviteCount(roleId: number) {
     .then(res => res.data.data);
 }
 
+interface RoleDataScope extends RoleDataScopeRequest {
+  columnTypes: Record<string, TableColumnTypes>;
+}
+
 export function getDataScope(roleId: number, datasourceId: number) {
   return request
-    .get<
-      ApiResponse<RoleDataScopeRequest>
-    >(`/sys/role/${roleId}/data-scope`, { params: { datasourceId } })
+    .get<ApiResponse<RoleDataScope>>(`/sys/role/${roleId}/data-scope`, { params: { datasourceId } })
     .then(res => res.data.data);
 }
 
 export function saveDataScope(roleId: number, payload: RoleDataScopeRequest) {
   return request
     .put<ApiResponse<null>>(`/sys/role/${roleId}/data-scope`, payload)
-    .then(res => res.data.data);
-}
-
-/** 一次性获取数据源下所有表的列名，避免 N 次请求。 */
-export function getAllTableColumns(datasourceId: number) {
-  return request
-    .get<ApiResponse<Record<string, string[]>>>(`/datasource/${datasourceId}/columns`)
     .then(res => res.data.data);
 }
 

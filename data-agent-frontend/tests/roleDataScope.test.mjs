@@ -52,10 +52,10 @@ function dialog(t, overrides = {}) {
       tableNames: ['orders'],
       hiddenColumns: { orders: ['secret'] },
       rowPolicies: { orders: { mode: 'ALL', conditions: [] } },
+      columnTypes: { orders: { id: 'INTEGER', secret: 'TEXT' } },
       scopeVersion: 'v1',
     }),
     getDatasourceObjects: async () => [{ tableName: 'orders', objectType: 'TABLE' }],
-    getAllTableColumns: async () => ({ orders: ['id', 'secret'] }),
     saveDataScope: async (roleId, request) => saved.push({ roleId, request }),
     ...overrides,
   };
@@ -165,13 +165,20 @@ test('profile update permission allows saving user details', async t => {
   assert.deepEqual(state.calls, [['update', 9]]);
 });
 
-for (const method of ['getDataScope', 'getDatasourceObjects', 'getAllTableColumns']) {
+for (const method of ['getDataScope', 'getDatasourceObjects', 'columnTypes']) {
   test(`blocks saves when ${method} fails`, async t => {
-    const state = dialog(t, {
-      [method]: async () => {
-        throw new Error('Load failed');
-      },
-    });
+    const state = dialog(
+      t,
+      method === 'columnTypes'
+        ? {
+            getDataScope: async () => ({ datasourceId: 1, tableNames: [], scopeVersion: 'v1' }),
+          }
+        : {
+            [method]: async () => {
+              throw new Error('Load failed');
+            },
+          },
+    );
     await open(state);
     assert.equal(state.canSave.value, false);
     await state.savePerm();
@@ -234,6 +241,7 @@ test('ignores a late response after a failed switch to another datasource', asyn
     tableNames: ['orders'],
     hiddenColumns: { orders: [] },
     rowPolicies: { orders: { mode: 'ALL', conditions: [] } },
+    columnTypes: { orders: { id: 'INTEGER' } },
     scopeVersion: 'v1',
   });
   await settle();

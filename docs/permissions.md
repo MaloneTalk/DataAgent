@@ -17,7 +17,8 @@
 
 为每张已勾选的表或视图选择「全部行」或「按条件」。按条件时，同一条「属于」中的多个值任选其一，多条条件必须同时满足。过滤字段可使用角色的隐藏列，用户仍无法在业务查询中引用这些列。全量访问的超级管理员不受角色行条件限制。
 
-- 固定值支持文本和整数列。选择「等于」填写一个值，选择「属于」逐个输入值并按回车确认。空值不匹配。
+- 固定值支持文本和整数列。选择「等于」填写一个值，选择「属于」逐个输入值并按回车确认。空值不匹配。整数固定值须在有符号 64 位范围内（-9223372036854775808 至 9223372036854775807），无符号列也受此限制。
+- 已清理的表、视图或隐藏列会在数据范围中单独列出，核对后点击「移除」再保存。行条件引用的字段已缺失或类型不匹配时，字段会标红，需重新选择字段、调整条件或撤销该表授权。已标记物理缺失的列仍可保留隐藏设置。
 - 「当前用户 ID」只适用于与 DataAgent 本地账号 ID 含义一致的整数列，按登录用户或 PAT 所属用户执行等值过滤。业务系统的员工编号可能与账号 ID 不同，请先确认映射。
 - 表、视图各自设置行权限，规则不会沿关联关系传播。只限制客户表不会限制订单表的销售总额。需要控制订单范围时，应直接限制订单表及可查询相同数据的视图。
 - 普通 SQL 和指标均在各自的授权范围内关联、聚合和分页。条件缺失、字段失效或类型不支持时拒绝访问。每表最多 64 条条件，每个集合最多 1000 个值，每个固定值最长 512 个字符，每张表以及单次查询的行权限参数合计均不超过 4096 个。
@@ -171,7 +172,7 @@ SQL 执行由 `SqlExecutionService` 编排：
 | `GET /api/sys/role/{id}/capabilities` | 角色功能权限 |
 | `PUT /api/sys/role/{id}/capabilities` | 全量替换功能权限，提交 `{ "codes": [] }` 会清空该角色的功能权限 |
 | `GET /api/sys/role/{id}/capability-logs` | 分页查看功能权限变更，传 `page` 和 `pageSize` |
-| `GET /api/sys/role/{id}/data-scope?datasourceId=1` | 读取指定数据源下的完整授权和版本，要求 `sys:role:grant` |
+| `GET /api/sys/role/{id}/data-scope?datasourceId=1` | 读取指定数据源下的完整授权、过滤字段类型和版本，要求 `sys:role:grant` |
 | `PUT /api/sys/role/{id}/data-scope` | 按版本原子替换指定数据源的表白名单、隐藏列和行范围，要求 `sys:role:grant` |
 | `PUT /api/sys/user/{id}/role` | 分配角色；`{ "roleId": 0 }` 取消分配 |
 | `POST /api/sys/user/batch` | 批量创建账号，返回一次性初始密码 |
@@ -181,7 +182,7 @@ SQL 执行由 `SqlExecutionService` 编排：
 | `PUT /api/sys/invite-code/{id}/status` | 启用或禁用邀请码 |
 | `GET /api/datasource/options` | 按当前授权返回数据源摘要，不含凭据 |
 
-保存数据范围时，将读取到的 `scopeVersion` 原样传回。例如，下面的授权允许查看华东和华北由本人负责的订单。
+读取数据范围时，`columnTypes` 按表名、列名返回字段的过滤类型。`INTEGER` 支持固定值和当前用户 ID，`TEXT` 仅支持固定值，`UNAVAILABLE` 表示字段物理缺失或类型不支持。保存时省略 `columnTypes`，将读取到的 `scopeVersion` 原样传回。下面的授权允许查看华东和华北由本人负责的订单。
 
 ```json
 {
@@ -204,6 +205,7 @@ SQL 执行由 `SqlExecutionService` 编排：
 每张授权表都必须有隐藏列和行范围条目。无隐藏列时提交空数组，全部行写作 `{"mode":"ALL","conditions":[]}`。`FIXED` 传字符串数组，`EQ` 只接受一个值，`CURRENT_USER_ID` 不传固定值。撤销全部授权时提交空表列表和两个空对象。如果读取到 `INVALID`，对应表的行权限缺失或损坏，须重新选择行范围或撤销表授权。版本冲突时重新打开数据范围配置。
 
 - 隐藏列或行权限的表名集合与授权表名单不一致时，返回 `ROLE_DATA_SCOPE_INCOMPLETE`。
+- 整数固定值格式错误或超出有符号 64 位范围时，返回 `ROW_POLICY_INTEGER_INVALID`。
 - 单独保存表名单只能保留或撤销已有授权。新增表会返回 `ROLE_TABLE_GRANT_REQUIRES_DATA_SCOPE`，请通过 `PUT /api/sys/role/{id}/data-scope` 同时提交表、列和行权限。单独修改隐藏列不改变行权限。
 
 授权写入由 Service 事务协调。角色删除和角色分配锁定同一角色记录，避免留下指向已删除角色的用户；被用户引用的角色不能删除。角色仍存在启用中的邀请码时删除默认返回冲突，管理员确认后传 `disableInviteCodes=true`，服务在同一事务内禁用邀请码、清理授权并删除角色。邀请码注册在事务中用 `used_count` CAS 占用次数；邀请码无效、并发注册冲突和用户名重复分别返回 `INVITE_CODE_INVALID`、`INVITE_CODE_USAGE_CONFLICT`、`USERNAME_ALREADY_EXISTS` 等独立业务错误码。

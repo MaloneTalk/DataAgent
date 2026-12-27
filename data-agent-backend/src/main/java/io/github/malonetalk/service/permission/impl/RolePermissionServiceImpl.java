@@ -30,7 +30,6 @@ import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.RoleCapabilityLogMapper;
 import io.github.malonetalk.mapper.RoleCapabilityMapper;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
-import io.github.malonetalk.mapper.RoleRowPermissionMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.mapper.SysRoleMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
@@ -49,7 +48,6 @@ import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.RoleCapabilityLogPo;
 import io.github.malonetalk.model.po.RoleHiddenColumnPo;
-import io.github.malonetalk.model.po.RoleRowPermissionPo;
 import io.github.malonetalk.model.po.RoleTablePermissionPo;
 import io.github.malonetalk.service.permission.RolePermissionService;
 import io.github.malonetalk.utils.PageQueryUtils;
@@ -57,6 +55,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -75,7 +74,6 @@ public class RolePermissionServiceImpl implements RolePermissionService {
     private final SysRoleMapper roleMapper;
     private final RoleConverter converter;
     private final RoleCapabilityLogMapper capabilityLogs;
-    private final RoleRowPermissionMapper rowPermissions;
     private final RowPermissionConverter rowConverter;
 
     @Override
@@ -150,16 +148,18 @@ public class RolePermissionServiceImpl implements RolePermissionService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public RoleDataScopeBo getDataScope(UserContextBo actor, Integer roleId, Integer datasourceId) {
         requireRole(roleId);
-        return currentScope(roleId, datasourceId);
+        var types = RowPolicyHelper.columnTypes(columnMetadata.selectByDatasourceId(datasourceId));
+        return currentScope(roleId, datasourceId, types);
     }
 
-    private RoleDataScopeBo currentScope(Integer roleId, Integer datasourceId) {
+    private RoleDataScopeBo currentScope(
+            Integer roleId, Integer datasourceId, Map<String, Map<String, String>> columnTypes) {
         return rowConverter.scope(
                 roleId,
                 datasourceId,
-                roleTablePermissionMapper.selectByRoleAndDatasource(roleId, datasourceId),
+                roleTablePermissionMapper.selectWithPolicies(roleId, Optional.of(datasourceId)),
                 roleHiddenColumnMapper.selectByRoleAndDatasource(roleId, datasourceId),
-                rowPermissions.selectByRoleAndDatasource(roleId, datasourceId));
+                columnTypes);
     }
 
     /** 锁定角色后检查当前版本，避免旧弹窗覆盖已收紧的限制。表、列、行在同一事务内替换。 */
@@ -174,16 +174,17 @@ public class RolePermissionServiceImpl implements RolePermissionService {
     public void saveDataScope(UserContextBo actor, Integer roleId, RoleDataScopeDto request) {
         lockGrantRole(roleId);
         var datasourceId = request.datasourceId();
-        if (!currentScope(roleId, datasourceId).scopeVersion().equals(request.scopeVersion()))
+        if (!currentScope(roleId, datasourceId, Map.of())
+                .scopeVersion()
+                .equals(request.scopeVersion()))
             throw BusinessErrorBuilder.forType(ErrorType.ROLE_DATA_SCOPE_CHANGED).toException();
-        validateTables(datasourceId, request.tableNames());
-        var tables = new HashSet<>(request.tableNames());
+        var tables = validateTables(datasourceId, request.tableNames());
         if (!tables.equals(request.hiddenColumns().keySet())
                 || !tables.equals(request.rowPolicies().keySet()))
             throw BusinessErrorBuilder.forType(ErrorType.ROLE_DATA_SCOPE_INCOMPLETE).toException();
 
         var columns = validateHiddenColumns(datasourceId, request.hiddenColumns());
-        var rows = new ArrayList<RoleRowPermissionPo>();
+        var rows = new ArrayList<RoleTablePermissionPo>();
         request.rowPolicies()
                 .forEach(
                         (table, raw) -> {
@@ -195,16 +196,13 @@ public class RolePermissionServiceImpl implements RolePermissionService {
                                 if (condition.source() == RowPolicyBo.Source.FIXED)
                                     RowPermissionConverter.fixedValues(condition, type);
                             }
-                            rows.addAll(
-                                    RowPermissionConverter.toRows(
-                                            roleId, datasourceId, table, policy));
+                            rows.add(rowConverter.toRow(roleId, datasourceId, table, policy));
                         });
         replaceDataScope(
                 roleId,
                 datasourceId,
-                request.tableNames(),
-                converter.toHiddenColumns(roleId, datasourceId, request.hiddenColumns()),
-                rows);
+                rows,
+                converter.toHiddenColumns(roleId, datasourceId, request.hiddenColumns()));
     }
 
     /** 旧接口只能缩减表范围，不能绕过完整保存为新表授予全部行。 */
@@ -216,17 +214,17 @@ public class RolePermissionServiceImpl implements RolePermissionService {
             UserContextBo actor, Integer roleId, SaveTablePermissionRequest request) {
         lockGrantRole(roleId);
         var datasourceId = request.datasourceId();
-        validateTables(datasourceId, request.tableNames());
+        var requested = validateTables(datasourceId, request.tableNames());
         var current = roleTablePermissionMapper.selectByRoleAndDatasource(roleId, datasourceId);
         var revoked =
                 current.stream()
                         .map(RoleTablePermissionPo::getTableName)
                         .collect(Collectors.toCollection(HashSet::new));
-        if (!revoked.containsAll(request.tableNames()))
+        if (!revoked.containsAll(requested))
             throw BusinessErrorBuilder.forType(ErrorType.ROLE_TABLE_GRANT_REQUIRES_DATA_SCOPE)
                     .toException();
         // 只批量删除撤销项，保留表的行列明细不动，个别配置损坏也不阻塞其他表撤权。
-        request.tableNames().forEach(revoked::remove);
+        revoked.removeAll(requested);
         if (revoked.isEmpty()) return;
         var ids =
                 current.stream()
@@ -235,7 +233,6 @@ public class RolePermissionServiceImpl implements RolePermissionService {
                         .toList();
         roleTablePermissionMapper.deleteByIds(ids);
         roleHiddenColumnMapper.deleteByRoleAndTables(roleId, datasourceId, revoked);
-        rowPermissions.deleteByRoleAndTables(roleId, datasourceId, revoked);
     }
 
     /** 确认表已获授权且列有效后，替换该角色在当前表上的隐藏列。 */
@@ -267,31 +264,26 @@ public class RolePermissionServiceImpl implements RolePermissionService {
     private void replaceDataScope(
             Integer roleId,
             Integer datasourceId,
-            List<String> tableNames,
-            List<RoleHiddenColumnPo> hiddenColumns,
-            List<RoleRowPermissionPo> rows) {
+            List<RoleTablePermissionPo> tables,
+            List<RoleHiddenColumnPo> hiddenColumns) {
         roleTablePermissionMapper.deleteByRoleAndDatasource(roleId, datasourceId);
         roleHiddenColumnMapper.deleteByRoleAndDatasource(roleId, datasourceId);
-        rowPermissions.deleteByRoleAndDatasource(roleId, datasourceId);
-        if (!tableNames.isEmpty()) {
-            roleTablePermissionMapper.insert(
-                    converter.toTablePermissionRows(roleId, datasourceId, tableNames));
-        }
+        if (!tables.isEmpty()) roleTablePermissionMapper.insert(tables);
         if (!hiddenColumns.isEmpty()) roleHiddenColumnMapper.insert(hiddenColumns);
-        if (!rows.isEmpty()) rowPermissions.insert(rows);
     }
 
-    private void validateTables(Integer datasourceId, List<String> tableNames) {
+    private Set<String> validateTables(Integer datasourceId, List<String> tableNames) {
+        var requested = new HashSet<>(tableNames);
         var availableTables =
                 tableMetadata.selectByDatasourceId(datasourceId).stream()
                         .map(t -> t.getTableName())
                         .collect(Collectors.toSet());
-        if (!availableTables.containsAll(tableNames)
-                || new HashSet<>(tableNames).size() != tableNames.size()) {
+        if (!availableTables.containsAll(requested) || requested.size() != tableNames.size()) {
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                     .message("Unknown or duplicate tables.")
                     .toException();
         }
+        return requested;
     }
 
     /** 检查隐藏列均存在且没有重复；通过后才可构造记录并替换已有授权。 */
@@ -347,15 +339,11 @@ public class RolePermissionServiceImpl implements RolePermissionService {
             log.setAfterCodes(codes);
             capabilityLogs.insert(log);
         }
-        var sourceTables = roleTablePermissionMapper.selectByRoleId(sourceRoleId);
+        var sourceTables =
+                roleTablePermissionMapper.selectWithPolicies(sourceRoleId, Optional.empty());
         if (!sourceTables.isEmpty()) {
-            roleTablePermissionMapper.insert(
-                    converter.copyTablePermissionRows(targetRoleId, sourceTables));
+            roleTablePermissionMapper.insert(rowConverter.copyRows(targetRoleId, sourceTables));
         }
-        var copies =
-                RowPermissionConverter.copyRows(
-                        targetRoleId, sourceTables, rowPermissions.selectByRoleId(sourceRoleId));
-        if (!copies.isEmpty()) rowPermissions.insert(copies);
         var sourceColumns = roleHiddenColumnMapper.selectByRoleId(sourceRoleId);
         if (!sourceColumns.isEmpty()) {
             roleHiddenColumnMapper.insert(converter.copyHiddenColumns(targetRoleId, sourceColumns));
@@ -368,7 +356,6 @@ public class RolePermissionServiceImpl implements RolePermissionService {
         mapper.deleteByRoleId(roleId);
         roleTablePermissionMapper.deleteByRoleId(roleId);
         roleHiddenColumnMapper.deleteByRoleId(roleId);
-        rowPermissions.deleteByRoleId(roleId);
     }
 
     private void lockGrantRole(Integer roleId) {

@@ -24,11 +24,33 @@ import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
 import io.github.malonetalk.model.bo.RowPolicyBo.Condition;
 import io.github.malonetalk.model.bo.RowPolicyBo.Source;
 import io.github.malonetalk.model.po.ColumnInfo;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /** 保存和执行共用物理字段检查。隐藏列可在内部过滤，不能由此获得对外投影权限。 */
 public final class RowPolicyHelper {
     private RowPolicyHelper() {}
+
+    /** 隐藏列列表仍展示所有语义字段。行条件只能引用物理存在且类型受支持的字段。 */
+    public static Map<String, Map<String, String>> columnTypes(List<ColumnInfo> columns) {
+        var types = new LinkedHashMap<String, Map<String, String>>();
+        for (var column : columns) {
+            String type =
+                    SemanticAvailabilityHelper.hasPhysicalColumn(column)
+                            ? supportedType(column).map(Enum::name).orElse("UNAVAILABLE")
+                            : "UNAVAILABLE";
+            types.computeIfAbsent(column.getTableName(), key -> new LinkedHashMap<>())
+                    .merge(column.getColumnName(), type, (left, right) -> "UNAVAILABLE");
+        }
+        return types;
+    }
+
+    private static Optional<SqlColumnType> supportedType(ColumnInfo column) {
+        return SqlColumnType.findByBaseName(SqlColumnType.baseName(column.getTypeName()))
+                .filter(type -> type == SqlColumnType.INTEGER || type == SqlColumnType.TEXT);
+    }
 
     public static SqlColumnType requireType(Condition condition, List<ColumnInfo> columns) {
         var matches =
@@ -39,17 +61,14 @@ public final class RowPolicyHelper {
         if (matches.size() != 1)
             throw BusinessErrorBuilder.forType(ErrorType.ROW_POLICY_COLUMN_UNAVAILABLE)
                     .toException();
-        var name = SqlColumnType.baseName(matches.get(0).getTypeName());
-        var type =
-                SqlColumnType.findByBaseName(name)
-                        .orElseThrow(
-                                () ->
-                                        BusinessErrorBuilder.forType(
-                                                        ErrorType.ROW_POLICY_TYPE_UNSUPPORTED)
-                                                .toException());
-        if (type != SqlColumnType.INTEGER && type != SqlColumnType.TEXT
-                || condition.source() == Source.CURRENT_USER_ID && type != SqlColumnType.INTEGER)
-            throw BusinessErrorBuilder.forType(ErrorType.ROW_POLICY_TYPE_UNSUPPORTED).toException();
-        return type;
+        return supportedType(matches.get(0))
+                .filter(
+                        type ->
+                                condition.source() != Source.CURRENT_USER_ID
+                                        || type == SqlColumnType.INTEGER)
+                .orElseThrow(
+                        () ->
+                                BusinessErrorBuilder.forType(ErrorType.ROW_POLICY_TYPE_UNSUPPORTED)
+                                        .toException());
     }
 }

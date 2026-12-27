@@ -20,6 +20,7 @@ package io.github.malonetalk.mapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.github.malonetalk.model.po.RoleTablePermissionPo;
 import java.util.List;
+import java.util.Optional;
 import org.apache.ibatis.annotations.Mapper;
 
 @Mapper
@@ -41,6 +42,17 @@ public interface RoleTablePermissionMapper extends AuditableMapper<RoleTablePerm
                         .eq(RoleTablePermissionPo::getRoleId, roleId)
                         .eq(RoleTablePermissionPo::getDatasourceId, datasourceId)
                         .orderByAsc(RoleTablePermissionPo::getTableName));
+    }
+
+    /** 显式读取行权限。复制角色时不限定数据源。 */
+    default List<RoleTablePermissionPo> selectWithPolicies(
+            Integer roleId, Optional<Integer> datasourceId) {
+        var query =
+                Wrappers.<RoleTablePermissionPo>query()
+                        .select("datasource_id", "table_name", "scope_mode", "conditions_json")
+                        .eq("role_id", roleId);
+        datasourceId.ifPresent(id -> query.eq("datasource_id", id));
+        return selectList(query);
     }
 
     default int deleteByRoleAndDatasource(Integer roleId, Integer datasourceId) {

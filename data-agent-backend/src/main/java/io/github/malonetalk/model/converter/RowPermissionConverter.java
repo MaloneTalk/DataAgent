@@ -17,11 +17,14 @@
  */
 package io.github.malonetalk.model.converter;
 
+import static io.github.malonetalk.utils.SemanticUtils.normalizeIdentifier;
+
 import io.github.malonetalk.enums.SqlColumnType;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.AuthorizedSqlBo;
+import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.RoleDataScopeBo;
 import io.github.malonetalk.model.bo.RowPolicyBo;
 import io.github.malonetalk.model.bo.RowPolicyBo.Condition;
@@ -31,23 +34,24 @@ import io.github.malonetalk.model.bo.RowPolicyBo.Resolved;
 import io.github.malonetalk.model.bo.RowPolicyBo.Source;
 import io.github.malonetalk.model.dto.RoleDataScopeDto;
 import io.github.malonetalk.model.po.RoleHiddenColumnPo;
-import io.github.malonetalk.model.po.RoleRowPermissionPo;
 import io.github.malonetalk.model.po.RoleTablePermissionPo;
 import io.github.malonetalk.utils.JsonUtils;
 import io.github.malonetalk.utils.Sha256Utils;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
-import java.util.stream.Collectors;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.type.TypeReference;
 
-/** HTTP 条件、内部规则和持久化明细之间的双向转换，不接受原始 SQL。 */
+/** HTTP 条件、内部规则和持久化策略之间的双向转换，不接受原始 SQL。 */
 @Component
 @RequiredArgsConstructor
 public class RowPermissionConverter {
@@ -58,22 +62,25 @@ public class RowPermissionConverter {
             Integer datasourceId,
             List<RoleTablePermissionPo> tables,
             List<RoleHiddenColumnPo> hidden,
-            List<RoleRowPermissionPo> rows) {
-        var names = tables.stream().map(RoleTablePermissionPo::getTableName).sorted().toList();
+            Map<String, Map<String, String>> columnTypes) {
+        var policies = new TreeMap<String, RowPolicyBo>();
+        for (var table : tables) {
+            policies.merge(
+                    table.getTableName(), read(table), (first, duplicate) -> RowPolicyBo.INVALID);
+        }
+        var names = List.copyOf(policies.keySet());
         var columns = new TreeMap<String, List<String>>();
         names.forEach(name -> columns.put(name, new ArrayList<>()));
         hidden.stream()
                 .filter(item -> columns.containsKey(item.getTableName()))
                 .forEach(item -> columns.get(item.getTableName()).add(item.getColumnName()));
         columns.values().forEach(list -> list.sort(String::compareTo));
-        var policies = fromRows(rows);
-        policies.keySet().retainAll(columns.keySet());
-        names.forEach(name -> policies.putIfAbsent(name, RowPolicyBo.INVALID));
         return RoleDataScopeBo.builder()
                 .datasourceId(datasourceId)
                 .tableNames(names)
                 .hiddenColumns(columns)
                 .rowPolicies(policies)
+                .columnTypes(columnTypes)
                 .scopeVersion(hash(List.of(roleId, datasourceId, columns, policies)))
                 .build();
     }
@@ -154,7 +161,7 @@ public class RowPermissionConverter {
                 throw invalid(ErrorType.ROW_POLICY_VALUE_INVALID);
             return values;
         } catch (NumberFormatException ex) {
-            throw BusinessErrorBuilder.forType(ErrorType.ROW_POLICY_VALUE_INVALID)
+            throw BusinessErrorBuilder.forType(ErrorType.ROW_POLICY_INTEGER_INVALID)
                     .cause(ex)
                     .toException();
         }
@@ -174,126 +181,57 @@ public class RowPermissionConverter {
                 condition.column(), condition.operator(), condition.source(), type, values);
     }
 
-    public static Map<String, RowPolicyBo> fromRows(List<RoleRowPermissionPo> rows) {
-        Map<String, RowPolicyBo> policies = new TreeMap<>();
-        rows.stream()
-                .collect(Collectors.groupingBy(RoleRowPermissionPo::getTableName))
-                .forEach(
-                        (table, items) -> {
-                            try {
-                                policies.put(table, read(items));
-                            } catch (BusinessException invalid) {
-                                // 损坏的授权仅阻止对应表的使用，允许授权管理员显式修复或撤销。
-                                policies.put(table, RowPolicyBo.INVALID);
-                            }
-                        });
-        return policies;
+    /** 在授权事务内取得表和行策略的同一份记录。延迟解析只读本次快照，不再访问数据库。 */
+    public DataPermissionScopeBo sqlScope(
+            List<RoleTablePermissionPo> grants, Map<String, Set<String>> hidden) {
+        var tables = new HashMap<String, String>();
+        var policies = new HashMap<String, Supplier<RowPolicyBo>>();
+        for (var grant : grants) {
+            String key = normalizeIdentifier(grant.getTableName());
+            tables.put(key, grant.getTableName());
+            policies.merge(key, () -> read(grant), (first, duplicate) -> () -> RowPolicyBo.INVALID);
+        }
+        return new DataPermissionScopeBo(false, tables, hidden, policies);
     }
 
-    /** ALL 必须显式且唯一。丢失一整组 AND 条件同样会放宽范围，因此每行都要核对总数。 */
-    private static RowPolicyBo read(List<RoleRowPermissionPo> rows) {
-        if (rows.size() > RowPolicyBo.MAX_PARAMETERS
-                || rows.stream().anyMatch(r -> !Objects.equals(r.getExpectedRows(), rows.size())))
-            throw unavailable();
-        var first = rows.get(0);
-        if ("ALL".equals(first.getScopeMode())) {
-            if (rows.size() != 1
-                    || first.getConditionNo() != null
-                    || first.getColumnName() != null
-                    || first.getOperatorCode() != null
-                    || first.getValueSource() != null
-                    || first.getValueText() != null) throw unavailable();
-            return new RowPolicyBo(Mode.ALL, List.of());
+    private RowPolicyBo read(RoleTablePermissionPo row) {
+        if (row.getConditionsJson() == null) return RowPolicyBo.INVALID;
+        try {
+            List<RoleDataScopeDto.Condition> conditions =
+                    json.toObj(row.getConditionsJson(), new TypeReference<>() {});
+            // 数据库中 ALL 也必须显式存储空数组，不能将缺失的条件当作全部行。
+            if (conditions == null) return RowPolicyBo.INVALID;
+            return fromRequest(new RoleDataScopeDto.RowPolicy(row.getScopeMode(), conditions));
+        } catch (BusinessException invalid) {
+            return RowPolicyBo.INVALID;
         }
-        var groups = new TreeMap<Integer, List<RoleRowPermissionPo>>();
-        for (var row : rows) {
-            if (!"FILTERED".equals(row.getScopeMode()) || row.getConditionNo() == null)
-                throw unavailable();
-            groups.computeIfAbsent(row.getConditionNo(), key -> new ArrayList<>()).add(row);
-        }
-        var conditions = new ArrayList<Condition>();
-        for (var entry : groups.entrySet()) {
-            if (entry.getKey() != conditions.size() + 1 || entry.getKey() > 64) throw unavailable();
-            var group = entry.getValue();
-            var head = group.get(0);
-            if (group.stream()
-                    .anyMatch(
-                            row ->
-                                    !Objects.equals(row.getColumnName(), head.getColumnName())
-                                            || !Objects.equals(
-                                                    row.getOperatorCode(), head.getOperatorCode())
-                                            || !Objects.equals(
-                                                    row.getValueSource(), head.getValueSource())))
-                throw unavailable();
-            var values = group.stream().map(RoleRowPermissionPo::getValueText).toList();
-            if ("CURRENT_USER_ID".equals(head.getValueSource())) {
-                if (group.size() != 1 || head.getValueText() != null) throw unavailable();
-                values = List.of();
-            }
-            conditions.add(
-                    condition(
-                            head.getColumnName(),
-                            head.getOperatorCode(),
-                            head.getValueSource(),
-                            values));
-        }
-        return new RowPolicyBo(Mode.FILTERED, List.copyOf(conditions));
     }
 
-    public static List<RoleRowPermissionPo> toRows(
+    public RoleTablePermissionPo toRow(
             Integer roleId, Integer datasourceId, String table, RowPolicyBo policy) {
-        if (policy.mode() == Mode.INVALID) throw unavailable();
-        var rows = new ArrayList<RoleRowPermissionPo>();
-        if (policy.mode() == Mode.ALL) rows.add(new RoleRowPermissionPo());
-        int number = 0;
-        for (var c : policy.conditions()) {
-            number++;
-            for (int i = 0; i < Math.max(c.values().size(), 1); i++) {
-                var row = new RoleRowPermissionPo();
-                row.setConditionNo(number);
-                row.setColumnName(c.column());
-                row.setOperatorCode(c.operator().name());
-                row.setValueSource(c.source().name());
-                if (c.source() == Source.FIXED) row.setValueText(c.values().get(i));
-                rows.add(row);
-            }
-        }
-        for (var row : rows) {
-            row.setRoleId(roleId);
-            row.setDatasourceId(datasourceId);
-            row.setTableName(table);
-            row.setScopeMode(policy.mode().name());
-            row.setExpectedRows(rows.size());
-        }
-        return rows;
+        if (policy.mode() == Mode.INVALID) throw invalid(ErrorType.ROW_POLICY_UNAVAILABLE);
+        var row = new RoleTablePermissionPo();
+        row.setRoleId(roleId);
+        row.setDatasourceId(datasourceId);
+        row.setTableName(table);
+        row.setScopeMode(policy.mode().name());
+        row.setConditionsJson(json.toJson(policy.conditions()));
+        return row;
     }
 
-    /** 复制角色时按数据源重新组装完整明细，不带入源记录的主键和审计信息。 */
-    public static List<RoleRowPermissionPo> copyRows(
-            Integer targetRoleId,
-            List<RoleTablePermissionPo> tables,
-            List<RoleRowPermissionPo> rows) {
-        var policies =
-                rows.stream()
-                        .collect(
-                                Collectors.groupingBy(
-                                        RoleRowPermissionPo::getDatasourceId,
-                                        Collectors.collectingAndThen(
-                                                Collectors.toList(),
-                                                RowPermissionConverter::fromRows)));
-        var copies = new ArrayList<RoleRowPermissionPo>();
+    /** 不复制主键和审计字段，缺失、损坏或重复的行规则会使整次复制回滚。 */
+    public List<RoleTablePermissionPo> copyRows(
+            Integer targetRoleId, List<RoleTablePermissionPo> tables) {
+        record Key(Integer datasourceId, String name) {}
+        var seen = new HashSet<Key>();
+        var copies = new ArrayList<RoleTablePermissionPo>();
         for (var table : tables) {
-            var id = table.getDatasourceId();
-            var name = table.getTableName();
-            var policy =
-                    policies.getOrDefault(id, Map.of()).getOrDefault(name, RowPolicyBo.INVALID);
-            copies.addAll(toRows(targetRoleId, id, name, policy));
+            String name = table.getTableName();
+            if (!seen.add(new Key(table.getDatasourceId(), normalizeIdentifier(name))))
+                throw invalid(ErrorType.ROW_POLICY_UNAVAILABLE);
+            copies.add(toRow(targetRoleId, table.getDatasourceId(), name, read(table)));
         }
         return copies;
-    }
-
-    private static BusinessException unavailable() {
-        return invalid(ErrorType.ROW_POLICY_UNAVAILABLE);
     }
 
     private static BusinessException invalid(ErrorType type) {

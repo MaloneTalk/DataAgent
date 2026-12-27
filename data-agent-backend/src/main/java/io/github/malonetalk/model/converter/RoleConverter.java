@@ -114,36 +114,6 @@ public interface RoleConverter {
                 .toList();
     }
 
-    /** 将已校验的表名单组装为角色表权限记录。 */
-    default List<RoleTablePermissionPo> toTablePermissionRows(
-            Integer roleId, Integer datasourceId, List<String> tableNames) {
-        return tableNames.stream()
-                .map(
-                        tableName -> {
-                            RoleTablePermissionPo row = new RoleTablePermissionPo();
-                            row.setRoleId(roleId);
-                            row.setDatasourceId(datasourceId);
-                            row.setTableName(tableName);
-                            return row;
-                        })
-                .toList();
-    }
-
-    /** 将源角色的表权限复制为指定角色的新记录，不复制主键与审计字段。 */
-    default List<RoleTablePermissionPo> copyTablePermissionRows(
-            Integer roleId, List<RoleTablePermissionPo> source) {
-        return source.stream()
-                .map(
-                        row -> {
-                            RoleTablePermissionPo copy = new RoleTablePermissionPo();
-                            copy.setRoleId(roleId);
-                            copy.setDatasourceId(row.getDatasourceId());
-                            copy.setTableName(row.getTableName());
-                            return copy;
-                        })
-                .toList();
-    }
-
     /** 将源角色的隐藏列复制为指定角色的新记录，不复制主键与审计字段。 */
     default List<RoleHiddenColumnPo> copyHiddenColumns(
             Integer roleId, List<RoleHiddenColumnPo> source) {

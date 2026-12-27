@@ -38,7 +38,6 @@ import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.RoleCapabilityLogMapper;
 import io.github.malonetalk.mapper.RoleCapabilityMapper;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
-import io.github.malonetalk.mapper.RoleRowPermissionMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.mapper.SysInviteCodeMapper;
 import io.github.malonetalk.mapper.SysRoleMapper;
@@ -92,7 +91,6 @@ class RolePermissionServiceTest {
             new PermissionServiceImpl(
                     mock(SysUserMapper.class), capabilities, mock(UserConverter.class));
     private final RoleCapabilityLogMapper capabilityLogs = mock(RoleCapabilityLogMapper.class);
-    private final RoleRowPermissionMapper rows = mock(RoleRowPermissionMapper.class);
     private final RowPermissionConverter rowConverter =
             new RowPermissionConverter(new JsonUtils(JsonMapper.builder().build()));
     private final RoleDataScopeDto emptyScope =
@@ -101,7 +99,7 @@ class RolePermissionServiceTest {
                     List.of(),
                     Map.of(),
                     Map.of(),
-                    rowConverter.scope(2, 1, List.of(), List.of(), List.of()).scopeVersion());
+                    rowConverter.scope(2, 1, List.of(), List.of(), Map.of()).scopeVersion());
     private final RolePermissionService service =
             new RolePermissionServiceImpl(
                     tableMetadata,
@@ -112,7 +110,6 @@ class RolePermissionServiceTest {
                     roles,
                     Mappers.getMapper(RoleConverter.class),
                     capabilityLogs,
-                    rows,
                     rowConverter);
 
     @Test
@@ -244,11 +241,10 @@ class RolePermissionServiceTest {
 
         service.savePermissions(actor, 2, new SaveTablePermissionRequest(1, List.of("orders")));
 
-        var order = inOrder(roles, tables, columns, rows);
+        var order = inOrder(roles, tables, columns);
         order.verify(roles).lockById(2);
         order.verify(tables).deleteByIds(List.of(18));
         order.verify(columns).deleteByRoleAndTables(2, 1, Set.of("removed"));
-        order.verify(rows).deleteByRoleAndTables(2, 1, Set.of("removed"));
     }
 
     @Test

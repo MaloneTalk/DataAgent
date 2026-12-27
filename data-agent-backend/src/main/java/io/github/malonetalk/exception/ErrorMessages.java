@@ -241,9 +241,13 @@ public final class ErrorMessages {
             "Row filters require a text or integer column. Current user ID requires an integer"
                     + " column.";
 
-    /** 行权限固定值无效，请检查空值、重复值和整数格式。 */
+    /** 行权限固定值为空或有重复。 */
     public static final String ROW_POLICY_VALUE_INVALID =
-            "Invalid fixed row filter value. Check for blanks, duplicates, and invalid integers.";
+            "Provide non-blank, distinct row filter values and exactly one value for EQ.";
+
+    /** 整数列的行权限固定值必须是有符号 64 位整数。 */
+    public static final String ROW_POLICY_INTEGER_INVALID =
+            "Fixed row filter values for integer columns must be signed 64-bit integers.";
 
     /** 行权限超出限制，每表最多 64 个条件，每组最多 1000 个值，每值最长 512 个字符，每表及每次查询最多 4096 个参数。 */
     public static final String ROW_POLICY_LIMIT_EXCEEDED =

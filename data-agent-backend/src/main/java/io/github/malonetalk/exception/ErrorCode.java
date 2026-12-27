@@ -205,8 +205,11 @@ public enum ErrorCode {
     /** 行权限仅支持文本和整数列，当前用户 ID 仅支持整数列。 */
     ROW_POLICY_TYPE_UNSUPPORTED,
 
-    /** 行权限固定值无效，请检查空值、重复值和整数格式。 */
+    /** 行权限固定值为空或有重复。 */
     ROW_POLICY_VALUE_INVALID,
+
+    /** 整数列的行权限固定值必须是有符号 64 位整数。 */
+    ROW_POLICY_INTEGER_INVALID,
 
     /** 行权限超出限制，每表最多 64 个条件，每组最多 1000 个值，每值最长 512 个字符，每表及每次查询最多 4096 个参数。 */
     ROW_POLICY_LIMIT_EXCEEDED,

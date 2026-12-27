@@ -19,11 +19,16 @@
 <script setup lang="ts">
   import { computed } from 'vue';
   import { useI18n } from 'vue-i18n';
-  import type { RowCondition, RowPolicy } from '@/api/sysRole';
+  import {
+    canFilter,
+    type RowCondition,
+    type RowPolicy,
+    type TableColumnTypes,
+  } from '@/api/sysRole';
 
   const { t } = useI18n();
   const policy = defineModel<RowPolicy>();
-  const props = defineProps<{ columns: string[]; complete: boolean; disabled: boolean }>();
+  const props = defineProps<{ columns: TableColumnTypes; complete: boolean; disabled: boolean }>();
 
   const summary = computed(() => {
     if (!props.complete || policy.value?.mode !== 'FILTERED') return '';
@@ -69,15 +74,32 @@
       :title="t('system.dataScope.invalidRows')"
     />
     <template v-if="policy?.mode === 'FILTERED'">
+      <el-alert
+        v-if="
+          policy.conditions.some(
+            rule => rule.column && !canFilter(columns[rule.column], rule.source),
+          )
+        "
+        type="warning"
+        :closable="false"
+        :title="t('system.dataScope.invalidField')"
+      />
       <p>{{ t('system.dataScope.conditionsHint') }}</p>
       <div v-for="(rule, index) in policy.conditions" :key="index" class="row-condition">
         <el-select
           v-model="rule.column"
           :disabled="disabled"
+          :class="{ 'invalid-field': rule.column && !canFilter(columns[rule.column], rule.source) }"
           filterable
           :placeholder="t('system.dataScope.field')"
         >
-          <el-option v-for="col in columns" :key="col" :value="col" :label="col" />
+          <el-option
+            v-for="(type, col) in columns"
+            :key="col"
+            :value="col"
+            :label="col"
+            :disabled="!canFilter(type, rule.source)"
+          />
         </el-select>
         <el-select
           v-model="rule.operator"
@@ -89,7 +111,11 @@
         </el-select>
         <el-select v-model="rule.source" :disabled="disabled" @change="changeSource(rule)">
           <el-option value="FIXED" :label="t('system.dataScope.fixed')" />
-          <el-option value="CURRENT_USER_ID" :label="t('system.dataScope.currentUser')" />
+          <el-option
+            value="CURRENT_USER_ID"
+            :disabled="!!rule.column && columns[rule.column] !== 'INTEGER'"
+            :label="t('system.dataScope.currentUser')"
+          />
         </el-select>
         <span v-if="rule.source === 'CURRENT_USER_ID'">{{ t('system.dataScope.userHint') }}</span>
         <el-input-tag
@@ -150,6 +176,9 @@
     overflow: auto;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
+  }
+  .invalid-field :deep(.el-select__wrapper) {
+    box-shadow: 0 0 0 1px var(--el-color-danger) inset;
   }
   .row-condition {
     display: grid;

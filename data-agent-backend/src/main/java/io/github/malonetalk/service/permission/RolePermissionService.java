@@ -50,7 +50,7 @@ public interface RolePermissionService {
      * @param actor 当前授权管理员
      * @param roleId 目标角色
      * @param datasourceId 目标数据源
-     * @return 同一时刻的表白名单、隐藏列、行权限和版本
+     * @return 表白名单、隐藏列、行权限、可用的过滤字段类型和授权版本
      */
     RoleDataScopeBo getDataScope(UserContextBo actor, Integer roleId, Integer datasourceId);
 
