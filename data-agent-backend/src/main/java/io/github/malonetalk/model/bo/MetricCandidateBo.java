@@ -34,4 +34,5 @@ public record MetricCandidateBo(
         MetricCalculationType calculationType,
         String matchedTerm,
         MetricValueType valueType,
-        String unit) {}
+        String unit,
+        String currencyCode) {}

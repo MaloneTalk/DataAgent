@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.malonetalk.helper.metric.MetricMatcher;
+import io.github.malonetalk.model.bo.MetricLookupBo.TermKey;
 import io.github.malonetalk.model.po.MetricInfoPo;
 import io.github.malonetalk.utils.MetricAliasUtils;
 import java.util.LinkedHashMap;
@@ -81,7 +82,7 @@ class MetricMatcherTest {
 
     private static List<String> match(List<MetricInfoPo> metrics, String hint) {
         String query = MetricAliasUtils.normalize(hint);
-        var index = new LinkedHashMap<String, List<String>>();
+        var index = new LinkedHashMap<String, List<TermKey>>();
         MetricMatcher.collectTerms(index, metrics, query);
         var exact = MetricMatcher.exact(index, query);
         var hits = exact.isEmpty() ? MetricMatcher.phrases(index, query) : exact;

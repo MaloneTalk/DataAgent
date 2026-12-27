@@ -35,6 +35,7 @@ import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.MetricLookupBo.Hit;
+import io.github.malonetalk.model.bo.MetricLookupBo.TermKey;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
@@ -216,8 +217,8 @@ public class MetricQueryServiceImpl implements MetricQueryService {
     }
 
     /** 按页读取名称和别名，只保留与本次问题有关的检索词。 */
-    private Map<String, List<String>> findTerms(Discovery source, String query) {
-        var terms = new LinkedHashMap<String, List<String>>();
+    private Map<String, List<TermKey>> findTerms(Discovery source, String query) {
+        var terms = new LinkedHashMap<String, List<TermKey>>();
         if (!source.scope().unrestricted() && source.tableIds().isEmpty()) return terms;
         Optional<Position> cursor = Optional.empty();
         while (true) {

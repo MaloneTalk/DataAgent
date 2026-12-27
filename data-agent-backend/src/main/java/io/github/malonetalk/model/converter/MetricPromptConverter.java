@@ -273,6 +273,7 @@ public class MetricPromptConverter {
             if (metric.valueType() != null)
                 text.append(" ").append(metric.valueType().getDescription());
             if (metric.unit() != null) text.append(" 单位 ").append(metric.unit());
+            if (metric.currencyCode() != null) text.append(" 币种 ").append(metric.currencyCode());
             text.append(" 来源表 ").append(metric.sourceTable());
             if (metric.timeField() != null) text.append(" 时间列 ").append(metric.timeField());
             if (metric.description() != null && !metric.description().isBlank())

@@ -42,6 +42,9 @@ public record MetricLookupBo(
     /** 按 key 保存可读的独立命中和歧义分组。 */
     public record Matches(List<String> candidates, List<Group<String>> conflicts) {}
 
+    /** 同一检索词下保留正式名称的来源，跨批次合并后再按名称、别名排序。 */
+    public record TermKey(String key, boolean officialName) {}
+
     /** 名称或别名在归一化问题中的半开区间。 */
     public record Hit(int start, String term, List<String> keys) {
         public int end() {

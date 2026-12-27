@@ -16,8 +16,8 @@ description: 一句话描述这个 Skill 做什么。
 
 1. 使用 `get_datasources` 确认目标数据源
 2. 使用 `get_domains`、`get_tables` 选择数据域和表或普通视图
-3. 先区分目标指标、分组和筛选条件，保留口径限定，排除用户明确不要的指标。用 `get_metric_caliber` 检索，已知标识传 `metric_key`，否则以 `hint` 传原问题、名称或别名。
-   - 对 `RESOLVED` 按目标逐项核对名称、`matchedTerm`、说明、`valueType` 和 `unit`。只补查遗漏或不符的目标。命中词仅覆盖部分名称时，核实未命中的业务限定，仍不明确时用 `ask_user` 澄清。
+3. 先区分目标指标、分组和筛选条件，保留口径限定，排除用户明确不要的指标。用 `get_metric_caliber` 检索，已知标识传 `metric_key`，否则用 `hint` 传名称或别名，简单问题可传原句。遇到否定、排除或纠正时，只传最终目标及其口径限定。本轮重读、重查沿用首次传入的 `hint`。
+   - 对 `RESOLVED` 按目标逐项核对名称、`matchedTerm`、说明、`valueType`、`unit` 和 `currencyCode`（如有）。只补查遗漏或不符的目标。命中词仅覆盖部分名称时，核实未命中的业务限定，仍不明确时用 `ask_user` 澄清。
    - `AMBIGUOUS` 时用 `ask_user` 展示当前组候选的来源表和可见时间列，请用户选择，再按选定 key 和原始 `hint` 重读。
    - `REREAD_REQUIRED` 时用 `confirmedMetricKey` 和原始 `hint` 直接重读。
    - `restartRequired=true` 时用原始 `hint` 重查，省略 `metric_key`。

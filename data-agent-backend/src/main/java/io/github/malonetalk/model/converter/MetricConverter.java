@@ -118,6 +118,7 @@ public interface MetricConverter {
                 .matchedTerm(resolved ? resolution.matchedTerm().orElse(null) : null)
                 .valueType(metric.getValueType())
                 .unit(metric.getUnit())
+                .currencyCode(metric.getCurrencyCode())
                 .build();
     }
 
