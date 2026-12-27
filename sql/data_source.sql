@@ -216,7 +216,7 @@ CREATE TABLE IF NOT EXISTS `metric_info` (
     `datasource_id` INT NOT NULL COMMENT '关联数据源ID',
     `metric_key` VARCHAR(255) NOT NULL COMMENT '指标稳定标识(程序化引用用),如 sales',
     `name` VARCHAR(255) NOT NULL COMMENT '指标显示名,如 销售额',
-    `aliases` TEXT DEFAULT NULL COMMENT '同义词,逗号分隔,如 GMV,营收,流水',
+    `aliases` TEXT DEFAULT NULL COMMENT '同一指标口径的别名，用逗号分隔',
     `measure_expr` VARCHAR(500) DEFAULT NULL COMMENT '度量表达式,如 SUM(paid_amount)',
     `definition_type` VARCHAR(16) NOT NULL DEFAULT 'SQL' COMMENT 'SQL口径或FORMULA指标引用',
     `source_table_id` INT DEFAULT NULL COMMENT '依赖解析的来源表，旧SQL口径可不配置',
@@ -239,16 +239,7 @@ CREATE TABLE IF NOT EXISTS `metric_info` (
     KEY `idx_datasource_aliases` (`datasource_id`, `aliases`(255))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='指标口径表';
 
--- 示例:销售额口径。请按你实际的 datasource_id 调整后再执行(取消注释)。
--- INSERT INTO `metric_info`
---   (`datasource_id`, `metric_key`, `name`, `aliases`,
---    `measure_expr`, `filters`, `time_field`, `calculation_type`, `value_type`,
---    `unit`, `result_multiplier`, `currency_code`, `description`)
--- VALUES
---   (1, 'sales', '销售额', 'GMV,营收,流水,成交额',
---    'SUM(paid_amount)', 'status=''paid'' AND is_test=0', 'settle_time',
---    'EXPRESSION', 'MONEY', '元', 1, 'CNY',
---    '已支付净额,使用结算时间,排除测试账号');
+-- 指标配置示例见 docs/semantic-layer.md，使用指标管理入口维护来源表和口径。
 
 -- 权限管理：角色表 + 表级白名单 + 列级黑名单。
 CREATE TABLE IF NOT EXISTS `sys_role` (
@@ -308,6 +299,7 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
     `is_super_admin` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否超级管理员:0否,1是',
     `status`        TINYINT NOT NULL DEFAULT 1 COMMENT '1=启用 0=禁用',
     `must_change_password` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否必须修改密码:0否,1是',
+    `local_login_enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否允许本地密码登录:0否,1是',
     `token_version` INT NOT NULL DEFAULT 0 COMMENT 'JWT会话版本，改密或重置密码时递增',
     `creator_id`    BIGINT       DEFAULT NULL COMMENT '创建人ID',
     `create_time`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',

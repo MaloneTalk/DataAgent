@@ -18,6 +18,7 @@
 package io.github.malonetalk.service.metric.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import io.github.malonetalk.enums.ColumnSemanticType;
 import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
@@ -70,7 +71,10 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Override
     public Optional<MetricResolutionBo> findAuthorized(
-            Integer datasourceId, String metricKey, DataPermissionScopeBo scope) {
+            Integer datasourceId,
+            String metricKey,
+            DataPermissionScopeBo scope,
+            boolean includeDimensions) {
         // 首批依赖查询已读取根指标，在同一快照内区分未命中和重复 key。
         var snapshot = dependencySnapshot(datasourceId, List.of(metricKey));
         long count =
@@ -82,7 +86,11 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
             throw BusinessErrorBuilder.forType(ErrorType.METRIC_KEY_DUPLICATE)
                     .message("同一数据源存在重复的有效指标 key: " + metricKey)
                     .toException();
-        return Optional.of(resolveForRead(() -> resolver(snapshot).resolve(metricKey), scope));
+        var resolved = resolveForRead(() -> resolver(snapshot).resolve(metricKey), scope);
+        return Optional.of(
+                includeDimensions
+                        ? withDimensions(resolved, dimensions(snapshot, scope))
+                        : resolved);
     }
 
     @Override
@@ -106,15 +114,49 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<MetricResolutionBo> readableDefinitions(
-            Integer datasourceId, List<String> metricKeys, DataPermissionScopeBo scope) {
+            Integer datasourceId,
+            List<String> metricKeys,
+            DataPermissionScopeBo scope,
+            boolean includeDimensions) {
         if (metricKeys.isEmpty()) return List.of();
         var snapshot = dependencySnapshot(datasourceId, metricKeys);
         var resolver = resolver(snapshot);
-        // 发现和澄清只提供绑定来源的口径。无来源的历史定义仍可由有权用户按 key 查看。
-        return metricKeys.stream()
-                .flatMap(key -> readable(key, scope, resolver).stream())
-                .filter(r -> r.tableName().isPresent())
-                .toList();
+        var readable =
+                metricKeys.stream()
+                        .flatMap(key -> readable(key, scope, resolver).stream())
+                        .filter(r -> r.tableName().isPresent());
+        // 目录、候选版本校验和历史证据均不展示维度，跳过列分组及结果复制。
+        if (!includeDimensions) return readable.toList();
+        var dimensions = dimensions(snapshot, scope);
+        return readable.map(r -> withDimensions(r, dimensions)).toList();
+    }
+
+    private MetricResolutionBo withDimensions(
+            MetricResolutionBo resolved, Map<String, List<ColumnInfo>> dimensions) {
+        return resolved.withDimensions(
+                resolved.tableName().map(dimensions::get).orElseGet(List::of));
+    }
+
+    /** 复用本批解析的表列快照。指标可读不代表用户有权发现来源表上的其他维度。 */
+    private Map<String, List<ColumnInfo>> dimensions(
+            Snapshot snapshot, DataPermissionScopeBo scope) {
+        var tables =
+                snapshot.tables().stream()
+                        .filter(SemanticAvailabilityHelper::isTableAvailable)
+                        .map(TableInfo::getId)
+                        .collect(Collectors.toSet());
+        return snapshot.columns().stream()
+                .filter(c -> tables.contains(c.getTableId()))
+                .filter(SemanticAvailabilityHelper::isColumnAvailable)
+                .filter(
+                        c ->
+                                c.getSemanticType() == ColumnSemanticType.DIMENSION
+                                        || c.getSemanticType() == ColumnSemanticType.LOCATION
+                                        || c.getSemanticType() == ColumnSemanticType.TIME)
+                .filter(c -> scope.canColumn(c.getTableName(), c.getColumnName()))
+                .collect(
+                        Collectors.groupingBy(
+                                ColumnInfo::getTableName, Collectors.toUnmodifiableList()));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

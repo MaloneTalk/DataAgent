@@ -17,6 +17,23 @@
  */
 package io.github.malonetalk.model.bo;
 
-/** Business differences shown before a user chooses a definition. */
+import com.fasterxml.jackson.annotation.JsonInclude;
+import io.github.malonetalk.enums.MetricCalculationType;
+import io.github.malonetalk.enums.MetricValueType;
+import lombok.Builder;
+
+/** 工具可展示的指标摘要。计算类型只在口径已确认时提供。 */
+@Builder
+@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record MetricCandidateBo(
-        String metricKey, String name, String description, String timeField, String filters) {}
+        String metricKey,
+        String name,
+        String description,
+        String sourceTable,
+        String timeField,
+        MetricCalculationType calculationType,
+        String matchedTerm,
+        MetricLookupBo.MatchField matchedBy,
+        MetricValueType valueType,
+        String unit,
+        String currencyCode) {}

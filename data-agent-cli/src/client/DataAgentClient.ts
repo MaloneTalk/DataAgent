@@ -168,9 +168,41 @@ export class DataAgentClient {
     );
   }
 
-  async confirmMetricChoice(metricKey: string, signal?: AbortSignal): Promise<{ value: boolean }> {
-    const result = await this.callTool('confirm_metric_choice', { metric_key: metricKey }, signal);
-    return { value: result.metadata.confirmed === true };
+  async confirmMetricChoice(
+    metricKey: string,
+    choiceId: string,
+    signal?: AbortSignal,
+  ): Promise<{ value: boolean }> {
+    if (typeof choiceId !== 'string' || !choiceId.trim()) {
+      throw new CliError(
+        ExitCode.Usage,
+        'INVALID_CHOICE_ID',
+        'Pass the current choiceId as the second argument to confirmMetricChoice.',
+      );
+    }
+    const { metadata, text } = await this.callTool(
+      'confirm_metric_choice',
+      { choice_id: choiceId, metric_key: metricKey },
+      signal,
+    );
+    // A rejected tool call and a stale choice require different recovery steps.
+    const { errorCode, message, hint, confirmed } = metadata;
+    if (typeof errorCode === 'string' && errorCode) {
+      throw new CliError(
+        ExitCode.Server,
+        errorCode,
+        typeof message === 'string' ? message : text,
+        typeof hint === 'string' ? hint : undefined,
+      );
+    }
+    if (typeof confirmed !== 'boolean') {
+      throw new CliError(
+        ExitCode.Server,
+        'INVALID_RESPONSE',
+        'Missing metric confirmation status.',
+      );
+    }
+    return { value: confirmed };
   }
 
   async exportResult(

@@ -96,7 +96,7 @@ public class MetricController {
     @DeleteMapping("/{id}")
     @RequirePermission(PermissionEnum.SEMANTIC_METRIC_DELETE)
     public BooleanVo delete(@PathVariable @Positive(message = "id 必须为正数") Integer id) {
-        metricService.delete(id);
+        metricService.delete(id, users.checkAndGet().userId());
         return BooleanVo.TRUE;
     }
 

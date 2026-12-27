@@ -42,6 +42,13 @@ public class ToolDatasourceResolver {
     private final DatasourceQueryService datasources;
 
     public DatasourcePo resolve(ToolCallContext ctx, Integer requestedDatasourceId) {
+        var datasourceId = resolveId(ctx, requestedDatasourceId);
+        var user = permissions.user(ctx.userId());
+        return dataPermissions.requireActiveDatasource(user, datasourceId, ctx.datasourceIds());
+    }
+
+    /** 仅补齐省略的 ID，调用方在业务事务内校验会话范围和实时权限。 */
+    public Integer resolveId(ToolCallContext ctx, Integer requestedDatasourceId) {
         Integer datasourceId = requestedDatasourceId;
         if (datasourceId == null && ctx.datasourceIds().size() == 1) {
             datasourceId = ctx.datasourceIds().get(0);
@@ -52,8 +59,7 @@ public class ToolDatasourceResolver {
                     .hint(ErrorHints.TOOL_DATASOURCE_REQUIRED)
                     .toException();
         }
-        var user = permissions.user(ctx.userId());
-        return dataPermissions.requireActiveDatasource(user, datasourceId, ctx.datasourceIds());
+        return datasourceId;
     }
 
     public List<DatasourcePo> accessible(ToolCallContext ctx) {

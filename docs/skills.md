@@ -16,8 +16,13 @@ description: 一句话描述这个 Skill 做什么。
 
 1. 使用 `get_datasources` 确认目标数据源
 2. 使用 `get_domains`、`get_tables` 选择数据域和表或普通视图
-3. 指标场景先用 `get_metric_caliber` 核对口径，已知标识时传 `metric_key`，名称或别名查找用 `hint`。若返回 `requiresClarification=true`，调用 `ask_user` 请用户选择，再按选定 key 重读到 `RESOLVED`
-4. 已配置的指标在同一会话、同一数据源下逐个读取到 `RESOLVED`，再用 `query_metrics` 传入 `metric_keys` 查询。分组或筛选前用 `get_table_schema` 核对字段。口径变化时重新读取，无法执行时说明原因，不用手写 SQL 替代
+3. 先区分目标指标、分组和筛选条件，保留口径限定，排除用户明确不要的指标。用 `get_metric_caliber` 检索，已知标识传 `metric_key`，否则用 `hint` 传名称或别名，简单问题可传原句。遇到否定、排除或纠正时，只传最终目标及其口径限定。重读或重查时，从调用历史取回触发本轮澄清时实际传入的 `hint`。
+   - 对 `RESOLVED` 按目标逐项核对名称、`matchedTerm`、说明、`valueType`、`unit` 和 `currencyCode`（如有）。只补查遗漏或不符的目标。`RESOLVED` 和 `NOT_FOUND` 中的 `suggestions` 均须经用户确认后按 `metric_key` 重新检索。命中词仅覆盖部分名称时，核实未命中的业务限定，仍不明确时用 `ask_user` 澄清。
+   - `AMBIGUOUS` 时用 `ask_user` 展示当前组候选的来源表和可见时间列，请用户选择，再按选定 key 和原始 `hint` 重读。
+   - `REREAD_REQUIRED` 时用 `confirmedMetricKey` 和原始 `hint` 直接重读。
+   - `restartRequired=true` 时用原始 `hint` 重查，省略 `metric_key`。
+   - 任一组均可回复“取消本轮”放弃整轮澄清。当前组无合适候选、遇到 `CANCEL_REQUIRED` 或找不回原始 `hint` 时用 `ask_user` 征求用户意见。取消生效后再重新检索。
+4. 在同一会话、同一数据源下确认 `RESOLVED` 已覆盖要查询的所有指标，再用 `query_metrics` 传入 `metric_keys` 查询。分组或筛选前用 `get_table_schema` 核对字段。口径变化时重新读取，无法执行时说明原因，不用手写 SQL 替代
 5. 普通查询先用 `get_table_schema` 获取字段，多表场景传 `target_tables` 查询候选路径，只采用 `ALLOWED` 方案，再读取其他参与表和中间表的字段。使用 `preview_data` 执行只读 SELECT
 6. 多数据源时在上述工具中显式传入 `datasource_id`。两种查询均返回有界预览与 `result_id`，完整结果保存在快照中
 7. 检查 `truncated`，只有未截断结果才能作为 Python、图表、报告或导出的完整输入；预览省略不等于快照被截断。需要图表时，用返回的 Result ID 调用 `generate_chart`

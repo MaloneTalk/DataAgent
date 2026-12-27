@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.event.Level;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectWriter;
 import tools.jackson.databind.json.JsonMapper;
@@ -68,6 +69,28 @@ public class ToolExceptionMapper {
                         reference instanceof Map<?, ?> snapshot
                                 ? " resultId=" + LogValueUtils.identifier(snapshot.get("resultId"))
                                 : "";
+                String outcome =
+                        result.metadata().containsKey("cancelled") ? "cancelled" : "confirmed";
+                if (result.metadata().get(outcome) instanceof Boolean accepted) {
+                    // 拒绝过期确认时仍需正常返回，以便客户端重新检索。
+                    log.atLevel(accepted ? Level.INFO : Level.WARN)
+                            .log(
+                                    "{} {}={} durationMs={}",
+                                    operation,
+                                    outcome,
+                                    accepted,
+                                    (System.nanoTime() - startedAt) / 1_000_000);
+                    return result;
+                }
+                if (result.metadata().containsKey("lookupStatus")) {
+                    resource =
+                            " datasourceId="
+                                    + LogValueUtils.identifier(
+                                            result.metadata().get("datasourceId"))
+                                    + " lookupStatus="
+                                    + LogValueUtils.identifier(
+                                            result.metadata().get("lookupStatus"));
+                }
                 log.info(
                         "{}{} outcome=completed durationMs={}",
                         operation,

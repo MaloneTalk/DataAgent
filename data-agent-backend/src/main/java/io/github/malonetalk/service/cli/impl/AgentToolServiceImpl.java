@@ -56,15 +56,9 @@ public class AgentToolServiceImpl implements AgentToolService {
         Optional<String> traceId =
                 Optional.ofNullable(tracer.currentSpan()).map(span -> span.context().traceId());
         ToolCallContext context = contexts.build(user, externalSessionId);
-        // 数据源范围加载也可能失败；先以可信身份建立日志上下文，再在唯一工具边界内加载范围。
-        ToolCallContext logContext =
-                ToolCallContext.builder()
-                        .sessionId(context.sessionId())
-                        .userId(user.userId())
-                        .build();
         ToolResultBo result =
                 toolExceptions.runOperation(
-                        name, Optional.of(logContext), () -> invoker.invoke(name, input, context));
+                        name, Optional.of(context), () -> invoker.invoke(name, input, context));
         return new AgentToolCallResultBo(result, traceId);
     }
 }

@@ -66,9 +66,9 @@ const metric = {
     metricKey: 'Metric Key',
     metricKeyPlaceholder: 'Stable identifier, e.g. sales; must be unique',
     name: 'Metric Name',
-    namePlaceholder: 'Official name, e.g. Sales Revenue',
+    namePlaceholder: 'Include key qualifiers, e.g. Net sales after refunds',
     aliases: 'Aliases',
-    aliasesPlaceholder: 'Comma-separated, e.g. GMV, revenue, turnover',
+    aliasesPlaceholder: 'Equivalent names only, e.g. Net sales, Sales after refunds',
     definitionType: 'Definition',
     definitionMode: {
       SQL: 'Base Metric',
@@ -107,7 +107,8 @@ const metric = {
     timeField: 'Time Field',
     timeFieldPlaceholder: 'e.g. settle_time',
     description: 'Description',
-    descriptionPlaceholder: 'Business definition / rules',
+    descriptionPlaceholder:
+      'Start with what sets this metric apart, such as how it handles refunds. Then describe which records and dates count.',
     selectDatasourceFirst: 'Please select a datasource first',
     updateSuccess: 'Metric updated',
     createSuccess: 'Metric created',

@@ -258,6 +258,12 @@ public enum ErrorType {
             ErrorMessages.DATA_CONFLICT,
             ErrorHints.REFRESH_OPERATION_STATE),
 
+    METRIC_SOURCE_MISSING(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.METRIC_SOURCE_MISSING,
+            ErrorMessages.METRIC_SOURCE_MISSING,
+            ErrorHints.METRIC_SOURCE_MISSING),
+
     METRIC_KEY_DUPLICATE(
             ErrorStatusCodes.CONFLICT,
             ErrorCode.METRIC_KEY_DUPLICATE,
@@ -275,6 +281,18 @@ public enum ErrorType {
             ErrorCode.METRIC_DEFINITION_REFERENCED,
             ErrorMessages.METRIC_DEFINITION_REFERENCED,
             ErrorHints.METRIC_DEFINITION_REFERENCED),
+
+    METRIC_SEARCH_LIMIT_EXCEEDED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.METRIC_SEARCH_LIMIT_EXCEEDED,
+            ErrorMessages.METRIC_SEARCH_LIMIT_EXCEEDED,
+            ErrorHints.METRIC_SEARCH_LIMIT_EXCEEDED),
+
+    METRIC_CANDIDATE_LIMIT_EXCEEDED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.METRIC_CANDIDATE_LIMIT_EXCEEDED,
+            ErrorMessages.METRIC_CANDIDATE_LIMIT_EXCEEDED,
+            ErrorHints.METRIC_CANDIDATE_LIMIT_EXCEEDED),
 
     METRIC_DEPENDENCY_LIMIT_EXCEEDED(
             ErrorStatusCodes.BAD_REQUEST,

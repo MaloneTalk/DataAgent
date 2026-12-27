@@ -31,6 +31,10 @@ public interface MetricService {
     /** 取得数据源锁并重读指标，按传入用户权限校验新定义及依赖后原子保存修改，返回更新后的指标。 */
     MetricInfoBo update(Integer id, MetricUpdateDto dto, UserContextBo user);
 
-    /** 在数据源写锁内确认没有派生指标引用后删除指定指标。 */
-    void delete(Integer id);
+    /**
+     * 在数据源写锁内确认没有派生指标引用后删除指定指标。
+     * @param id 待删除的指标 ID
+     * @param userId 已通过删除权限校验的操作人 ID，用于记录提交结果
+     */
+    void delete(Integer id, Integer userId);
 }

@@ -41,8 +41,9 @@ public record MetricCreateDto(
         @NotBlank(message = "metricKey 不能为空")
                 @JsonPropertyDescription("稳定标识，如 sales；创建后不可修改，同一数据源内不可重复")
                 String metricKey,
-        @NotBlank(message = "name 不能为空") @JsonPropertyDescription("指标名称，如 销售额") String name,
-        @JsonPropertyDescription("同义词，逗号分隔，如 GMV,营收,流水") String aliases,
+        @NotBlank(message = "name 不能为空") @JsonPropertyDescription("名称保留口径限定，如净销售额（扣除退款）")
+                String name,
+        @JsonPropertyDescription("仅填写同一口径的别名，用逗号分隔，如净销售额,退款后销售额") String aliases,
         @JsonPropertyDescription("定义模式：SQL 基础口径或 FORMULA 引用同一来源表的指标公式")
                 MetricDefinitionType definitionType,
         @JsonPropertyDescription("来源表 ID，仅 SQL 模式使用；可通过语义表列表获取") Integer sourceTableId,
@@ -67,4 +68,4 @@ public record MetricCreateDto(
         @Pattern(regexp = "^$|[A-Za-z]{3}", message = "currencyCode 必须为3位币种代码")
                 @JsonPropertyDescription("3位币种代码，如 CNY、USD；MONEY 类型必填")
                 String currencyCode,
-        @JsonPropertyDescription("业务口径说明或规则") String description) {}
+        @JsonPropertyDescription("先写与相近指标的区别，再说明统计范围和时间依据") String description) {}

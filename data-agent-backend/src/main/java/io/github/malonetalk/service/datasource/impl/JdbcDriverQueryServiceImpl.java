@@ -162,13 +162,14 @@ public class JdbcDriverQueryServiceImpl implements JdbcDriverQueryService {
 
     private Map<Integer, Long> usageCounts() {
         Map<Integer, Long> counts = new HashMap<>();
+        // 旧数据源可不绑定驱动。仅投影空的 driver_id 时 MyBatis 会返回空对象。
         List<DatasourcePo> datasources =
                 datasourceMapper.selectList(
-                        Wrappers.<DatasourcePo>lambdaQuery().select(DatasourcePo::getDriverId));
+                        Wrappers.<DatasourcePo>lambdaQuery()
+                                .select(DatasourcePo::getDriverId)
+                                .isNotNull(DatasourcePo::getDriverId));
         for (DatasourcePo datasource : datasources) {
-            if (datasource.getDriverId() != null) {
-                counts.merge(datasource.getDriverId(), 1L, Long::sum);
-            }
+            counts.merge(datasource.getDriverId(), 1L, Long::sum);
         }
         return counts;
     }

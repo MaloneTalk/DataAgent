@@ -86,6 +86,8 @@ analysis-results.directory/
 
 | 组件 | 职责 |
 | --- | --- |
+| `MetricQueryService` | 精确 key 直接查询。按提示检索时，分批读取授权范围内的指标，按归一化词汇总候选 key 和命中来源。校验口径权限后分组，补全建议单独排序和授权，不计入已读指标 |
+| `MetricClarificationService` | 按用户和会话保存候选、原问题与整轮命中的摘要、已读版本。重读按当前权限复核完整命中。候选或口径变化时整轮作废，重查期间仍拦截数据操作。用户可在任一组明确取消本轮，取消不写入已读版本 |
 | `MetricExecutionService` | 校验指标定义与已读版本，编译查询并复用查询预览与快照流程 |
 | `QueryPreviewService` | 查询预览、结果快照发布与工具结果组装 |
 | `SqlExecutionService` | SQL 表列授权、JOIN 校验及 JDBC 执行编排 |
@@ -207,7 +209,7 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 | --- | --- |
 | `get_datasources` | 列出会话可用数据源 |
 | `get_domains` / `get_tables` / `get_table_schema` | 读取授权语义、表列及关系路径 |
-| `get_metric_caliber` | 分页浏览指标、查询口径和依赖，有歧义时要求用户澄清 |
+| `get_metric_caliber` | 分页浏览指标、检索 key 和同表维度，有歧义时要求用户澄清 |
 | `query_metrics` | 核对已读版本，使用 JSqlParser AST 编译聚合查询，支持维度、过滤、分桶、同比和月环比，保存执行口径与查询快照 |
 | `preview_data` | 执行已授权 SELECT，保存快照并返回有界预览 |
 | `execute_python` | 基于一个完整快照计算，保存派生结果，按需生成附件 |

@@ -21,15 +21,24 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
+import io.github.malonetalk.model.bo.MetricChoiceBo.Pending;
+import io.github.malonetalk.model.bo.MetricChoiceBo.Snapshot;
+import io.github.malonetalk.model.bo.MetricLookupBo;
+import io.github.malonetalk.model.bo.MetricLookupBo.Group;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
+import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.po.MetricClarificationPo;
 import io.github.malonetalk.utils.JsonUtils;
+import io.github.malonetalk.utils.MetricAliasUtils;
 import io.github.malonetalk.utils.Sha256Utils;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -65,9 +74,57 @@ public class MetricChoiceConverter {
         }
     }
 
-    /** 候选列表和已读版本表使用同一套会话 JSON 编解码规则。 */
-    public void setCandidates(MetricClarificationPo target, List<MetricChoiceBo> candidates) {
-        target.setCandidatesJson(write(candidates));
+    /** 只保存归一化摘要，不将用户原问题再复制到澄清记录中。 */
+    public String hintHash(String hint) {
+        return Sha256Utils.sha256Hex(
+                MetricAliasUtils.normalize(hint).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** 同一指标可出现在多组中，本次快照内只计算一次版本。 */
+    public Snapshot snapshot(MetricLookupBo lookup, String hint) {
+        var versions = new HashMap<Integer, MetricChoiceBo>();
+        var available = new HashMap<MetricChoiceBo, MetricResolutionBo>();
+        Function<MetricResolutionBo, MetricChoiceBo> choice =
+                r ->
+                        versions.computeIfAbsent(
+                                r.root().getId(),
+                                id -> {
+                                    var version = toChoice(r);
+                                    available.put(version, r);
+                                    return version;
+                                });
+        var selected = lookup.resolutions().stream().map(choice).toList();
+        var groups = lookup.conflicts().stream().map(group -> group.map(choice)).toList();
+        // 保留整轮命中摘要，逐组消费后仍能检查新增的可读候选和已选组的变化。
+        var matchHash =
+                Sha256Utils.sha256Hex(
+                        write(List.of(selected, groups)).getBytes(StandardCharsets.UTF_8));
+        var pending = new Pending(hintHash(hint), matchHash, "", selected, groups);
+        return new Snapshot(pending, available);
+    }
+
+    /** 空状态尚未绑定数据源，待选内容与确认标识在每次新选择时写入。 */
+    public MetricClarificationPo initialState(ToolCallContext context) {
+        var state = new MetricClarificationPo();
+        state.setUserId(context.userId());
+        state.setSessionId(context.sessionId());
+        state.setCreatorId(context.userId().longValue());
+        state.setUpdaterId(context.userId().longValue());
+        return state;
+    }
+
+    /** 以完整候选版本定位可读定义，校验后可直接用原候选取回对应口径。 */
+    public Map<MetricChoiceBo, MetricResolutionBo> byChoice(List<MetricResolutionBo> readable) {
+        return readable.stream().collect(Collectors.toMap(this::toChoice, Function.identity()));
+    }
+
+    public Group<MetricResolutionBo> currentGroup(
+            Pending pending, Map<MetricChoiceBo, MetricResolutionBo> available) {
+        return pending.groups().get(0).map(available::get);
+    }
+
+    public void setCandidates(MetricClarificationPo target, Pending pending) {
+        target.setCandidatesJson(write(pending));
     }
 
     public void setVersions(MetricClarificationPo target, Map<String, MetricChoiceBo> versions) {
@@ -82,11 +139,47 @@ public class MetricChoiceConverter {
         }
     }
 
-    public List<MetricChoiceBo> read(String json) {
+    public Pending read(String json) {
+        if (json == null || json.isBlank()) return Pending.cancelRequest();
         try {
-            return objectMapper.readValue(json, new TypeReference<List<MetricChoiceBo>>() {});
+            var node = objectMapper.readTree(json);
+            if (node.isArray()) {
+                var choices = Arrays.asList(objectMapper.treeToValue(node, MetricChoiceBo[].class));
+                return Pending.legacy(choices.stream().allMatch(this::valid) ? choices : List.of());
+            }
+            String hash = node.path("hintHash").asText("");
+            if (!hash.isEmpty() && !hash.matches("[0-9a-f]{64}")) return Pending.cancelRequest();
+            if (!node.hasNonNull("matchHash")
+                    || !node.hasNonNull("choiceId")
+                    || !node.path("groups").isArray()
+                    || !node.path("selected").isArray()) return Pending.restart(hash);
+            var pending = objectMapper.treeToValue(node, Pending.class);
+            if (pending.hintHash() == null
+                    || !pending.groups().stream().allMatch(this::validGroup)
+                    || !pending.all().allMatch(this::valid)
+                    || (!pending.groups().isEmpty() && pending.choiceId().isBlank()))
+                return Pending.restart(hash);
+            return pending;
         } catch (JsonProcessingException exception) {
-            throw new IllegalStateException("Cannot read metric candidates", exception);
+            // 无法还原原候选时保留阻塞，由用户显式取消。
+            return Pending.cancelRequest();
         }
+    }
+
+    private boolean validGroup(Group<MetricChoiceBo> group) {
+        return group != null
+                && group.term() != null
+                && group.overlaps() != null
+                && group.candidates() != null
+                && !group.candidates().isEmpty();
+    }
+
+    private boolean valid(MetricChoiceBo choice) {
+        return choice != null
+                && choice.id() != null
+                && choice.metricKey() != null
+                && !choice.metricKey().isBlank()
+                && choice.definitionHash() != null
+                && !choice.definitionHash().isBlank();
     }
 }

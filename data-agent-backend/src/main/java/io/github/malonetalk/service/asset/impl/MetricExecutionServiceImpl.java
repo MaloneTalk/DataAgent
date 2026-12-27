@@ -21,7 +21,6 @@ import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.metric.MetricQueryValidation;
 import io.github.malonetalk.helper.metric.MetricSqlCompiler;
-import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricStage;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.JoinPathResultBo;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo;
@@ -30,6 +29,7 @@ import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.converter.MetricChoiceConverter;
 import io.github.malonetalk.model.converter.MetricConverter;
+import io.github.malonetalk.model.converter.MetricPromptConverter;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.asset.MetricExecutionService;
 import io.github.malonetalk.service.asset.QueryPreviewService;
@@ -55,6 +55,7 @@ public class MetricExecutionServiceImpl implements MetricExecutionService {
     private final JoinPathService paths;
     private final QueryPreviewService previews;
     private final MetricConverter converter;
+    private final MetricPromptConverter prompts;
     private final MetricChoiceConverter choices;
 
     @Override
@@ -94,13 +95,10 @@ public class MetricExecutionServiceImpl implements MetricExecutionService {
         List<MetricUse> references = new ArrayList<>();
         for (int i = 0; i < resolved.size(); i++) {
             references.addAll(
-                    converter.metricUses(
-                            resolved.get(i),
-                            versions.get(i),
-                            MetricStage.EXECUTED,
-                            request.comparison()));
+                    converter.metricUses(resolved.get(i), versions.get(i), request.comparison()));
         }
-        return previews.preview(datasource, sql, context, references);
+        return prompts.withFormats(
+                previews.preview(datasource, sql, context, references), resolved);
     }
 
     private List<String> targetTables(String base, MetricExecutionRequestBo request) {

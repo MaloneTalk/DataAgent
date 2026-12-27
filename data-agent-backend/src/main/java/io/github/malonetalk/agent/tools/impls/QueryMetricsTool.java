@@ -25,7 +25,6 @@ import io.github.malonetalk.annotation.CliTool;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.model.bo.MetricExecutionRequestBo;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Comparison;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Filter;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Grain;
@@ -33,10 +32,10 @@ import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Order;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.TimeRange;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
+import io.github.malonetalk.model.converter.MetricConverter;
 import io.github.malonetalk.service.asset.MetricExecutionService;
 import io.github.malonetalk.spi.DataAgentTool;
 import java.util.List;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -45,6 +44,7 @@ import org.springframework.stereotype.Component;
 public class QueryMetricsTool implements DataAgentTool {
     private final ToolDatasourceResolver datasources;
     private final MetricExecutionService execution;
+    private final MetricConverter converter;
 
     @CliTool
     @RequirePermission(value = PermissionEnum.SEMANTIC_METRIC_READ, userId = "#ctx.userId()")
@@ -53,9 +53,9 @@ public class QueryMetricsTool implements DataAgentTool {
             converter = ToolResultBoConverter.class,
             description =
                     """
-                    按 get_metric_caliber 确认的指标口径查询真实数据。仅组合相同来源表的指标，不能传 SQL 或覆盖口径。
-                    用 get_table_schema 确认维度和过滤字段。跨表字段写 表名.字段名，仅接受唯一可用的关联路径。
-                    返回已应用倍率的指标值、有限预览和 Result ID。百分比以比值返回，NULL 不等于零。
+                    按已确认的指标 key 查询真实数据。执行前逐项核对 get_metric_caliber 返回的口径和单位，漏项先补查。仅查询目标指标，不同来源表分别执行，不能传 SQL 或覆盖口径。
+                    同表分组传检索结果 dimensionsByTable 对应表下的 field，其他维度和过滤字段用 get_table_schema 核实。跨表字段写 表名.字段名，仅接受唯一可用的关联路径。
+                    返回已应用倍率的指标值、已配置的单位和币种、有限预览和 Result ID。百分比以比值返回，NULL 不等于零。
                     truncated=true 时必须缩小范围或调整分组后重新查询，不能汇总预览或导出截断结果。
                     """)
     public ToolResultBo queryMetrics(
@@ -64,8 +64,8 @@ public class QueryMetricsTool implements DataAgentTool {
             @ToolParam(
                             name = "metric_keys",
                             description =
-                                    "1 至 32 个不重复的指标 key。每个 key 都须在同一会话、同一数据源经 get_metric_caliber 取得"
-                                            + " RESOLVED，口径变化后须重新读取。")
+                                    "仅传用户最终要求输出的 1 至 32 个不重复的指标 key，勿照搬全部检索结果。每个 key 都须在同一会话、同一数据源经"
+                                            + " get_metric_caliber 取得 RESOLVED，口径变化后须重新读取。")
                     List<String> keys,
             @ToolParam(name = "dimensions", description = "分组字段数组，最多 32 个，默认不分组。", required = false)
                     List<String> dimensions,
@@ -108,16 +108,8 @@ public class QueryMetricsTool implements DataAgentTool {
                     Integer limit,
             ToolCallContext ctx) {
         var request =
-                MetricExecutionRequestBo.builder()
-                        .metricKeys(keys)
-                        .dimensions(dimensions == null ? List.of() : dimensions)
-                        .timeRange(Optional.ofNullable(range))
-                        .timeGrain(Optional.ofNullable(grain))
-                        .comparison(Optional.ofNullable(comparison))
-                        .filters(filters == null ? List.of() : filters)
-                        .orderBy(order == null ? List.of() : order)
-                        .limit(Optional.ofNullable(limit))
-                        .build();
+                converter.toExecutionRequest(
+                        keys, dimensions, range, grain, comparison, filters, order, limit);
         return execution.execute(datasources.resolve(ctx, datasourceId), request, ctx);
     }
 }

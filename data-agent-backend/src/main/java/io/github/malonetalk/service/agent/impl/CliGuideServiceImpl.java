@@ -17,7 +17,9 @@
  */
 package io.github.malonetalk.service.agent.impl;
 
+import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.enums.AgentClient;
+import io.github.malonetalk.model.converter.ClientToolPresentationConverter;
 import io.github.malonetalk.properties.ClientCompatibilityProperties;
 import io.github.malonetalk.service.agent.CliGuideService;
 import java.util.List;
@@ -27,8 +29,17 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class CliGuideServiceImpl implements CliGuideService {
-    // TODO: 评估根据 @CliTool 注册信息动态生成指南，避免与实际暴露的工具契约不一致；
-    //  同时评估 CLI 与 DSH 是否能共用一份模板并按客户端渲染差异，消除两套硬编码流程。
+    private static final String METRIC_RULES =
+"""
+- 先结合上下文确定用户最终要查的指标，区分分组、筛选和排除项。已知 metric_key 时精确检索，否则用 hint 传名称或别名。工具按词匹配，不判断否定或纠正。仅当原句提及的指标都要查时才传原句，其他情况只传最终目标并保留口径限定。重读和重查时从调用历史取回实际传入的 hint。
+- RESOLVED 后按原问题逐项核对 items，剔除明确排除的指标。核对名称（包括括号内的限定）、命中词 matchedTerm、命中来源 matchedBy、说明、valueType、unit 和 currencyCode（如有）。只对遗漏或不符的目标按完整名称或别名补查。若 matchedTerm 只匹配部分名称，须核实未命中的业务限定，仍不确定先问用户。仅查询核对过的 key。同表分组按 sourceTable 取 dimensionsByTable 中的 field。
+- AMBIGUOUS 时展示当前组的命中词和候选差异。若只命中部分名称，提醒用户核对原问题的口径限定。等待用户明确选择，每组使用新返回的 choiceId，不得默认取第一项。
+- 在同一会话调用 `%s`，传入当前组的 choiceId 作为 choice_id 和用户选定的 metric_key。
+- 当前组没有合适的指标、遇到 CANCEL_REQUIRED 或找不回原始 hint 时，请用户决定是否取消本轮。用户明确同意后用同一确认工具传当前 choice_id 和 cancel=true，省略 metric_key。cancelled=true 后可重新检索。
+- 确认成功后用选定的 metric_key 和原始 hint 重读。REREAD_REQUIRED 时使用 confirmedMetricKey 和原始 hint 重读，无需再次询问。
+- confirmed=false 或 restartRequired=true 时在同一数据源仅传原始 hint 重新检索。仅在 AMBIGUOUS 时再次选择指标。RESOLVED 和 NOT_FOUND 中的 suggestions 仅供参考，用户确认后须按 metric_key 重新检索。
+""";
+
     private static final String CLI_SKILL_CONTENT =
 """
 ## 推荐问数流程
@@ -51,7 +62,7 @@ public class CliGuideServiceImpl implements CliGuideService {
    data-agent-cli tools call get_tables --input '{"datasource_id":1,"domains":["sales"]}'
    ~~~
 
-4. 指标场景先查口径。省略 hint 和 metric_key 可查看目录。续查时将 nextCursor 传给 cursor，省略 page。在相同会话（会话 ID 区分大小写）和数据源下，每个要输出的 key 都须先取得 RESOLVED。口径变化后重新读取。完整自然月区间同比可传 comparison=YOY，单个自然月环比传 MOM，不能同时指定 time_grain。
+4. 指标场景先检索 key 和维度。省略 hint 和 metric_key 可查看目录。续查时将 nextCursor 传给 cursor，省略 page。在相同会话（会话 ID 区分大小写）和数据源下，一次可检索多个独立指标，每个要输出的 key 都须先取得 RESOLVED。口径变化后重新读取。完整自然月区间同比可传 comparison=YOY，单个自然月环比传 MOM，不能同时指定 time_grain。
 
    ~~~bash
    data-agent-cli tools call get_metric_caliber --input '{"datasource_id":1,"metric_key":"sales_amount"}'
@@ -93,10 +104,7 @@ public class CliGuideServiceImpl implements CliGuideService {
 - query_metrics 和 preview_data 展示最多 100 行、16000 字符的预览，只返回有限预览结果。
 - truncated=true 的结果不完整，不要根据部分样本推断全量统计或给出完整结论。
 - 不同数据源的同名表不能混用。
-- 指标优先使用 metric_key 精确查询。检查 lookupStatus，只有 RESOLVED 才能继续使用口径。
-- AMBIGUOUS 且 requiresClarification=true 时必须先向用户展示候选并取得明确选择，不能默认取第一名。
-- 获得用户选择后执行 `tools call confirm_metric_choice --input '{"metric_key":"<metric-key>"}'`，沿用同一 --session-id；metadata.confirmed=false 时重新查询并请用户再次选择，metadata.confirmed=true 后再用 metric_key 读取完整口径。
-- requiresClarification=false 的多指标请求按名称分别查找，不让用户二选一。NOT_FOUND 不得自动套用建议指标。
+%s
 
 ## 示例：完整一次查询
 
@@ -130,14 +138,14 @@ data-agent-cli tools call preview_data \\
 1. 获取数据源：调用 `dataagent_get_datasources`。
 2. 获取领域：调用 `dataagent_get_domains`，参数示例 `{"datasource_id":1}`。
 3. 按领域获取表：调用 `dataagent_get_tables`，参数示例 `{"datasource_id":1,"domains":["sales"]}`。
-4. 指标场景先查口径，明确指标所在主表与粒度：调用 `dataagent_get_metric_caliber`，参数示例 `{"datasource_id":1,"hint":"上个月GMV"}`。
+4. 指标场景先检索指标 key、来源表和维度：调用 `dataagent_get_metric_caliber`，参数示例 `{"datasource_id":1,"hint":"上个月GMV"}`。
 5. 获取主表字段；多表场景传 target_tables，同时查询关联路径，单表场景省略该参数：
    调用 `dataagent_get_table_schema`，参数示例 `{"datasource_id":1,"table_name":"orders","target_tables":["regions"]}`。
    仅使用 joinPolicyStatus=ALLOWED 的方案，结合关系备注和指标口径选择；有歧义时先询问用户。
    truncated=true 表示可能省略其他路径，NOT_FOUND_WITHIN_LIMITS 不代表全局不存在关联。
 6. 查看选定方案中其他参与表的结构，包括中间表（以下以 customers 为例）：
    调用 `dataagent_get_table_schema`，参数示例 `{"datasource_id":1,"table_name":"customers"}`。
-7. 已配置指标须在同一会话和数据源下逐一取得 RESOLVED，再调用 `dataagent_query_metrics`，参数示例 `{"datasource_id":1,"metric_keys":["sales_amount"]}`。口径变化后重新读取。
+7. 已配置指标须在同一会话和数据源下取得 RESOLVED，再调用 `dataagent_query_metrics`，参数示例 `{"datasource_id":1,"metric_keys":["sales_amount"]}`。口径变化后重新读取。
    普通 SELECT 使用完整配对字段，按业务含义选择 INNER/LEFT JOIN。调用 `dataagent_preview_data`，参数示例 `{"datasource_id":1,"sql":"SELECT ..."}`。
 8. 检查查询结果的 truncated。为 true 时结果不完整，应调整 SQL 范围或聚合后重新查询。
    预览只展示前 100 行不等于结果被截断；不要把预览行当成完整结果做统计。
@@ -153,17 +161,18 @@ data-agent-cli tools call preview_data \\
 - `dataagent_query_metrics` 和 `dataagent_preview_data` 展示最多 100 行、16000 字符的预览，只返回有限预览结果。
 - truncated=true 的结果不完整，不要根据部分样本推断全量统计或给出完整结论。
 - 不同数据源的同名表不能混用。
-- 指标优先使用 metric_key 精确查询。检查 lookupStatus，只有 RESOLVED 才能继续使用口径。
-- AMBIGUOUS 且 requiresClarification=true 时必须先向用户展示候选并取得明确选择，不能默认取第一名。
-- 获得用户选择后调用 `dataagent_confirm_metric_choice` 记录选择，沿用同一会话；返回 false 时重新查询并请用户再次选择，true 后再用 metric_key 读取完整口径。
-- requiresClarification=false 的多指标请求按名称分别查找，不让用户二选一。NOT_FOUND 不得自动套用建议指标。
+%s
 """;
 
     private final ClientCompatibilityProperties compatibilityProperties;
 
     @Override
     public String skill(AgentClient client) {
-        return client == AgentClient.DSH ? DSH_SKILL_CONTENT : CLI_SKILL_CONTENT;
+        var tool =
+                ClientToolPresentationConverter.toolClientName(
+                        client, ToolCallConstants.CONFIRM_METRIC_CHOICE);
+        var guide = client == AgentClient.DSH ? DSH_SKILL_CONTENT : CLI_SKILL_CONTENT;
+        return guide.formatted(METRIC_RULES.formatted(tool).stripTrailing());
     }
 
     @Override

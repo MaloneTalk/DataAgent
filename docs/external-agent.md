@@ -16,7 +16,7 @@ Data Agent 支持外部 Agent 通过 PAT 调用只读问数工具和语义层维
 | `data-agent-cli skill-template` | 输出可保存到外部 Agent Skill 目录的 `SKILL.md` 内容 |
 | `@malone-talk/data-agent-dsh` | DeepSeek Harness 官方插件，提供配置页、动态工具、Skill 和导出能力 |
 
-通过 `data-agent-cli tools list` 查看当前可用工具，用 `data-agent-cli tools describe <name>` 查看参数。遇到指标歧义时，取得用户明确选择后调用 `confirm_metric_choice`，再按选定的 key 重读口径。已配置的指标使用 `query_metrics`，普通只读 SELECT 使用 `preview_data`。查询超时为 30 秒。两者都返回 `result_id` 和最多 100 行、16000 字符的预览。预览省略后续行时，快照仍可能完整。
+通过 `data-agent-cli tools list` 查看当前可用工具，用 `data-agent-cli tools describe <name>` 查看参数。遇到指标歧义时，取得用户明确选择后，将当前组的 `choiceId` 和所选 key 传给 `confirm_metric_choice`，再按选定的 key 和原始 `hint` 重读到 `RESOLVED`。已配置的指标使用 `query_metrics`，普通只读 SELECT 使用 `preview_data`。查询超时为 30 秒。两者都返回 `result_id` 和最多 100 行、16000 字符的预览。预览省略后续行时，快照仍可能完整。
 
 检查结果的 `truncated`：为 `true` 时快照不完整，应缩小查询范围或调整聚合粒度后重新查询。快照绑定本次调用的用户与会话，不能跨会话复用。未截断快照可通过相同会话导出为 CSV：CLI 使用 `data-agent-cli export-result <result-id> --output result.csv`，或直接调用 `GET /agent/results/{resultId}/export`；导出不重新执行 SQL，导出后可在本地使用 Python 脚本分析。
 
@@ -208,7 +208,7 @@ curl -fS -H "Authorization: Bearer $DATAAGENT_TOKEN" \
 
 一次分析中请复用同一 `--session-id`，大小写须一致。浏览目录时省略 `metric_key` 和 `hint`。若 `metadata.hasMore` 为真，将 `metadata.nextCursor` 原样传给下一次请求的 `cursor`，省略 `page`。游标失效时从首页重新浏览。目录只提供摘要。
 
-已知指标 key 时直接读取口径，也可以先按名称查找。以下命令分别演示名称检索、精确读取和表结构查询。
+已知指标 key 时精确检索，也可以先按名称查找。以下命令分别演示名称检索、精确读取和表结构查询。
 
 ```bash
 data-agent-cli tools call get_metric_caliber --session-id analysis-1 --json \
@@ -221,25 +221,32 @@ data-agent-cli tools call get_table_schema --session-id analysis-1 --json \
   --input '{"datasource_id":1,"table_name":"orders","target_tables":["customers","regions"]}'
 ```
 
-`metric_key` 精确查询稳定 key，`hint` 按名称、别名或整句问题查找；同时传入时 key 优先。检查 `metadata.lookupStatus`：
+先识别用户最终要查的指标，保留口径限定并排除仅用于分组或筛选的字段。`metric_key` 精确查询稳定 key，`hint` 按名称或别名检索，同时传入时 key 优先。工具按词匹配，不判断否定或纠正。仅当原句提到的指标都要查时才传原句。例如“不看退款额，只看净销售额”传 `hint="净销售额"`。重读或重查时，从调用历史取回触发本轮澄清时实际传入的 `hint`。按 `metadata.lookupStatus` 处理返回结果。
 
-- `RESOLVED`：可以使用口径。结果 `text` 包含业务属性、已配置的来源表、公式及展开的依赖定义；`metadata.metrics` 只是指标引用简表。
-- `AMBIGUOUS` 且 `requiresClarification=true`：展示候选 key 与口径差异，等待用户明确选择，不能默认采用第一名。服务端在澄清完成前阻止当前会话执行数据操作。
-- `AMBIGUOUS` 且 `requiresClarification=false`：问题包含多个独立指标，按各自名称分别查询，不要求用户二选一。
-- `NOT_FOUND`：请用户补充名称或 key，不能自动套用建议项。
+- `RESOLVED` 的 `metadata.items` 可能只覆盖部分目标。逐项核对 `name`、命中词 `matchedTerm` 和命中来源 `matchedBy`（如有）、说明、结果类型 `valueType`、单位 `unit` 和币种 `currencyCode`（如有）。只补查遗漏或不符的目标。补查时若 `matchedTerm` 只覆盖部分名称，核实未命中的业务限定，仍不确定先问用户。每项包含 `metricKey`、`name` 和 `sourceTable`，可选字段 `description` 提供最多 80 个字符的说明，`calculationType` 标明计算类型。有共同可见时间列时提供 `timeField`。有 `data:schema:read` 权限时，按 `sourceTable` 查找 `metadata.dimensionsByTable`，使用对应的 `field` 进行同表分组。更多维度和跨表关系用 `get_table_schema` 查询。
+- `AMBIGUOUS` 且 `requiresClarification=true`：展示候选 key、简短说明、已配置的结果类型、单位和币种、来源表和可见的时间列，等待用户明确选择，不能默认采用第一名。澄清完成前，服务端会阻止当前会话执行数据操作。每次只返回当前组候选，如有 `metadata.matchedTerm`，向用户标明正在确认的词。重读后若仍为 `AMBIGUOUS`，请用户选择当前组并再次确认、重读。全部确认后，`RESOLVED` 一并返回所选指标和独立命中的指标。
+- `REREAD_REQUIRED` 表示当前组已确认，但重读的 key 或原始 `hint` 缺失或不匹配。将 `metadata.confirmedMetricKey` 作为 `metric_key`，在同一会话和数据源带原始 `hint` 重读，无需再次确认。
+- `CANCEL_REQUIRED` 表示交叉短语无法唯一确定指标组合、候选无法恢复或原问题重查超限。
+- `NOT_FOUND`：若 `metadata.restartRequired=true`，表示本轮选择已失效。在原会话和数据源用原始 `hint` 重新检索，省略 `metric_key`。其他情况请用户补充名称或 key，不能自动套用建议项。
 
-用户选择后，沿用首次查询的 session 通过 `confirm_metric_choice` 工具确认并重读：
+名称末尾有括注时，可按括注前的名称检索，核对时仍要看完整名称。短语检索得到 `RESOLVED` 后，`metadata.suggestions` 可列出最多 3 个名称更完整的其他指标，多指标问题也可返回建议。`NOT_FOUND` 可提供最多 5 条建议。例如“查询付费转化”可补全为“付费转化率”。两种建议均提供已配置的 `valueType`、`unit` 和 `currencyCode`，须经用户确认后按 `metric_key` 重新检索，不能直接执行。
+
+用户可以在任一组取消整轮澄清。当前组没有合适的指标、收到 `CANCEL_REQUIRED` 或找不回原始 `hint` 时，请用户决定是否取消。用户明确同意后，在同一会话调用 `confirm_metric_choice`，传 `{"choice_id":"<当前响应中的 choiceId>","cancel":true}`，省略 `metric_key`。收到 `metadata.cancelled=true` 后可拆分问题重新检索。取消不会确认任何指标。
+
+首次检索时，短语命中位置超过 4096 个、单组可读候选超过 64 个、去除被可读长词覆盖的短词后仍匹配超过 128 个不同的可读指标或各冲突组合计超过 128 个候选项（链式交叉按命中位置计数）时，工具返回 `METRIC_CANDIDATE_LIMIT_EXCEEDED`，请缩小范围或使用完整 key。用户选择后，沿用首次查询的 session 通过 `confirm_metric_choice` 工具确认。将当前组的 `metadata.choiceId` 原样传入 `choice_id`，每次切换组都要使用新标识。重读时保留原始 `hint`，以便复核当前权限下的所有命中并优先展示用户提到的维度。
 
 ```bash
 data-agent-cli tools call confirm_metric_choice --session-id analysis-1 --json \
-  --input '{"metric_key":"average_order_value"}'
+  --input '{"choice_id":"<当前组的 choiceId>","metric_key":"average_order_value"}'
 data-agent-cli tools call get_metric_caliber --session-id analysis-1 --json \
-  --input '{"datasource_id":1,"metric_key":"average_order_value"}'
+  --input '{"datasource_id":1,"metric_key":"average_order_value","hint":"上个月的客单价"}'
 ```
 
-`confirm_metric_choice` 是普通外部工具，可在 `tools list` 中看到，CLI 也保留便捷命令 `data-agent-cli tools confirm-metric average_order_value --session-id analysis-1`。返回的 `metadata.confirmed=false` 表示候选或其依赖定义已变化，需重新查询并请用户再次选择；`metadata.confirmed=true` 后仍须按所选 key 重读到 `RESOLVED`，才能继续执行 SQL。外部应用负责记录实际用户选择，不能把模型推测当成用户确认。
+如果当前 CLI 的 `tools confirm-metric` 不支持 `--choice-id`，使用上面的通用工具命令。支持该参数时也可使用 `data-agent-cli tools confirm-metric average_order_value --choice-id '<当前组的 choiceId>' --session-id analysis-1 --json`。返回的 `value` 对应 `confirm_metric_choice` 的 `metadata.confirmed`。
 
-在同一会话、同一数据源下，逐个读取要输出的指标并取得 `RESOLVED` 后，调用 `query_metrics`。例如查询 2026 年 3 月的客单价，结束日不包含在区间内。
+`metadata.confirmed=false` 表示本次选择未生效。用原始 `hint` 重新检索，省略 `metric_key`，仅在 `AMBIGUOUS` 时再次选择指标。`metadata.confirmed=true` 后仍须按所选 key 重读到 `RESOLVED`，才能继续执行查询。外部应用负责记录实际用户选择，不能把模型推测当成用户确认。
+
+在同一会话、同一数据源下，检索要输出的指标并取得 `RESOLVED` 后，调用 `query_metrics`。例如查询 2026 年 3 月的客单价，结束日不包含在区间内。
 
 ```bash
 data-agent-cli tools call query_metrics --session-id analysis-1 --json \
@@ -248,7 +255,7 @@ data-agent-cli tools call query_metrics --session-id analysis-1 --json \
 
 CLI 会先解析 `--input` 中的 JSON。超出 JavaScript 安全整数范围的 ID 或高精度小数可能被舍入，重复字段只保留最后一个值。需要保留数字原文或检查重复字段时，请直接向 `POST /agent/tools/query_metrics` 发送原始 JSON，并沿用读取口径时的 `X-Session-Id`。
 
-口径发生变化时重新读取。指标结果已应用倍率，百分比以比值返回，仅展示时乘以 100。若口径无法执行，向用户说明原因。跨表维度和筛选字段写成 `表名.字段名`，执行指标时必须能确定唯一可用的关联方案。
+口径发生变化时重新检索。结果的 `metadata.metricFormats` 按指标 key 提供已配置的结果类型、单位和币种。指标结果已应用倍率，百分比以比值返回，仅展示时乘以 100。若口径无法执行，向用户说明原因。跨表维度和筛选字段写成 `表名.字段名`，执行指标时必须能确定唯一可用的关联方案。
 
 多表查询以指标来源表为 `table_name`，表和普通视图均可。省略 `target_tables` 或传空数组只返回结构；指定目标时，JOIN 候选 JSON 嵌在结果 `text` 的 `JOIN plans:` 后，包含中间表、完整字段配对、基数和阻断原因。最多传 5 个目标，每目标最多 3 跳，最终最多返回 3 个候选。仅采用 `joinPolicyStatus=ALLOWED` 的方案，继续读取中间表及其他参与表结构，结合业务口径选择路径。`truncated=true` 或 `NOT_FOUND_WITHIN_LIMITS` 不代表全局没有其他关联；实际 SQL 仍会重新授权和校验。详细规则见 [语义层文档](semantic-layer.md#4-agent-使用方式)。
 

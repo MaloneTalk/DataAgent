@@ -22,10 +22,16 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import lombok.Builder;
+import lombok.With;
 
 @Builder
 public record MetricResolutionBo(
-        List<MetricInfoBo> metrics, Optional<String> tableName, Set<String> referencedColumns) {
+        List<MetricInfoBo> metrics,
+        Optional<String> tableName,
+        Set<String> referencedColumns,
+        Optional<String> timeField,
+        @With List<ColumnInfo> dimensions,
+        @With Optional<MetricLookupBo.Match> match) {
     /** 解析器按根指标优先的顺序收集依赖。 */
     public MetricInfoBo root() {
         return metrics.get(0);

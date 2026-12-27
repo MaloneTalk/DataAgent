@@ -64,19 +64,20 @@ export function registerToolsCommands(program: Command): void {
   const confirm = addCommonOptions(
     tools
       .command('confirm-metric <metric-key>')
+      .requiredOption('--choice-id <id>', 'current choiceId from get_metric_caliber')
       .description('Confirm the metric explicitly chosen by the user'),
   );
   confirm.action(async (metricKey: string) => {
-    const options = confirm.opts<CommonOptions>();
+    const options = confirm.opts<CommonOptions & { choiceId: string }>();
     const runtime = await createRuntime(options);
-    const result = await runtime.client.confirmMetricChoice(metricKey);
+    const result = await runtime.client.confirmMetricChoice(metricKey, options.choiceId);
     if (isJsonMode(options.json)) {
       printJson(result);
     } else {
       console.log(
         result.value
-          ? 'Metric choice confirmed. Query get_metric_caliber with metric_key to continue.'
-          : 'Metric candidates changed. Query get_metric_caliber and ask the user to choose again.',
+          ? 'Choice confirmed. Read get_metric_caliber with the selected metric_key and original hint.'
+          : 'Choice not confirmed. Retry the original hint without metric_key. Ask again only if AMBIGUOUS.',
       );
     }
   });

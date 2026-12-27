@@ -164,6 +164,15 @@ public final class ErrorHints {
     /** 指标定义仍被引用时先解除依赖。 */
     public static final String METRIC_DEFINITION_REFERENCED = "请先解除其他指标对该定义的依赖，再删除该定义。";
 
+    /** 指标未绑定来源表。 */
+    public static final String METRIC_SOURCE_MISSING = "请先在指标管理中绑定来源表，再重新检索。";
+
+    /** 单次检索命中的独立指标过多。 */
+    public static final String METRIC_SEARCH_LIMIT_EXCEEDED = "请拆分问题，每次检索最多 32 个指标。";
+
+    /** 单组或整轮匹配了过多候选。 */
+    public static final String METRIC_CANDIDATE_LIMIT_EXCEEDED = "请使用更具体的指标名称或完整 metric_key 重新检索。";
+
     /** 指标依赖超过限制时简化依赖关系。 */
     public static final String METRIC_DEPENDENCY_LIMIT_EXCEEDED = "请简化指标依赖关系，减少依赖节点后再保存。";
 

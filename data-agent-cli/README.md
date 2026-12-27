@@ -209,13 +209,27 @@ data-agent-cli skill \
 
 ## 指标精确查询与澄清
 
-已知稳定 key 时调用 `get_metric_caliber`，输入例如 `{"datasource_id":1,"metric_key":"paid_sales"}`；未知时用 `hint` 搜索名称或别名。检查返回元数据 `lookupStatus`，只有 `RESOLVED` 才能使用完整口径。
+使用 `get_metric_caliber` 检索指标。已知 key 时传 `metric_key`，否则通过 `hint` 提供指标名、别名或原问题。一次分析沿用同一 `--session-id` 和数据源。
 
-`AMBIGUOUS` 且 `requiresClarification=true` 时先展示候选的 key 与口径差异，请用户选择，不能默认采用第一名。确认前服务端阻止该会话继续执行数据操作。外部应用获得用户明确选择后，使用同一会话调用：
+`metadata.lookupStatus` 为 `AMBIGUOUS` 时，向用户展示当前组候选及差异，等待明确选择。将本组的 `metadata.choiceId` 原样传给 `--choice-id`。以下示例假设用户在第一步后选择了 `paid_sales`。
 
 ```bash
-data-agent-cli tools confirm-metric paid_sales --session-id analysis-1
-data-agent-cli tools call get_metric_caliber --session-id analysis-1 --input '{"datasource_id":1,"metric_key":"paid_sales"}'
+data-agent-cli tools call get_metric_caliber --session-id analysis-1 --json --input '{"datasource_id":1,"hint":"上个月的销售额"}'
+data-agent-cli tools confirm-metric paid_sales --choice-id '<当前组的 choiceId>' --session-id analysis-1
+data-agent-cli tools call get_metric_caliber --session-id analysis-1 --input '{"datasource_id":1,"metric_key":"paid_sales","hint":"上个月的销售额"}'
 ```
 
-确认通过外部工具 `confirm_metric_choice` 完成（CLI 也提供 `data-agent-cli tools confirm-metric paid_sales` 便捷命令），必须沿用同一 `X-Session-Id`。返回 `metadata.confirmed=false` 表示候选已变化或删除，需重新查询并请用户再次选择；`metadata.confirmed=true` 后再按所选 key 读取完整口径。外部应用负责记录用户明确选择，不能把模型自行选择视为用户确认。`requiresClarification=false` 表示多个独立指标，应拆分查找，不要求用户二选一。`NOT_FOUND` 时请用户补充名称或 key，不能自动采用建议项。
+如果当前 CLI 的 `tools confirm-metric` 不支持 `--choice-id`，在同一会话使用通用工具命令。仅传 key 无法确认。便捷命令的 JSON 字段 `value` 对应通用工具的 `metadata.confirmed`。
+
+```bash
+data-agent-cli tools call confirm_metric_choice --session-id analysis-1 --json \
+  --input '{"choice_id":"<当前组的 choiceId>","metric_key":"paid_sales"}'
+```
+
+JavaScript 和 TypeScript 调用使用 `client.confirmMetricChoice(metricKey, choiceId, signal?)`。第二个参数必须是当前组的 `choiceId`，可选的 `AbortSignal` 放在第三个参数。
+
+- 确认成功后用选定的 key 和原始 `hint` 重读。若仍为 `AMBIGUOUS`，展示新组候选并使用新 `choiceId` 确认。
+- 确认返回 `false` 或出现 `restartRequired=true`，仅带原始 `hint` 重新检索。仅在 `AMBIGUOUS` 时再次选择指标。
+- 用户可在任一组取消整轮澄清。当前组没有合适的指标、收到 `CANCEL_REQUIRED` 或找不回原始 `hint` 时，请用户决定是否取消。用户明确同意后在原会话用 `tools call confirm_metric_choice` 提交 `{"choice_id":"<当前的 choiceId>","cancel":true}`，省略 `metric_key`。等 `metadata.cancelled=true` 后再按用户需求重新检索。
+- `REREAD_REQUIRED` 时将 `confirmedMetricKey` 作为 `metric_key`，带上原始 `hint` 重读。
+- 取得 `RESOLVED` 后，使用 `items` 中的指标 key 调用 `query_metrics`。未命中的建议不能直接用于查询。

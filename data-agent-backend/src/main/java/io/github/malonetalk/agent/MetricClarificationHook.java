@@ -26,7 +26,7 @@ import io.agentscope.core.message.ToolUseBlock;
 import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.service.metric.MetricClarificationService;
-import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Mono;
@@ -39,36 +39,45 @@ final class MetricClarificationHook implements Hook {
 
     @Override
     public <T extends HookEvent> Mono<T> onEvent(T event) {
-        if (event instanceof PostReasoningEvent result) {
-            Msg message = result.getReasoningMessage();
-            if (message == null) return Mono.just(event);
-            List<ContentBlock> content = message.getContent().stream().map(this::prepare).toList();
-            result.setReasoningMessage(
-                    Msg.builder()
-                            .id(message.getId())
-                            .name(message.getName())
-                            .role(message.getRole())
-                            .content(content)
-                            .metadata(message.getMetadata())
-                            .timestamp(message.getTimestamp())
-                            .build());
+        if (event instanceof PostReasoningEvent after && after.getReasoningMessage() != null) {
+            var question =
+                    after.getReasoningMessage().getContentBlocks(ToolUseBlock.class).stream()
+                            .filter(tool -> ToolCallConstants.ASK_USER.equals(tool.getName()))
+                            .findFirst();
+            if (question.isPresent()) {
+                var tool = question.get();
+                clarification
+                        .prepareQuestion(context, tool.getId())
+                        .ifPresent(text -> replaceQuestion(after, tool, text));
+            }
         }
         return Mono.just(event);
     }
 
-    private ContentBlock prepare(ContentBlock block) {
-        if (!(block instanceof ToolUseBlock tool)
-                || !ToolCallConstants.ASK_USER.equals(tool.getName())) return block;
-        return clarification
-                .prepareQuestion(context, tool.getId())
-                .<ContentBlock>map(
-                        question ->
-                                ToolUseBlock.builder()
-                                        .id(tool.getId())
-                                        .name(tool.getName())
-                                        .input(Map.of("question", question))
-                                        .metadata(tool.getMetadata())
-                                        .build())
-                .orElse(block);
+    private void replaceQuestion(PostReasoningEvent event, ToolUseBlock tool, String question) {
+        var message = event.getReasoningMessage();
+        var replacement =
+                ToolUseBlock.builder()
+                        .id(tool.getId())
+                        .name(tool.getName())
+                        .input(Map.of("question", question))
+                        .metadata(tool.getMetadata())
+                        .build();
+        // 当前组只能绑定一次提问，避免同一批的后续提问覆盖已展示的问题标识。
+        var content = new ArrayList<ContentBlock>();
+        for (var block : message.getContent()) {
+            if (block == tool) content.add(replacement);
+            else if (!(block instanceof ToolUseBlock other)
+                    || !ToolCallConstants.ASK_USER.equals(other.getName())) content.add(block);
+        }
+        event.setReasoningMessage(
+                Msg.builder()
+                        .id(message.getId())
+                        .name(message.getName())
+                        .role(message.getRole())
+                        .content(content)
+                        .metadata(message.getMetadata())
+                        .timestamp(message.getTimestamp())
+                        .build());
     }
 }

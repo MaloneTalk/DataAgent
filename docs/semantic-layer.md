@@ -80,7 +80,7 @@ Agent 查询前按需调用语义工具：
 1. `get_datasources`：列出当前会话可用的数据源；存在多个数据源时先调用它。
 2. `get_domains(datasource_id=...)`：返回可用领域的 `name` 与 `description`，让模型先选业务域。
 3. `get_tables(datasource_id=..., domains=[...])`：返回同步后的表与普通视图语义，包括名称、对象类型、领域、描述、数据粒度、业务唯一键（`businessKeyColumns`）与已启用关系。数据粒度说明一行代表的业务实体或事件，例如“每行代表一份订单”。
-4. `get_metric_caliber(datasource_id=..., metric_key=...)`：已知 key 时精确读取指标口径，也可用 `hint` 按名称或别名查找；返回表达式、过滤、时间字段、计算方式、结果类型、单位、倍率、币种和依赖定义。先确认口径，再确定指标来源主表与粒度。
+4. `get_metric_caliber(datasource_id=..., metric_key=...)`：已知 key 时精确检索，也可用 `hint` 提供名称、别名、完整 key 或原问题。根据返回的指标 key、来源表和维度选择查询参数。
 5. `get_table_schema(datasource_id=..., table_name=..., target_tables=[...])`：返回指定表的同步字段信息，包括字段名、物理类型、语义类型、主键、索引提示和字段描述。多表查询可传 `target_tables`，以指标来源表为主表，在字段信息后追加覆盖全部目标表的候选路径，含中间表、按连接顺序排列的字段配对、基数、备注与 JOIN 阻断原因。寻路不受选表时的领域筛选限制。省略 `target_tables` 或传 `[]` 时只返回单表结构；选定方案后，再读取其他参与表（包括中间表）的 schema。
 6. `query_metrics` 按确认的指标 key、维度和筛选条件查询数据，见[执行指标](#执行指标)。
 
@@ -129,19 +129,84 @@ Agent 查询前按需调用语义工具：
 
 ### 指标精确查询与澄清
 
-指标工具按 `datasource_id` 检索，支持 `metric_key` 精确查询和 `hint` 名称/别名查询，key 优先。两项均省略时分页浏览目录。key 未找到时不会回退到相似指标；同一数据源出现重复有效 key 时返回配置冲突。单指标的 `hint` 最多 4096 个字符，可以传整句问题，多指标应分别查找。
+指标工具按 `datasource_id` 检索，支持 `metric_key` 精确查询和 `hint` 名称、别名或 key 查询，key 优先。两项均省略时分页浏览目录。key 未找到时不会回退到相似指标；同一数据源出现重复有效 key 时返回配置冲突。有权查看未绑定来源的指标时，精确查询该 key 返回 `METRIC_SOURCE_MISSING`。`hint` 最多 4096 个字符，可以传整句问题。首次检索最多确认 32 个独立指标（交叉短语按最多可同时选中的数量计算），超出时返回 `METRIC_SEARCH_LIMIT_EXCEEDED`。短语命中位置超过 4096 个、单组超过 64 个可读候选、去除被可读长词覆盖的短词后仍匹配超过 128 个不同的可读指标或各冲突组合计超过 128 个候选项（链式交叉按命中位置计数）时返回 `METRIC_CANDIDATE_LIMIT_EXCEEDED`，请改用更具体的名称或完整 `metric_key`。只有整个 `hint` 等于 key 时才按标识匹配，句中短语仅匹配名称和别名。
 
-名称和别名统一做 NFKC 全半角归一化、大小写折叠、首尾及连续空白处理。别名支持逗号、顿号、分号、斜杠、竖线和换行，保存时去重；英文短语中的空格不拆分。英文缩写检查字母、数字和下划线边界，中文句子可直接包含英文缩写。单字词仅允许完整相等，不参与整句包含匹配。匹配优先级和歧义只在可读指标中判断。同一位置优先更具体的长词，同一个词命中不同可读指标仍需澄清。
+名称和别名统一做 NFKC 全半角归一化、大小写折叠、首尾及连续空白处理。别名支持逗号、顿号、分号、斜杠、竖线和换行，保存时去重；英文短语中的空格不拆分。英文缩写检查字母、数字和下划线边界，中文句子可直接包含英文缩写。单字词仅允许完整相等，不参与整句包含匹配。匹配优先级和歧义只在可读指标中判断。同一位置优先更具体的长词，同一个词命中多个可读指标时，整句精确命中的 key 优先，其次是正式名称、简称和别名。顺序只影响展示和编号，仍需用户选择。交叉短语按用户选中的词排除重叠项。例如 `retail sales revenue growth` 同时命中 `retail sales`、`sales revenue` 和 `revenue growth` 时，选择第一项会保留第三项，选择中间项会排除首尾两项。若前两项使用同一 key，选择该 key 后仍无法判断是否保留第三项，需要拆开检索。
 
-工具元数据提供 `lookupStatus`（`RESOLVED`、`AMBIGUOUS`、`NOT_FOUND`）、`requiresClarification`、`candidates` 和 `candidateCount`。只有 `RESOLVED` 返回完整口径，并在 `metrics` 中记录已确定指标；候选不记为已确定引用。最多展示3个候选，歧义判断基于全部候选。多个独立指标返回 `AMBIGUOUS` 且 `requiresClarification=false`，调用方应按名称拆开查询；同名或共享别名冲突返回 `requiresClarification=true`，不能自动采用第一名。
+正式名称末尾有括注时，括注前至少两个字符的名称也可命中。例如“净销售额（扣除退款）”可用“净销售额”检索。匹配时忽略左括号前后和右括号前的空格。多个可读指标共享简称时仍需澄清。核对口径时应阅读完整名称和说明。
 
-严格澄清状态持久化到 `metric_clarification`，按用户与会话隔离。出现冲突后，指标执行、SQL、Python、图表、报告和导出工具统一拒绝执行，返回 `METRIC_CLARIFICATION_REQUIRED`。模型自行改传候选 key 或查询另一个指标不能解除阻塞。聊天通过现有 `ask_user` 展示服务端生成、顺序固定的候选，只有回复该次提问的编号或完整 key 才能确认；普通聊天输入及其他提问的回复不能确认指标。确认后还必须用所选 `metric_key` 重新取得 `RESOLVED`。会话按数据源保存已读取指标的 ID、key 和口径版本。出现新歧义时，该组候选的旧确认失效。清空会话同时清除待选项和已读版本。确认及重读都会检查当前指标和权限；口径变化会保存新候选并要求重新确认；删除的候选会移除，全部删除时清空阻塞状态。若原数据源停用或权限撤销，系统在复核时清除失效的待选项。仅切换数据源不能解除有效的澄清。删除聊天也会清空待选内容。
+Agent 先结合上下文确定最终目标，区分指标、维度和筛选条件。工具按词匹配，直接传入带否定或纠正的原句可能同时命中被排除的指标。仅在提到的指标都要查时传原句。“不看退款额，只看净销售额”传 `hint="净销售额"`，“不含税销售额”保留完整名称。重读时从调用历史取回实际传入的 `hint`。
 
-外部 Agent 在取得用户明确选择后，使用相同 `X-Session-Id` 调用 `confirm_metric_choice` 工具（参数 `{"metric_key":"paid_sales"}`），再以 `metric_key` 查询。候选在确认前发生变化时 `metadata.confirmed=false`，此时应重新查询并请用户再次选择；`metadata.confirmed=true` 后再按所选 key 读取完整口径。CLI 可通过 `data-agent-cli tools call confirm_metric_choice --input '{"metric_key":"paid_sales"}'` 或便捷命令 `data-agent-cli tools confirm-metric paid_sales` 调用。外部应用负责向实际用户展示选择，不能把模型推测当成用户确认。
+即使返回 `RESOLVED`，也要逐项核对名称、命中词、说明、结果类型、单位和币种。若“净销售额”只命中“销售额”，按完整目标名或别名补查，仍不确定时请用户确认。只把最终要输出的 key 交给 `query_metrics`，无需额外传入派生指标依赖的 key。
 
-目录、未命中推荐和独立候选只展示当前用户可读取的已绑定来源指标。目录说明最多 80 个字符，完整说明按 key 读取。未命中时最多推荐 5 个指标，不能自动套用建议口径。
+- `RESOLVED` 的 `items` 列出本次确定的指标。每项包含 `metricKey`、`name` 和 `sourceTable`。`matchedTerm` 提供归一化后的命中词，直接按 `metric_key` 检索时为所传 key，`matchedBy` 标明命中的是标识（`KEY`）、正式名称（`NAME`）、括注前的简称（`SHORT_NAME`）或别名（`ALIAS`）。无法确定对应词时省略这两项。`valueType`、`unit` 和 `currencyCode` 分别提供已配置的结果类型、单位和币种。可选字段 `description` 提供最多 80 个字符的说明，`calculationType` 标明计算类型。所有基础指标共用同一可见时间列时提供 `timeField`。按 `sourceTable` 从 `dimensionsByTable` 获取分组字段，同一张表只列一次。分组使用维度的 `field`，有说明时附带 `name`。
+- 同表维度提示需要 `data:schema:read`，只列出有权使用、标记为维度、地点或时间的可见字段，优先展示问题中提到的字段。一次最多提示 32 个维度，按不同来源表平均分配名额。与同表命中指标 key 同名的字段不会列入提示。`dimensionsTruncated=true` 表示还有更多。其他字段和跨表关联用 `get_table_schema` 核实。
+- `AMBIGUOUS` 且 `requiresClarification=true` 表示存在冲突。`candidates` 只列当前组前 3 项，包含 key、名称、简短说明、已配置的结果类型、单位和币种、来源表和可见的共同时间列（如有），`candidateCount` 是当前组的可读候选总数。不同命中词即使候选相同也分别确认，`matchedTerm`（如有）表示当前组的命中词。每次请用户选择一组，同时传入所选 `metric_key` 和原始 `hint` 重读。重读会复核当前权限下的全部命中，包括已确认的组和独立指标。若仍为 `AMBIGUOUS`，继续确认当前返回的候选。全部确认后，`RESOLVED` 一并返回所选指标和独立命中的指标。
+- `REREAD_REQUIRED` 且 `requiresClarification=false` 表示当前组已确认，但重读的 key 或原始 `hint` 缺失或不匹配。将 `confirmedMetricKey` 作为 `metric_key`，在同一会话和数据源带原始 `hint` 重读，无需再次确认。此时仍不能执行查询。
+- `CANCEL_REQUIRED` 表示无法唯一确定交叉短语对应的指标组合、候选无法恢复或原问题重查超限。用户明确同意取消后才能缩小范围重新检索。聊天中通过 `ask_user` 提问，请用户回复“取消本轮”。取消不会把任何候选标记为已读。
+- `NOT_FOUND` 且 `restartRequired=true` 表示本轮选择失效。请在原会话和数据源用原始 `hint` 重新检索，省略 `metric_key`。其他未命中情况请核对名称、key 和数据源。
 
-这条链路依赖语义层同步后的缓存。新增或变更业务库表结构后，请先在「语义管理 / 表语义」里同步物理表，再让 Agent 查询。
+例如，实付销售额配置了别名“实付金额”，订单数配置了别名“订单量”。调用 `get_metric_caliber(hint="按城市看实付金额和订单量")` 可得到以下结果。
+
+```json
+{
+  "lookupStatus": "RESOLVED",
+  "datasourceId": 1,
+  "requiresClarification": false,
+  "items": [
+    {
+      "metricKey": "sales_amount",
+      "name": "实付销售额",
+      "matchedTerm": "实付金额",
+      "matchedBy": "ALIAS",
+      "valueType": "MONEY",
+      "unit": "元",
+      "currencyCode": "CNY",
+      "sourceTable": "orders",
+      "description": "按支付时间汇总已支付订单的实付金额",
+      "calculationType": "EXPRESSION",
+      "timeField": "paid_at"
+    },
+    {
+      "metricKey": "order_count",
+      "name": "订单数",
+      "matchedTerm": "订单量",
+      "matchedBy": "ALIAS",
+      "valueType": "NUMBER",
+      "unit": "单",
+      "sourceTable": "orders",
+      "description": "按已支付订单号去重计数",
+      "calculationType": "DISTINCT_COUNT",
+      "timeField": "paid_at"
+    }
+  ],
+  "dimensionsByTable": {
+    "orders": [{"field": "city", "name": "城市"}]
+  }
+}
+```
+
+同一会话中可将 `{"metric_keys":["sales_amount","order_count"],"dimensions":["city"]}` 交给 `query_metrics`。
+
+澄清按用户和会话隔离。存在歧义时，指标执行、SQL、Python、图表、报告和导出工具返回 `METRIC_CLARIFICATION_REQUIRED`。重复调用、改传其他 key 或切换数据源都不能跳过确认。清空或删除会话会清除待选项和已读版本。
+
+聊天通过 `ask_user` 展示顺序固定的候选。用户可在任一组回复“取消本轮”，放弃整轮澄清且不确认任何候选。确认和取消只接受当前提问的回复。数字回复表示展示的编号，超出范围时须重新选择。数字 key 请写成 `key=1`，其他 key 可直接回复。若 `key=1` 本身也对应另一个候选，请改用展示编号。确认后需带上所选 `metric_key` 和原始 `hint` 重读，直到取得 `RESOLVED`。
+
+原问题的可读命中集合、候选分组或相关指标口径变化时，整轮选择失效。用原始 `hint` 重查后，若仍有歧义，按新的候选重新确认。若无法找回原始 `hint`，用 `ask_user` 询问用户是否取消本轮。用户明确取消并生效后再按当前需求重新检索。原数据源停用或访问权限撤销后，系统在复核时清除待选项。
+
+外部 Agent 沿用同一 `X-Session-Id` 调用 `confirm_metric_choice`，每次都将当前的 `metadata.choiceId` 原样传入 `choice_id`。参见[外部调用示例](external-agent.md#查询指标口径与关联路径)。
+
+- 用户选定指标后提交 `{"choice_id":"<当前组的 choiceId>","metric_key":"paid_sales"}`。若 `metadata.confirmed=true`，以所选 `metric_key` 和原始 `hint` 重读。若为 `false`，仅传原始 `hint` 重新检索。每次返回 `AMBIGUOUS` 都须请用户选择当前组。
+- 在任一组选择、重读或重查期间，或收到 `CANCEL_REQUIRED` 时，用户明确同意取消本轮后提交 `{"choice_id":"<当前的 choiceId>","cancel":true}`。等 `metadata.cancelled=true` 后再按用户需求重新检索。
+
+目录、候选和建议只展示当前用户可读取的已绑定来源指标。目录返回 `metric_key`、`name`、`description` 和 `unit`。候选和建议提供 `metricKey`、`name`、简短说明和已配置的 `valueType`、`unit`、`currencyCode`。候选另提供 `sourceTable` 和可见的 `timeField`。说明最多 80 个字符。
+
+以下两种结果可附带 `suggestions`。整句中出现正式名称开头至少三个连续字符时，可推荐更完整的名称。优先推荐覆盖字符多的候选，覆盖相同时优先靠前的片段和较短的补全。建议只供核对，用户确认后须按 `metric_key` 重新检索，不能直接执行。
+
+- `RESOLVED` 通过短语命中一个或多个指标时，最多建议 3 个名称更完整的其他指标。例如“实付销售额和订单数”中的“实付销售额”只命中“销售额”时，“实付销售额合计”可出现在建议中。“订单数和付费转化”命中“订单数”时，也可建议“付费转化率”。
+- `NOT_FOUND` 时，至少两个字符的片段可从名称、别名和 key 获得最多 5 条建议。排序条件相同时，正式名称优先于别名和 key。
+
+新增或变更业务库表结构后，请先在「语义管理 / 表语义」里同步物理表，再让 Agent 查询。
 
 ## 5. 指标业务属性
 
@@ -157,13 +222,15 @@ Agent 查询前按需调用语义工具：
 
 例如 `SUM(amount_cent)` 的单位配置为元、倍率配置为 `0.01`、币种配置为 `CNY`；若表达式已除以100，则倍率配置为 `1`，避免重复转换。百分比表达式应返回比值，倍率必须为 `1`，例如 `0.1234` 展示为 `12.34%`，不要提前乘以100。多币种数据必须先过滤到一种币种，或明确表达式中的换汇规则。
 
-工具会提示去重计数按目标区间重新去重、比率重新计算分子分母、快照不可跨时间直接累加。任意 SQL 查询不会自动改写为指标定义；依赖定义与拆解见第 7 节。SQL 口径的零分母、快照时点与缺失处理须在表达式和说明中定义，信息不足时由 Agent 澄清。
+去重计数和比率应按目标区间重新计算，快照不可跨时间直接累加。任意 SQL 查询不会自动改写为指标定义；依赖定义与拆解见第 7 节。SQL 口径的零分母、快照时点与缺失处理须在表达式和说明中定义，信息不足时由 Agent 澄清。
 
 ### 管理界面
 
 入口为「语义管理 / 指标口径」。列表展示五个业务属性；新增与编辑表单位于 `data-agent-frontend/src/views/metric/components/MetricEditDialog.vue`。
 
 - 新建表单默认普通表达式、普通数值、倍率 `1`，填写单位后保存。
+- 名称保留“净额”“实付”等限定。同义词只填口径相同的常用称呼，例如为“净销售额（扣除退款）”补充“退款后销售额”。若含税、币种等限定用于区分指标，建议将它们写在括号前。
+- 检索摘要最多展示 80 个字符，把与相近指标的关键区别写在说明开头。
 - 选择百分比后，表单将单位设为 `1`、倍率设为 `1`，并禁用这两个输入。切换为其他类型后，需确认单位和倍率符合当前表达式。
 - 金额类型显示币种输入；切换为其他类型时清除币种。后端同样校验币种及百分比倍率，直接调用API也受这些规则约束。
 - 当前列表关键词搜索只过滤已加载的当前页，可匹配名称、key及同义词，不是跨页搜索。
@@ -182,7 +249,7 @@ CSV 托管数据源的 SQL 指标绑定 `sourceTableId` 后，字段由该来源
 - **结构变更后先同步**：字段类型、主键、索引提示来自物理库同步；旧缓存会让 Agent 拿不到最新 schema。
 - **优先配置高频指标口径**：把最常问、最容易错的指标（销售额、退款、复购等）口径显式化，收益最高。
 - **关系要准**：多表查询的准确率高度依赖表关系配置。
-- **把"问不到"当信号**：用户问不到的指标，往往暴露了语义层/口径的缺口，是后续完善语义层的重要线索。
+- **根据真实问法维护别名**，定期查看漏匹配、误匹配和反复澄清的脱敏问句。对口径相同的说法补充别名，对容易混淆的口径分别写清差异。
 
 ## 7. 指标依赖拆解
 
@@ -202,20 +269,22 @@ CSV 指标要求来源导入表已就绪，正在删除的表不能再被引用�
 
 以下假设订单表每行一笔订单，来源表 ID 为 `7`，原始金额以分存储；请替换为实际数据源、表 ID 和字段名。
 
-1. 创建销售额 `sales_amount`：SQL 模式、来源表 `orders`、度量 `SUM(orders.paid_amount_cent / 100)`，单位元、倍率 `1`、币种 `CNY`。
+1. 创建实付销售额 `sales_amount`，使用 SQL 模式、来源表 `orders`、度量 `SUM(orders.paid_amount_cent / 100)`，单位元、倍率 `1`、币种 `CNY`。
 2. 创建订单数 `order_count`：SQL 模式、同一来源表、度量 `COUNT(DISTINCT orders.order_id)`，单位单、倍率 `1`。
 3. 两个基础指标都配置 `orders.status = 'paid'` 和时间字段 `orders.paid_at`。
 4. 创建客单价 `average_order_value`：FORMULA 模式，公式 `metric.sales_amount / metric.order_count`，单位元/单、倍率 `1`、币种 `CNY`。
 
 在「指标口径 → 新增」中选择「基础口径」并绑定来源表，再填写两个基础指标；创建派生指标时切到「引用公式」。来源表选择框只列出已同步、物理存在且对 AI 可见的对象，前端加载还需 `semantic:table:read`。来源表 ID 可从 `GET /api/semantic/tables?datasourceId=1&page=1&pageSize=100` 返回的 `data.items[].id` 取得，不能使用数据源 ID 代替。
 
-例如为上述销售额调用 `POST /api/metric`：
+例如，调用 `POST /api/metric` 创建上述实付销售额。
 
 ```json
 {
   "datasourceId": 1,
   "metricKey": "sales_amount",
-  "name": "销售额",
+  "name": "实付销售额",
+  "aliases": "实付金额,订单实付金额",
+  "description": "按支付时间汇总已支付订单的实付金额",
   "definitionType": "SQL",
   "sourceTableId": 7,
   "measureExpr": "SUM(orders.paid_amount_cent / 100)",
@@ -251,14 +320,14 @@ CSV 指标要求来源导入表已就绪，正在删除的表不能再被引用�
 ### API 与 Agent
 
 - `GET /api/metric/{id}/dependencies` 返回 `rootId`、`nodes`、`edges`、`usedBy` 和 `definitionHash`。节点类型为 `SQL`、`FORMULA`、`COLUMN`；边从当前指标指向其依赖。`usedBy` 仅包含可读取的直接使用方，不是所有间接上游。
-- `get_metric_caliber` 省略 `metric_key` 和 `hint` 时分页列出已绑定来源且可访问的指标。`page` 从 1 开始，每页最多 20 个可读指标。`hasMore=true` 时优先将 `nextCursor` 作为下次的 `cursor`，省略 `page`。游标对应的口径失效时从首页重新查询。对配置完整的定义返回依赖口径；存在歧义时需按[指标精确查询与澄清](#指标精确查询与澄清)确认。依赖子项变化会改变闭包版本，使待确认的口径选择失效。候选失效时会移除该候选并重新确认；全部失效时清空待确认状态，允许重新查询。
+- `get_metric_caliber` 省略 `metric_key` 和 `hint` 时分页列出已绑定来源且可访问的指标。`page` 从 1 开始，每页最多 20 个可读指标。`hasMore=true` 时优先将 `nextCursor` 作为下次的 `cursor`，省略 `page`。游标对应的口径失效时从首页重新查询。存在歧义时需按[指标精确查询与澄清](#指标精确查询与澄清)确认。依赖子项变化会改变闭包版本，使待确认的口径选择失效。本轮选择失效时须按原问题重新检索。
 - `query_metrics` 按本会话已读取且版本一致的口径查询，`preview_data` 用于普通 SELECT 查询。模型看到最多 100 行预览，完整有界结果保存在 `result_id` 中；快照默认最多 10000 行。Python、图表和导出复用未截断的结果引用，数据证据记录同一 SQL 查询流程。
 
 拆解接口要求 `semantic:metric:read`，并检查整个依赖闭包涉及的表列授权。受限用户查看 SQL 指标的拆解图前须绑定来源表。直接使用方中无法读取的指标不会返回。详见 [指标定义与依赖权限](permissions.md#指标定义与依赖)。
 
 ### 执行指标
 
-在同一用户、会话和数据源下，先对每个请求的指标调用 `get_metric_caliber` 并取得 `RESOLVED`。目录和候选不能用于执行。派生指标版本包含全部依赖，无需单独确认未请求输出的依赖。外部调用应复用同一 `X-Session-Id`。任一指标未读取、被重新创建或依赖口径变化时，整批查询会被拒绝，重新读取对应口径后再执行。每次执行仍会检查当前权限。
+在同一用户、会话和数据源下，先调用 `get_metric_caliber`，确保要查询的每个指标都已取得 `RESOLVED`。目录和候选不能用于执行。派生指标版本包含全部依赖，无需单独确认未请求输出的依赖。外部调用应复用同一 `X-Session-Id`。任一指标未读取、被重新创建或依赖口径变化时，整批查询会被拒绝，重新读取对应口径后再执行。每次执行仍会检查当前权限。
 
 确认指标后，向 `query_metrics` 提交结构化参数。参数名和 JSON 类型须与工具定义一致，未知参数和同一 JSON 对象内的重复字段会被拒绝。每次查询最多 32 个指标、32 个维度、32 个排序字段和 64 个过滤条件。每个条件最多 1000 个过滤值，所有条件合计最多 4096 个值。枚举使用名称，`datasource_id` 和 `limit` 使用整数。度量的聚合参数及固定过滤条件中不能包含聚合函数。例如按月查询指定地区的销售额和客单价，假设上面的订单表另有 `region` 和 `city` 字段。
 
@@ -275,7 +344,7 @@ CSV 指标要求来源导入表已就绪，正在删除的表不能再被引用�
 }
 ```
 
-- `metric_keys` 必填，一次最多 32 个不同指标，所有基础指标必须来自同一张表。返回值已应用倍率。派生公式分母为零时返回 `NULL`。暂不支持快照指标、未绑定来源或无法安全展开的表达式。
+- `metric_keys` 必填，一次最多 32 个不同指标，所有基础指标必须来自同一张表。返回值已应用倍率，`metricFormats` 按 key 提供已配置的结果类型、单位和币种。派生公式分母为零时返回 `NULL`。暂不支持快照指标、未绑定来源或无法安全展开的表达式。
 - `dimensions` 和 `filters` 使用来源表字段，跨表时用 `表名.字段名`。仅接受唯一可用的关联方案，按左连接保留主表行，再应用筛选。分组列以物理列名输出，不能重名。
 - 附加过滤与指标固定过滤取交集。`IN` 和 `NOT_IN` 的值为非空数组，`BETWEEN` 使用两个边界值，判空时省略 `value`。其他比较使用单值，具体操作符见工具参数。数值、布尔和文本应使用对应的 JSON 类型，数组中每个值都须匹配字段类型。日期采用 YYYY-MM-DD，日期时间可用 ISO 本地日期时间字符串。未知物理类型仅支持判空。BIT 字段仅在明确为 BIT(1) 时接受布尔值。未标明位数时请重新同步表结构。
 - 高精度过滤请直接在 REST 请求体中提交原始 JSON 数字，避免客户端先转成浮点数再发送。服务端按十进制读取，无法恢复发送前已经舍入的数字。小数位数或向右补零的位数最多为 1000。

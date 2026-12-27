@@ -216,7 +216,8 @@ public class EvidenceAccessServiceImpl implements EvidenceAccessService {
                     (id, keys) -> {
                         var scope = dataPermissions.loadScope(user, id);
                         for (var resolution :
-                                definitions.readableDefinitions(id, List.copyOf(keys), scope)) {
+                                definitions.readableDefinitions(
+                                        id, List.copyOf(keys), scope, false)) {
                             versions.add(
                                     new Version(
                                             id,
