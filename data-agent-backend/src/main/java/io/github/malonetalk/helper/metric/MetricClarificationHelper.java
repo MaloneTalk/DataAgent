@@ -21,6 +21,7 @@ import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_DIS
 import static io.github.malonetalk.common.SemanticConstants.METRIC_HINT_LIMIT;
 
 import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
 import io.github.malonetalk.model.bo.MetricChoiceBo.Pending;
@@ -34,11 +35,22 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 /** 会话内指标选择规则。调用方持有行锁并负责保存变更。 */
 public final class MetricClarificationHelper {
     private MetricClarificationHelper() {}
+
+    public static boolean hasPending(MetricClarificationPo state) {
+        // 待选择、已确认待重读、失效待重查均绑定数据源。
+        return state.getDatasourceId() != 0;
+    }
+
+    public static BusinessException required() {
+        return BusinessErrorBuilder.forType(ErrorType.METRIC_CLARIFICATION_REQUIRED)
+                .message("请先完成当前会话的指标澄清，确认前不能执行数据操作")
+                .hint("在原数据源仅用原始 hint 重新检索，按返回状态完成确认和重读。")
+                .toException();
+    }
 
     /** 替换或撤销候选时一并作废已选 key 和旧问题，防止旧回复确认新版本。 */
     public static void resetChoice(MetricClarificationPo state) {
@@ -103,7 +115,6 @@ public final class MetricClarificationHelper {
             if (!version.equals(known.get(versionKey(datasourceId, version)))) {
                 throw BusinessErrorBuilder.forType(ErrorType.METRIC_RESOLUTION_STALE)
                         .message("当前会话未读取该指标或口径已变化：" + version.metricKey())
-                        .hint("请在同一会话和数据源用 get_metric_caliber 重新读取该 metric_key，取得 RESOLVED 后再查询。")
                         .toException();
             }
         }
@@ -134,6 +145,7 @@ public final class MetricClarificationHelper {
         return Pending.start(
                 pending.searchVersion(),
                 pending.hintHash(),
+                pending.matchHash(),
                 List.copyOf(selected),
                 List.copyOf(groups));
     }
@@ -144,19 +156,18 @@ public final class MetricClarificationHelper {
         // 数字按界面显示的编号解释。显式 key= 可选择数字 key 或未展示的候选。
         if (raw.regionMatches(true, 0, "key=", 0, 4))
             return byKey(candidates, raw.substring(4).strip());
-        String choice = MetricAliasUtils.normalize(raw).replaceFirst("^(请选择|选择|选)\\s*", "");
+        String normalized = MetricAliasUtils.normalize(raw);
+        // “选2”也可能是完整 key。只有纯数字始终按界面编号解释。
+        if (!normalized.matches("[0-9]+")) {
+            var exact = byKey(candidates, raw);
+            if (exact.isPresent()) return exact;
+        }
+        String choice = normalized.replaceFirst("^(请选择|选择|选)\\s*", "");
         int displayed = Math.min(candidates.size(), METRIC_CANDIDATE_DISPLAY_LIMIT);
         for (int i = 0; i < displayed; i++) {
             if (choice.equals(Integer.toString(i + 1))) return Optional.of(candidates.get(i));
         }
-        // 超出展示范围的编号不得意外确认同名 key。非数字沿用完整 key 优先的规则。
-        if (choice.matches("[0-9]+")) return Optional.empty();
-        var exact = byKey(candidates, raw);
-        if (exact.isPresent()) return exact;
-        return IntStream.range(0, displayed)
-                .filter(i -> choice.equals(Character.toString('a' + i)))
-                .mapToObj(candidates::get)
-                .findFirst();
+        return Optional.empty();
     }
 
     private static Optional<MetricChoiceBo> byKey(List<MetricChoiceBo> candidates, String key) {

@@ -28,6 +28,7 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
+import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.metric.MetricMatcher;
 import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
@@ -39,6 +40,7 @@ import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.MetricLookupBo.Hit;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.MetricSearchIndexBo;
+import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.MetricConverter;
@@ -50,6 +52,7 @@ import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.metric.MetricDefinitionService;
 import io.github.malonetalk.service.metric.MetricQueryService;
 import io.github.malonetalk.service.permission.DataPermissionService;
+import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.service.semantic.SemanticMetadataQueryService;
 import io.github.malonetalk.utils.MetricAliasUtils;
 import java.util.ArrayList;
@@ -75,6 +78,7 @@ public class MetricQueryServiceImpl implements MetricQueryService {
     // 检索阶段仅取名称、别名与定位字段，较大批次减少往返。依赖解析仍按小批次限制展开规模。
     private static final int SEARCH_BATCH = 512;
     private final DataPermissionService permissions;
+    private final PermissionService users;
     private final SemanticMetadataQueryService metadata;
     private final DatasourceMapper datasources;
 
@@ -89,13 +93,15 @@ public class MetricQueryServiceImpl implements MetricQueryService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ToolResultBo catalog(
             Integer datasourceId,
-            UserContextBo user,
+            ToolCallContext context,
             Optional<Integer> page,
             Optional<String> cursor) {
         if (page.orElse(1) < 1 || page.isPresent() && cursor.isPresent())
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
                     .message("page 必须为正整数，不能与 cursor 同时使用")
                     .toException();
+        var user = users.user(context.userId());
+        permissions.requireActiveDatasource(user, datasourceId, context.datasourceIds());
         var scope = permissions.loadScope(user, datasourceId);
         // 游标仅定位，不授予访问权限。撤权、删除或失效时请从首页重新获取。
         var start = cursor.map(key -> position(datasourceId, scope, key));
@@ -117,7 +123,7 @@ public class MetricQueryServiceImpl implements MetricQueryService {
 
     private Position position(Integer datasourceId, DataPermissionScopeBo scope, String key) {
         var anchor =
-                definitions.readableDefinitions(datasourceId, List.of(key), scope).stream()
+                definitions.readableDefinitions(datasourceId, List.of(key), scope, false).stream()
                         .findFirst()
                         .map(MetricResolutionBo::root)
                         .orElseThrow(
@@ -174,7 +180,8 @@ public class MetricQueryServiceImpl implements MetricQueryService {
             if (rows.isEmpty()) return result;
             var keys = rows.stream().map(MetricInfoPo::getMetricKey).toList();
             for (var definition :
-                    definitions.readableDefinitions(source.datasourceId(), keys, source.scope())) {
+                    definitions.readableDefinitions(
+                            source.datasourceId(), keys, source.scope(), false)) {
                 if (skip > 0) {
                     skip--;
                     continue;
@@ -255,18 +262,25 @@ public class MetricQueryServiceImpl implements MetricQueryService {
         return terms.build(version);
     }
 
-    /** 版本和索引内容必须在同一个一致性快照内读取，避免并发编辑影响歧义判断。 */
+    /**
+     * 版本和索引内容须在同一快照内读取。只读检索允许外层澄清事务捕获超限错误并保存取消请求。
+     */
     @Override
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @Transactional(
+            readOnly = true,
+            isolation = Isolation.REPEATABLE_READ,
+            noRollbackFor = BusinessException.class)
     public MetricLookupBo lookupCaliber(
             Integer datasourceId,
             Optional<String> metricKey,
             Optional<String> hint,
-            UserContextBo user) {
+            UserContextBo user,
+            boolean includeDimensions) {
         var scope = permissions.loadScope(user, datasourceId);
         var key = metricKey.map(String::strip).filter(value -> !value.isEmpty());
         if (key.isPresent()) {
-            var resolved = definitions.findAuthorized(datasourceId, key.get(), scope);
+            var resolved =
+                    definitions.findAuthorized(datasourceId, key.get(), scope, includeDimensions);
             if (resolved.isEmpty()) return MetricLookupBo.notFound(List.of());
             // 只有通过定义授权的用户才能区分未绑定来源与不存在。
             if (resolved.get().tableName().isEmpty())
@@ -293,6 +307,7 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                         datasourceId,
                         scope,
                         index.version(),
+                        includeDimensions,
                         MetricMatcher.exact(index, normalized));
         if (exact.isPresent()) return exact.get();
         var phrases =
@@ -300,11 +315,12 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                         datasourceId,
                         scope,
                         index.version(),
+                        includeDimensions,
                         MetricMatcher.phrases(index, normalized));
         if (phrases.isPresent()) return phrases.get();
         var related = MetricMatcher.suggestions(index, normalized);
         var suggestions =
-                readable(datasourceId, scope, related)
+                readable(datasourceId, scope, related, false)
                         .limit(SUGGESTION_LIMIT)
                         .map(MetricResolutionBo::root)
                         .toList();
@@ -312,7 +328,10 @@ public class MetricQueryServiceImpl implements MetricQueryService {
     }
 
     private Stream<MetricResolutionBo> readable(
-            Integer datasourceId, DataPermissionScopeBo scope, List<String> keys) {
+            Integer datasourceId,
+            DataPermissionScopeBo scope,
+            List<String> keys,
+            boolean includeDimensions) {
         return IntStream.iterate(0, start -> start < keys.size(), start -> start + CANDIDATE_BATCH)
                 .mapToObj(
                         start ->
@@ -320,13 +339,18 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                 .flatMap(
                         batch ->
                                 definitions
-                                        .readableDefinitions(datasourceId, batch, scope)
+                                        .readableDefinitions(
+                                                datasourceId, batch, scope, includeDimensions)
                                         .stream());
     }
 
     /** 每轮只授权未被更长命中包含的词。长词无可读定义时，下一轮再检查其覆盖的短词。 */
     private Optional<MetricLookupBo> matchReadable(
-            Integer datasourceId, DataPermissionScopeBo scope, long version, List<Hit> hits) {
+            Integer datasourceId,
+            DataPermissionScopeBo scope,
+            long version,
+            boolean includeDimensions,
+            List<Hit> hits) {
         var checked = new HashSet<String>();
         var byKey = new HashMap<String, MetricResolutionBo>();
         while (!hits.isEmpty()) {
@@ -341,7 +365,7 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                     byKey.isEmpty() && terms.size() == 1
                             ? METRIC_GROUP_LIMIT
                             : METRIC_CANDIDATE_LIMIT;
-            readable(datasourceId, scope, keys)
+            readable(datasourceId, scope, keys, includeDimensions)
                     .limit(limit + 1L - byKey.size())
                     .forEach(r -> byKey.put(r.root().getMetricKey(), r));
             if (byKey.size() > limit)

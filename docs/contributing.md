@@ -72,6 +72,8 @@ Docker 镜像构建不替代 CI：后端镜像跳过测试，前端镜像直接�
 
 `data-agent-cli` 合并到主仓库 `main` 会触发 dev 包发布，非必要不修改。开发版本保留预发布后缀。正式发布和下一版开发版本递增由维护者分两次独立合并完成，并同步锁文件，详见 [AGENTS.md](../AGENTS.md#cli-版本与发布)。
 
+指标确认要求 `choice_id`。正式发布时由维护者在升级说明中列出 `--choice-id` 和 `confirmMetricChoice(metricKey, choiceId, signal?)` 的用法，并核对后端 `io.github.malonetalk.clients.min-cli-version` 与部署环境的 `CLI_MIN_VERSION`。支持该参数的正式版可用后再按兼容需求调整最低版本。支持通用工具调用的客户端可按[指标确认示例](external-agent.md#查询指标口径与关联路径)传入 `choice_id`。
+
 DSH 插件遵循同样的 dev/release 发布流程：`data-agent-dsh/**` 合并 main 后由 `dsh-publish.yml` 发布 dev 包，预发布版本改为干净 `X.Y.Z` 时经 `cli-release` 环境审批后发布正式版；`dsh-release-notice.yml` 会在 PR 中校验版本是否已存在，并要求正式版依赖的 `@malone-talk/data-agent-cli` 是已发布的干净版本（非 `latest` 时给出警告）。
 
 后端 `data-agent-backend/pom.xml` 和前端 `data-agent-frontend/package.json` 的版本独立管理：合并到 `main` 发布 dev 镜像，预发布版本改为干净的 `X.Y.Z` 时经 `image-release` 环境审批后发布 release 镜像并更新 `latest`。PR 中会自动评论提醒即将发布的正式版镜像；版本已存在于 ghcr.io 时检查失败。发布后需再提交下一个预发布版本。SQL 初始化镜像跟随后端版本发布。

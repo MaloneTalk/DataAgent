@@ -67,6 +67,7 @@ public record MetricLookupBo(
         RESOLVED,
         AMBIGUOUS,
         REREAD_REQUIRED,
+        CANCEL_REQUIRED,
         NOT_FOUND
     }
 }

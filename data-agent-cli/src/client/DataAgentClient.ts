@@ -173,6 +173,13 @@ export class DataAgentClient {
     choiceId: string,
     signal?: AbortSignal,
   ): Promise<{ value: boolean }> {
+    if (typeof choiceId !== 'string' || !choiceId.trim()) {
+      throw new CliError(
+        ExitCode.Usage,
+        'INVALID_CHOICE_ID',
+        'Pass the current choiceId as the second argument to confirmMetricChoice.',
+      );
+    }
     const { metadata, text } = await this.callTool(
       'confirm_metric_choice',
       { choice_id: choiceId, metric_key: metricKey },

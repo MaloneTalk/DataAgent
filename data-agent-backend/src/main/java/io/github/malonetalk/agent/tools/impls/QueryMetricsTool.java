@@ -25,7 +25,6 @@ import io.github.malonetalk.annotation.CliTool;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.model.bo.MetricExecutionRequestBo;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Comparison;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Filter;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Grain;
@@ -33,10 +32,10 @@ import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Order;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.TimeRange;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
+import io.github.malonetalk.model.converter.MetricConverter;
 import io.github.malonetalk.service.asset.MetricExecutionService;
 import io.github.malonetalk.spi.DataAgentTool;
 import java.util.List;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -45,6 +44,7 @@ import org.springframework.stereotype.Component;
 public class QueryMetricsTool implements DataAgentTool {
     private final ToolDatasourceResolver datasources;
     private final MetricExecutionService execution;
+    private final MetricConverter converter;
 
     @CliTool
     @RequirePermission(value = PermissionEnum.SEMANTIC_METRIC_READ, userId = "#ctx.userId()")
@@ -108,16 +108,8 @@ public class QueryMetricsTool implements DataAgentTool {
                     Integer limit,
             ToolCallContext ctx) {
         var request =
-                MetricExecutionRequestBo.builder()
-                        .metricKeys(keys)
-                        .dimensions(dimensions == null ? List.of() : dimensions)
-                        .timeRange(Optional.ofNullable(range))
-                        .timeGrain(Optional.ofNullable(grain))
-                        .comparison(Optional.ofNullable(comparison))
-                        .filters(filters == null ? List.of() : filters)
-                        .orderBy(order == null ? List.of() : order)
-                        .limit(Optional.ofNullable(limit))
-                        .build();
+                converter.toExecutionRequest(
+                        keys, dimensions, range, grain, comparison, filters, order, limit);
         return execution.execute(datasources.resolve(ctx, datasourceId), request, ctx);
     }
 }

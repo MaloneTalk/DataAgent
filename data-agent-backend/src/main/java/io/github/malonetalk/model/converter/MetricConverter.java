@@ -22,7 +22,12 @@ import io.github.malonetalk.model.bo.MetricCandidateBo;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
 import io.github.malonetalk.model.bo.MetricDefinitionSnapshotBo;
 import io.github.malonetalk.model.bo.MetricDependencyGraphBo.Node;
+import io.github.malonetalk.model.bo.MetricExecutionRequestBo;
 import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Comparison;
+import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Filter;
+import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Grain;
+import io.github.malonetalk.model.bo.MetricExecutionRequestBo.Order;
+import io.github.malonetalk.model.bo.MetricExecutionRequestBo.TimeRange;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
@@ -78,6 +83,28 @@ public interface MetricConverter {
     @Mapping(target = "sourceTable", ignore = true)
     @Mapping(target = "timeField", ignore = true)
     MetricCandidateBo toSuggestion(MetricInfoBo metric);
+
+    /** 将工具边界的缺省参数统一转换为内部查询请求。 */
+    default MetricExecutionRequestBo toExecutionRequest(
+            List<String> keys,
+            List<String> dimensions,
+            TimeRange range,
+            Grain grain,
+            Comparison comparison,
+            List<Filter> filters,
+            List<Order> order,
+            Integer limit) {
+        return MetricExecutionRequestBo.builder()
+                .metricKeys(keys)
+                .dimensions(dimensions == null ? List.of() : dimensions)
+                .timeRange(Optional.ofNullable(range))
+                .timeGrain(Optional.ofNullable(grain))
+                .comparison(Optional.ofNullable(comparison))
+                .filters(filters == null ? List.of() : filters)
+                .orderBy(order == null ? List.of() : order)
+                .limit(Optional.ofNullable(limit))
+                .build();
+    }
 
     /** 仅展示经过可见性校验的物理时间列，不能回传原始表达式。 */
     default MetricCandidateBo toCandidate(MetricResolutionBo resolution) {

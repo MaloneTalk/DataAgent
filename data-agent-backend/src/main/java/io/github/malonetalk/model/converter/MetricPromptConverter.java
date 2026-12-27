@@ -44,7 +44,9 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class MetricPromptConverter {
     public static final String RESTART =
-            "指标或候选已变化或不可用，请在原数据源用原始 hint 重新检索，省略 metric_key。仅在 AMBIGUOUS 时再次询问。";
+            "指标或候选已变化或不可用，请在原数据源用原始 hint 重新检索，省略 metric_key。仅在 AMBIGUOUS 时再次选择指标。";
+    public static final String CANCEL_QUESTION =
+            "本轮指标候选无法恢复或原问题超出检索上限。是否取消本轮并缩小范围重新检索？如同意，请回复“取消本轮”。";
     private static final int DIMENSION_LIMIT = 32;
     private final MetricConverter converter;
     private final JsonUtils json;
@@ -53,7 +55,10 @@ public class MetricPromptConverter {
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("lookupStatus", status.name());
         metadata.put("datasourceId", datasourceId);
-        metadata.put("requiresClarification", status == MetricLookupBo.Status.AMBIGUOUS);
+        metadata.put(
+                "requiresClarification",
+                status == MetricLookupBo.Status.AMBIGUOUS
+                        || status == MetricLookupBo.Status.CANCEL_REQUIRED);
         return metadata;
     }
 
@@ -90,6 +95,21 @@ public class MetricPromptConverter {
                 metadata);
     }
 
+    /** 仅向外部调用者提供取消标识，聊天取消必须来自本次绑定的提问。 */
+    public ToolResultBo cancelRequired(Integer datasourceId, Optional<String> choiceId) {
+        var metadata = metadata(datasourceId, MetricLookupBo.Status.CANCEL_REQUIRED);
+        choiceId.ifPresent(id -> metadata.put("choiceId", id));
+        var action =
+                choiceId.map(
+                                id ->
+                                        "choiceId="
+                                                + id
+                                                + " 仅在用户同意后，向指标确认工具传 choice_id 和"
+                                                + " cancel=true，省略 metric_key。")
+                        .orElse("请用 ask_user 询问用户是否取消本轮。");
+        return new ToolResultBo("CANCEL_REQUIRED 本轮候选无法恢复或原问题超出检索上限。" + action, metadata);
+    }
+
     /** 已确认的组不再提供可提交的候选，只提示按同一 key 重读。 */
     public ToolResultBo rereadRequired(Integer datasourceId, String key) {
         var metadata = metadata(datasourceId, MetricLookupBo.Status.REREAD_REQUIRED);
@@ -124,18 +144,18 @@ public class MetricPromptConverter {
     }
 
     private Map<String, Object> item(MetricResolutionBo resolved) {
-        var root = resolved.root();
+        var metric = converter.toCandidate(resolved);
         Map<String, Object> item = new LinkedHashMap<>();
-        item.put("metricKey", root.getMetricKey());
-        item.put("name", root.getName());
-        item.put("sourceTable", resolved.tableName().orElseThrow());
+        item.put("metricKey", metric.metricKey());
+        item.put("name", metric.name());
+        item.put("sourceTable", metric.sourceTable());
         // 解释业务口径时只给出说明摘要和计算类型，完整表达式、过滤和依赖留在服务端。
-        Optional.ofNullable(root.getDescription())
+        Optional.ofNullable(metric.description())
                 .filter(s -> !s.isBlank())
-                .ifPresent(text -> item.put("description", converter.summaryDescription(text)));
-        Optional.ofNullable(root.getCalculationType())
+                .ifPresent(text -> item.put("description", text));
+        Optional.ofNullable(resolved.root().getCalculationType())
                 .ifPresent(type -> item.put("calculationType", type.name()));
-        resolved.timeField().ifPresent(field -> item.put("timeField", field));
+        Optional.ofNullable(metric.timeField()).ifPresent(field -> item.put("timeField", field));
         return item;
     }
 

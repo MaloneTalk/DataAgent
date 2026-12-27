@@ -125,16 +125,11 @@ public final class MetricMatcher {
                 .toList();
     }
 
-    /** 输入沿用 exact 或 phrases 的位置顺序，只比较最远终点，保留同一区间的不同指标。 */
+    /** 同一区间的 key 已合并。按起点升序、终点降序扫描，只保留终点超出已选区间的命中。 */
     public static List<Hit> outermost(List<Hit> ordered) {
         List<Hit> kept = new ArrayList<>();
         for (Hit hit : ordered) {
-            if (!kept.isEmpty()) {
-                var last = kept.get(kept.size() - 1);
-                if (hit.end() < last.end() || hit.end() == last.end() && hit.start() > last.start())
-                    continue;
-            }
-            kept.add(hit);
+            if (kept.isEmpty() || hit.end() > kept.get(kept.size() - 1).end()) kept.add(hit);
         }
         return kept;
     }

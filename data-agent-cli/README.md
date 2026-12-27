@@ -219,9 +219,17 @@ data-agent-cli tools confirm-metric paid_sales --choice-id '<当前组的 choice
 data-agent-cli tools call get_metric_caliber --session-id analysis-1 --input '{"datasource_id":1,"metric_key":"paid_sales","hint":"上个月的销售额"}'
 ```
 
-也可以使用 `tools call confirm_metric_choice`，在 `--input` 中提交 `choice_id` 和 `metric_key`。便捷命令的 JSON 字段 `value` 对应工具的 `metadata.confirmed`。
+如果当前 CLI 的 `tools confirm-metric` 不支持 `--choice-id`，在同一会话使用通用工具命令。仅传 key 无法确认。便捷命令的 JSON 字段 `value` 对应通用工具的 `metadata.confirmed`。
+
+```bash
+data-agent-cli tools call confirm_metric_choice --session-id analysis-1 --json \
+  --input '{"choice_id":"<当前组的 choiceId>","metric_key":"paid_sales"}'
+```
+
+JavaScript 和 TypeScript 调用使用 `client.confirmMetricChoice(metricKey, choiceId, signal?)`。第二个参数必须是当前组的 `choiceId`，可选的 `AbortSignal` 放在第三个参数。
 
 - 确认成功后用选定的 key 和原始 `hint` 重读。若仍为 `AMBIGUOUS`，展示新组候选并使用新 `choiceId` 确认。
-- 确认返回 `false` 或出现 `restartRequired=true`，仅带原始 `hint` 重新检索。仅在 `AMBIGUOUS` 时再次询问。
+- 确认返回 `false` 或出现 `restartRequired=true`，仅带原始 `hint` 重新检索。仅在 `AMBIGUOUS` 时再次选择指标。
+- `CANCEL_REQUIRED` 时请用户决定是否放弃本轮。用户同意后在原会话用 `tools call confirm_metric_choice` 提交 `{"choice_id":"<当前的 choiceId>","cancel":true}`，省略 `metric_key`。等 `metadata.cancelled=true` 后再缩小范围重新检索。
 - `REREAD_REQUIRED` 时将 `confirmedMetricKey` 作为 `metric_key`，带上原始 `hint` 重读。
 - 取得 `RESOLVED` 后，使用 `items` 中的指标 key 调用 `query_metrics`。未命中的建议不能直接用于查询。

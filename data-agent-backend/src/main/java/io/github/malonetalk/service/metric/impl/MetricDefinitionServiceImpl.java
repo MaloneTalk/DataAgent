@@ -71,7 +71,10 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Override
     public Optional<MetricResolutionBo> findAuthorized(
-            Integer datasourceId, String metricKey, DataPermissionScopeBo scope) {
+            Integer datasourceId,
+            String metricKey,
+            DataPermissionScopeBo scope,
+            boolean includeDimensions) {
         // 首批依赖查询已读取根指标，在同一快照内区分未命中和重复 key。
         var snapshot = dependencySnapshot(datasourceId, List.of(metricKey));
         long count =
@@ -84,7 +87,10 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
                     .message("同一数据源存在重复的有效指标 key: " + metricKey)
                     .toException();
         var resolved = resolveForRead(() -> resolver(snapshot).resolve(metricKey), scope);
-        return Optional.of(withDimensions(resolved, dimensions(snapshot, scope)));
+        return Optional.of(
+                includeDimensions
+                        ? withDimensions(resolved, dimensions(snapshot, scope))
+                        : resolved);
     }
 
     @Override
@@ -108,18 +114,21 @@ public class MetricDefinitionServiceImpl implements MetricDefinitionService {
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<MetricResolutionBo> readableDefinitions(
-            Integer datasourceId, List<String> metricKeys, DataPermissionScopeBo scope) {
+            Integer datasourceId,
+            List<String> metricKeys,
+            DataPermissionScopeBo scope,
+            boolean includeDimensions) {
         if (metricKeys.isEmpty()) return List.of();
         var snapshot = dependencySnapshot(datasourceId, metricKeys);
         var resolver = resolver(snapshot);
-        // 同批按表共享可见列，避免在结果对象中保留整份定义快照。
+        var readable =
+                metricKeys.stream()
+                        .flatMap(key -> readable(key, scope, resolver).stream())
+                        .filter(r -> r.tableName().isPresent());
+        // 目录、候选版本校验和历史证据均不展示维度，跳过列分组及结果复制。
+        if (!includeDimensions) return readable.toList();
         var dimensions = dimensions(snapshot, scope);
-        // 派生指标沿用解析后的共同来源表。
-        return metricKeys.stream()
-                .flatMap(key -> readable(key, scope, resolver).stream())
-                .filter(r -> r.tableName().isPresent())
-                .map(r -> withDimensions(r, dimensions))
-                .toList();
+        return readable.map(r -> withDimensions(r, dimensions)).toList();
     }
 
     private MetricResolutionBo withDimensions(

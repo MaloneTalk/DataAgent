@@ -22,6 +22,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
 import io.github.malonetalk.model.bo.MetricChoiceBo.Pending;
+import io.github.malonetalk.model.bo.MetricChoiceBo.Snapshot;
 import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.MetricLookupBo.Group;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
@@ -80,15 +81,27 @@ public class MetricChoiceConverter {
     }
 
     /** 同一指标可出现在多组中，本次快照内只计算一次版本。 */
-    public Pending toPending(MetricLookupBo lookup, String hint) {
+    public Snapshot snapshot(MetricLookupBo lookup, String hint) {
         var versions = new HashMap<Integer, MetricChoiceBo>();
+        var available = new HashMap<MetricChoiceBo, MetricResolutionBo>();
         Function<MetricResolutionBo, MetricChoiceBo> choice =
-                r -> versions.computeIfAbsent(r.root().getId(), id -> toChoice(r));
-        return Pending.start(
-                lookup.searchVersion(),
-                hintHash(hint),
-                lookup.resolutions().stream().map(choice).toList(),
-                lookup.conflicts().stream().map(group -> group.map(choice)).toList());
+                r ->
+                        versions.computeIfAbsent(
+                                r.root().getId(),
+                                id -> {
+                                    var version = toChoice(r);
+                                    available.put(version, r);
+                                    return version;
+                                });
+        var selected = lookup.resolutions().stream().map(choice).toList();
+        var groups = lookup.conflicts().stream().map(group -> group.map(choice)).toList();
+        // 保留整轮命中摘要，逐组消费后仍能检查新增的可读候选和已选组的变化。
+        var matchHash =
+                Sha256Utils.sha256Hex(
+                        write(List.of(selected, groups)).getBytes(StandardCharsets.UTF_8));
+        var pending =
+                Pending.start(lookup.searchVersion(), hintHash(hint), matchHash, selected, groups);
+        return new Snapshot(pending, available);
     }
 
     /** 空状态尚未绑定数据源，待选内容与确认标识在每次新选择时写入。 */
@@ -128,17 +141,51 @@ public class MetricChoiceConverter {
     }
 
     public Pending read(String json) {
+        if (json == null || json.isBlank()) return Pending.legacy(List.of());
         try {
             var node = objectMapper.readTree(json);
-            // 缺少原问题摘要的旧会话只能通过 hint 重新检索，不能沿用旧确认或编号。
-            if (!node.hasNonNull("hintHash")
+            if (node.isArray()) {
+                var choices = Arrays.asList(objectMapper.treeToValue(node, MetricChoiceBo[].class));
+                return Pending.legacy(choices.stream().allMatch(this::valid) ? choices : List.of());
+            }
+            String hash = node.path("hintHash").asText("");
+            if (!hash.isEmpty() && !hash.matches("[0-9a-f]{64}")) return Pending.legacy(List.of());
+            if (!node.hasNonNull("matchHash")
                     || !node.hasNonNull("choiceId")
                     || !node.hasNonNull("searchVersion")
                     || !node.path("groups").isArray()
-                    || !node.path("selected").isArray()) return Pending.restart("");
-            return objectMapper.treeToValue(node, Pending.class);
+                    || !node.path("selected").isArray()) return recover(hash);
+            var pending = objectMapper.treeToValue(node, Pending.class);
+            if (pending.hintHash() == null
+                    || !pending.groups().stream().allMatch(this::validGroup)
+                    || !pending.all().allMatch(this::valid)
+                    || (!pending.groups().isEmpty() && pending.choiceId().isBlank()))
+                return recover(hash);
+            return pending;
         } catch (JsonProcessingException exception) {
-            throw new IllegalStateException("Cannot read metric candidates", exception);
+            // 无法还原原候选时保留阻塞，由用户显式取消。
+            return Pending.legacy(List.of());
         }
+    }
+
+    private Pending recover(String hash) {
+        return hash.isBlank() ? Pending.legacy(List.of()) : Pending.restart(hash);
+    }
+
+    private boolean validGroup(Group<MetricChoiceBo> group) {
+        return group != null
+                && group.term() != null
+                && group.overlaps() != null
+                && group.candidates() != null
+                && !group.candidates().isEmpty();
+    }
+
+    private boolean valid(MetricChoiceBo choice) {
+        return choice != null
+                && choice.id() != null
+                && choice.metricKey() != null
+                && !choice.metricKey().isBlank()
+                && choice.definitionHash() != null
+                && !choice.definitionHash().isBlank();
     }
 }
