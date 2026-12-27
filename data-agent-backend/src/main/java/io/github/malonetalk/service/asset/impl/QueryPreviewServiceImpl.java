@@ -18,7 +18,6 @@
 package io.github.malonetalk.service.asset.impl;
 
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
-import io.github.malonetalk.model.bo.AuthorizedSqlBo;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
@@ -59,16 +58,11 @@ public class QueryPreviewServiceImpl implements QueryPreviewService {
                         context,
                         properties.getMaxRows(),
                         properties.getMaxBytes());
-        var metadata = converter.toSqlMetadata(datasource, execution);
-        var snapshot =
-                converter.querySnapshot(sql, execution.result()).toBuilder()
-                        .source(metadata)
-                        .metricReferences(metricReferences)
-                        .build();
-        var resultMetadata = converter.toPublicMetadata(metadata);
+        var snapshot = converter.querySnapshot(datasource, sql, execution, metricReferences);
+        var resultMetadata = converter.toPublicMetadata(snapshot.source());
         resultMetadata.put(QuerySnapshotBo.METADATA_KEY, snapshots.save(snapshot, context));
         // 快照发布完成后只记录定位信息，不输出策略列、绑定值或 SQL。
-        if (!AuthorizedSqlBo.ALL_ROWS.equals(execution.rowScopeHash())) {
+        if (snapshot.source().rowFiltered()) {
             log.info(
                     "Row-filtered result saved: userId={}, sessionId={}, datasourceId={},"
                             + " resultId={}",

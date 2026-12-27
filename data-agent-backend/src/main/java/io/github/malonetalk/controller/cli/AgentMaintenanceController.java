@@ -27,7 +27,6 @@ import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.vo.BaseVo;
 import io.github.malonetalk.model.vo.CliOperationVo;
 import io.github.malonetalk.model.vo.ListVo;
-import io.github.malonetalk.model.vo.ResultVo;
 import io.github.malonetalk.service.cli.CliOperationService;
 import io.github.malonetalk.utils.LogValueUtils;
 import jakarta.servlet.http.HttpServletResponse;
@@ -76,7 +75,7 @@ public class AgentMaintenanceController {
     }
 
     @PostMapping("/{name}")
-    public ResultVo<BaseVo> call(
+    public BaseVo call(
             @PathVariable String name, @RequestBody(required = false) Map<String, Object> input) {
         long startedAt = System.nanoTime();
         var result =
@@ -87,6 +86,6 @@ public class AgentMaintenanceController {
                 LogValueUtils.identifier(name),
                 LogValueUtils.identifier(users.checkAndGet().userId()),
                 (System.nanoTime() - startedAt) / 1_000_000);
-        return ResultVo.success(result.orElse(null));
+        return result.orElse(null);
     }
 }

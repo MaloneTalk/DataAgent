@@ -18,6 +18,7 @@
 package io.github.malonetalk.model.converter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.QueryResult;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.ResultSnapshotMetadataBo;
@@ -45,7 +46,7 @@ public class ResultSnapshotConverter {
         return rowFiltered ? "-- 已应用行级权限" : executedSql;
     }
 
-    public SqlToolMetadataBo toSqlMetadata(DatasourcePo datasource, SqlExecutionBo execution) {
+    private SqlToolMetadataBo toSqlMetadata(DatasourcePo datasource, SqlExecutionBo execution) {
         var result = execution.result();
         return SqlToolMetadataBo.builder()
                 .datasourceId(datasource.getId())
@@ -60,11 +61,19 @@ public class ResultSnapshotConverter {
                 .build();
     }
 
-    public QuerySnapshotBo querySnapshot(String sql, QueryResult result) {
+    /** 用查询结果、执行时的授权范围和指标引用组装私有快照，供后续重验。 */
+    public QuerySnapshotBo querySnapshot(
+            DatasourcePo datasource,
+            String sql,
+            SqlExecutionBo execution,
+            List<MetricUse> metricReferences) {
+        var result = execution.result();
         List<Map<String, Object>> rows = result.rows().stream().map(this::jsonRow).toList();
         return QuerySnapshotBo.builder()
                 .resultId(UUID.randomUUID().toString())
                 .originalSql(sql)
+                .source(toSqlMetadata(datasource, execution))
+                .metricReferences(metricReferences)
                 .result(
                         new QueryResult(
                                 result.columns(), rows, result.totalRows(), result.truncated()))
