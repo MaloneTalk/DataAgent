@@ -26,6 +26,7 @@ import ts from 'typescript';
 import { effectScope, nextTick, reactive, ref } from 'vue';
 
 const require = createRequire(import.meta.url);
+const i18nMock = { useI18n: () => ({ t: key => key }) };
 const source = readFileSync(
   new URL('../src/views/sys-role/RoleDataScopeDialog.vue', import.meta.url),
   'utf8',
@@ -62,7 +63,7 @@ function dialog(t, overrides = {}) {
     vue: require('vue'),
     'element-plus': { ElMessage: { success() {} } },
     '@/api/sysRole': api,
-    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    'vue-i18n': i18nMock,
     '@/composables/useDatasourceSelection': {
       useDatasourceSelection: () => ({
         list: ref([]),
@@ -110,6 +111,7 @@ function userEditor(t, permissions, component, bindings) {
   const modules = {
     vue: { ...require('vue'), onMounted() {} },
     'element-plus': { ElMessage: { success() {} } },
+    'vue-i18n': i18nMock,
     '@/api/sysUser': {
       updateUser: async id => calls.push(['update', id]),
       assignRole: async (id, roleId) => calls.push(['assign', id, roleId]),
