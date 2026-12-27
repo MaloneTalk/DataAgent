@@ -185,9 +185,9 @@ public final class ErrorMessages {
     public static final String METRIC_SEARCH_LIMIT_EXCEEDED =
             "A search can resolve at most 32 metrics.";
 
-    /** 单组或整轮可读候选过多。 */
+    /** 单组候选或整轮短语命中过多。 */
     public static final String METRIC_CANDIDATE_LIMIT_EXCEEDED =
-            "Too many readable metric candidates in one group or search.";
+            "Too many metric matches or candidates in one search.";
 
     /** 指标依赖超过允许的节点数。 */
     public static final String METRIC_DEPENDENCY_LIMIT_EXCEEDED =

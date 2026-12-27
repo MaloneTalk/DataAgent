@@ -33,12 +33,11 @@ import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.MetricChoiceConverter;
 import io.github.malonetalk.model.po.MetricClarificationPo;
-import io.github.malonetalk.service.metric.MetricQueryService;
 import io.github.malonetalk.service.permission.DataPermissionService;
 import io.github.malonetalk.service.permission.PermissionService;
 import io.github.malonetalk.utils.TransactionUtils;
-import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -54,7 +53,6 @@ class MetricClarificationStore {
     private final TransactionTemplate transactions;
     private final PermissionService permissions;
     private final DataPermissionService dataPermissions;
-    private final MetricQueryService metrics;
 
     void clearSession(String sessionId) {
         mapper.update(
@@ -93,28 +91,21 @@ class MetricClarificationStore {
                 .filter(MetricClarificationHelper::hasPending);
     }
 
-    void savePending(MetricClarificationPo state, Pending pending) {
-        converter.setCandidates(state, pending);
+    /** 只在持久化新组或恢复请求时分配标识。重读复核不会改变当前组的标识。 */
+    Pending savePending(MetricClarificationPo state, Pending pending) {
+        var bound = pending.withChoiceId(UUID.randomUUID().toString());
+        converter.setCandidates(state, bound);
         resetChoice(state);
         save(state);
+        return bound;
     }
 
-    /** 旧候选没有组标识。持锁绑定一次，同时作废旧确认和旧提问，随后按当前权限复核版本。 */
+    /** 持锁绑定旧候选并作废旧确认，避免历史回复被用于新提问。 */
     Pending loadPending(MetricClarificationPo state) {
         var pending = converter.read(state.getCandidatesJson());
-        if (!pending.hintHash().isEmpty() || !pending.choiceId().isEmpty()) return pending;
-        var bound =
-                pending.groups().isEmpty()
-                        ? Pending.cancelRequest()
-                        : Pending.start(
-                                metrics.searchVersion(state.getDatasourceId()).orElse(0L),
-                                "",
-                                "",
-                                List.of(),
-                                pending.groups());
-        if (bound.cancelRequired()) invalidate(state, bound, "unreadable");
-        else savePending(state, bound);
-        return bound;
+        if (!pending.choiceId().isEmpty()) return pending;
+        if (pending.groups().isEmpty()) return invalidate(state, pending, "unreadable");
+        return savePending(state, pending);
     }
 
     void discard(MetricClarificationPo state) {
@@ -169,9 +160,10 @@ class MetricClarificationStore {
                 new Access(user, codes.contains(PermissionEnum.DATA_SCHEMA_READ.getCode())));
     }
 
-    void invalidate(MetricClarificationPo state, Pending replacement, String reason) {
-        savePending(state, replacement);
+    Pending invalidate(MetricClarificationPo state, Pending replacement, String reason) {
+        var bound = savePending(state, replacement);
         logInvalidation(state, state.getDatasourceId(), reason);
+        return bound;
     }
 
     private void logInvalidation(MetricClarificationPo state, Integer source, String reason) {

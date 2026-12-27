@@ -53,8 +53,7 @@ final class AgentEventStream implements Hook {
     public synchronized <T extends HookEvent> Mono<T> onEvent(T event) {
         if (event instanceof ReasoningChunkEvent chunk) {
             emit(EventType.REASONING, chunk.getIncrementalChunk(), false);
-        } else if (event instanceof PostReasoningEvent result
-                && result.getReasoningMessage() != null) {
+        } else if (event instanceof PostReasoningEvent result) {
             emit(EventType.REASONING, result.getReasoningMessage(), true);
         } else if (event instanceof ActingChunkEvent chunk) {
             emitToolResult(chunk.getChunk(), false);

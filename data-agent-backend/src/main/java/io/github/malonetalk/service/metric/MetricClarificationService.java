@@ -18,7 +18,6 @@
 package io.github.malonetalk.service.metric;
 
 import io.github.malonetalk.model.bo.MetricChoiceBo;
-import io.github.malonetalk.model.bo.MetricChoiceBo.Prompt;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import java.util.List;
@@ -45,12 +44,12 @@ public interface MetricClarificationService {
             Optional<String> hint);
 
     /**
-     * 复核当前组选项，只在需要用户选择指标或同意取消时绑定提问。
+     * 复核当前组选项，绑定选择、补充原问题或取消本轮的提问。
      * @param context 原调用者和会话
      * @param toolCallId 本次提问的工具调用标识
-     * @return 用户问题或模型重查指令，没有待处理的指标时返回 empty
+     * @return 本次向用户展示的问题，没有待处理的指标时返回 empty
      */
-    Optional<Prompt> prepareQuestion(ToolCallContext context, String toolCallId);
+    Optional<String> prepareQuestion(ToolCallContext context, String toolCallId);
 
     /** 仅接收已绑定指标问题的用户回复并重新校验候选版本；无匹配问题时返回 empty。 */
     Optional<String> acceptUserReply(ToolCallContext context, String toolCallId, String reply);

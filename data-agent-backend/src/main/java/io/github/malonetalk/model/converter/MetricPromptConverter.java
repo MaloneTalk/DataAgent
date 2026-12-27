@@ -21,6 +21,7 @@ import static io.github.malonetalk.common.SemanticConstants.METRIC_CANDIDATE_DIS
 
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.MetricCandidateBo;
+import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.MetricLookupBo.Group;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
@@ -45,8 +46,9 @@ import org.springframework.stereotype.Component;
 public class MetricPromptConverter {
     public static final String RESTART =
             "指标或候选已变化或不可用，请在原数据源用原始 hint 重新检索，省略 metric_key。仅在 AMBIGUOUS 时再次选择指标。";
-    public static final String CANCEL_QUESTION =
-            "本轮指标候选无法恢复或原问题超出检索上限。是否取消本轮并缩小范围重新检索？如同意，请回复“取消本轮”。";
+    private static final String CANCEL_REASON = "本轮无法确定唯一的指标组合、候选无法恢复或检索超限。";
+    private static final String CANCEL_QUESTION = CANCEL_REASON + "是否取消本轮并拆分问题重新检索？如同意，请回复“取消本轮”。";
+    private static final String RECOVERY_QUESTION = "要继续本轮指标查询，请补充最初的完整问题。如要放弃，请回复“取消本轮”。";
     private static final int DIMENSION_LIMIT = 32;
     private final MetricConverter converter;
     private final JsonUtils json;
@@ -55,10 +57,7 @@ public class MetricPromptConverter {
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("lookupStatus", status.name());
         metadata.put("datasourceId", datasourceId);
-        metadata.put(
-                "requiresClarification",
-                status == MetricLookupBo.Status.AMBIGUOUS
-                        || status == MetricLookupBo.Status.CANCEL_REQUIRED);
+        metadata.put("requiresClarification", status.requiresClarification());
         return metadata;
     }
 
@@ -69,7 +68,7 @@ public class MetricPromptConverter {
             boolean includeDimensions,
             List<MetricUse> evidence) {
         var metadata = metadata(datasourceId, MetricLookupBo.Status.RESOLVED);
-        metadata.put("items", resolved.stream().map(this::item).toList());
+        metadata.put("items", resolved.stream().map(r -> converter.toCandidate(r, true)).toList());
         if (includeDimensions)
             addDimensions(metadata, resolved, hint.map(MetricAliasUtils::normalize).orElse(""));
         // 正文只序列化公开字段，聊天证据单独附在元数据上。
@@ -98,23 +97,28 @@ public class MetricPromptConverter {
     /** 仅向外部调用者提供取消标识，聊天取消必须来自本次绑定的提问。 */
     public ToolResultBo cancelRequired(Integer datasourceId, Optional<String> choiceId) {
         var metadata = metadata(datasourceId, MetricLookupBo.Status.CANCEL_REQUIRED);
-        choiceId.ifPresent(id -> metadata.put("choiceId", id));
-        var action =
-                choiceId.map(
-                                id ->
-                                        "choiceId="
-                                                + id
-                                                + " 仅在用户同意后，向指标确认工具传 choice_id 和"
-                                                + " cancel=true，省略 metric_key。")
-                        .orElse("请用 ask_user 询问用户是否取消本轮。");
-        return new ToolResultBo("CANCEL_REQUIRED 本轮候选无法恢复或原问题超出检索上限。" + action, metadata);
+        return new ToolResultBo(
+                "CANCEL_REQUIRED " + CANCEL_REASON + cancelAction(metadata, choiceId), metadata);
     }
 
-    /** 已确认的组不再提供可提交的候选，只提示按同一 key 重读。 */
-    public ToolResultBo rereadRequired(Integer datasourceId, String key) {
+    /** 无法找回原始问题时复用当前组的标识，用户同意前仍然保留阻塞。 */
+    private String cancelAction(Map<String, Object> metadata, Optional<String> choiceId) {
+        if (choiceId.isEmpty()) return "请用 ask_user 询问用户是否取消本轮。";
+        metadata.put("choiceId", choiceId.get());
+        return "请先征得用户同意，再向指标确认工具传 choice_id 和 cancel=true，省略 metric_key。当前 choiceId="
+                + choiceId.get();
+    }
+
+    public ToolResultBo rereadRequired(
+            Integer datasourceId, String key, Optional<String> choiceId) {
         var metadata = metadata(datasourceId, MetricLookupBo.Status.REREAD_REQUIRED);
         metadata.put("confirmedMetricKey", key);
-        return new ToolResultBo("REREAD_REQUIRED " + rereadInstruction(key), metadata);
+        return new ToolResultBo(
+                "REREAD_REQUIRED "
+                        + rereadInstruction(key)
+                        + "若找不回原始 hint，"
+                        + cancelAction(metadata, choiceId),
+                metadata);
     }
 
     public String rereadInstruction(String key) {
@@ -124,9 +128,9 @@ public class MetricPromptConverter {
                 + "仅在返回 AMBIGUOUS 时询问下一组，取得 RESOLVED 后再继续。";
     }
 
-    public ToolResultBo notFound(Integer datasourceId, MetricLookupBo lookup) {
+    public ToolResultBo notFound(Integer datasourceId, List<MetricInfoBo> related) {
         var metadata = metadata(datasourceId, MetricLookupBo.Status.NOT_FOUND);
-        var suggestions = lookup.suggestions().stream().map(converter::toSuggestion).toList();
+        var suggestions = related.stream().map(converter::toSuggestion).toList();
         metadata.put("suggestions", suggestions);
         return new ToolResultBo(
                 suggestions.isEmpty()
@@ -136,27 +140,13 @@ public class MetricPromptConverter {
     }
 
     /** 已失效的选择不回显指标名称或 key，也不能返回仍可读的部分结果。 */
-    public ToolResultBo invalidated(Integer datasourceId) {
+    public ToolResultBo invalidated(Integer datasourceId, Optional<String> choiceId) {
         var metadata = metadata(datasourceId, MetricLookupBo.Status.NOT_FOUND);
         metadata.put("suggestions", List.of());
         metadata.put("restartRequired", true);
-        return new ToolResultBo("NOT_FOUND " + RESTART, metadata);
-    }
-
-    private Map<String, Object> item(MetricResolutionBo resolved) {
-        var metric = converter.toCandidate(resolved);
-        Map<String, Object> item = new LinkedHashMap<>();
-        item.put("metricKey", metric.metricKey());
-        item.put("name", metric.name());
-        item.put("sourceTable", metric.sourceTable());
-        // 解释业务口径时只给出说明摘要和计算类型，完整表达式、过滤和依赖留在服务端。
-        Optional.ofNullable(metric.description())
-                .filter(s -> !s.isBlank())
-                .ifPresent(text -> item.put("description", text));
-        Optional.ofNullable(resolved.root().getCalculationType())
-                .ifPresent(type -> item.put("calculationType", type.name()));
-        Optional.ofNullable(metric.timeField()).ifPresent(field -> item.put("timeField", field));
-        return item;
+        return new ToolResultBo(
+                "NOT_FOUND " + RESTART + "若找不回原始 hint，" + cancelAction(metadata, choiceId),
+                metadata);
     }
 
     /** 同一来源只展示一次维度，排除与该表已命中指标的输出列名冲突的字段。 */
@@ -253,8 +243,13 @@ public class MetricPromptConverter {
     private List<MetricCandidateBo> candidates(List<MetricResolutionBo> resolutions) {
         return resolutions.stream()
                 .limit(METRIC_CANDIDATE_DISPLAY_LIMIT)
-                .map(converter::toCandidate)
+                .map(r -> converter.toCandidate(r, false))
                 .toList();
+    }
+
+    /** 已确认或已失效时只允许补充原问题或明确取消，避免用户重复选择。 */
+    public String recoveryQuestion(boolean cancelRequired) {
+        return cancelRequired ? CANCEL_QUESTION : RECOVERY_QUESTION;
     }
 
     public String formatChoiceQuestion(Group<MetricResolutionBo> group) {
@@ -266,7 +261,7 @@ public class MetricPromptConverter {
         StringBuilder text = new StringBuilder();
         if (!term.isEmpty()) text.append("“").append(term).append("”对应哪个指标？");
         else text.append("请选择本次使用的指标。");
-        text.append("请回复编号或完整 metricKey，数字 key 请写成 key=数字：\n");
+        text.append("请回复编号或完整 metricKey。数字 key 请写成 key=数字，若有歧义请用编号。\n");
         for (int i = 0; i < items.size(); i++) {
             var metric = items.get(i);
             text.append(i + 1)

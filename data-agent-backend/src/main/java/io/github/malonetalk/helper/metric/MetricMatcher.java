@@ -26,7 +26,8 @@ import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.MetricLookupBo.Group;
 import io.github.malonetalk.model.bo.MetricLookupBo.Hit;
 import io.github.malonetalk.model.bo.MetricLookupBo.Matches;
-import io.github.malonetalk.model.bo.MetricSearchIndexBo;
+import io.github.malonetalk.model.po.MetricInfoPo;
+import io.github.malonetalk.utils.MetricAliasUtils;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -36,25 +37,46 @@ import java.util.stream.Stream;
 
 /** Deterministic matching; ranking never resolves two definitions of the same term. */
 public final class MetricMatcher {
+    // 分组前的命中位置也要有界，避免重复短语在排序前占满内存。
+    private static final int MAX_PHRASE_HITS = 4096;
     private static final Comparator<Hit> LONGEST_FIRST =
             Comparator.comparingInt((Hit hit) -> hit.term().length()).reversed();
 
     private MetricMatcher() {}
 
-    public static List<Hit> exact(MetricSearchIndexBo index, String query) {
+    /** 同一问题跨批次合并同名项。标识仅参与完整匹配和补全，句中短语只看名称、别名。 */
+    public static void collectTerms(
+            Map<String, List<String>> terms, List<MetricInfoPo> rows, String query) {
+        for (var row : rows) {
+            String key = row.getMetricKey();
+            if (key == null || key.isBlank()) continue;
+            String id = MetricAliasUtils.normalize(key);
+            if (id.equals(query) || query.length() >= 2 && id.contains(query))
+                terms.computeIfAbsent(id, ignored -> new ArrayList<>()).add(key);
+            for (String term : MetricAliasUtils.searchTerms(row.getName(), row.getAliases())) {
+                if (term.equals(query)
+                        || term.length() >= 2 && query.contains(term)
+                        || query.length() >= 2 && term.contains(query))
+                    terms.computeIfAbsent(term, ignored -> new ArrayList<>()).add(key);
+            }
+        }
+    }
+
+    public static List<Hit> exact(Map<String, List<String>> terms, String query) {
         var keys =
-                Stream.concat(
-                                index.keys().getOrDefault(query, List.of()).stream(),
-                                index.terms().getOrDefault(query, List.of()).stream())
+                terms.getOrDefault(query, List.of()).stream()
                         .distinct()
+                        .sorted(
+                                Comparator.comparing(
+                                        key -> !MetricAliasUtils.normalize(key).equals(query)))
                         .toList();
         return keys.isEmpty() ? List.of() : List.of(new Hit(0, query, keys));
     }
 
     /** 仅当没有可读的整句命中时扫描短语，保留位置供授权后消歧。 */
-    public static List<Hit> phrases(MetricSearchIndexBo index, String query) {
+    public static List<Hit> phrases(Map<String, List<String>> terms, String query) {
         List<Hit> hits = new ArrayList<>();
-        for (var entry : index.terms().entrySet()) {
+        for (var entry : terms.entrySet()) {
             String term = entry.getKey();
             if (term.length() < 2 || term.length() >= query.length()) continue;
             for (int start = query.indexOf(term);
@@ -62,7 +84,10 @@ public final class MetricMatcher {
                     start = query.indexOf(term, start + 1)) {
                 int end = start + term.length();
                 if (hasBoundaries(query, term, start, end)) {
-                    // 同一词的所有位置共享索引中的 key 列表，避免按位置和候选数做笛卡尔积。
+                    if (hits.size() >= MAX_PHRASE_HITS)
+                        throw BusinessErrorBuilder.forType(
+                                        ErrorType.METRIC_CANDIDATE_LIMIT_EXCEEDED)
+                                .toException();
                     hits.add(new Hit(start, term, entry.getValue()));
                 }
             }
@@ -75,9 +100,9 @@ public final class MetricMatcher {
     }
 
     /** 部分词只用于推荐，优先前缀和较短的补全。权限校验后再截断。 */
-    public static List<String> suggestions(MetricSearchIndexBo index, String query) {
+    public static List<String> suggestions(Map<String, List<String>> terms, String query) {
         if (query.length() < 2) return List.of();
-        return Stream.concat(index.terms().entrySet().stream(), index.keys().entrySet().stream())
+        return terms.entrySet().stream()
                 .filter(e -> e.getKey().length() > query.length() && e.getKey().contains(query))
                 .sorted(
                         Map.Entry.comparingByKey(
@@ -174,13 +199,11 @@ public final class MetricMatcher {
                     .toException();
     }
 
-    /** 选定词只排除与它直接相交的词。一个 key 匹配多个词时沿用候选展示顺序。 */
-    public static Matches remaining(List<Hit> hits, String key) {
-        var chosen =
-                hits.stream().filter(h -> h.keys().contains(key)).min(LONGEST_FIRST).orElseThrow();
-        return groupOutermost(
-                hits.stream()
-                        .filter(h -> h.end() <= chosen.start() || h.start() >= chosen.end())
-                        .toList());
+    /** 选定的 key 可能对应多个位置。逐一排除与该位置相交的短语，交给调用方比较最终选择。 */
+    public static Stream<Matches> remaining(List<Hit> hits, String key) {
+        if (hits.isEmpty()) return Stream.of(new Matches(List.of(), List.of()));
+        return hits.stream()
+                .filter(hit -> hit.keys().contains(key))
+                .map(chosen -> groupOutermost(hits.stream().filter(chosen::disjoint).toList()));
     }
 }

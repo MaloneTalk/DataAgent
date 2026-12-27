@@ -34,7 +34,7 @@ public class CliGuideServiceImpl implements CliGuideService {
 - 已知 metric_key 时优先精确检索。仅在 RESOLVED 后使用 items 中的 key，可同时命中多个独立指标。同表分组按 sourceTable 取 dimensionsByTable 中的 field。
 - AMBIGUOUS 时展示当前组的命中词和候选差异，等待用户明确选择。每组使用新返回的 choiceId，不得默认取第一项。
 - 在同一会话调用 `%s`，传入当前组的 choiceId 作为 choice_id 和用户选定的 metric_key。
-- CANCEL_REQUIRED 时询问用户是否取消本轮。仅在用户同意后用同一确认工具传 choice_id 和 cancel=true，省略 metric_key。cancelled=true 后缩小范围重新检索。
+- 遇到 CANCEL_REQUIRED 或重读、重查时找不回原始 hint，请用户决定是否取消。用户同意后用同一确认工具传当前 choice_id 和 cancel=true，省略 metric_key。cancelled=true 后可重新检索。
 - 确认成功后用选定的 metric_key 和原始 hint 重读。REREAD_REQUIRED 时使用 confirmedMetricKey 和原始 hint 重读，无需再次询问。
 - confirmed=false 或 restartRequired=true 时在同一数据源仅传原始 hint 重新检索。仅在 AMBIGUOUS 时再次选择指标。NOT_FOUND 的建议不能直接用于查询。
 """;

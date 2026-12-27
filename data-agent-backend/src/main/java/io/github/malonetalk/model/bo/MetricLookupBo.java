@@ -23,23 +23,20 @@ import java.util.function.Function;
 /** 只有精确或完整短语命中才能确认，建议不能写入会话的已读版本。 */
 public record MetricLookupBo(
         Status status,
-        long searchVersion,
         List<MetricResolutionBo> resolutions,
         List<Group<MetricResolutionBo>> conflicts,
         List<MetricInfoBo> suggestions) {
     public static MetricLookupBo resolved(List<MetricResolutionBo> resolutions) {
-        return new MetricLookupBo(Status.RESOLVED, 0, resolutions, List.of(), List.of());
+        return new MetricLookupBo(Status.RESOLVED, resolutions, List.of(), List.of());
     }
 
     public static MetricLookupBo ambiguous(
-            long searchVersion,
-            List<MetricResolutionBo> selected,
-            List<Group<MetricResolutionBo>> conflicts) {
-        return new MetricLookupBo(Status.AMBIGUOUS, searchVersion, selected, conflicts, List.of());
+            List<MetricResolutionBo> selected, List<Group<MetricResolutionBo>> conflicts) {
+        return new MetricLookupBo(Status.AMBIGUOUS, selected, conflicts, List.of());
     }
 
     public static MetricLookupBo notFound(List<MetricInfoBo> suggestions) {
-        return new MetricLookupBo(Status.NOT_FOUND, 0, List.of(), List.of(), suggestions);
+        return new MetricLookupBo(Status.NOT_FOUND, List.of(), List.of(), suggestions);
     }
 
     /** 按 key 保存可读的独立命中和歧义分组。 */
@@ -50,6 +47,10 @@ public record MetricLookupBo(
         public int end() {
             return start + term.length();
         }
+
+        public boolean disjoint(Hit other) {
+            return end() <= other.start() || start >= other.end();
+        }
     }
 
     /** 仅链式交叉命中需要保留原区间，选择后可继续处理没有重叠的词。 */
@@ -59,15 +60,15 @@ public record MetricLookupBo(
         }
     }
 
-    public boolean requiresClarification() {
-        return status == Status.AMBIGUOUS;
-    }
-
     public enum Status {
         RESOLVED,
         AMBIGUOUS,
         REREAD_REQUIRED,
         CANCEL_REQUIRED,
-        NOT_FOUND
+        NOT_FOUND;
+
+        public boolean requiresClarification() {
+            return this == AMBIGUOUS || this == CANCEL_REQUIRED;
+        }
     }
 }

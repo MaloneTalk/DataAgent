@@ -14,7 +14,6 @@ CREATE TABLE IF NOT EXISTS `datasource` (
     `connection_url` TEXT DEFAULT NULL COMMENT '连接URL（加密存储）',
     `status` VARCHAR(20) DEFAULT NULL COMMENT '状态',
     `test_status` VARCHAR(20) DEFAULT NULL COMMENT '测试状态',
-    `metric_search_version` BIGINT NOT NULL DEFAULT 0 COMMENT '指标检索版本',
     `description` TEXT DEFAULT NULL COMMENT '描述',
     `creator_id` BIGINT(20) DEFAULT NULL COMMENT '创建者ID',
     `updater_id` BIGINT(20) DEFAULT NULL COMMENT '更新者ID',

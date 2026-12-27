@@ -26,6 +26,7 @@ import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
 import io.github.malonetalk.model.bo.MetricChoiceBo.Pending;
 import io.github.malonetalk.model.bo.MetricLookupBo.Group;
+import io.github.malonetalk.model.bo.MetricLookupBo.Matches;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.po.MetricClarificationPo;
 import io.github.malonetalk.utils.MetricAliasUtils;
@@ -128,24 +129,35 @@ public final class MetricClarificationHelper {
     public static Pending advance(Pending pending, String confirmed) {
         var current = pending.groups().get(0);
         var chosen = byKey(current.candidates(), confirmed).orElseThrow();
+        // 同一 key 匹配多个交叉短语时，先合并已选项去重。若仍有不同的指标组合，请用户拆分问题。
+        var options =
+                MetricMatcher.remaining(current.overlaps(), chosen.metricKey())
+                        .map(remaining -> mergeSelection(pending, chosen, remaining))
+                        .distinct()
+                        .limit(2)
+                        .toList();
+        return options.size() == 1 ? options.get(0) : Pending.cancelRequest();
+    }
+
+    private static Pending mergeSelection(
+            Pending pending, MetricChoiceBo chosen, Matches remaining) {
         var selected = new LinkedHashSet<>(pending.selected());
         selected.add(chosen);
         var groups = new LinkedHashSet<Group<MetricChoiceBo>>();
-        if (!current.overlaps().isEmpty()) {
+        if (!remaining.candidates().isEmpty() || !remaining.conflicts().isEmpty()) {
             var byKey =
-                    current.candidates().stream()
+                    pending.current().stream()
                             .collect(
                                     Collectors.toMap(
                                             MetricChoiceBo::metricKey, Function.identity()));
-            var remaining = MetricMatcher.remaining(current.overlaps(), chosen.metricKey());
             remaining.candidates().forEach(key -> selected.add(byKey.get(key)));
             remaining.conflicts().forEach(group -> groups.add(group.map(byKey::get)));
         }
         groups.addAll(pending.groups().subList(1, pending.groups().size()));
-        return Pending.start(
-                pending.searchVersion(),
+        return new Pending(
                 pending.hintHash(),
                 pending.matchHash(),
+                "",
                 List.copyOf(selected),
                 List.copyOf(groups));
     }
@@ -154,8 +166,13 @@ public final class MetricClarificationHelper {
             List<MetricChoiceBo> candidates, String reply) {
         String raw = reply.strip();
         // 数字按界面显示的编号解释。显式 key= 可选择数字 key 或未展示的候选。
-        if (raw.regionMatches(true, 0, "key=", 0, 4))
-            return byKey(candidates, raw.substring(4).strip());
+        if (raw.regionMatches(true, 0, "key=", 0, 4)) {
+            var literal = byKey(candidates, raw);
+            var explicit = byKey(candidates, raw.substring(4).strip());
+            // key= 本身也可能是标识的一部分。存在两种解释时须重新选择。
+            if (literal.isPresent() && explicit.isPresent()) return Optional.empty();
+            return literal.or(() -> explicit);
+        }
         String normalized = MetricAliasUtils.normalize(raw);
         // “选2”也可能是完整 key。只有纯数字始终按界面编号解释。
         if (!normalized.matches("[0-9]+")) {

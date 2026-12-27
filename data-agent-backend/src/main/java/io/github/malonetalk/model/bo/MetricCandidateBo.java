@@ -17,6 +17,15 @@
  */
 package io.github.malonetalk.model.bo;
 
-/** 澄清候选和未命中建议共用的指标摘要。 */
+import com.fasterxml.jackson.annotation.JsonInclude;
+import io.github.malonetalk.enums.MetricCalculationType;
+
+/** 工具可展示的指标摘要。计算类型只在口径已确认时提供。 */
+@JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record MetricCandidateBo(
-        String metricKey, String name, String description, String sourceTable, String timeField) {}
+        String metricKey,
+        String name,
+        String description,
+        String sourceTable,
+        String timeField,
+        MetricCalculationType calculationType) {}

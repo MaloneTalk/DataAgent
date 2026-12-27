@@ -47,21 +47,18 @@ public class ConfirmMetricChoiceTool implements DataAgentTool {
                     """
                     使用当前候选组的 choiceId 记录用户明确选择的指标 key。
                     仅在用户从 get_metric_caliber 返回的候选中明确选定后调用；调用后需使用同一会话，传选定的 metric_key 和原始 hint 重新调用 get_metric_caliber。若仍为 AMBIGUOUS，请用户选择当前组并重复确认，取得 RESOLVED 后才能执行数据查询。
-                    仅在 CANCEL_REQUIRED 且用户同意取消时传 choice_id 和 cancel=true，省略 metric_key。metadata.cancelled=true 后可缩小范围重新检索。
+                    遇到 CANCEL_REQUIRED 或重读、重查时找不回原始 hint，须先征得用户同意，再用当前 choice_id 和 cancel=true 取消，省略 metric_key。metadata.cancelled=true 后可重新检索。
                     返回 metadata.confirmed=false 表示本次选择未生效，请用原始 hint 重新检索，省略 metric_key。仅在 AMBIGUOUS 时再次选择指标。
                     """)
     public ToolResultBo confirmMetricChoice(
-            @ToolParam(name = "choice_id", required = true, description = "当前组返回的 choiceId，每组分别传入。")
+            @ToolParam(name = "choice_id", required = true, description = "本次选择或取消提示中的 choiceId。")
                     String choiceId,
             @ToolParam(
                             name = "metric_key",
                             required = false,
                             description = "用户明确选择的指标稳定 key，与 cancel=true 互斥。")
                     String metricKey,
-            @ToolParam(
-                            name = "cancel",
-                            required = false,
-                            description = "仅在 CANCEL_REQUIRED 且用户同意取消时传 true。")
+            @ToolParam(name = "cancel", required = false, description = "仅在用户明确同意取消无法继续的澄清时传 true。")
                     Boolean cancel,
             ToolCallContext ctx) {
         boolean cancelling = Boolean.TRUE.equals(cancel);

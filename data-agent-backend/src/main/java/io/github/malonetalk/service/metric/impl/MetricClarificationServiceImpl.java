@@ -32,9 +32,8 @@ import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
 import io.github.malonetalk.model.bo.MetricChoiceBo.Pending;
-import io.github.malonetalk.model.bo.MetricChoiceBo.Prompt;
 import io.github.malonetalk.model.bo.MetricChoiceBo.Snapshot;
-import io.github.malonetalk.model.bo.MetricLookupBo;
+import io.github.malonetalk.model.bo.MetricLookupBo.Status;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
@@ -87,7 +86,7 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
         requireLookupInput(context, metricKey, hint);
         var state = store.lockState(context);
         var granted = store.access(state, context);
-        if (granted.isEmpty()) return prompts.invalidated(datasourceId);
+        if (granted.isEmpty()) return prompts.notFound(datasourceId, List.of());
         var access = granted.get();
         var key = metricKey.map(String::strip).filter(k -> !k.isEmpty());
         if (!hasPending(state)) {
@@ -106,10 +105,11 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
             if (!pending.groups().isEmpty())
                 return resume(state, context, access, pending, key, hint, original);
             // 已失效的确认不能通过换 key 或改写问题解除。
-            if (!original || key.isPresent()) return prompts.invalidated(datasourceId);
+            if (!original || key.isPresent())
+                return prompts.invalidated(datasourceId, externalChoiceId(context, pending));
             return search(state, context, datasourceId, access, key, hint);
         } catch (BusinessException e) {
-            // 仅原问题重查超限时允许用户放弃本轮。首次检索照常返回具体错误码。
+            // 原问题重查超限时保留阻塞，等待明确取消。首次检索直接返回具体错误码。
             if (e.getErrorCode() != ErrorCode.METRIC_SEARCH_LIMIT_EXCEEDED
                     && e.getErrorCode() != ErrorCode.METRIC_CANDIDATE_LIMIT_EXCEEDED) throw e;
             return invalidate(state, context, Pending.cancelRequest(), e.getErrorCode().name());
@@ -126,12 +126,12 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
         var lookup =
                 metrics.lookupCaliber(
                         datasourceId, metricKey, hint, access.user(), access.dimensions());
-        if (lookup.status() == MetricLookupBo.Status.NOT_FOUND) {
+        if (lookup.status() == Status.NOT_FOUND) {
             // 原问题已重新检索且没有可读命中，不再保留失效的阻塞。
             if (hasPending(state)) store.discard(state);
-            return prompts.notFound(datasourceId, lookup);
+            return prompts.notFound(datasourceId, lookup.suggestions());
         }
-        if (!lookup.requiresClarification()) {
+        if (lookup.status() == Status.RESOLVED) {
             var selected = lookup.resolutions().stream().map(converter::toChoice).toList();
             return resolved(
                     state, context, access.dimensions(), lookup.resolutions(), selected, hint);
@@ -141,7 +141,7 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
         forgetConflicts(versions, datasourceId, choices);
         converter.setVersions(state, versions);
         state.setDatasourceId(datasourceId);
-        store.savePending(state, choices);
+        choices = store.savePending(state, choices);
         return prompts.ambiguous(
                 datasourceId, lookup.conflicts().get(0), externalChoiceId(context, choices));
     }
@@ -163,7 +163,7 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
                         && (original || pending.hintHash().isEmpty());
         Map<MetricChoiceBo, MetricResolutionBo> available;
         if (reread && original) {
-            // 新增表列授权不改变检索索引版本。必须按当前权限重跑原问题，复核已消费组及独立命中。
+            // 按当前权限重跑原问题，整轮命中摘要同时覆盖新增候选、已消费组和独立命中。
             var lookup =
                     metrics.lookupCaliber(
                             source,
@@ -171,8 +171,7 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
                             hint,
                             access.user(),
                             access.dimensions() && pending.groups().size() == 1);
-            if (!lookup.requiresClarification()
-                    || lookup.searchVersion() != pending.searchVersion())
+            if (lookup.status() != Status.AMBIGUOUS)
                 return invalidate(state, context, Pending.restart(pending.hintHash()), "search");
             var snapshot = converter.snapshot(lookup, hint.orElseThrow());
             if (!snapshot.pending().matchHash().equals(pending.matchHash())
@@ -187,14 +186,18 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
                         state, context, Pending.restart(pending.hintHash()), "candidates");
         }
         if (!confirmed.isEmpty()) {
-            if (!reread) return prompts.rereadRequired(source, confirmed);
+            if (!reread)
+                return prompts.rereadRequired(
+                        source, confirmed, externalChoiceId(context, pending));
             pending = advance(pending, confirmed);
+            if (pending.cancelRequired())
+                return invalidate(state, context, pending, "overlapping terms");
             if (pending.groups().isEmpty()) {
                 var resolved = pending.selected().stream().map(available::get).toList();
                 return resolved(
                         state, context, access.dimensions(), resolved, pending.selected(), hint);
             }
-            store.savePending(state, pending);
+            pending = store.savePending(state, pending);
         }
         return prompts.ambiguous(
                 source,
@@ -207,11 +210,12 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
             ToolCallContext context,
             Pending replacement,
             String reason) {
-        store.invalidate(state, replacement, reason);
+        var bound = store.invalidate(state, replacement, reason);
         var source = state.getDatasourceId();
-        return replacement.cancelRequired()
-                ? prompts.cancelRequired(source, externalChoiceId(context, replacement))
-                : prompts.invalidated(source);
+        var choiceId = externalChoiceId(context, bound);
+        return bound.cancelRequired()
+                ? prompts.cancelRequired(source, choiceId)
+                : prompts.invalidated(source, choiceId);
     }
 
     private Optional<String> externalChoiceId(ToolCallContext context, Pending pending) {
@@ -245,30 +249,25 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
                         : List.of());
     }
 
-    /** 提问内容由服务端当前可读候选或取消请求生成，不能由模型替换。 */
+    /** 提问由服务端按当前状态生成，失效或已确认的候选不得重复展示。 */
     @Transactional(isolation = Isolation.REPEATABLE_READ)
     @Override
-    public Optional<Prompt> prepareQuestion(ToolCallContext context, String toolCallId) {
+    public Optional<String> prepareQuestion(ToolCallContext context, String toolCallId) {
         var locked = store.lockPending(context);
         if (locked.isEmpty()) return Optional.empty();
         var state = locked.get();
         var current = currentChoice(state, context);
-        if (current.isEmpty()) return Optional.of(Prompt.retry(MetricPromptConverter.RESTART));
+        if (current.isEmpty()) return Optional.of("原指标已不可用，请重新说明要查询的内容。");
         var snapshot = current.get();
-        String question;
-        if (snapshot.pending().cancelRequired()) question = MetricPromptConverter.CANCEL_QUESTION;
-        else if (snapshot.available().isEmpty())
-            return Optional.of(Prompt.retry(MetricPromptConverter.RESTART));
-        else if (!state.getConfirmedMetricKey().isEmpty())
-            return Optional.of(
-                    Prompt.retry(prompts.rereadInstruction(state.getConfirmedMetricKey())));
-        else
-            question =
-                    prompts.formatChoiceQuestion(
-                            converter.currentGroup(snapshot.pending(), snapshot.available()));
+        var pending = snapshot.pending();
+        String question =
+                pending.canCancel(state.getConfirmedMetricKey())
+                        ? prompts.recoveryQuestion(pending.cancelRequired())
+                        : prompts.formatChoiceQuestion(
+                                converter.currentGroup(pending, snapshot.available()));
         state.setQuestionToolCallId(toolCallId);
         store.save(state);
-        return Optional.of(Prompt.ask(question));
+        return Optional.of(question);
     }
 
     /** 只有对本次绑定提问的真实回复才允许确认或放弃本轮。 */
@@ -290,10 +289,12 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
                     pending.hintHash().isEmpty()
                             ? "本次提问已失效，请重新调用 ask_user。"
                             : MetricPromptConverter.RESTART);
-        if (pending.cancelRequired()) {
+        if (pending.canCancel(state.getConfirmedMetricKey())) {
             if (!"取消本轮".equals(reply.strip())) {
                 state.setQuestionToolCallId("");
                 store.save(state);
+                // 原问题由用户补充时，保留原文交给模型重读，仍须通过原问题摘要校验。
+                if (!pending.cancelRequired()) return Optional.empty();
                 return Optional.of("尚未取消，请重新调用 ask_user 征求用户同意。");
             }
             var source = state.getDatasourceId();
@@ -312,7 +313,7 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
         if (selected.isEmpty()) {
             state.setQuestionToolCallId("");
             store.save(state);
-            return Optional.of("尚未确认指标，请重新调用 ask_user，要求用户回复候选编号或完整 metricKey，数字 key 请写成 key=数字。");
+            return Optional.of("未能唯一确定指标，请重新调用 ask_user。若 key= 存在歧义，请按展示编号选择。");
         }
         var key = selected.get().metricKey();
         store.confirm(state, key);
@@ -324,7 +325,8 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
                                 identifier(context.userId()),
                                 identifier(context.sessionId()),
                                 identifier(selected.get().id())));
-        return Optional.of(prompts.rereadInstruction(key));
+        return Optional.of(
+                prompts.rereadInstruction(key) + "若找不回原始 hint，用 ask_user 询问用户要补充原问题还是取消本轮。");
     }
 
     /** 迟到的重试不能确认下一组或取消新的提问，即使两个组共享相同 key。 */
@@ -340,11 +342,11 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
         var pending = current.get().pending();
         if (pending.choiceId().isEmpty() || !pending.choiceId().equals(choiceId)) return false;
         if (metricKey.isEmpty()) {
-            if (!pending.cancelRequired()) return false;
+            if (!pending.canCancel(state.getConfirmedMetricKey())) return false;
             store.discard(state);
             return true;
         }
-        if (pending.cancelRequired()) return false;
+        if (pending.groups().isEmpty()) return false;
         String key = metricKey.orElseThrow().strip();
         if (!state.getConfirmedMetricKey().isEmpty())
             return state.getConfirmedMetricKey().equalsIgnoreCase(key);
@@ -376,8 +378,7 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
         var pending = store.loadPending(state);
         var available = verify(state, pending, access.get().user(), false);
         if (!pending.groups().isEmpty() && available.isEmpty()) {
-            pending = Pending.restart(pending.hintHash());
-            store.invalidate(state, pending, "candidates");
+            pending = store.invalidate(state, Pending.restart(pending.hintHash()), "candidates");
         }
         return Optional.of(new Snapshot(pending, available));
     }
@@ -386,10 +387,7 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
     private Map<MetricChoiceBo, MetricResolutionBo> verify(
             MetricClarificationPo state, Pending pending, UserContextBo user, boolean dimensions) {
         var source = state.getDatasourceId();
-        if (pending.groups().isEmpty()
-                || metrics.searchVersion(source)
-                        .filter(v -> v == pending.searchVersion())
-                        .isEmpty()) return Map.of();
+        if (pending.groups().isEmpty()) return Map.of();
         var scope = dataPermissions.loadScope(user, source);
         var keys = pending.all().map(MetricChoiceBo::metricKey).distinct().toList();
         var available =

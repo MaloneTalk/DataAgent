@@ -99,8 +99,7 @@ public class MetricChoiceConverter {
         var matchHash =
                 Sha256Utils.sha256Hex(
                         write(List.of(selected, groups)).getBytes(StandardCharsets.UTF_8));
-        var pending =
-                Pending.start(lookup.searchVersion(), hintHash(hint), matchHash, selected, groups);
+        var pending = new Pending(hintHash(hint), matchHash, "", selected, groups);
         return new Snapshot(pending, available);
     }
 
@@ -141,7 +140,7 @@ public class MetricChoiceConverter {
     }
 
     public Pending read(String json) {
-        if (json == null || json.isBlank()) return Pending.legacy(List.of());
+        if (json == null || json.isBlank()) return Pending.cancelRequest();
         try {
             var node = objectMapper.readTree(json);
             if (node.isArray()) {
@@ -149,27 +148,22 @@ public class MetricChoiceConverter {
                 return Pending.legacy(choices.stream().allMatch(this::valid) ? choices : List.of());
             }
             String hash = node.path("hintHash").asText("");
-            if (!hash.isEmpty() && !hash.matches("[0-9a-f]{64}")) return Pending.legacy(List.of());
+            if (!hash.isEmpty() && !hash.matches("[0-9a-f]{64}")) return Pending.cancelRequest();
             if (!node.hasNonNull("matchHash")
                     || !node.hasNonNull("choiceId")
-                    || !node.hasNonNull("searchVersion")
                     || !node.path("groups").isArray()
-                    || !node.path("selected").isArray()) return recover(hash);
+                    || !node.path("selected").isArray()) return Pending.restart(hash);
             var pending = objectMapper.treeToValue(node, Pending.class);
             if (pending.hintHash() == null
                     || !pending.groups().stream().allMatch(this::validGroup)
                     || !pending.all().allMatch(this::valid)
                     || (!pending.groups().isEmpty() && pending.choiceId().isBlank()))
-                return recover(hash);
+                return Pending.restart(hash);
             return pending;
         } catch (JsonProcessingException exception) {
             // 无法还原原候选时保留阻塞，由用户显式取消。
-            return Pending.legacy(List.of());
+            return Pending.cancelRequest();
         }
-    }
-
-    private Pending recover(String hash) {
-        return hash.isBlank() ? Pending.legacy(List.of()) : Pending.restart(hash);
     }
 
     private boolean validGroup(Group<MetricChoiceBo> group) {

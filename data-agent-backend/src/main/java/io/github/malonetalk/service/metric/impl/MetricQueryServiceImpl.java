@@ -24,29 +24,24 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.malonetalk.enums.MetricDefinitionType;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.metric.MetricMatcher;
 import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
-import io.github.malonetalk.mapper.DatasourceMapper;
 import io.github.malonetalk.mapper.MetricInfoMapper;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.MetricLookupBo.Hit;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
-import io.github.malonetalk.model.bo.MetricSearchIndexBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.MetricConverter;
 import io.github.malonetalk.model.converter.MetricPromptConverter;
 import io.github.malonetalk.model.dto.MetricQueryDto;
-import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.MetricInfoPo;
 import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.metric.MetricDefinitionService;
@@ -60,6 +55,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -80,10 +76,6 @@ public class MetricQueryServiceImpl implements MetricQueryService {
     private final DataPermissionService permissions;
     private final PermissionService users;
     private final SemanticMetadataQueryService metadata;
-    private final DatasourceMapper datasources;
-
-    private final Cache<Integer, MetricSearchIndexBo> indexes =
-            Caffeine.newBuilder().maximumSize(16).build();
     private final MetricInfoMapper metricInfoMapper;
     private final MetricConverter metricConverter;
     private final MetricPromptConverter metricPromptConverter;
@@ -137,7 +129,7 @@ public class MetricQueryServiceImpl implements MetricQueryService {
     private record Discovery(
             Integer datasourceId, DataPermissionScopeBo scope, List<Integer> tableIds) {}
 
-    /** 仅目录浏览需要预加载授权表清单。 */
+    /** 目录和按词检索共用授权范围，精确 key 无需扫描目录。 */
     private Discovery discovery(Integer datasourceId, DataPermissionScopeBo scope) {
         List<Integer> ids =
                 scope.unrestricted()
@@ -152,17 +144,16 @@ public class MetricQueryServiceImpl implements MetricQueryService {
     }
 
     /** 先下推基础指标表权限。派生指标没有来源 ID，仍须逐批检查依赖及隐藏列。 */
-    private LambdaQueryWrapper<MetricInfoPo> discoveryQuery(
-            Integer datasourceId, Optional<List<Integer>> tableIds) {
+    private LambdaQueryWrapper<MetricInfoPo> discoveryQuery(Discovery source) {
         return Wrappers.<MetricInfoPo>lambdaQuery()
-                .eq(MetricInfoPo::getDatasourceId, datasourceId)
+                .eq(MetricInfoPo::getDatasourceId, source.datasourceId())
                 .and(
                         w -> {
                             w.eq(MetricInfoPo::getDefinitionType, MetricDefinitionType.FORMULA);
-                            if (tableIds.isEmpty())
+                            if (source.scope().unrestricted())
                                 w.or().isNotNull(MetricInfoPo::getSourceTableId);
-                            else if (!tableIds.get().isEmpty())
-                                w.or().in(MetricInfoPo::getSourceTableId, tableIds.get());
+                            else if (!source.tableIds().isEmpty())
+                                w.or().in(MetricInfoPo::getSourceTableId, source.tableIds());
                         })
                 .orderByAsc(MetricInfoPo::getName, MetricInfoPo::getId);
     }
@@ -173,10 +164,8 @@ public class MetricQueryServiceImpl implements MetricQueryService {
         if (!source.scope().unrestricted() && source.tableIds().isEmpty()) return List.of();
         var result = new ArrayList<MetricInfoBo>(limit);
         var cursor = start;
-        Optional<List<Integer>> tables =
-                source.scope().unrestricted() ? Optional.empty() : Optional.of(source.tableIds());
         while (true) {
-            var rows = candidates(discoveryQuery(source.datasourceId(), tables), cursor, false);
+            var rows = candidates(source, cursor, false);
             if (rows.isEmpty()) return result;
             var keys = rows.stream().map(MetricInfoPo::getMetricKey).toList();
             for (var definition :
@@ -201,7 +190,8 @@ public class MetricQueryServiceImpl implements MetricQueryService {
 
     /** 目录和提示检索均按名称及主键续查。用 ResultHandler 避免事务一级缓存保留每批别名。 */
     private List<MetricInfoPo> candidates(
-            LambdaQueryWrapper<MetricInfoPo> query, Optional<Position> cursor, boolean aliases) {
+            Discovery source, Optional<Position> cursor, boolean aliases) {
+        var query = discoveryQuery(source);
         if (aliases)
             query.select(
                     MetricInfoPo::getId,
@@ -225,46 +215,20 @@ public class MetricQueryServiceImpl implements MetricQueryService {
         return rows;
     }
 
-    @Override
-    public Optional<Long> searchVersion(Integer datasourceId) {
-        return Optional.ofNullable(
-                        datasources.selectOne(
-                                Wrappers.<DatasourcePo>lambdaQuery()
-                                        .select(DatasourcePo::getMetricSearchVersion)
-                                        .eq(DatasourcePo::getId, datasourceId)))
-                .map(DatasourcePo::getMetricSearchVersion);
-    }
-
-    private MetricSearchIndexBo indexFor(Integer datasourceId, long version) {
-        var current = indexes.getIfPresent(datasourceId);
-        if (current != null && current.version() == version) return current;
-        // 按数据源原子重建。迟到的旧事务只使用自己的快照，不能覆盖已缓存的新版本。
-        var index =
-                indexes.asMap()
-                        .compute(
-                                datasourceId,
-                                (id, cached) ->
-                                        cached != null && cached.version() >= version
-                                                ? cached
-                                                : buildIndex(id, version));
-        return index.version() == version ? index : buildIndex(datasourceId, version);
-    }
-
-    private MetricSearchIndexBo buildIndex(Integer datasourceId, long version) {
-        var terms = new MetricConverter.SearchTerms();
+    /** 按页读取名称和别名，只保留与本次问题有关的检索词。 */
+    private Map<String, List<String>> findTerms(Discovery source, String query) {
+        var terms = new LinkedHashMap<String, List<String>>();
+        if (!source.scope().unrestricted() && source.tableIds().isEmpty()) return terms;
         Optional<Position> cursor = Optional.empty();
         while (true) {
-            var rows = candidates(discoveryQuery(datasourceId, Optional.empty()), cursor, true);
-            terms.add(rows);
-            if (rows.size() < SEARCH_BATCH) break;
+            var rows = candidates(source, cursor, true);
+            MetricMatcher.collectTerms(terms, rows, query);
+            if (rows.size() < SEARCH_BATCH) return terms;
             cursor = Optional.of(lastPosition(rows));
         }
-        return terms.build(version);
     }
 
-    /**
-     * 版本和索引内容须在同一快照内读取。只读检索允许外层澄清事务捕获超限错误并保存取消请求。
-     */
+    /** 在同一事务快照中完成匹配和授权，允许外层澄清事务捕获超限错误并保存取消请求。 */
     @Override
     @Transactional(
             readOnly = true,
@@ -277,48 +241,31 @@ public class MetricQueryServiceImpl implements MetricQueryService {
             UserContextBo user,
             boolean includeDimensions) {
         var scope = permissions.loadScope(user, datasourceId);
-        var key = metricKey.map(String::strip).filter(value -> !value.isEmpty());
-        if (key.isPresent()) {
+        if (metricKey.isPresent()) {
             var resolved =
-                    definitions.findAuthorized(datasourceId, key.get(), scope, includeDimensions);
+                    definitions.findAuthorized(
+                            datasourceId, metricKey.get(), scope, includeDimensions);
             if (resolved.isEmpty()) return MetricLookupBo.notFound(List.of());
             // 只有通过定义授权的用户才能区分未绑定来源与不存在。
             if (resolved.get().tableName().isEmpty())
                 throw BusinessErrorBuilder.forType(ErrorType.METRIC_SOURCE_MISSING).toException();
             return MetricLookupBo.resolved(List.of(resolved.get()));
         }
-        String query =
-                hint.map(String::strip)
-                        .filter(value -> !value.isEmpty())
-                        .orElseThrow(
-                                () ->
-                                        BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
-                                                .message("metric_key 和 hint 至少填写一项")
-                                                .toException());
-        if (!scope.unrestricted() && scope.tables().isEmpty())
-            return MetricLookupBo.notFound(List.of());
-        var version = searchVersion(datasourceId);
-        if (version.isEmpty()) return MetricLookupBo.notFound(List.of());
-        var index = indexFor(datasourceId, version.get());
-        String normalized = MetricAliasUtils.normalize(query);
-        // 只有可读的完整匹配才有优先权，避免未授权指标遮挡短语。
+        var query = MetricAliasUtils.normalize(hint.orElseThrow());
+        var terms = findTerms(discovery(datasourceId, scope), query);
+        // 完整命中均不可读时仍须按短语查找，不能让不可见指标遮挡可见项。
         var exact =
                 matchReadable(
-                        datasourceId,
-                        scope,
-                        index.version(),
-                        includeDimensions,
-                        MetricMatcher.exact(index, normalized));
+                        datasourceId, scope, includeDimensions, MetricMatcher.exact(terms, query));
         if (exact.isPresent()) return exact.get();
         var phrases =
                 matchReadable(
                         datasourceId,
                         scope,
-                        index.version(),
                         includeDimensions,
-                        MetricMatcher.phrases(index, normalized));
+                        MetricMatcher.phrases(terms, query));
         if (phrases.isPresent()) return phrases.get();
-        var related = MetricMatcher.suggestions(index, normalized);
+        var related = MetricMatcher.suggestions(terms, query);
         var suggestions =
                 readable(datasourceId, scope, related, false)
                         .limit(SUGGESTION_LIMIT)
@@ -348,7 +295,6 @@ public class MetricQueryServiceImpl implements MetricQueryService {
     private Optional<MetricLookupBo> matchReadable(
             Integer datasourceId,
             DataPermissionScopeBo scope,
-            long version,
             boolean includeDimensions,
             List<Hit> hits) {
         var checked = new HashSet<String>();
@@ -382,8 +328,7 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                                 .map(h -> new Hit(h.start(), h.term(), terms.get(h.term())))
                                 .toList();
                 return Optional.of(
-                        metricConverter.toLookup(
-                                MetricMatcher.groupOutermost(visible), byKey, version));
+                        metricConverter.toLookup(MetricMatcher.groupOutermost(visible), byKey));
             }
             hits = hits.stream().filter(h -> !hidden.contains(h.term())).toList();
         }

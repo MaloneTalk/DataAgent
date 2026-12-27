@@ -17,9 +17,7 @@
  */
 package io.github.malonetalk.model.po;
 
-import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
@@ -32,10 +30,6 @@ public class DatasourcePo extends BasePo {
 
     @TableId(type = IdType.AUTO)
     private Integer id;
-
-    // 仅指标写事务维护，普通数据源编辑不能覆盖索引版本。
-    @TableField(select = false, updateStrategy = FieldStrategy.NEVER)
-    private Long metricSearchVersion;
 
     private String name;
     private String type;

@@ -31,7 +31,6 @@ import io.github.malonetalk.model.bo.MetricExecutionRequestBo.TimeRange;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
-import io.github.malonetalk.model.bo.MetricSearchIndexBo;
 import io.github.malonetalk.model.bo.MetricSummaryBo;
 import io.github.malonetalk.model.dto.MetricCreateDto;
 import io.github.malonetalk.model.dto.MetricUpdateDto;
@@ -39,13 +38,10 @@ import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.MetricInfoPo;
 import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.model.vo.MetricInfoVo;
-import io.github.malonetalk.utils.MetricAliasUtils;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import org.mapstruct.BeanMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -82,6 +78,7 @@ public interface MetricConverter {
     @Mapping(target = "description", qualifiedByName = "summaryDescription")
     @Mapping(target = "sourceTable", ignore = true)
     @Mapping(target = "timeField", ignore = true)
+    @Mapping(target = "calculationType", ignore = true)
     MetricCandidateBo toSuggestion(MetricInfoBo metric);
 
     /** 将工具边界的缺省参数统一转换为内部查询请求。 */
@@ -107,14 +104,15 @@ public interface MetricConverter {
     }
 
     /** 仅展示经过可见性校验的物理时间列，不能回传原始表达式。 */
-    default MetricCandidateBo toCandidate(MetricResolutionBo resolution) {
+    default MetricCandidateBo toCandidate(MetricResolutionBo resolution, boolean resolved) {
         var metric = resolution.root();
         return new MetricCandidateBo(
                 metric.getMetricKey(),
                 metric.getName(),
                 summaryDescription(metric.getDescription()),
                 resolution.tableName().orElseThrow(),
-                resolution.timeField().orElse(null));
+                resolution.timeField().orElse(null),
+                resolved ? metric.getCalculationType() : null);
     }
 
     /** 目录、候选和维度提示使用短说明。 */
@@ -125,36 +123,13 @@ public interface MetricConverter {
         return description.substring(0, description.offsetByCodePoints(0, 79)) + "…";
     }
 
-    /** 复用本次已授权定义，待选组绑定实际命中的检索版本。 */
+    /** 复用本次检索已授权的定义，按命中顺序组装结果。 */
     default MetricLookupBo toLookup(
-            MetricLookupBo.Matches matches,
-            Map<String, MetricResolutionBo> byKey,
-            long searchVersion) {
+            MetricLookupBo.Matches matches, Map<String, MetricResolutionBo> byKey) {
         var selected = matches.candidates().stream().map(byKey::get).toList();
         if (matches.conflicts().isEmpty()) return MetricLookupBo.resolved(selected);
         var groups = matches.conflicts().stream().map(group -> group.map(byKey::get)).toList();
-        return MetricLookupBo.ambiguous(searchVersion, selected, groups);
-    }
-
-    /** 分页填充新索引，只保留检索词和 key。同名与共享别名在授权后消歧。 */
-    final class SearchTerms {
-        private final Map<String, List<String>> terms = new LinkedHashMap<>();
-        private final Map<String, List<String>> keys = new LinkedHashMap<>();
-
-        public MetricSearchIndexBo build(long version) {
-            return new MetricSearchIndexBo(version, terms, keys);
-        }
-
-        public void add(List<MetricInfoPo> rows) {
-            for (var row : rows) {
-                String key = row.getMetricKey();
-                if (key == null || key.isBlank()) continue;
-                keys.computeIfAbsent(MetricAliasUtils.normalize(key), ignored -> new ArrayList<>())
-                        .add(key);
-                for (String term : MetricAliasUtils.searchTerms(row.getName(), row.getAliases()))
-                    terms.computeIfAbsent(term, ignored -> new ArrayList<>()).add(key);
-            }
-        }
+        return MetricLookupBo.ambiguous(selected, groups);
     }
 
     @Mapping(target = "stage", constant = "EXECUTED")
@@ -177,14 +152,11 @@ public interface MetricConverter {
     @Mapping(target = "stage", constant = "RESOLVED")
     MetricUse toResolvedUse(MetricInfoBo metric, MetricChoiceBo version);
 
-    /** 只从本轮已确认的根指标生成聊天证据，按 ID 关联对应的版本。 */
+    /** 两个列表均按本轮已确认的根指标顺序生成。 */
     default List<MetricUse> toResolvedUses(
             List<MetricResolutionBo> resolved, List<MetricChoiceBo> selected) {
-        var versions = new HashMap<Integer, MetricChoiceBo>();
-        selected.forEach(choice -> versions.put(choice.id(), choice));
-        return resolved.stream()
-                .map(MetricResolutionBo::root)
-                .map(root -> toResolvedUse(root, versions.get(root.getId())))
+        return IntStream.range(0, resolved.size())
+                .mapToObj(i -> toResolvedUse(resolved.get(i).root(), selected.get(i)))
                 .toList();
     }
 
