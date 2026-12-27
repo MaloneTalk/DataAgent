@@ -216,7 +216,7 @@ CREATE TABLE IF NOT EXISTS `metric_info` (
     `datasource_id` INT NOT NULL COMMENT '关联数据源ID',
     `metric_key` VARCHAR(255) NOT NULL COMMENT '指标稳定标识(程序化引用用),如 sales',
     `name` VARCHAR(255) NOT NULL COMMENT '指标显示名,如 销售额',
-    `aliases` TEXT DEFAULT NULL COMMENT '同义词,逗号分隔,如 GMV,营收,流水',
+    `aliases` TEXT DEFAULT NULL COMMENT '同一指标口径的别名，用逗号分隔',
     `measure_expr` VARCHAR(500) DEFAULT NULL COMMENT '度量表达式,如 SUM(paid_amount)',
     `definition_type` VARCHAR(16) NOT NULL DEFAULT 'SQL' COMMENT 'SQL口径或FORMULA指标引用',
     `source_table_id` INT DEFAULT NULL COMMENT '依赖解析的来源表，旧SQL口径可不配置',

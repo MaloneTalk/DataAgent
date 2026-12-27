@@ -142,7 +142,7 @@ Agent 查询前按需调用语义工具：
 - `CANCEL_REQUIRED` 表示无法唯一确定交叉短语对应的指标组合、候选无法恢复或原问题重查超限。用户明确同意取消后才能缩小范围重新检索。聊天中通过 `ask_user` 提问，请用户回复“取消本轮”。取消不会把任何候选标记为已读。
 - `NOT_FOUND` 且 `restartRequired=true` 表示本轮选择失效。请在原会话和数据源用原始 `hint` 重新检索，省略 `metric_key`。其他未命中情况请核对名称、key 和数据源。
 
-例如，销售额配置了别名 `GMV`，订单数配置了别名“订单量”。调用 `get_metric_caliber(hint="按城市看GMV和订单量")` 可得到以下结果。
+例如，实付销售额配置了别名“实付金额”，订单数配置了别名“订单量”。调用 `get_metric_caliber(hint="按城市看实付金额和订单量")` 可得到以下结果。
 
 ```json
 {
@@ -152,13 +152,13 @@ Agent 查询前按需调用语义工具：
   "items": [
     {
       "metricKey": "sales_amount",
-      "name": "销售额",
-      "matchedTerm": "gmv",
+      "name": "实付销售额",
+      "matchedTerm": "实付金额",
       "valueType": "MONEY",
       "unit": "元",
       "currencyCode": "CNY",
       "sourceTable": "orders",
-      "description": "按支付时间汇总实付金额",
+      "description": "按支付时间汇总已支付订单的实付金额",
       "calculationType": "EXPRESSION",
       "timeField": "paid_at"
     },
@@ -223,6 +223,8 @@ Agent 查询前按需调用语义工具：
 入口为「语义管理 / 指标口径」。列表展示五个业务属性；新增与编辑表单位于 `data-agent-frontend/src/views/metric/components/MetricEditDialog.vue`。
 
 - 新建表单默认普通表达式、普通数值、倍率 `1`，填写单位后保存。
+- 名称保留“净额”“实付”等限定，同义词只填口径相同的常用称呼。例如，若团队用“净销售额”指代“净销售额（扣除退款）”，把“净销售额”填入同义词，就能完整匹配这个叫法，避免只命中多个指标共用的“销售额”。
+- 检索摘要最多展示 80 个字符，把与相近指标的关键区别写在说明开头。
 - 选择百分比后，表单将单位设为 `1`、倍率设为 `1`，并禁用这两个输入。切换为其他类型后，需确认单位和倍率符合当前表达式。
 - 金额类型显示币种输入；切换为其他类型时清除币种。后端同样校验币种及百分比倍率，直接调用API也受这些规则约束。
 - 当前列表关键词搜索只过滤已加载的当前页，可匹配名称、key及同义词，不是跨页搜索。
@@ -241,7 +243,7 @@ CSV 托管数据源的 SQL 指标绑定 `sourceTableId` 后，字段由该来源
 - **结构变更后先同步**：字段类型、主键、索引提示来自物理库同步；旧缓存会让 Agent 拿不到最新 schema。
 - **优先配置高频指标口径**：把最常问、最容易错的指标（销售额、退款、复购等）口径显式化，收益最高。
 - **关系要准**：多表查询的准确率高度依赖表关系配置。
-- **把"问不到"当信号**：用户问不到的指标，往往暴露了语义层/口径的缺口，是后续完善语义层的重要线索。
+- **根据真实问法维护别名**，定期查看漏匹配、误匹配和反复澄清的脱敏问句。对口径相同的说法补充别名，对容易混淆的口径分别写清差异。
 
 ## 7. 指标依赖拆解
 
@@ -261,20 +263,22 @@ CSV 指标要求来源导入表已就绪，正在删除的表不能再被引用�
 
 以下假设订单表每行一笔订单，来源表 ID 为 `7`，原始金额以分存储；请替换为实际数据源、表 ID 和字段名。
 
-1. 创建销售额 `sales_amount`：SQL 模式、来源表 `orders`、度量 `SUM(orders.paid_amount_cent / 100)`，单位元、倍率 `1`、币种 `CNY`。
+1. 创建实付销售额 `sales_amount`，使用 SQL 模式、来源表 `orders`、度量 `SUM(orders.paid_amount_cent / 100)`，单位元、倍率 `1`、币种 `CNY`。
 2. 创建订单数 `order_count`：SQL 模式、同一来源表、度量 `COUNT(DISTINCT orders.order_id)`，单位单、倍率 `1`。
 3. 两个基础指标都配置 `orders.status = 'paid'` 和时间字段 `orders.paid_at`。
 4. 创建客单价 `average_order_value`：FORMULA 模式，公式 `metric.sales_amount / metric.order_count`，单位元/单、倍率 `1`、币种 `CNY`。
 
 在「指标口径 → 新增」中选择「基础口径」并绑定来源表，再填写两个基础指标；创建派生指标时切到「引用公式」。来源表选择框只列出已同步、物理存在且对 AI 可见的对象，前端加载还需 `semantic:table:read`。来源表 ID 可从 `GET /api/semantic/tables?datasourceId=1&page=1&pageSize=100` 返回的 `data.items[].id` 取得，不能使用数据源 ID 代替。
 
-例如为上述销售额调用 `POST /api/metric`：
+例如，调用 `POST /api/metric` 创建上述实付销售额。
 
 ```json
 {
   "datasourceId": 1,
   "metricKey": "sales_amount",
-  "name": "销售额",
+  "name": "实付销售额",
+  "aliases": "实付金额,订单实付金额",
+  "description": "按支付时间汇总已支付订单的实付金额",
   "definitionType": "SQL",
   "sourceTableId": 7,
   "measureExpr": "SUM(orders.paid_amount_cent / 100)",
