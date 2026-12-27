@@ -44,6 +44,7 @@ import io.github.malonetalk.service.sql.impl.SqlExecutionServiceImpl;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLSyntaxErrorException;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import javax.sql.DataSource;
@@ -115,6 +116,7 @@ class SqlExecutorTest {
                                 sqlExecutor.execute(
                                         datasource,
                                         "SELECT title FROM user_session",
+                                        List.of(),
                                         Optional.empty(),
                                         10,
                                         1024));

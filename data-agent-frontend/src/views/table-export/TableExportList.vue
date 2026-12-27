@@ -18,6 +18,7 @@
 <script setup lang="ts">
   import { ref, onMounted } from 'vue';
   import { toRefs } from 'vue';
+  import { useUserStore } from '@/stores/user';
   import { usePagedList } from '@/composables/usePagedList';
   import { ElMessage } from 'element-plus';
   import { useI18n } from 'vue-i18n';
@@ -31,6 +32,7 @@
   import { formatDateTime } from '@/utils/dateTime';
 
   const { t } = useI18n();
+  const userStore = useUserStore();
 
   const sessionId = ref('');
   const legacy = ref(false);
@@ -111,6 +113,12 @@
       <el-button @click="handleReset">{{ t('common.reset') }}</el-button>
     </div>
 
+    <el-alert
+      v-if="legacy && !userStore.userInfo?.superAdmin"
+      :title="t('errors.codes.LEGACY_EXPORT_DOWNLOAD_FORBIDDEN')"
+      type="info"
+      :closable="false"
+    />
     <el-table v-loading="loading" :data="exports" style="width: 100%">
       <el-table-column
         :label="t('asset.tableExport.columns.title')"
@@ -137,9 +145,15 @@
           {{ formatDateTime(row.createTime) }}
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="200" fixed="right">
+      <el-table-column
+        v-if="!legacy || userStore.userInfo?.superAdmin"
+        :label="t('common.actions')"
+        width="200"
+        fixed="right"
+      >
         <template #default="{ row }">
           <el-button
+            v-if="!row.legacy || userStore.userInfo?.superAdmin"
             v-permission="'asset:export:download'"
             link
             type="success"

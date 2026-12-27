@@ -18,6 +18,7 @@
 package io.github.malonetalk.service.asset.impl;
 
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
+import io.github.malonetalk.model.bo.AuthorizedSqlBo;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
@@ -28,11 +29,14 @@ import io.github.malonetalk.properties.ResultSnapshotProperties;
 import io.github.malonetalk.service.asset.QueryPreviewService;
 import io.github.malonetalk.service.asset.ResultSnapshotService;
 import io.github.malonetalk.service.sql.SqlExecutionService;
+import io.github.malonetalk.utils.LogValueUtils;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /** Publishes a bounded query result and returns its public preview. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class QueryPreviewServiceImpl implements QueryPreviewService {
@@ -55,12 +59,7 @@ public class QueryPreviewServiceImpl implements QueryPreviewService {
                         context,
                         properties.getMaxRows(),
                         properties.getMaxBytes());
-        var metadata =
-                converter.toSqlMetadata(
-                        datasource,
-                        execution.executedSql(),
-                        execution.result(),
-                        execution.authorizedColumns());
+        var metadata = converter.toSqlMetadata(datasource, execution);
         var snapshot =
                 converter.querySnapshot(sql, execution.result()).toBuilder()
                         .source(metadata)
@@ -68,6 +67,16 @@ public class QueryPreviewServiceImpl implements QueryPreviewService {
                         .build();
         var resultMetadata = converter.toPublicMetadata(metadata);
         resultMetadata.put(QuerySnapshotBo.METADATA_KEY, snapshots.save(snapshot, context));
+        // 快照发布完成后只记录定位信息，不输出策略列、绑定值或 SQL。
+        if (!AuthorizedSqlBo.ALL_ROWS.equals(execution.rowScopeHash())) {
+            log.info(
+                    "Row-filtered result saved: userId={}, sessionId={}, datasourceId={},"
+                            + " resultId={}",
+                    LogValueUtils.identifier(context.userId()),
+                    LogValueUtils.identifier(context.sessionId()),
+                    LogValueUtils.identifier(datasource.getId()),
+                    LogValueUtils.identifier(snapshot.resultId()));
+        }
         return new ToolResultBo(
                 "Result ID: "
                         + snapshot.resultId()

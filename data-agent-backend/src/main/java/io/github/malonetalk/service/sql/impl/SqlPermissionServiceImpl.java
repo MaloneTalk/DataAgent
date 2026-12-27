@@ -26,6 +26,7 @@ import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
 import io.github.malonetalk.model.bo.AuthorizedSqlBo;
+import io.github.malonetalk.model.converter.RowPermissionConverter;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.service.permission.DataPermissionService;
@@ -47,6 +48,7 @@ public class SqlPermissionServiceImpl implements SqlPermissionService {
     private final SemanticMetadataQueryService semanticMetadata;
     private final PermissionService permissions;
     private final DataPermissionService data;
+    private final RowPermissionConverter rowConverter;
 
     @Override
     @RequirePermission(value = PermissionEnum.ANALYSIS_SQL_EXECUTE, userId = "#userId")
@@ -62,7 +64,7 @@ public class SqlPermissionServiceImpl implements SqlPermissionService {
             Select select,
             Map<String, Set<String>> previousColumns) {
         var user = permissions.user(userId);
-        var scope = data.loadScope(user, datasource.getId());
+        var scope = data.loadSqlScope(user, datasource.getId());
         if (scope.unrestricted()) {
             var columns =
                     semanticMetadata.columns(datasource.getId()).stream()
@@ -72,9 +74,14 @@ public class SqlPermissionServiceImpl implements SqlPermissionService {
         }
         if (scope.tables().isEmpty()) throw denied();
         SqlProjectionAuthorizer inspector =
-                new SqlProjectionAuthorizer(semanticMetadata, scope, datasource, previousColumns);
+                new SqlProjectionAuthorizer(
+                        semanticMetadata, scope, datasource, previousColumns, user);
         inspector.authorize(select);
-        return new AuthorizedSqlBo(select, columnSnapshot(inspector.visibleColumns()));
+        return new AuthorizedSqlBo(
+                select,
+                columnSnapshot(inspector.visibleColumns()),
+                inspector.parameters(),
+                rowConverter.rowScopeHash(datasource.getId(), inspector.appliedRows()));
     }
 
     private Map<String, Set<String>> columnSnapshot(Map<String, List<ColumnInfo>> columns) {

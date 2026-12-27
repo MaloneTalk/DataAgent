@@ -52,7 +52,7 @@ docker compose -f docker/docker-compose.yml up -d
 
 启动前确认已配置 `DATA_AGENT_MASTER_KEY`，已有密钥请原样保留。之前没有配置过时，按[环境变量配置](#环境变量配置)生成一次。升级脚本仅扩展字段容量。若提示旧凭证无法读取，请在数据源管理或模型配置中重新输入对应的密码、连接 URL 或 API Key 并保存。多个配置同时报错时，先核对部署使用的主密钥。
 
-MySQL 镜像只初始化新数据卷。升级时先备份元数据库及持久化目录，包括结果快照、CSV 上传文件和 JDBC 驱动。以下示例使用仓库自带的 MySQL 服务，在仓库根目录用 Bash 执行。请使用与目标后端版本配套的 [migration.sql](../sql/migration.sql)。如果只下载了 Compose 文件，请在原部署目录执行命令，将 `-f docker/docker-compose.yml` 改为 `-f docker-compose.yml`，并把脚本路径换成实际保存的位置。
+MySQL 镜像只初始化新数据卷。首次升级到支持行权限的版本时，先停止所有后端实例，再执行迁移。已授权的表会初始化为「全部行」。若升级中断，请保持停服并重新执行同一份迁移脚本。所有实例升级后再配置行限制，启用后不要混用旧版后端。升级时先备份元数据库及持久化目录，包括结果快照、CSV 上传文件和 JDBC 驱动。以下示例使用仓库自带的 MySQL 服务，在仓库根目录用 Bash 执行。请使用与目标后端版本配套的 [migration.sql](../sql/migration.sql)。如果只下载了 Compose 文件，请在原部署目录执行命令，将 `-f docker/docker-compose.yml` 改为 `-f docker-compose.yml`，并把脚本路径换成实际保存的位置。
 
 ```bash
 docker compose -f docker/docker-compose.yml stop frontend backend

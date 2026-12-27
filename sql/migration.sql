@@ -1858,3 +1858,48 @@ SET @migration_sql = IF(
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
+
+-- 首次升级时停服回填。建表和回填之间中断时，只有尚未完成初始化的新表可以续跑。
+CREATE TABLE IF NOT EXISTS `role_row_permission` (
+    `id`            INT NOT NULL AUTO_INCREMENT,
+    `role_id`       INT NOT NULL COMMENT '角色 ID',
+    `datasource_id` INT NOT NULL COMMENT '数据源 ID',
+    `table_name`    VARCHAR(128) NOT NULL COMMENT '授权的物理表名或视图名',
+    `scope_mode`    VARCHAR(16) NOT NULL COMMENT 'ALL 或 FILTERED',
+    `condition_no`  INT DEFAULT NULL COMMENT '表内条件序号，从 1 开始',
+    `column_name`   VARCHAR(128) DEFAULT NULL COMMENT '物理字段名',
+    `operator_code` VARCHAR(16) DEFAULT NULL COMMENT 'EQ 或 IN',
+    `value_source`  VARCHAR(32) DEFAULT NULL COMMENT 'FIXED 或 CURRENT_USER_ID',
+    `value_text`    VARCHAR(512) DEFAULT NULL COMMENT '单个固定值，动态来源留空',
+    `expected_rows` INT NOT NULL COMMENT '本次该表授权应有的有效记录总数',
+    `creator_id`    BIGINT DEFAULT NULL,
+    `create_time`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updater_id`    BIGINT DEFAULT NULL,
+    `update_time`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `is_deleted`    TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_role_ds_table` (`role_id`, `datasource_id`, `table_name`, `is_deleted`),
+    KEY `idx_ds_table` (`datasource_id`, `table_name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='role_row_permission_pending';
+
+SET @row_grants_pending = EXISTS (
+    SELECT 1 FROM information_schema.TABLES
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'role_row_permission'
+      AND TABLE_COMMENT = 'role_row_permission_pending'
+);
+-- 单条 InnoDB 插入要么全部成功，要么回滚。已回填但尚未更新表注释时直接完成标记。
+SET @init_row_grants = @row_grants_pending AND NOT EXISTS (SELECT 1 FROM `role_row_permission`);
+INSERT INTO `role_row_permission` (`role_id`, `datasource_id`, `table_name`, `scope_mode`, `expected_rows`)
+SELECT `role_id`, `datasource_id`, `table_name`, 'ALL', 1
+FROM `role_table_permission`
+WHERE @init_row_grants AND `is_deleted` = 0;
+
+-- 正式启用后即使明细缺失也不能补 ALL，避免重新授予全部行。
+SET @migration_sql = IF(
+    @row_grants_pending,
+    'ALTER TABLE `role_row_permission` COMMENT = ''角色行级权限''',
+    'SELECT 1'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;

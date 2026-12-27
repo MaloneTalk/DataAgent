@@ -19,10 +19,12 @@ package io.github.malonetalk.model.converter;
 
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.DataEvidenceBo;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.DatasourceUse;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.SqlUse;
 import io.github.malonetalk.model.vo.AnswerProvenanceVo;
 import io.github.malonetalk.model.vo.AnswerProvenanceVo.DataEvidenceVo;
 import java.util.List;
 import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
 
 @Mapper(componentModel = "spring")
 public interface EvidenceResponseConverter {
@@ -34,4 +36,11 @@ public interface EvidenceResponseConverter {
     }
 
     AnswerProvenanceVo.DatasourceUse toSource(DatasourceUse source);
+
+    @Mapping(
+            target = "executedSql",
+            expression =
+                    "java(ResultSnapshotConverter.displaySql(sql.executedSql(),"
+                            + " sql.filteredResultId() != null))")
+    AnswerProvenanceVo.SqlUse toSqlUse(SqlUse sql);
 }

@@ -32,20 +32,24 @@ export interface RoleRequest {
   description: string;
 }
 
-export interface TablePermissionResponse {
-  datasourceId: number;
-  tableNames: string[];
+export interface RowCondition {
+  column: string;
+  operator: 'EQ' | 'IN';
+  source: 'FIXED' | 'CURRENT_USER_ID';
+  values: string[];
+}
+
+export interface RowPolicy {
+  mode: 'ALL' | 'FILTERED' | 'INVALID';
+  conditions: RowCondition[];
 }
 
 export interface RoleDataScopeRequest {
   datasourceId: number;
   tableNames: string[];
   hiddenColumns: Record<string, string[]>;
-}
-
-export interface ColumnPermissionResponse {
-  tableName: string;
-  columnNames: string[];
+  rowPolicies: Record<string, RowPolicy>;
+  scopeVersion: string;
 }
 
 export interface RoleCapabilityLog {
@@ -83,23 +87,17 @@ export function getActiveInviteCount(roleId: number) {
     .then(res => res.data.data);
 }
 
-export function getPermissions(roleId: number) {
+export function getDataScope(roleId: number, datasourceId: number) {
   return request
-    .get<ApiResponse<TablePermissionResponse[]>>(`/sys/role/${roleId}/permissions`)
+    .get<
+      ApiResponse<RoleDataScopeRequest>
+    >(`/sys/role/${roleId}/data-scope`, { params: { datasourceId } })
     .then(res => res.data.data);
 }
 
 export function saveDataScope(roleId: number, payload: RoleDataScopeRequest) {
   return request
-    .put<ApiResponse<boolean>>(`/sys/role/${roleId}/data-scope`, payload)
-    .then(res => res.data.data);
-}
-
-export function getColumnPermissions(roleId: number, datasourceId: number) {
-  return request
-    .get<ApiResponse<ColumnPermissionResponse[]>>(`/sys/role/${roleId}/columns`, {
-      params: { datasourceId },
-    })
+    .put<ApiResponse<null>>(`/sys/role/${roleId}/data-scope`, payload)
     .then(res => res.data.data);
 }
 

@@ -38,6 +38,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Optional;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -57,27 +58,41 @@ public class SqlExecutor {
     public QueryResult execute(
             DatasourcePo datasource,
             String validatedSql,
+            List<Object> parameters,
             Optional<ExecutionHandle> execution,
             int maxRows,
             long maxBytes) {
         return dynamicDataSourceManager.withDriverClassLoader(
                 datasource,
-                () -> executeInternal(datasource, validatedSql, execution, maxRows, maxBytes));
+                () ->
+                        executeInternal(
+                                datasource,
+                                validatedSql,
+                                parameters,
+                                execution,
+                                maxRows,
+                                maxBytes));
     }
 
     private QueryResult executeInternal(
             DatasourcePo datasource,
             String validatedSql,
+            List<Object> parameters,
             Optional<ExecutionHandle> execution,
             int maxRows,
             long maxBytes) {
         javax.sql.DataSource ds = dynamicDataSourceManager.getOrCreateDataSource(datasource);
 
         try (Connection conn = ds.getConnection()) {
-            return doExecute(conn, validatedSql, datasource, execution, maxRows, maxBytes);
+            return doExecute(
+                    conn, validatedSql, parameters, datasource, execution, maxRows, maxBytes);
         } catch (SQLException e) {
             throw BusinessErrorBuilder.forType(ErrorType.defaultFor(sqlErrorCode(e)))
-                    .message("SQL execution failed: " + truncate(e.getMessage()))
+                    // 受限查询的驱动报错可能包含隐藏策略列或绑定值，只返回通用说明。
+                    .message(
+                            parameters.isEmpty()
+                                    ? "SQL execution failed: " + truncate(e.getMessage())
+                                    : "SQL execution failed.")
                     .cause(e)
                     .toException();
         } catch (IOException e) {
@@ -107,6 +122,7 @@ public class SqlExecutor {
     private QueryResult doExecute(
             Connection conn,
             String sql,
+            List<Object> parameters,
             DatasourcePo datasource,
             Optional<ExecutionHandle> execution,
             int maxRows,
@@ -116,6 +132,7 @@ public class SqlExecutor {
                 conn.prepareStatement(
                         sql, ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY)) {
 
+            for (int i = 0; i < parameters.size(); i++) stmt.setObject(i + 1, parameters.get(i));
             stmt.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
             stmt.setMaxRows(maxRows + 1);
             stmt.setFetchSize(FETCH_BATCH_ROWS);

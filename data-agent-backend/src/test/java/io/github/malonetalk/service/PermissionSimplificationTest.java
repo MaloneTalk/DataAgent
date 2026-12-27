@@ -36,16 +36,19 @@ import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.CsvImportMapper;
 import io.github.malonetalk.mapper.RoleCapabilityMapper;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
+import io.github.malonetalk.mapper.RoleRowPermissionMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.converter.RowPermissionConverter;
 import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.CsvImportPo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.RoleHiddenColumnPo;
+import io.github.malonetalk.model.po.RoleRowPermissionPo;
 import io.github.malonetalk.model.po.RoleTablePermissionPo;
 import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.service.csv.impl.CsvAccessServiceImpl;
@@ -57,6 +60,7 @@ import io.github.malonetalk.service.permission.impl.PermissionServiceImpl;
 import io.github.malonetalk.service.semantic.impl.SemanticMetadataQueryServiceImpl;
 import io.github.malonetalk.service.sql.SqlPermissionService;
 import io.github.malonetalk.service.sql.impl.SqlPermissionServiceImpl;
+import io.github.malonetalk.utils.JsonUtils;
 import java.util.List;
 import java.util.Optional;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
@@ -67,12 +71,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
+import tools.jackson.databind.json.JsonMapper;
 
 class PermissionSimplificationTest {
     private final SysUserMapper users = mock(SysUserMapper.class);
     private final UserConverter converter = mock(UserConverter.class);
     private final RoleCapabilityMapper capabilities = mock(RoleCapabilityMapper.class);
     private final RoleTablePermissionMapper tables = mock(RoleTablePermissionMapper.class);
+    private final RoleRowPermissionMapper rows = mock(RoleRowPermissionMapper.class);
     private final RoleHiddenColumnMapper columns = mock(RoleHiddenColumnMapper.class);
     private final ColumnSemanticInfoMapper metadata = mock(ColumnSemanticInfoMapper.class);
     private final PermissionService permissions =
@@ -81,7 +87,7 @@ class PermissionSimplificationTest {
     private final CsvImportMapper imports = mock(CsvImportMapper.class);
     private final DataPermissionService data =
             new DataPermissionServiceImpl(
-                    tables, columns, datasources, new CsvAccessServiceImpl(imports));
+                    tables, columns, datasources, new CsvAccessServiceImpl(imports), rows);
     private final UserContextBo user =
             UserContextBo.builder().userId(7).roleId(2).superAdmin(false).build();
 
@@ -122,6 +128,11 @@ class PermissionSimplificationTest {
         RoleTablePermissionPo table = new RoleTablePermissionPo();
         table.setTableName("orders");
         when(tables.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(table));
+        var row = new RoleRowPermissionPo();
+        row.setTableName("orders");
+        row.setScopeMode("ALL");
+        row.setExpectedRows(1);
+        when(rows.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(row));
         RoleHiddenColumnPo hidden = new RoleHiddenColumnPo();
         hidden.setTableName("orders");
         hidden.setColumnName("phone");
@@ -138,7 +149,9 @@ class PermissionSimplificationTest {
                                 new SemanticMetadataQueryServiceImpl(
                                         mock(TableInfoMapper.class), metadata),
                                 permissions,
-                                data));
+                                data,
+                                new RowPermissionConverter(
+                                        new JsonUtils(JsonMapper.builder().build()))));
         factory.setProxyTargetClass(true);
         factory.addAspect(
                 new MethodPermissionAspect(

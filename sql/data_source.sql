@@ -289,6 +289,28 @@ CREATE TABLE IF NOT EXISTS `role_hidden_column` (
     KEY `idx_role_id` (`role_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='角色-隐藏列（黑名单）';
 
+CREATE TABLE IF NOT EXISTS `role_row_permission` (
+    `id`            INT NOT NULL AUTO_INCREMENT,
+    `role_id`       INT NOT NULL COMMENT '角色 ID',
+    `datasource_id` INT NOT NULL COMMENT '数据源 ID',
+    `table_name`    VARCHAR(128) NOT NULL COMMENT '授权的物理表名或视图名',
+    `scope_mode`    VARCHAR(16) NOT NULL COMMENT 'ALL 或 FILTERED',
+    `condition_no`  INT DEFAULT NULL COMMENT '表内条件序号，从 1 开始',
+    `column_name`   VARCHAR(128) DEFAULT NULL COMMENT '物理字段名',
+    `operator_code` VARCHAR(16) DEFAULT NULL COMMENT 'EQ 或 IN',
+    `value_source`  VARCHAR(32) DEFAULT NULL COMMENT 'FIXED 或 CURRENT_USER_ID',
+    `value_text`    VARCHAR(512) DEFAULT NULL COMMENT '单个固定值，动态来源留空',
+    `expected_rows` INT NOT NULL COMMENT '本次该表授权应有的有效记录总数',
+    `creator_id`    BIGINT DEFAULT NULL,
+    `create_time`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updater_id`    BIGINT DEFAULT NULL,
+    `update_time`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `is_deleted`    TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_role_ds_table` (`role_id`, `datasource_id`, `table_name`, `is_deleted`),
+    KEY `idx_ds_table` (`datasource_id`, `table_name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='角色行级权限';
+
 -- 用户表：账号统一为本地账号，第三方登录通过 sys_user_identity 绑定。
 CREATE TABLE IF NOT EXISTS `sys_user` (
     `id`            INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',

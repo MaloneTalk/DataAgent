@@ -36,6 +36,7 @@ import io.github.malonetalk.model.bo.MetricToolMetadataBo;
 import io.github.malonetalk.model.bo.PythonToolMetadataBo;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.SqlToolMetadataBo;
+import io.github.malonetalk.model.converter.AnswerProvenanceConverter;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.provenance.AnswerProvenanceBuilderService;
@@ -187,6 +188,8 @@ public class AnswerProvenanceBuilderServiceImpl implements AnswerProvenanceBuild
             // 指标执行自引入起就使用外部快照，不接受工具事件自报的执行结果。
             if (ToolCallConstants.QUERY_METRICS.equals(toolName)) return Optional.empty();
             return metadata(completed(result), SqlToolMetadataBo.class)
+                    // 受限查询必须有可重新授权的快照，无引用的历史事件不能充当执行证据。
+                    .filter(source -> !source.rowFiltered())
                     .map(source -> QuerySnapshotBo.builder().source(source).build());
         }
         var snapshot = resultId.map(snapshots::get);
@@ -245,22 +248,20 @@ public class AnswerProvenanceBuilderServiceImpl implements AnswerProvenanceBuild
                 return;
             }
             addMetricUses(call, metadata, MetricStage.REUSED);
-            metadata.map(QuerySnapshotBo::source)
-                    .filter(value -> value.executedSql() != null)
-                    .ifPresent(
-                            value ->
-                                    addLineage(
-                                            value.executedSql(),
-                                            value,
-                                            metadata.orElseThrow().resultId()));
+            if (metadata.isEmpty()) return;
+            var snapshot = metadata.get();
+            var source = snapshot.source();
+            if (source == null || source.executedSql() == null) return;
+            // 受限查询的执行模板含内部权限字段，表列血缘仅从业务 SQL 提取。
+            var sql = source.rowFiltered() ? snapshot.originalSql() : source.executedSql();
+            addLineage(sql, source, snapshot.resultId());
         }
 
         private void addSql(ToolCallInfo call, Optional<QuerySnapshotBo> metadata) {
-            var entry = SqlUse.builder().callId(call.id());
             var execution =
                     metadata.map(QuerySnapshotBo::source).filter(s -> s.executedSql() != null);
             if (execution.isEmpty()) {
-                sqlExecutions.add(entry.status("UNCONFIRMED").build());
+                sqlExecutions.add(SqlUse.builder().callId(call.id()).status("UNCONFIRMED").build());
                 return;
             }
             // 只有成功发布且当前可访问的快照能证明口径被执行，不从工具入参推断。
@@ -274,13 +275,7 @@ public class AnswerProvenanceBuilderServiceImpl implements AnswerProvenanceBuild
                     snapshot.resultId() == null
                             ? input(call, "sql")
                             : Optional.ofNullable(snapshot.originalSql());
-            sqlExecutions.add(
-                    entry.sql(sql.orElse(null))
-                            .executedSql(source.executedSql())
-                            .status("SUCCESS")
-                            .returnedRows(source.returnedRows())
-                            .truncated(Boolean.TRUE.equals(source.truncated()))
-                            .build());
+            sqlExecutions.add(AnswerProvenanceConverter.toSqlUse(call.id(), sql, snapshot));
             addLineage(sql.orElse(""), source, snapshot.resultId());
         }
 

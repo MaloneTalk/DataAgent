@@ -96,6 +96,23 @@ const errors = {
     USER_PAT_LIMIT_EXCEEDED: 'The active personal access token limit has been reached.',
     ROLE_NAME_ALREADY_EXISTS: 'The role name already exists. Choose another name.',
     ROLE_REFERENCED_BY_USERS: 'The role is still assigned to users and cannot be deleted.',
+    SQL_SUBQUERY_ALIAS_REQUIRED:
+      'Specify an alias for each output expression containing a row-filtered subquery.',
+    LEGACY_EXPORT_DOWNLOAD_FORBIDDEN:
+      'Only super administrators can download legacy exports. Run the query and export again.',
+    ROW_POLICY_COLUMN_UNAVAILABLE:
+      'The row filter column is missing or unavailable. Choose an available column.',
+    ROW_POLICY_TYPE_UNSUPPORTED:
+      'Row filters require a text or integer column. Current user ID requires an integer column.',
+    ROW_POLICY_VALUE_INVALID:
+      'Invalid fixed row filter value. Check for blanks, duplicates, and invalid integers.',
+    ROW_POLICY_LIMIT_EXCEEDED:
+      'Row filter limits exceeded. Use up to 64 conditions per table, 1000 values per set, 512 characters per value and 4096 parameters per table or query.',
+    ROW_POLICY_INVALID: 'Invalid row policy. Check the conditions, columns and values.',
+    ROW_POLICY_UNAVAILABLE: 'Row permissions are missing or invalid. Contact an administrator.',
+    ROW_IDENTITY_UNAVAILABLE: 'The current identity cannot be resolved for row permissions.',
+    ROW_SCOPE_CHANGED: 'Row permissions have changed. Run the query again.',
+    ROLE_DATA_SCOPE_CHANGED: 'Data permissions have changed. Reopen the data scope dialog.',
     ROLE_HAS_ACTIVE_INVITE_CODES:
       'The role still has active invite codes. Confirm whether to disable them together.',
     RELATION_ALREADY_EXISTS: 'A relation with the same tables and join columns already exists.',

@@ -193,6 +193,39 @@ public enum ErrorCode {
     /** 角色仍被用户使用。 */
     ROLE_REFERENCED_BY_USERS,
 
+    /** 请给包含受限子查询的输出列指定别名。 */
+    SQL_SUBQUERY_ALIAS_REQUIRED,
+
+    /** 历史导出无法核验数据权限，仅超级管理员可下载，请重新查询并导出。 */
+    LEGACY_EXPORT_DOWNLOAD_FORBIDDEN,
+
+    /** 行权限字段不存在或已失效，请重新选择字段。 */
+    ROW_POLICY_COLUMN_UNAVAILABLE,
+
+    /** 行权限仅支持文本和整数列，当前用户 ID 仅支持整数列。 */
+    ROW_POLICY_TYPE_UNSUPPORTED,
+
+    /** 行权限固定值无效，请检查空值、重复值和整数格式。 */
+    ROW_POLICY_VALUE_INVALID,
+
+    /** 行权限超出限制，每表最多 64 个条件，每组最多 1000 个值，每值最长 512 个字符，每表及每次查询最多 4096 个参数。 */
+    ROW_POLICY_LIMIT_EXCEEDED,
+
+    /** 行权限配置无效，请检查条件、字段和取值。 */
+    ROW_POLICY_INVALID,
+
+    /** 行权限缺失或已失效，请联系管理员重新配置。 */
+    ROW_POLICY_UNAVAILABLE,
+
+    /** 无法确定当前用户的行权限身份。 */
+    ROW_IDENTITY_UNAVAILABLE,
+
+    /** 行权限已变化，请重新查询。 */
+    ROW_SCOPE_CHANGED,
+
+    /** 数据范围已变更，请重新打开授权窗口。 */
+    ROLE_DATA_SCOPE_CHANGED,
+
     /** 角色存在启用中的邀请码，删除需要确认。 */
     ROLE_HAS_ACTIVE_INVITE_CODES,
 

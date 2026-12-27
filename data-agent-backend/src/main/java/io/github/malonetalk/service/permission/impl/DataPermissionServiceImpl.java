@@ -23,9 +23,11 @@ import io.github.malonetalk.enums.Status;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
+import io.github.malonetalk.mapper.RoleRowPermissionMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
 import io.github.malonetalk.model.bo.UserContextBo;
+import io.github.malonetalk.model.converter.RowPermissionConverter;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.RoleTablePermissionPo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
@@ -48,10 +50,27 @@ public class DataPermissionServiceImpl implements DataPermissionService {
     private final RoleHiddenColumnMapper columns;
     private final DatasourceQueryService datasources;
     private final TableAvailabilityService csvAccess;
+    private final RoleRowPermissionMapper rowPermissions;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Override
     public DataPermissionScopeBo loadScope(UserContextBo user, Integer datasourceId) {
+        return availableScope(user, datasourceId);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @Override
+    public DataPermissionScopeBo loadSqlScope(UserContextBo user, Integer datasourceId) {
+        var scope = availableScope(user, datasourceId);
+        // 行权限明细仅在 SQL 授权时加载，元数据浏览和指标编译只需要表列范围。
+        if (Boolean.TRUE.equals(user.superAdmin()) || scope.tables().isEmpty()) return scope;
+        var policies =
+                RowPermissionConverter.fromRows(
+                        rowPermissions.selectByRoleAndDatasource(user.roleId(), datasourceId));
+        return new DataPermissionScopeBo(false, scope.tables(), scope.hiddenColumns(), policies);
+    }
+
+    private DataPermissionScopeBo availableScope(UserContextBo user, Integer datasourceId) {
         return datasources
                 .findById(datasourceId)
                 .map(
@@ -78,9 +97,10 @@ public class DataPermissionServiceImpl implements DataPermissionService {
     }
 
     /** Returns the granted physical name, never the client-supplied spelling. */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     @Override
     public String requireTable(UserContextBo user, Integer datasourceId, String table) {
-        return loadScope(user, datasourceId).requireTable(table);
+        return availableScope(user, datasourceId).requireTable(table);
     }
 
     @Override

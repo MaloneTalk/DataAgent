@@ -19,6 +19,7 @@ package io.github.malonetalk.service.asset.impl;
 
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.model.bo.AuthorizedSqlBo;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.UserContextBo;
@@ -63,17 +64,16 @@ public class ResultAccessServiceImpl implements ResultAccessService {
                                 key ->
                                         dataPermissions.requireActiveDatasource(
                                                 user, key, datasourceIds));
-        return snapshot -> requireSource(snapshot, user.userId(), activeSource, true);
+        return snapshot -> requireSource(snapshot, user, activeSource, true);
     }
 
     @Override
     public QuerySnapshotBo authorize(QuerySnapshotBo snapshot, ToolCallContext context) {
+        var user = permissions.user(context.userId());
         requireSource(
                 snapshot,
-                context.userId(),
-                id ->
-                        dataPermissions.requireActiveDatasource(
-                                permissions.user(context.userId()), id, context.datasourceIds()),
+                user,
+                id -> dataPermissions.requireActiveDatasource(user, id, context.datasourceIds()),
                 false);
         if (snapshot.result().truncated()) {
             throw BusinessErrorBuilder.forType(ErrorType.RESULT_LIMIT_EXCEEDED)
@@ -86,7 +86,7 @@ public class ResultAccessServiceImpl implements ResultAccessService {
     /** 执行证据和数据复用共享来源检查，缺失历史授权信息时拒绝使用快照。 */
     private void requireSource(
             QuerySnapshotBo snapshot,
-            int userId,
+            UserContextBo user,
             Function<Integer, DatasourcePo> resolve,
             boolean evidence) {
         var source = snapshot.source();
@@ -102,8 +102,17 @@ public class ResultAccessServiceImpl implements ResultAccessService {
                 sqlExecution.authorizeSelect(
                         resolve.apply(source.datasourceId()),
                         snapshot.originalSql(),
-                        userId,
+                        user.userId(),
                         previous);
+        // 旧版无行摘要时，只有当前查询所有来源均不限行才能复用。聚合后的旧结果无法再安全过滤。
+        boolean legacy = source.rowScopeVersion() == null && source.rowScopeHash() == null;
+        if (!legacy
+                && (!Integer.valueOf(1).equals(source.rowScopeVersion())
+                        || source.rowScopeHash() == null))
+            throw BusinessErrorBuilder.forType(ErrorType.ROW_SCOPE_CHANGED).toException();
+        String expected = legacy ? AuthorizedSqlBo.ALL_ROWS : source.rowScopeHash();
+        if (!Boolean.TRUE.equals(user.superAdmin()) && !current.rowScopeHash().equals(expected))
+            throw BusinessErrorBuilder.forType(ErrorType.ROW_SCOPE_CHANGED).toException();
         // 证据含执行时的完整投影，即使原查询没有显式引用后来隐藏的列，也不能展示这些列名。
         if (evidence
                 && previous.entrySet().stream()

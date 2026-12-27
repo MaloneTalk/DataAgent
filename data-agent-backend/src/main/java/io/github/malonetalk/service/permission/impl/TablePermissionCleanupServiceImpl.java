@@ -18,6 +18,7 @@
 package io.github.malonetalk.service.permission.impl;
 
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
+import io.github.malonetalk.mapper.RoleRowPermissionMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.service.permission.TablePermissionCleanupService;
 import lombok.RequiredArgsConstructor;
@@ -30,10 +31,12 @@ import org.springframework.stereotype.Service;
 public class TablePermissionCleanupServiceImpl implements TablePermissionCleanupService {
     private final RoleTablePermissionMapper tablePermissions;
     private final RoleHiddenColumnMapper hiddenColumns;
+    private final RoleRowPermissionMapper rowPermissions;
 
     @Override
     public void removeMetadata(Integer datasourceId, String tableName) {
         tablePermissions.deleteImportedTable(datasourceId, tableName);
         hiddenColumns.deleteImportedTable(datasourceId, tableName);
+        rowPermissions.deleteImportedTable(datasourceId, tableName);
     }
 }

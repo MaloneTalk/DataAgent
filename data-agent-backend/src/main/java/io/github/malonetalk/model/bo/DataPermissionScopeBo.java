@@ -27,7 +27,17 @@ import java.util.Set;
 
 /** Permissions loaded once for one operation, without a cross-request cache. */
 public record DataPermissionScopeBo(
-        boolean unrestricted, Map<String, String> tables, Map<String, Set<String>> hiddenColumns) {
+        boolean unrestricted,
+        Map<String, String> tables,
+        Map<String, Set<String>> hiddenColumns,
+        Map<String, RowPolicyBo> rowPolicies) {
+    public DataPermissionScopeBo(
+            boolean unrestricted,
+            Map<String, String> tables,
+            Map<String, Set<String>> hiddenColumns) {
+        this(unrestricted, tables, hiddenColumns, Map.of());
+    }
+
     public boolean canTable(String table) {
         return unrestricted || tables.containsKey(normalizeIdentifier(table));
     }

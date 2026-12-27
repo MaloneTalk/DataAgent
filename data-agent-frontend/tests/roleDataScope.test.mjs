@@ -46,8 +46,14 @@ function dialog(t, overrides = {}) {
   const saved = [];
   const props = reactive({ roleId: 2, roleName: 'Analyst' });
   const api = {
-    getPermissions: async () => [{ datasourceId: 1, tableNames: ['orders'] }],
-    getColumnPermissions: async () => [{ tableName: 'orders', columnNames: ['secret'] }],
+    getDataScope: async () => ({
+      datasourceId: 1,
+      tableNames: ['orders'],
+      hiddenColumns: { orders: ['secret'] },
+      rowPolicies: { orders: { mode: 'ALL', conditions: [] } },
+      scopeVersion: 'v1',
+    }),
+    getDatasourceObjects: async () => [{ tableName: 'orders', objectType: 'TABLE' }],
     getAllTableColumns: async () => ({ orders: ['id', 'secret'] }),
     saveDataScope: async (roleId, request) => saved.push({ roleId, request }),
     ...overrides,
@@ -56,9 +62,17 @@ function dialog(t, overrides = {}) {
     vue: require('vue'),
     'element-plus': { ElMessage: { success() {} } },
     '@/api/sysRole': api,
+    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    '@/composables/useDatasourceSelection': {
+      useDatasourceSelection: () => ({
+        list: ref([]),
+        selectedDatasourceId: ref(),
+        fetchList: async () => {},
+      }),
+    },
     '@/api/datasource': {
       getDatasourceList: async () => [{ id: 1, name: 'Source' }],
-      getDatasourceObjects: async () => [{ tableName: 'orders', objectType: 'TABLE' }],
+      getDatasourceObjects: api.getDatasourceObjects,
     },
   };
   const module = { exports: {} };
@@ -149,7 +163,7 @@ test('profile update permission allows saving user details', async t => {
   assert.deepEqual(state.calls, [['update', 9]]);
 });
 
-for (const method of ['getPermissions', 'getColumnPermissions', 'getAllTableColumns']) {
+for (const method of ['getDataScope', 'getDatasourceObjects', 'getAllTableColumns']) {
   test(`blocks saves when ${method} fails`, async t => {
     const state = dialog(t, {
       [method]: async () => {
@@ -173,7 +187,13 @@ test('allows an explicit empty grant only after successful loading', async t => 
   assert.equal(state.saved[0].roleId, 2);
   assert.equal(
     JSON.stringify(state.saved[0].request),
-    JSON.stringify({ datasourceId: 1, tableNames: [], hiddenColumns: {} }),
+    JSON.stringify({
+      datasourceId: 1,
+      tableNames: [],
+      hiddenColumns: {},
+      rowPolicies: {},
+      scopeVersion: 'v1',
+    }),
   );
 });
 
@@ -196,7 +216,7 @@ test('ignores a late response after a failed switch to another datasource', asyn
   let finish;
   let calls = 0;
   const state = dialog(t, {
-    getPermissions: () => {
+    getDataScope: () => {
       if (calls++ === 0)
         return new Promise(resolve => {
           finish = resolve;
@@ -207,7 +227,13 @@ test('ignores a late response after a failed switch to another datasource', asyn
   await open(state);
   state.selectedDs.value = 2;
   await settle();
-  finish([{ datasourceId: 1, tableNames: ['orders'] }]);
+  finish({
+    datasourceId: 1,
+    tableNames: ['orders'],
+    hiddenColumns: { orders: [] },
+    rowPolicies: { orders: { mode: 'ALL', conditions: [] } },
+    scopeVersion: 'v1',
+  });
   await settle();
   assert.equal(state.canSave.value, false);
   await state.savePerm();

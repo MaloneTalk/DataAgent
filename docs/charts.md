@@ -218,9 +218,9 @@ analysis-results.directory/
 
 典型流程是 `preview_data` → `execute_python(result_id, code)` → 使用新 Result ID 绘图或写报告；若只需 CSV，则直接 `preview_data` → `export_table(result_id, title)`。Python 的 `output_format` 用于同时导出本次计算结果。Python 与内置导出工具只用于内置聊天，不对 REST / CLI 暴露；外部 CLI 的 `export-result` 仅读取已有未截断快照生成 CSV，不重新查询数据库，见[外部 Agent 接入](external-agent.md)。
 
-在「表格导出 → 结果文件」按会话查看和下载附件。删除某个 CSV / XLSX / JSON 附件会保留快照数据，仍可继续分析。附件列表来自文件系统，先按权限筛选再分页。
+在「表格导出 → 结果文件」按会话查看和下载附件。删除某个 CSV / XLSX / JSON 附件会保留快照数据，仍可继续分析。附件列表来自文件系统，先按权限筛选再分页。历史导出中的旧 CSV 无法重新核验来源，仅超级管理员可下载。普通用户需按当前权限重新查询并导出。
 
-`generate_chart` 返回独立于源快照的图表 Result ID。报告正文用 `{{chart:图表Result ID}}` 插入已有图表，`{{result:SQL或Python的Result ID}}` 插入最多 200 行的结果表；更大明细先聚合或导出文件。服务端重新授权并展开引用，不接受模型手写的 ECharts 配置。报告生成后作为独立成品保存在 `report.content`，包含当时已渲染的图表与表格，与源快照文件独立保存。每份引用保留数据源、原始及实际执行 SQL（含筛选条件）、查询时间、截断状态，Python 结果另保留上游引用与计算代码；报告来源附录沿引用收录全部上游步骤。查询时间表示快照获取时间，不代表源表的最新更新时间；更新数据需重新执行 SQL。
+`generate_chart` 返回独立于源快照的图表 Result ID。报告正文用 `{{chart:图表Result ID}}` 插入已有图表，`{{result:SQL或Python的Result ID}}` 插入最多 200 行的结果表；更大明细先聚合或导出文件。服务端重新授权并展开引用，不接受模型手写的 ECharts 配置。报告生成后作为独立成品保存在 `report.content`，包含当时已渲染的图表与表格，与源快照文件独立保存。每份引用保留数据源、原始查询、查询时间和截断状态。应用行权限时，实际执行 SQL 只显示「已应用行级权限」提示。Python 结果另保留上游引用与计算代码，报告来源附录沿引用收录全部上游步骤。查询时间表示快照获取时间，不代表源表的最新更新时间；更新数据需重新执行 SQL。
 
 服务端校验数据引用、权限、执行状态和结果结构；Python 公式与报告文字结论仍需按业务口径审阅，保留的代码用于追溯计算过程。
 

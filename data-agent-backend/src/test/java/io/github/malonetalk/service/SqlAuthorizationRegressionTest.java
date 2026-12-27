@@ -31,13 +31,16 @@ import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.CsvImportMapper;
 import io.github.malonetalk.mapper.RoleCapabilityMapper;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
+import io.github.malonetalk.mapper.RoleRowPermissionMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.mapper.SysUserMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
+import io.github.malonetalk.model.converter.RowPermissionConverter;
 import io.github.malonetalk.model.converter.UserConverter;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.DatasourcePo;
 import io.github.malonetalk.model.po.RoleHiddenColumnPo;
+import io.github.malonetalk.model.po.RoleRowPermissionPo;
 import io.github.malonetalk.model.po.RoleTablePermissionPo;
 import io.github.malonetalk.model.po.SysUserPo;
 import io.github.malonetalk.service.csv.impl.CsvAccessServiceImpl;
@@ -49,6 +52,7 @@ import io.github.malonetalk.service.sql.SqlExecutionService;
 import io.github.malonetalk.service.sql.SqlJoinValidationService;
 import io.github.malonetalk.service.sql.impl.SqlExecutionServiceImpl;
 import io.github.malonetalk.service.sql.impl.SqlPermissionServiceImpl;
+import io.github.malonetalk.utils.JsonUtils;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -59,6 +63,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mapstruct.factory.Mappers;
+import tools.jackson.databind.json.JsonMapper;
 
 class SqlAuthorizationRegressionTest {
     private final DatasourcePo datasource = new DatasourcePo();
@@ -71,6 +76,7 @@ class SqlAuthorizationRegressionTest {
         when(datasources.findById(1)).thenReturn(Optional.of(datasource));
         var capabilities = mock(RoleCapabilityMapper.class);
         var tables = mock(RoleTablePermissionMapper.class);
+        var rows = mock(RoleRowPermissionMapper.class);
         var columns = mock(RoleHiddenColumnMapper.class);
         var metadata = mock(ColumnSemanticInfoMapper.class);
         var storedUser = new SysUserPo();
@@ -83,6 +89,11 @@ class SqlAuthorizationRegressionTest {
         var grant = new RoleTablePermissionPo();
         grant.setTableName("orders");
         when(tables.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(grant));
+        var row = new RoleRowPermissionPo();
+        row.setTableName("orders");
+        row.setScopeMode("ALL");
+        row.setExpectedRows(1);
+        when(rows.selectByRoleAndDatasource(2, 1)).thenReturn(List.of(row));
         var hidden = new RoleHiddenColumnPo();
         hidden.setTableName("orders");
         hidden.setColumnName("secret");
@@ -99,7 +110,9 @@ class SqlAuthorizationRegressionTest {
                                 tables,
                                 columns,
                                 datasources,
-                                new CsvAccessServiceImpl(mock(CsvImportMapper.class))));
+                                new CsvAccessServiceImpl(mock(CsvImportMapper.class)),
+                                rows),
+                        new RowPermissionConverter(new JsonUtils(JsonMapper.builder().build())));
         executor =
                 new SqlExecutionServiceImpl(
                         new SqlExecutor(mock(DynamicDataSourceManager.class)),

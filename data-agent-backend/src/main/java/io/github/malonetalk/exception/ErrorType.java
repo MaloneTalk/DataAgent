@@ -342,6 +342,72 @@ public enum ErrorType {
             ErrorMessages.ROLE_REFERENCED_BY_USERS,
             ErrorHints.ROLE_REFERENCED_BY_USERS),
 
+    SQL_SUBQUERY_ALIAS_REQUIRED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.SQL_SUBQUERY_ALIAS_REQUIRED,
+            ErrorMessages.SQL_SUBQUERY_ALIAS_REQUIRED,
+            ErrorHints.CORRECT_REQUEST_PARAMETERS),
+
+    LEGACY_EXPORT_DOWNLOAD_FORBIDDEN(
+            ErrorStatusCodes.FORBIDDEN,
+            ErrorCode.LEGACY_EXPORT_DOWNLOAD_FORBIDDEN,
+            ErrorMessages.LEGACY_EXPORT_DOWNLOAD_FORBIDDEN,
+            ErrorHints.RECREATE_RESULT_SNAPSHOT),
+
+    ROW_POLICY_COLUMN_UNAVAILABLE(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.ROW_POLICY_COLUMN_UNAVAILABLE,
+            ErrorMessages.ROW_POLICY_COLUMN_UNAVAILABLE,
+            ErrorHints.CORRECT_REQUEST_PARAMETERS),
+
+    ROW_POLICY_TYPE_UNSUPPORTED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.ROW_POLICY_TYPE_UNSUPPORTED,
+            ErrorMessages.ROW_POLICY_TYPE_UNSUPPORTED,
+            ErrorHints.CORRECT_REQUEST_PARAMETERS),
+
+    ROW_POLICY_VALUE_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.ROW_POLICY_VALUE_INVALID,
+            ErrorMessages.ROW_POLICY_VALUE_INVALID,
+            ErrorHints.CORRECT_REQUEST_PARAMETERS),
+
+    ROW_POLICY_LIMIT_EXCEEDED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.ROW_POLICY_LIMIT_EXCEEDED,
+            ErrorMessages.ROW_POLICY_LIMIT_EXCEEDED,
+            ErrorHints.CORRECT_REQUEST_PARAMETERS),
+
+    ROW_POLICY_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.ROW_POLICY_INVALID,
+            ErrorMessages.ROW_POLICY_INVALID,
+            ErrorHints.CORRECT_REQUEST_PARAMETERS),
+
+    ROW_POLICY_UNAVAILABLE(
+            ErrorStatusCodes.FORBIDDEN,
+            ErrorCode.ROW_POLICY_UNAVAILABLE,
+            ErrorMessages.ROW_POLICY_UNAVAILABLE,
+            ErrorHints.REQUEST_AUTHORIZED_ACCESS),
+
+    ROW_IDENTITY_UNAVAILABLE(
+            ErrorStatusCodes.FORBIDDEN,
+            ErrorCode.ROW_IDENTITY_UNAVAILABLE,
+            ErrorMessages.ROW_IDENTITY_UNAVAILABLE,
+            ErrorHints.REQUEST_AUTHORIZED_ACCESS),
+
+    ROW_SCOPE_CHANGED(
+            ErrorStatusCodes.FORBIDDEN,
+            ErrorCode.ROW_SCOPE_CHANGED,
+            ErrorMessages.ROW_SCOPE_CHANGED,
+            ErrorHints.RECREATE_RESULT_SNAPSHOT),
+
+    ROLE_DATA_SCOPE_CHANGED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.ROLE_DATA_SCOPE_CHANGED,
+            ErrorMessages.ROLE_DATA_SCOPE_CHANGED,
+            ErrorHints.REFRESH_AVAILABLE_RESOURCES),
+
     ROLE_HAS_ACTIVE_INVITE_CODES(
             ErrorStatusCodes.CONFLICT,
             ErrorCode.ROLE_HAS_ACTIVE_INVITE_CODES,

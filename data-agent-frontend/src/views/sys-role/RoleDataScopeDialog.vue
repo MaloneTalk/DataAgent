@@ -20,24 +20,28 @@
   import { computed, ref, watch } from 'vue';
   import { ElMessage } from 'element-plus';
   import * as sysRoleApi from '@/api/sysRole';
-  import {
-    getDatasourceList,
-    getDatasourceObjects,
-    type DatasourceObject,
-    type DatasourceResponse,
-  } from '@/api/datasource';
+  import { getDatasourceList, getDatasourceObjects, type DatasourceObject } from '@/api/datasource';
+  import RowPolicyEditor from './RowPolicyEditor.vue';
+  import { useDatasourceSelection } from '@/composables/useDatasourceSelection';
   import { useI18n } from 'vue-i18n';
   const { t } = useI18n();
   // ── Permission dialog ──
   const permVisible = defineModel<boolean>({ required: true });
   const props = defineProps<{ roleId: number | null; roleName: string }>();
   const permLoading = ref(false);
-  const datasources = ref<DatasourceResponse[]>([]);
-  const selectedDs = ref<number | null>(null);
+  const {
+    list: datasources,
+    selectedDatasourceId: selectedDs,
+    fetchList,
+  } = useDatasourceSelection(getDatasourceList);
+  const revision = ref(0);
+  const rowPolicies = ref<Record<string, sysRoleApi.RowPolicy>>(Object.create(null));
   const allTables = ref<DatasourceObject[]>([]);
   const checkedTables = ref<string[]>([]);
   const savingPerm = ref(false);
-  const loadedScope = ref<{ roleId: number; datasourceId: number } | null>(null);
+  const loadedScope = ref<{ roleId: number; datasourceId: number; scopeVersion: string } | null>(
+    null,
+  );
   const canSave = computed(
     () =>
       permVisible.value &&
@@ -45,8 +49,24 @@
       !savingPerm.value &&
       loadedScope.value !== null &&
       loadedScope.value.roleId === props.roleId &&
-      loadedScope.value.datasourceId === selectedDs.value,
+      loadedScope.value.datasourceId === selectedDs.value &&
+      checkedTables.value.every(table => isComplete(rowPolicies.value[table])),
   );
+
+  function isComplete(policy?: sysRoleApi.RowPolicy) {
+    if (!policy) return false;
+    if (policy.mode === 'ALL') return true;
+    return (
+      policy.mode === 'FILTERED' &&
+      policy.conditions.length > 0 &&
+      policy.conditions.every(
+        c =>
+          c.column &&
+          (c.source === 'CURRENT_USER_ID' ||
+            (c.values.length > 0 && c.values.every(v => v.trim()))),
+      )
+    );
+  }
 
   // Column-level state: tableName → all columns, tableName → blacklisted columns
   const tableColumns = ref<Record<string, string[]>>({});
@@ -56,10 +76,11 @@
     if (checked) {
       if (!checkedTables.value.includes(tableName)) {
         checkedTables.value.push(tableName);
+        blacklistedColumns.value[tableName] ??= [];
       }
     } else {
+      // 取消后重新勾选时保留原有行列限制，只提交最终勾选的表。
       checkedTables.value = checkedTables.value.filter(t => t !== tableName);
-      delete blacklistedColumns.value[tableName];
     }
   }
 
@@ -69,21 +90,19 @@
     checkedTables.value = [];
     tableColumns.value = {};
     blacklistedColumns.value = {};
+    rowPolicies.value = Object.create(null);
   }
 
   watch(permVisible, async value => {
     if (!value) return;
-    selectedDs.value = null;
+    selectedDs.value = undefined;
     resetPermissions();
-    try {
-      datasources.value = await getDatasourceList();
-    } catch {
-      datasources.value = [];
-    }
+    datasources.value = [];
+    await fetchList();
   });
 
   watch(
-    [selectedDs, () => props.roleId, permVisible],
+    [selectedDs, () => props.roleId, permVisible, revision],
     async ([dsId, roleId, visible], _previous, onCleanup) => {
       let current = true;
       onCleanup(() => {
@@ -96,22 +115,28 @@
       }
       permLoading.value = true;
       try {
-        const [tables, perms, colPerms, columns] = await Promise.all([
+        const [tables, scope, columns] = await Promise.all([
           getDatasourceObjects(dsId),
-          sysRoleApi.getPermissions(roleId),
-          sysRoleApi.getColumnPermissions(roleId, dsId),
+          sysRoleApi.getDataScope(roleId, dsId),
           sysRoleApi.getAllTableColumns(dsId),
         ]);
-        if (!current) return;
+        // 授权必须一次加载完整，旧接口响应和缺失的行规则都不能作为空授权提交。
+        if (
+          !current ||
+          scope.datasourceId !== dsId ||
+          !scope.scopeVersion ||
+          !scope.tableNames.every(
+            table =>
+              Array.isArray(scope.hiddenColumns[table]) && Boolean(scope.rowPolicies[table]?.mode),
+          )
+        )
+          return;
         allTables.value = tables;
-        const dsPerm = perms.find(p => p.datasourceId === dsId);
-        checkedTables.value = dsPerm ? dsPerm.tableNames : [];
-
+        checkedTables.value = scope.tableNames;
         tableColumns.value = columns;
-        blacklistedColumns.value = Object.fromEntries(
-          colPerms.map(p => [p.tableName, p.columnNames]),
-        );
-        loadedScope.value = { roleId, datasourceId: dsId };
+        blacklistedColumns.value = Object.assign(Object.create(null), scope.hiddenColumns);
+        rowPolicies.value = Object.assign(Object.create(null), scope.rowPolicies);
+        loadedScope.value = { roleId, datasourceId: dsId, scopeVersion: scope.scopeVersion };
       } catch {
         if (!current) return;
         resetPermissions();
@@ -122,7 +147,8 @@
   );
 
   async function savePerm() {
-    if (!canSave.value || props.roleId == null || selectedDs.value == null) return;
+    if (!canSave.value || !loadedScope.value || props.roleId == null || selectedDs.value == null)
+      return;
     const roleId = props.roleId;
     const datasourceId = selectedDs.value;
     const tableNames = [...checkedTables.value];
@@ -135,8 +161,11 @@
         datasourceId,
         tableNames,
         hiddenColumns: hidden,
+        rowPolicies: Object.fromEntries(tableNames.map(table => [table, rowPolicies.value[table]])),
+        scopeVersion: loadedScope.value.scopeVersion,
       });
 
+      if (roleId === props.roleId && datasourceId === selectedDs.value) revision.value++;
       ElMessage.success(t('system.dataScope.saved'));
     } catch {
       /* toast handled */
@@ -150,7 +179,7 @@
   <el-dialog
     v-model="permVisible"
     :title="t('system.dataScope.title', { roleName: props.roleName })"
-    width="640px"
+    width="min(840px, 94vw)"
     :close-on-click-modal="false"
   >
     <el-form label-width="auto">
@@ -188,6 +217,7 @@
         "
       >
         <el-checkbox
+          :disabled="savingPerm"
           :model-value="checkedTables.includes(tableName)"
           @change="(val: boolean) => toggleTable(tableName, val)"
           style="font-weight: 600"
@@ -213,7 +243,7 @@
           <div style="font-size: 12px; color: var(--app-text-muted); margin-bottom: 4px">
             {{ t('system.dataScope.hiddenColumns') }}
           </div>
-          <el-checkbox-group v-model="blacklistedColumns[tableName]">
+          <el-checkbox-group v-model="blacklistedColumns[tableName]" :disabled="savingPerm">
             <el-checkbox
               v-for="col in tableColumns[tableName]"
               :key="col"
@@ -230,6 +260,13 @@
         >
           {{ t('system.dataScope.noColumns') }}
         </div>
+        <RowPolicyEditor
+          v-if="checkedTables.includes(tableName)"
+          v-model="rowPolicies[tableName]"
+          :columns="tableColumns[tableName] ?? []"
+          :complete="isComplete(rowPolicies[tableName])"
+          :disabled="savingPerm"
+        />
       </div>
       <div style="margin-top: 16px">
         <el-button type="primary" :loading="savingPerm" :disabled="!canSave" @click="savePerm">

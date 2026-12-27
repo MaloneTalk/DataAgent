@@ -109,7 +109,7 @@ public class EvidenceAccessServiceImpl implements EvidenceAccessService {
 
     private record Reference(String sessionId, String resultId) {}
 
-    private record SqlSource(String original, String executed) {}
+    private record SqlSource(String original, String executed, String filteredResultId) {}
 
     @RequiredArgsConstructor
     private final class Request {
@@ -139,6 +139,11 @@ public class EvidenceAccessServiceImpl implements EvidenceAccessService {
                             FORBIDDEN,
                             UNAUTHORIZED,
                             BAD_REQUEST,
+                            SQL_SUBQUERY_ALIAS_REQUIRED,
+                            ROW_POLICY_LIMIT_EXCEEDED,
+                            ROW_SCOPE_CHANGED,
+                            ROW_POLICY_UNAVAILABLE,
+                            ROW_IDENTITY_UNAVAILABLE,
                             SQL_NOT_ALLOWED,
                             SQL_SYNTAX_UNSUPPORTED,
                             UNSUPPORTED_DATASOURCE_TYPE -> {
@@ -175,16 +180,26 @@ public class EvidenceAccessServiceImpl implements EvidenceAccessService {
                                                         source.id(), s.source().datasourceId()));
                 if (stored.isEmpty()) return denied;
                 var query = stored.get();
-                verified.add(new SqlSource(query.originalSql(), query.source().executedSql()));
+                if (query.source().executedSql() != null) {
+                    // 行权限查询按已重验的快照 ID 和业务 SQL 配对；其他查询仍核对原文和执行 SQL。
+                    boolean filtered = query.source().rowFiltered();
+                    verified.add(
+                            new SqlSource(
+                                    query.originalSql(),
+                                    filtered ? null : query.source().executedSql(),
+                                    filtered ? query.resultId() : null));
+                }
                 query.metricReferences().stream().map(Version::from).forEach(required::add);
             }
-            // 同一回答可能合并多次查询，每对原始和执行 SQL 都必须来自同一份已授权快照。
+            // 同一回答可能合并多次查询，每条成功记录都必须能对应到已授权的快照。
             for (var sql : evidence.sqlExecutions()) {
                 if ("SUCCESS".equals(sql.status())) {
-                    if (sql.executedSql() == null
-                            || !verified.contains(new SqlSource(sql.sql(), sql.executedSql())))
+                    if (!verified.contains(
+                            new SqlSource(sql.sql(), sql.executedSql(), sql.filteredResultId())))
                         return denied;
-                } else if (sql.sql() != null || sql.executedSql() != null) return denied;
+                } else if (sql.sql() != null
+                        || sql.executedSql() != null
+                        || sql.filteredResultId() != null) return denied;
             }
             for (var python : evidence.pythonExecutions()) {
                 var stored = snapshot(record.sessionId(), python.resultId());

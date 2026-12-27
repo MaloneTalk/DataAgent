@@ -31,6 +31,7 @@ import io.github.malonetalk.enums.Status;
 import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.mapper.RoleHiddenColumnMapper;
+import io.github.malonetalk.mapper.RoleRowPermissionMapper;
 import io.github.malonetalk.mapper.RoleTablePermissionMapper;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.UserContextBo;
@@ -54,7 +55,8 @@ class ToolDatasourceResolverTest {
                             mock(RoleTablePermissionMapper.class),
                             mock(RoleHiddenColumnMapper.class),
                             datasources,
-                            mock(CsvAccessService.class)));
+                            mock(CsvAccessService.class),
+                            mock(RoleRowPermissionMapper.class)));
     private final ToolDatasourceResolver resolver =
             new ToolDatasourceResolver(permissions, dataPermissions, datasources);
 

@@ -223,6 +223,53 @@ public final class ErrorMessages {
     /** 角色仍被用户使用。 */
     public static final String ROLE_REFERENCED_BY_USERS = "The role is still assigned to users.";
 
+    /** 请给包含受限子查询的输出列指定别名。 */
+    public static final String SQL_SUBQUERY_ALIAS_REQUIRED =
+            "Specify an alias for each output expression containing a row-filtered subquery.";
+
+    /** 历史导出无法核验数据权限，仅超级管理员可下载，请重新查询并导出。 */
+    public static final String LEGACY_EXPORT_DOWNLOAD_FORBIDDEN =
+            "Only super administrators can download legacy exports. Run the query and export"
+                    + " again.";
+
+    /** 行权限字段不存在或已失效，请重新选择字段。 */
+    public static final String ROW_POLICY_COLUMN_UNAVAILABLE =
+            "The row filter column is missing or unavailable. Choose an available column.";
+
+    /** 行权限仅支持文本和整数列，当前用户 ID 仅支持整数列。 */
+    public static final String ROW_POLICY_TYPE_UNSUPPORTED =
+            "Row filters require a text or integer column. Current user ID requires an integer"
+                    + " column.";
+
+    /** 行权限固定值无效，请检查空值、重复值和整数格式。 */
+    public static final String ROW_POLICY_VALUE_INVALID =
+            "Invalid fixed row filter value. Check for blanks, duplicates, and invalid integers.";
+
+    /** 行权限超出限制，每表最多 64 个条件，每组最多 1000 个值，每值最长 512 个字符，每表及每次查询最多 4096 个参数。 */
+    public static final String ROW_POLICY_LIMIT_EXCEEDED =
+            "Row filter limits exceeded. Use up to 64 conditions per table, 1000 values per set,"
+                    + " 512 characters per value and 4096 parameters per table or query.";
+
+    /** 行权限配置无效，请检查条件、字段和取值。 */
+    public static final String ROW_POLICY_INVALID =
+            "Invalid row policy. Check the conditions, columns and values.";
+
+    /** 行权限缺失或已失效，请联系管理员重新配置。 */
+    public static final String ROW_POLICY_UNAVAILABLE =
+            "Row permissions are missing or invalid. Contact an administrator.";
+
+    /** 无法确定当前用户的行权限身份。 */
+    public static final String ROW_IDENTITY_UNAVAILABLE =
+            "The current identity cannot be resolved for row permissions.";
+
+    /** 行权限已变化，请重新查询。 */
+    public static final String ROW_SCOPE_CHANGED =
+            "Row permissions have changed. Run the query again.";
+
+    /** 数据范围已变更，请重新打开授权窗口。 */
+    public static final String ROLE_DATA_SCOPE_CHANGED =
+            "Data permissions have changed. Reopen the data scope dialog.";
+
     /** 角色存在启用中的邀请码，删除需要确认。 */
     public static final String ROLE_HAS_ACTIVE_INVITE_CODES =
             "The role still has active invite codes.";

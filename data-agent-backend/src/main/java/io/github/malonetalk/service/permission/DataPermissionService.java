@@ -30,6 +30,14 @@ public interface DataPermissionService {
     /** 读取用户在指定数据源的表授权及隐藏列，并按 CSV 发布状态收窄范围；数据源不存在时返回空范围。 */
     DataPermissionScopeBo loadScope(UserContextBo user, Integer datasourceId);
 
+    /**
+     * 为执行 SQL 或重验快照，在同一事务中读取可用表、隐藏列和行权限。
+     * @param user 当前执行用户
+     * @param datasourceId 待查询的数据源
+     * @return 已检查 CSV 就绪状态的数据范围，普通用户缺少行规则时不得执行对应表的查询
+     */
+    DataPermissionScopeBo loadSqlScope(UserContextBo user, Integer datasourceId);
+
     /** 读取角色的表白名单和隐藏列，不过滤 CSV 发布状态；超级管理员不受角色限制，无角色用户返回空范围。 */
     DataPermissionScopeBo loadGrantedScope(UserContextBo user, Integer datasourceId);
 
