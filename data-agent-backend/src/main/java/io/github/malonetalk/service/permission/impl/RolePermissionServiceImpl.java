@@ -47,7 +47,6 @@ import io.github.malonetalk.model.dto.SaveColumnPermissionRequest;
 import io.github.malonetalk.model.dto.SaveTablePermissionRequest;
 import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.RoleCapabilityLogPo;
-import io.github.malonetalk.model.po.RoleHiddenColumnPo;
 import io.github.malonetalk.model.po.RoleTablePermissionPo;
 import io.github.malonetalk.service.permission.RolePermissionService;
 import io.github.malonetalk.utils.PageQueryUtils;
@@ -174,35 +173,33 @@ public class RolePermissionServiceImpl implements RolePermissionService {
     public void saveDataScope(UserContextBo actor, Integer roleId, RoleDataScopeDto request) {
         lockGrantRole(roleId);
         var datasourceId = request.datasourceId();
-        if (!currentScope(roleId, datasourceId, Map.of())
-                .scopeVersion()
-                .equals(request.scopeVersion()))
+        var current = currentScope(roleId, datasourceId, Map.of());
+        if (!current.scopeVersion().equals(request.scopeVersion()))
             throw BusinessErrorBuilder.forType(ErrorType.ROLE_DATA_SCOPE_CHANGED).toException();
         var tables = validateTables(datasourceId, request.tableNames());
         if (!tables.equals(request.hiddenColumns().keySet())
                 || !tables.equals(request.rowPolicies().keySet()))
             throw BusinessErrorBuilder.forType(ErrorType.ROLE_DATA_SCOPE_INCOMPLETE).toException();
 
-        var columns = validateHiddenColumns(datasourceId, request.hiddenColumns());
-        var rows = new ArrayList<RoleTablePermissionPo>();
-        request.rowPolicies()
-                .forEach(
-                        (table, raw) -> {
-                            var policy = RowPermissionConverter.fromRequest(raw);
-                            for (var condition : policy.conditions()) {
-                                var type =
-                                        RowPolicyHelper.requireType(
-                                                condition, columns.getOrDefault(table, List.of()));
-                                if (condition.source() == RowPolicyBo.Source.FIXED)
-                                    RowPermissionConverter.fixedValues(condition, type);
-                            }
-                            rows.add(rowConverter.toRow(roleId, datasourceId, table, policy));
-                        });
-        replaceDataScope(
-                roleId,
-                datasourceId,
-                rows,
-                converter.toHiddenColumns(roleId, datasourceId, request.hiddenColumns()));
+        var byTable = columnsByTable(datasourceId);
+        var grants = new ArrayList<RoleTablePermissionPo>();
+        for (var table : request.tableNames()) {
+            var byName = validateHiddenColumns(byTable, table, request.hiddenColumns().get(table));
+            var policy = RowPermissionConverter.fromRequest(request.rowPolicies().get(table));
+            for (var condition : policy.conditions()) {
+                var type = RowPolicyHelper.requireType(condition, byName);
+                if (condition.source() == RowPolicyBo.Source.FIXED)
+                    RowPermissionConverter.fixedValues(condition, type);
+            }
+            grants.add(rowConverter.toRow(roleId, datasourceId, table, policy));
+        }
+        var hidden = converter.toHiddenColumns(roleId, datasourceId, request.hiddenColumns());
+
+        // 全部校验和转换完成后再整体替换。未选中任何表时撤销该角色在此数据源的全部表授权。
+        roleTablePermissionMapper.deleteByRoleAndDatasource(roleId, datasourceId);
+        roleHiddenColumnMapper.deleteByRoleAndDatasource(roleId, datasourceId);
+        if (!grants.isEmpty()) roleTablePermissionMapper.insert(grants);
+        if (!hidden.isEmpty()) roleHiddenColumnMapper.insert(hidden);
     }
 
     /** 旧接口只能缩减表范围，不能绕过完整保存为新表授予全部行。 */
@@ -243,33 +240,20 @@ public class RolePermissionServiceImpl implements RolePermissionService {
     public void saveColumnPermissions(
             UserContextBo actor, Integer roleId, SaveColumnPermissionRequest request) {
         lockGrantRole(roleId);
-        boolean granted =
-                roleTablePermissionMapper
-                        .selectByRoleAndDatasource(roleId, request.datasourceId())
-                        .stream()
-                        .anyMatch(table -> table.getTableName().equals(request.tableName()));
-        if (!granted) {
+        var datasourceId = request.datasourceId();
+        var table = request.tableName();
+        var grants = roleTablePermissionMapper.selectByRoleAndDatasource(roleId, datasourceId);
+        if (grants.stream().noneMatch(grant -> grant.getTableName().equals(table))) {
             throw BusinessErrorBuilder.forType(ErrorType.FORBIDDEN)
                     .message("Table is not granted.")
                     .toException();
         }
-        var requestedColumns = Map.of(request.tableName(), request.columnNames());
-        validateHiddenColumns(request.datasourceId(), requestedColumns);
-        var columns = converter.toHiddenColumns(roleId, request.datasourceId(), requestedColumns);
-        roleHiddenColumnMapper.deleteByRoleDatasourceAndTable(
-                roleId, request.datasourceId(), request.tableName());
+        validateHiddenColumns(columnsByTable(datasourceId), table, request.columnNames());
+        var columns =
+                converter.toHiddenColumns(
+                        roleId, datasourceId, Map.of(table, request.columnNames()));
+        roleHiddenColumnMapper.deleteByRoleDatasourceAndTable(roleId, datasourceId, table);
         if (!columns.isEmpty()) roleHiddenColumnMapper.insert(columns);
-    }
-
-    private void replaceDataScope(
-            Integer roleId,
-            Integer datasourceId,
-            List<RoleTablePermissionPo> tables,
-            List<RoleHiddenColumnPo> hiddenColumns) {
-        roleTablePermissionMapper.deleteByRoleAndDatasource(roleId, datasourceId);
-        roleHiddenColumnMapper.deleteByRoleAndDatasource(roleId, datasourceId);
-        if (!tables.isEmpty()) roleTablePermissionMapper.insert(tables);
-        if (!hiddenColumns.isEmpty()) roleHiddenColumnMapper.insert(hiddenColumns);
     }
 
     private Set<String> validateTables(Integer datasourceId, List<String> tableNames) {
@@ -286,25 +270,20 @@ public class RolePermissionServiceImpl implements RolePermissionService {
         return requested;
     }
 
-    /** 检查隐藏列均存在且没有重复；通过后才可构造记录并替换已有授权。 */
+    private Map<String, List<ColumnInfo>> columnsByTable(Integer datasourceId) {
+        return columnMetadata.selectByDatasourceId(datasourceId).stream()
+                .collect(Collectors.groupingBy(ColumnInfo::getTableName));
+    }
+
+    /** 校验隐藏列后复用同一张表的列索引检查行条件。 */
     private Map<String, List<ColumnInfo>> validateHiddenColumns(
-            Integer datasourceId, Map<String, List<String>> requestedColumns) {
-        var availableColumns =
-                columnMetadata.selectByDatasourceId(datasourceId).stream()
-                        .collect(Collectors.groupingBy(ColumnInfo::getTableName));
-        requestedColumns.forEach(
-                (table, columns) -> {
-                    if (!availableColumns.getOrDefault(table, List.of()).stream()
-                                    .map(ColumnInfo::getColumnName)
-                                    .collect(Collectors.toSet())
-                                    .containsAll(columns)
-                            || new HashSet<>(columns).size() != columns.size()) {
-                        throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
-                                .message("Unknown or duplicate columns.")
-                                .toException();
-                    }
-                });
-        return availableColumns;
+            Map<String, List<ColumnInfo>> byTable, String table, List<String> hidden) {
+        var byName = RowPolicyHelper.indexColumns(byTable.getOrDefault(table, List.of()));
+        if (!byName.keySet().containsAll(hidden) || new HashSet<>(hidden).size() != hidden.size())
+            throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
+                    .message("Unknown or duplicate columns.")
+                    .toException();
+        return byName;
     }
 
     @Override

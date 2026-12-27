@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /** 保存和执行共用物理字段检查。隐藏列可在内部过滤，不能由此获得对外投影权限。 */
 public final class RowPolicyHelper {
@@ -52,20 +53,24 @@ public final class RowPolicyHelper {
                 .filter(type -> type == SqlColumnType.INTEGER || type == SqlColumnType.TEXT);
     }
 
-    public static SqlColumnType requireType(Condition condition, List<ColumnInfo> columns) {
-        var matches =
-                columns.stream()
-                        .filter(SemanticAvailabilityHelper::hasPhysicalColumn)
-                        .filter(c -> condition.column().equals(c.getColumnName()))
-                        .toList();
+    /** 隐藏列按语义列名校验，物理已缺失的列仍保留键。行过滤只允许唯一的物理匹配。 */
+    public static Map<String, List<ColumnInfo>> indexColumns(List<ColumnInfo> columns) {
+        var physical =
+                Collectors.filtering(
+                        SemanticAvailabilityHelper::hasPhysicalColumn,
+                        Collectors.<ColumnInfo>toList());
+        return columns.stream().collect(Collectors.groupingBy(ColumnInfo::getColumnName, physical));
+    }
+
+    public static SqlColumnType requireType(
+            Condition condition, Map<String, List<ColumnInfo>> byName) {
+        var matches = byName.getOrDefault(condition.column(), List.of());
         if (matches.size() != 1)
             throw BusinessErrorBuilder.forType(ErrorType.ROW_POLICY_COLUMN_UNAVAILABLE)
                     .toException();
+        boolean needsInteger = condition.source() == Source.CURRENT_USER_ID;
         return supportedType(matches.get(0))
-                .filter(
-                        type ->
-                                condition.source() != Source.CURRENT_USER_ID
-                                        || type == SqlColumnType.INTEGER)
+                .filter(type -> !needsInteger || type == SqlColumnType.INTEGER)
                 .orElseThrow(
                         () ->
                                 BusinessErrorBuilder.forType(ErrorType.ROW_POLICY_TYPE_UNSUPPORTED)

@@ -215,12 +215,13 @@ final class SqlProjectionAuthorizer {
         if (policy.mode() != RowPolicyBo.Mode.FILTERED || policy.conditions().isEmpty())
             throw invalidPolicy();
         try {
+            var byName = RowPolicyHelper.indexColumns(columns);
             return policy.conditions().stream()
                     .map(
                             condition ->
                                     RowPermissionConverter.toResolved(
                                             condition,
-                                            RowPolicyHelper.requireType(condition, columns),
+                                            RowPolicyHelper.requireType(condition, byName),
                                             user.userId()))
                     .toList();
         } catch (BusinessException ex) {

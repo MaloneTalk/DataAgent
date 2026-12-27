@@ -118,7 +118,6 @@
   watch(permVisible, async value => {
     if (!value) return;
     selectedDs.value = undefined;
-    resetPermissions();
     datasources.value = [];
     await fetchList();
   });
