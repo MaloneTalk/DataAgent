@@ -16,7 +16,8 @@ description: 一句话描述这个 Skill 做什么。
 
 1. 使用 `get_datasources` 确认目标数据源
 2. 使用 `get_domains`、`get_tables` 选择数据域和表或普通视图
-3. 指标场景先用 `get_metric_caliber` 检索口径和维度。已知标识时传 `metric_key`，名称或别名查找用 `hint`。
+3. 先区分目标指标、分组和筛选条件，保留口径限定，排除用户明确不要的指标。用 `get_metric_caliber` 检索，已知标识传 `metric_key`，否则以 `hint` 传原问题、名称或别名。
+   - 对 `RESOLVED` 按目标逐项核对名称、`matchedTerm`、说明、`valueType` 和 `unit`。只补查遗漏或不符的目标，仍不明确时用 `ask_user` 澄清。
    - `AMBIGUOUS` 时用 `ask_user` 展示当前组候选的来源表和可见时间列，请用户选择，再按选定 key 和原始 `hint` 重读。
    - `REREAD_REQUIRED` 时用 `confirmedMetricKey` 和原始 `hint` 直接重读。
    - `restartRequired=true` 时用原始 `hint` 重查，省略 `metric_key`。

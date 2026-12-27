@@ -134,6 +134,7 @@ public final class MetricDefinitionResolver {
                                     ? timeFields.iterator().next()
                                     : Optional.empty())
                     .dimensions(List.of())
+                    .matchedTerm(Optional.empty())
                     .build();
         }
 

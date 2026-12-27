@@ -9,16 +9,18 @@ description: 查询业务数据时核对指标口径、选择多表关联方案�
 
 1. 数据源未确定时用 `get_datasources` 查看可选范围。存在多个数据源时，按来源分别传 `datasource_id`，同一条 SQL 只使用一个数据源。
 2. 按需用 `get_domains` 和 `get_tables` 查找相关表，核对每行代表的业务对象。日期、星期、节假日、调休和日期差优先用 `get_date_info` 确认。
-3. 涉及指标时先用 `get_metric_caliber` 获取指标 key、来源表和维度。浏览目录时省略 `metric_key` 和 `hint`，有下一页时将 `nextCursor` 传入 `cursor`，省略 `page`。已知 `metric_key` 时优先按它查询，否则用 `hint` 提供名称、别名或原问题。
-4. 按返回状态处理，检查 `RESOLVED` 中的 key 是否覆盖问题涉及的所有指标。
-   - `AMBIGUOUS` 时用 `ask_user` 展示当前命中词、候选编号、key、简短说明、来源表和可见时间列。数字表示编号，数字 key 请用户写成 `key=数字`，若有歧义请用展示编号。按用户选定的 `metric_key` 和原始 `hint` 重读，逐组确认。
+3. 先辨认用户真正要查的指标，保留“实付”“净额”等口径限定，区分时间、分组、筛选条件和明确排除的指标。例如“按城市看卖了多少钱、下了多少单”要找销售额和订单数，城市是分组维度。
+4. 用 `get_metric_caliber` 检索。已知 `metric_key` 时精确查询，否则用 `hint` 传原问题、名称或别名。浏览目录时省略两项，有下一页时传 `nextCursor` 作为 `cursor`，省略 `page`。
+   - `RESOLVED` 可能只命中部分目标。按原问题逐项核对名称、`matchedTerm`、说明、`valueType` 和 `unit`，例如不能用毛利金额回答毛利率。只对遗漏或口径不符的目标用完整名称或别名补查。仍不确定时用 `ask_user` 澄清，不自行替换或遗漏。
+   - `NOT_FOUND` 且未要求重查原问题时可换用目标名称或别名补查。建议项须经用户确认并按 key 重新检索。
+   - `AMBIGUOUS` 时用 `ask_user` 展示当前命中词、候选编号、key、简短说明、已配置的结果类型和单位、来源表和可见时间列。数字表示编号，数字 key 请用户写成 `key=数字`，若有歧义请用展示编号。按用户选定的 `metric_key` 和原始 `hint` 重读，逐组确认。
    - `REREAD_REQUIRED` 时用 `confirmedMetricKey` 作为 `metric_key`，带原始 `hint` 重读，无需重复询问。
    - `restartRequired=true` 时在原会话和数据源仅用原始 `hint` 重查，省略 `metric_key`。
    - 重读或重查时若找不回原始 `hint`，用 `ask_user` 请用户补充原问题或取消。遇到 `CANCEL_REQUIRED` 时直接询问是否取消。仅在用户回复“取消本轮”并取消成功后重新检索。
 
 ## 执行已定义指标
 
-同一会话、同一数据源下检索要输出的指标并取得 `RESOLVED` 后，用 `query_metrics` 传 `metric_keys`。版本变化时重新读取口径。完整自然月区间同比用 `comparison=YOY`，单个自然月环比用 `comparison=MOM`，均要求相同时间字段，不能同时分桶。`_previous` 是比较期值，`_growth` 是增长率比值。同表分组按 `sourceTable` 查找 `dimensionsByTable`，将目标字段的 `field` 传入 `dimensions`。其他分组和过滤字段用 `get_table_schema` 核实，跨表字段写成 `表名.字段名`。时间范围 `time_range` 含起始日期、不含结束日期。同一来源的指标可以一起查询。结果已应用倍率，不重复换算，不把 NULL 当作零。口径无法执行时说明原因，不用手写 SQL 替代。
+在同一会话和数据源下确认 `RESOLVED` 的指标覆盖全部目标，再用 `query_metrics` 传入用户需要的 `metric_keys`。版本变化时重新读取口径。完整自然月区间同比用 `comparison=YOY`，单个自然月环比用 `comparison=MOM`，均要求相同时间字段，不能同时分桶。`_previous` 是比较期值，`_growth` 是增长率比值。同表分组按 `sourceTable` 查找 `dimensionsByTable`，将目标字段的 `field` 传入 `dimensions`。其他分组和过滤字段用 `get_table_schema` 核实，跨表字段写成 `表名.字段名`。时间范围 `time_range` 含起始日期、不含结束日期。同一来源的指标可以一起查询。结果已应用倍率，不重复换算，不把 NULL 当作零。口径无法执行时说明原因，不用手写 SQL 替代。
 
 ## 编写普通只读 SELECT
 

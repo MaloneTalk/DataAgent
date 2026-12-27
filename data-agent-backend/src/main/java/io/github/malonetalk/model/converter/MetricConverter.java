@@ -38,6 +38,7 @@ import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.MetricInfoPo;
 import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.model.vo.MetricInfoVo;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -75,10 +76,10 @@ public interface MetricConverter {
     @Mapping(target = "description", qualifiedByName = "summaryDescription")
     MetricSummaryBo toSummary(MetricInfoBo metric);
 
+    @BeanMapping(ignoreByDefault = true)
+    @Mapping(target = "metricKey", source = "metricKey")
+    @Mapping(target = "name", source = "name")
     @Mapping(target = "description", qualifiedByName = "summaryDescription")
-    @Mapping(target = "sourceTable", ignore = true)
-    @Mapping(target = "timeField", ignore = true)
-    @Mapping(target = "calculationType", ignore = true)
     MetricCandidateBo toSuggestion(MetricInfoBo metric);
 
     /** 将工具边界的缺省参数统一转换为内部查询请求。 */
@@ -106,13 +107,17 @@ public interface MetricConverter {
     /** 仅展示经过可见性校验的物理时间列，不能回传原始表达式。 */
     default MetricCandidateBo toCandidate(MetricResolutionBo resolution, boolean resolved) {
         var metric = resolution.root();
-        return new MetricCandidateBo(
-                metric.getMetricKey(),
-                metric.getName(),
-                summaryDescription(metric.getDescription()),
-                resolution.tableName().orElseThrow(),
-                resolution.timeField().orElse(null),
-                resolved ? metric.getCalculationType() : null);
+        return MetricCandidateBo.builder()
+                .metricKey(metric.getMetricKey())
+                .name(metric.getName())
+                .description(summaryDescription(metric.getDescription()))
+                .sourceTable(resolution.tableName().orElseThrow())
+                .timeField(resolution.timeField().orElse(null))
+                .calculationType(resolved ? metric.getCalculationType() : null)
+                .matchedTerm(resolved ? resolution.matchedTerm().orElse(null) : null)
+                .valueType(metric.getValueType())
+                .unit(metric.getUnit())
+                .build();
     }
 
     /** 目录、候选和维度提示使用短说明。 */
@@ -125,10 +130,22 @@ public interface MetricConverter {
 
     /** 复用本次检索已授权的定义，按命中顺序组装结果。 */
     default MetricLookupBo toLookup(
-            MetricLookupBo.Matches matches, Map<String, MetricResolutionBo> byKey) {
-        var selected = matches.candidates().stream().map(byKey::get).toList();
+            MetricLookupBo.Matches matches,
+            Map<String, MetricResolutionBo> byKey,
+            Map<String, List<String>> visibleTerms) {
+        // 同一指标只展示首个可读命中词。澄清时若多个词都指向同一个 key，不能猜测用户选的是哪个词。
+        var matched = new HashMap<String, MetricResolutionBo>();
+        for (var entry : visibleTerms.entrySet()) {
+            var term = Optional.of(entry.getKey());
+            for (var key : entry.getValue()) {
+                var resolution = byKey.get(key);
+                if (!matched.containsKey(key)) matched.put(key, resolution.withMatchedTerm(term));
+                else if (!matches.conflicts().isEmpty()) matched.put(key, resolution);
+            }
+        }
+        var selected = matches.candidates().stream().map(matched::get).toList();
         if (matches.conflicts().isEmpty()) return MetricLookupBo.resolved(selected);
-        var groups = matches.conflicts().stream().map(group -> group.map(byKey::get)).toList();
+        var groups = matches.conflicts().stream().map(group -> group.map(matched::get)).toList();
         return MetricLookupBo.ambiguous(selected, groups);
     }
 

@@ -19,8 +19,11 @@ package io.github.malonetalk.model.bo;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.malonetalk.enums.MetricCalculationType;
+import io.github.malonetalk.enums.MetricValueType;
+import lombok.Builder;
 
 /** 工具可展示的指标摘要。计算类型只在口径已确认时提供。 */
+@Builder
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 public record MetricCandidateBo(
         String metricKey,
@@ -28,4 +31,7 @@ public record MetricCandidateBo(
         String description,
         String sourceTable,
         String timeField,
-        MetricCalculationType calculationType) {}
+        MetricCalculationType calculationType,
+        String matchedTerm,
+        MetricValueType valueType,
+        String unit) {}

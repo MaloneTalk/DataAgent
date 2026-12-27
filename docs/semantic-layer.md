@@ -133,16 +133,16 @@ Agent 查询前按需调用语义工具：
 
 名称和别名统一做 NFKC 全半角归一化、大小写折叠、首尾及连续空白处理。别名支持逗号、顿号、分号、斜杠、竖线和换行，保存时去重；英文短语中的空格不拆分。英文缩写检查字母、数字和下划线边界，中文句子可直接包含英文缩写。单字词仅允许完整相等，不参与整句包含匹配。匹配优先级和歧义只在可读指标中判断。同一位置优先更具体的长词，同一个词命中不同可读指标仍需澄清。交叉短语按用户选中的词排除重叠项。例如 `retail sales revenue growth` 同时命中 `retail sales`、`sales revenue` 和 `revenue growth` 时，选择第一项会保留第三项，选择中间项会排除首尾两项。若前两项使用同一 key，选择该 key 后仍无法判断是否保留第三项，需要拆开检索。
 
-检索结果按 `lookupStatus` 处理。
+先识别用户要查的指标及口径，区分维度、筛选条件和明确排除的指标。按 `lookupStatus` 处理检索结果。即使返回 `RESOLVED`，也要逐项核对名称、命中词、说明、结果类型和单位。只对遗漏或口径不符的指标补查，仍不确定时请用户确认。例如，命中“毛利”且单位为元时，不能据此回答“毛利率”。
 
-- `RESOLVED` 的 `items` 列出独立命中的指标。每项包含 `metricKey`、`name` 和 `sourceTable`，可选字段 `description` 提供最多 80 个字符的说明，`calculationType` 标明计算类型。所有基础指标共用同一可见时间列时提供 `timeField`。按 `sourceTable` 从 `dimensionsByTable` 获取分组字段，同一张表只列一次。分组使用维度的 `field`，有说明时附带 `name`。
+- `RESOLVED` 的 `items` 列出本次确定的指标。每项包含 `metricKey`、`name` 和 `sourceTable`。`matchedTerm` 提供归一化后的命中词，直接按 `metric_key` 检索时为所传 key，无法确定对应词时省略。`valueType` 和 `unit` 提供已配置的结果类型和单位。可选字段 `description` 提供最多 80 个字符的说明，`calculationType` 标明计算类型。所有基础指标共用同一可见时间列时提供 `timeField`。按 `sourceTable` 从 `dimensionsByTable` 获取分组字段，同一张表只列一次。分组使用维度的 `field`，有说明时附带 `name`。
 - 同表维度提示需要 `data:schema:read`，只列出有权使用、标记为维度、地点或时间的可见字段，优先展示问题中提到的字段。一次最多提示 32 个维度，按不同来源表平均分配名额。与同表命中指标 key 同名的字段不会列入提示。`dimensionsTruncated=true` 表示还有更多。其他字段和跨表关联用 `get_table_schema` 核实。
-- `AMBIGUOUS` 且 `requiresClarification=true` 表示存在冲突。`candidates` 只列当前组前 3 项，包含 key、名称、简短说明、来源表和可见的共同时间列（如有），`candidateCount` 是当前组的可读候选总数。不同命中词即使候选相同也分别确认，`matchedTerm`（如有）表示当前组的命中词。每次请用户选择一组，同时传入所选 `metric_key` 和原始 `hint` 重读。重读会复核当前权限下的全部命中，包括已确认的组和独立指标。若仍为 `AMBIGUOUS`，继续确认当前返回的候选。全部确认后，`RESOLVED` 一并返回所选指标和独立命中的指标。
+- `AMBIGUOUS` 且 `requiresClarification=true` 表示存在冲突。`candidates` 只列当前组前 3 项，包含 key、名称、简短说明、已配置的结果类型和单位、来源表和可见的共同时间列（如有），`candidateCount` 是当前组的可读候选总数。不同命中词即使候选相同也分别确认，`matchedTerm`（如有）表示当前组的命中词。每次请用户选择一组，同时传入所选 `metric_key` 和原始 `hint` 重读。重读会复核当前权限下的全部命中，包括已确认的组和独立指标。若仍为 `AMBIGUOUS`，继续确认当前返回的候选。全部确认后，`RESOLVED` 一并返回所选指标和独立命中的指标。
 - `REREAD_REQUIRED` 且 `requiresClarification=false` 表示当前组已确认，但重读的 key 或原始 `hint` 缺失或不匹配。将 `confirmedMetricKey` 作为 `metric_key`，在同一会话和数据源带原始 `hint` 重读，无需再次确认。此时仍不能执行查询。
 - `CANCEL_REQUIRED` 表示无法唯一确定交叉短语对应的指标组合、候选无法恢复或原问题重查超限。用户明确同意取消后才能缩小范围重新检索。聊天中通过 `ask_user` 提问，请用户回复“取消本轮”。取消不会把任何候选标记为已读。
 - `NOT_FOUND` 且 `restartRequired=true` 表示本轮选择失效。请在原会话和数据源用原始 `hint` 重新检索，省略 `metric_key`。其他未命中情况请核对名称、key 和数据源。
 
-例如 `get_metric_caliber(hint="按城市看销售额和订单量")` 命中同一来源的两个指标，返回的检索结果示例如下。
+例如，销售额配置了别名 `GMV`，订单数配置了别名“订单量”。调用 `get_metric_caliber(hint="按城市看GMV和订单量")` 可得到以下结果。
 
 ```json
 {
@@ -153,6 +153,9 @@ Agent 查询前按需调用语义工具：
     {
       "metricKey": "sales_amount",
       "name": "销售额",
+      "matchedTerm": "gmv",
+      "valueType": "MONEY",
+      "unit": "元",
       "sourceTable": "orders",
       "description": "按支付时间汇总实付金额",
       "calculationType": "EXPRESSION",
@@ -160,7 +163,10 @@ Agent 查询前按需调用语义工具：
     },
     {
       "metricKey": "order_count",
-      "name": "订单量",
+      "name": "订单数",
+      "matchedTerm": "订单量",
+      "valueType": "NUMBER",
+      "unit": "单",
       "sourceTable": "orders",
       "description": "按已支付订单号去重计数",
       "calculationType": "DISTINCT_COUNT",
@@ -186,7 +192,7 @@ Agent 查询前按需调用语义工具：
 - 用户选定指标后提交 `{"choice_id":"<当前组的 choiceId>","metric_key":"paid_sales"}`。若 `metadata.confirmed=true`，以所选 `metric_key` 和原始 `hint` 重读。若为 `false`，仅传原始 `hint` 重新检索。每次返回 `AMBIGUOUS` 都须请用户选择当前组。
 - 遇到 `CANCEL_REQUIRED` 或在 `REREAD_REQUIRED`、`restartRequired=true` 时找不回原始 `hint`，征得用户同意后提交 `{"choice_id":"<当前的 choiceId>","cancel":true}`。等 `metadata.cancelled=true` 后再缩小范围重新检索。
 
-目录、候选和建议只展示当前用户可读取的已绑定来源指标。目录返回 `metric_key`、`name`、`description` 和 `unit`。候选和建议使用 `metricKey`、`name` 和 `description`，候选还提供 `sourceTable` 和可见的 `timeField`。这些说明最多 80 个字符。`hint` 未命中时，至少两个字符的片段可从名称、别名和 key 获得最多 5 个 `suggestions`，优先前缀和较短的补全。建议只能作为线索，确认后须用 key 重新检索。
+目录、候选和建议只展示当前用户可读取的已绑定来源指标。目录返回 `metric_key`、`name`、`description` 和 `unit`。候选和建议使用 `metricKey`、`name` 和 `description`，候选还提供 `sourceTable`、可见的 `timeField` 和已配置的 `valueType`、`unit`。这些说明最多 80 个字符。`hint` 未命中时，至少两个字符的片段可从名称、别名和 key 获得最多 5 个 `suggestions`，优先前缀和较短的补全。建议只能作为线索，确认后须用 key 重新检索。
 
 新增或变更业务库表结构后，请先在「语义管理 / 表语义」里同步物理表，再让 Agent 查询。
 

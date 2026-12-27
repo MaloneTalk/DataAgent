@@ -249,7 +249,7 @@ public class MetricQueryServiceImpl implements MetricQueryService {
             // 只有通过定义授权的用户才能区分未绑定来源与不存在。
             if (resolved.get().tableName().isEmpty())
                 throw BusinessErrorBuilder.forType(ErrorType.METRIC_SOURCE_MISSING).toException();
-            return MetricLookupBo.resolved(List.of(resolved.get()));
+            return MetricLookupBo.resolved(List.of(resolved.get().withMatchedTerm(metricKey)));
         }
         var query = MetricAliasUtils.normalize(hint.orElseThrow());
         var terms = findTerms(discovery(datasourceId, scope), query);
@@ -328,7 +328,8 @@ public class MetricQueryServiceImpl implements MetricQueryService {
                                 .map(h -> new Hit(h.start(), h.term(), terms.get(h.term())))
                                 .toList();
                 return Optional.of(
-                        metricConverter.toLookup(MetricMatcher.groupOutermost(visible), byKey));
+                        metricConverter.toLookup(
+                                MetricMatcher.groupOutermost(visible), byKey, terms));
             }
             hits = hits.stream().filter(h -> !hidden.contains(h.term())).toList();
         }
