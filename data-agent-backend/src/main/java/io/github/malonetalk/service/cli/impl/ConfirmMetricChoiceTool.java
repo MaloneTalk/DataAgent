@@ -45,9 +45,9 @@ public class ConfirmMetricChoiceTool implements DataAgentTool {
             name = ToolCallConstants.CONFIRM_METRIC_CHOICE,
             description =
                     """
-                    使用当前候选组的 choiceId 记录用户明确选择的指标 key。
-                    仅在用户从 get_metric_caliber 返回的候选中明确选定后调用；调用后需使用同一会话，传选定的 metric_key 和原始 hint 重新调用 get_metric_caliber。若仍为 AMBIGUOUS，请用户选择当前组并重复确认，取得 RESOLVED 后才能执行数据查询。
-                    遇到 CANCEL_REQUIRED 或重读、重查时找不回原始 hint，须先征得用户同意，再用当前 choice_id 和 cancel=true 取消，省略 metric_key。metadata.cancelled=true 后可重新检索。
+                    使用当前 choiceId 确认用户选择的指标或取消本轮澄清。
+                    确认时只提交用户从当前候选中明确选定的 metric_key。确认成功后，在同一会话用该 key 和原始 hint 重新调用 get_metric_caliber。若仍为 AMBIGUOUS，请用户选择当前组并重复确认，取得 RESOLVED 后才能执行数据查询。
+                    任一组候选不合适、收到 CANCEL_REQUIRED 或找不回原始 hint 时，请用户决定是否放弃本轮。仅在用户明确同意后传当前 choice_id 和 cancel=true，省略 metric_key。metadata.cancelled=true 后可重新检索。
                     返回 metadata.confirmed=false 表示本次选择未生效，请用原始 hint 重新检索，省略 metric_key。仅在 AMBIGUOUS 时再次选择指标。
                     """)
     public ToolResultBo confirmMetricChoice(
@@ -58,7 +58,7 @@ public class ConfirmMetricChoiceTool implements DataAgentTool {
                             required = false,
                             description = "用户明确选择的指标稳定 key，与 cancel=true 互斥。")
                     String metricKey,
-            @ToolParam(name = "cancel", required = false, description = "仅在用户明确同意取消无法继续的澄清时传 true。")
+            @ToolParam(name = "cancel", required = false, description = "仅在用户明确同意取消本轮时传 true。")
                     Boolean cancel,
             ToolCallContext ctx) {
         boolean cancelling = Boolean.TRUE.equals(cancel);
@@ -78,7 +78,7 @@ public class ConfirmMetricChoiceTool implements DataAgentTool {
                 clarification.confirmChoice(ctx, choiceId, Optional.ofNullable(metricKey));
         if (cancelling)
             return new ToolResultBo(
-                    confirmed ? "本轮指标澄清已取消，请缩小范围重新检索。" : "本次取消未生效，请重新获取当前澄清状态。",
+                    confirmed ? "本轮指标澄清已取消，可按用户需求重新检索。" : "本次取消未生效，请重新获取当前澄清状态。",
                     Map.of("cancelled", confirmed));
         String text =
                 confirmed

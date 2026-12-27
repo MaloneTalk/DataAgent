@@ -230,6 +230,6 @@ JavaScript 和 TypeScript 调用使用 `client.confirmMetricChoice(metricKey, ch
 
 - 确认成功后用选定的 key 和原始 `hint` 重读。若仍为 `AMBIGUOUS`，展示新组候选并使用新 `choiceId` 确认。
 - 确认返回 `false` 或出现 `restartRequired=true`，仅带原始 `hint` 重新检索。仅在 `AMBIGUOUS` 时再次选择指标。
-- 遇到 `CANCEL_REQUIRED` 或在 `REREAD_REQUIRED`、`restartRequired=true` 时找不回原始 `hint`，请用户决定是否放弃本轮。用户同意后在原会话用 `tools call confirm_metric_choice` 提交 `{"choice_id":"<当前的 choiceId>","cancel":true}`，省略 `metric_key`。等 `metadata.cancelled=true` 后再缩小范围重新检索。
+- 用户可在任一组取消整轮澄清。当前组没有合适的指标、收到 `CANCEL_REQUIRED` 或找不回原始 `hint` 时，请用户决定是否取消。用户明确同意后在原会话用 `tools call confirm_metric_choice` 提交 `{"choice_id":"<当前的 choiceId>","cancel":true}`，省略 `metric_key`。等 `metadata.cancelled=true` 后再按用户需求重新检索。
 - `REREAD_REQUIRED` 时将 `confirmedMetricKey` 作为 `metric_key`，带上原始 `hint` 重读。
 - 取得 `RESOLVED` 后，使用 `items` 中的指标 key 调用 `query_metrics`。未命中的建议不能直接用于查询。

@@ -256,13 +256,18 @@ public class MetricQueryServiceImpl implements MetricQueryService {
         // 完整命中均不可读时仍须按短语查找，不能让不可见指标遮挡可见项。
         var exact =
                 matchReadable(
-                        datasourceId, scope, includeDimensions, MetricMatcher.exact(terms, query));
+                        datasourceId,
+                        scope,
+                        includeDimensions,
+                        query,
+                        MetricMatcher.exact(terms, query));
         if (exact.isPresent()) return exact.get();
         var phrases =
                 matchReadable(
                         datasourceId,
                         scope,
                         includeDimensions,
+                        query,
                         MetricMatcher.phrases(terms, query));
         if (phrases.isPresent()) return phrases.get();
         var related = MetricMatcher.suggestions(terms, query);
@@ -296,6 +301,7 @@ public class MetricQueryServiceImpl implements MetricQueryService {
             Integer datasourceId,
             DataPermissionScopeBo scope,
             boolean includeDimensions,
+            String query,
             List<Hit> hits) {
         var checked = new HashSet<String>();
         var byKey = new HashMap<String, MetricResolutionBo>();
@@ -317,7 +323,8 @@ public class MetricQueryServiceImpl implements MetricQueryService {
             if (byKey.size() > limit)
                 throw BusinessErrorBuilder.forType(ErrorType.METRIC_CANDIDATE_LIMIT_EXCEEDED)
                         .toException();
-            terms.replaceAll((term, values) -> values.stream().filter(byKey::containsKey).toList());
+            terms.replaceAll(
+                    (term, values) -> MetricMatcher.rankedKeys(query, term, values, byKey));
             var hidden = new HashSet<String>();
             for (var entry : terms.entrySet()) {
                 if (entry.getValue().isEmpty()) hidden.add(entry.getKey());

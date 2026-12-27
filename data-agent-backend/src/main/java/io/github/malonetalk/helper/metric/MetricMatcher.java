@@ -23,9 +23,11 @@ import static io.github.malonetalk.common.SemanticConstants.METRIC_QUERY_LIMIT;
 
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo.Group;
 import io.github.malonetalk.model.bo.MetricLookupBo.Hit;
 import io.github.malonetalk.model.bo.MetricLookupBo.Matches;
+import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.po.MetricInfoPo;
 import io.github.malonetalk.utils.MetricAliasUtils;
 import java.util.ArrayList;
@@ -63,14 +65,27 @@ public final class MetricMatcher {
     }
 
     public static List<Hit> exact(Map<String, List<String>> terms, String query) {
-        var keys =
-                terms.getOrDefault(query, List.of()).stream()
-                        .distinct()
-                        .sorted(
-                                Comparator.comparing(
-                                        key -> !MetricAliasUtils.normalize(key).equals(query)))
-                        .toList();
+        var keys = terms.getOrDefault(query, List.of()).stream().distinct().toList();
         return keys.isEmpty() ? List.of() : List.of(new Hit(0, query, keys));
+    }
+
+    /** 同词的可读候选按整句 key、正式名称、别名稳定排序。排序只决定展示和编号，不替用户选择。 */
+    public static List<String> rankedKeys(
+            String query,
+            String term,
+            List<String> keys,
+            Map<String, MetricResolutionBo> readable) {
+        return keys.stream()
+                .filter(readable::containsKey)
+                .sorted(
+                        Comparator.comparingInt(
+                                key -> priority(query, term, readable.get(key).root())))
+                .toList();
+    }
+
+    private static int priority(String query, String term, MetricInfoBo metric) {
+        if (query.equals(MetricAliasUtils.normalize(metric.getMetricKey()))) return 0;
+        return term.equals(MetricAliasUtils.normalize(metric.getName())) ? 1 : 2;
     }
 
     /** 仅当没有可读的整句命中时扫描短语，保留位置供授权后消歧。 */

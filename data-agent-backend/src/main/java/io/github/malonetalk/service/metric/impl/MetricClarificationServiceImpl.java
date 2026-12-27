@@ -261,10 +261,10 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
         var snapshot = current.get();
         var pending = snapshot.pending();
         String question =
-                pending.canCancel(state.getConfirmedMetricKey())
-                        ? prompts.recoveryQuestion(pending.cancelRequired())
-                        : prompts.formatChoiceQuestion(
-                                converter.currentGroup(pending, snapshot.available()));
+                pending.awaitingChoice(state.getConfirmedMetricKey())
+                        ? prompts.formatChoiceQuestion(
+                                converter.currentGroup(pending, snapshot.available()))
+                        : prompts.recoveryQuestion(pending.cancelRequired());
         state.setQuestionToolCallId(toolCallId);
         store.save(state);
         return Optional.of(question);
@@ -289,14 +289,8 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
                     pending.hintHash().isEmpty()
                             ? "本次提问已失效，请重新调用 ask_user。"
                             : MetricPromptConverter.RESTART);
-        if (pending.canCancel(state.getConfirmedMetricKey())) {
-            if (!"取消本轮".equals(reply.strip())) {
-                state.setQuestionToolCallId("");
-                store.save(state);
-                // 原问题由用户补充时，保留原文交给模型重读，仍须通过原问题摘要校验。
-                if (!pending.cancelRequired()) return Optional.empty();
-                return Optional.of("尚未取消，请重新调用 ask_user 征求用户同意。");
-            }
+        // 各组均可明确放弃。仅接受当前绑定提问的取消回复，不把改写问题或无效编号当作取消。
+        if ("取消本轮".equals(reply.strip())) {
             var source = state.getDatasourceId();
             store.discard(state);
             TransactionUtils.afterCommit(
@@ -307,7 +301,14 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
                                     identifier(context.userId()),
                                     identifier(context.sessionId()),
                                     identifier(source)));
-            return Optional.of("本轮指标澄清已取消，请缩小范围重新检索。");
+            return Optional.of("本轮指标澄清已取消，可按用户需求重新检索。");
+        }
+        if (!pending.awaitingChoice(state.getConfirmedMetricKey())) {
+            state.setQuestionToolCallId("");
+            store.save(state);
+            // 用户补充的原问题保留原文交给模型重读，仍须通过原问题摘要校验。
+            if (!pending.cancelRequired()) return Optional.empty();
+            return Optional.of("尚未取消，请重新调用 ask_user 征求用户同意。");
         }
         var selected = selectChoice(pending.current(), reply);
         if (selected.isEmpty()) {
@@ -341,8 +342,8 @@ public class MetricClarificationServiceImpl implements MetricClarificationServic
         if (current.isEmpty()) return false;
         var pending = current.get().pending();
         if (pending.choiceId().isEmpty() || !pending.choiceId().equals(choiceId)) return false;
+        // 外部工具已校验 cancel=true 与 metric_key 互斥。取消只清除本轮，不写入已读版本。
         if (metricKey.isEmpty()) {
-            if (!pending.canCancel(state.getConfirmedMetricKey())) return false;
             store.discard(state);
             return true;
         }

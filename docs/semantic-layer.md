@@ -131,9 +131,9 @@ Agent 查询前按需调用语义工具：
 
 指标工具按 `datasource_id` 检索，支持 `metric_key` 精确查询和 `hint` 名称、别名或 key 查询，key 优先。两项均省略时分页浏览目录。key 未找到时不会回退到相似指标；同一数据源出现重复有效 key 时返回配置冲突。有权查看未绑定来源的指标时，精确查询该 key 返回 `METRIC_SOURCE_MISSING`。`hint` 最多 4096 个字符，可以传整句问题。首次检索最多确认 32 个独立指标（交叉短语按最多可同时选中的数量计算），超出时返回 `METRIC_SEARCH_LIMIT_EXCEEDED`。短语命中位置超过 4096 个、单组超过 64 个可读候选、去除被可读长词覆盖的短词后仍匹配超过 128 个不同的可读指标或各冲突组合计超过 128 个候选项（链式交叉按命中位置计数）时返回 `METRIC_CANDIDATE_LIMIT_EXCEEDED`，请改用更具体的名称或完整 `metric_key`。只有整个 `hint` 等于 key 时才按标识匹配，句中短语仅匹配名称和别名。
 
-名称和别名统一做 NFKC 全半角归一化、大小写折叠、首尾及连续空白处理。别名支持逗号、顿号、分号、斜杠、竖线和换行，保存时去重；英文短语中的空格不拆分。英文缩写检查字母、数字和下划线边界，中文句子可直接包含英文缩写。单字词仅允许完整相等，不参与整句包含匹配。匹配优先级和歧义只在可读指标中判断。同一位置优先更具体的长词，同一个词命中不同可读指标仍需澄清。交叉短语按用户选中的词排除重叠项。例如 `retail sales revenue growth` 同时命中 `retail sales`、`sales revenue` 和 `revenue growth` 时，选择第一项会保留第三项，选择中间项会排除首尾两项。若前两项使用同一 key，选择该 key 后仍无法判断是否保留第三项，需要拆开检索。
+名称和别名统一做 NFKC 全半角归一化、大小写折叠、首尾及连续空白处理。别名支持逗号、顿号、分号、斜杠、竖线和换行，保存时去重；英文短语中的空格不拆分。英文缩写检查字母、数字和下划线边界，中文句子可直接包含英文缩写。单字词仅允许完整相等，不参与整句包含匹配。匹配优先级和歧义只在可读指标中判断。同一位置优先更具体的长词，同一个词命中多个可读指标时，整句精确命中的 key 优先，其次是正式名称和别名。顺序只影响展示和编号，仍需用户选择。交叉短语按用户选中的词排除重叠项。例如 `retail sales revenue growth` 同时命中 `retail sales`、`sales revenue` 和 `revenue growth` 时，选择第一项会保留第三项，选择中间项会排除首尾两项。若前两项使用同一 key，选择该 key 后仍无法判断是否保留第三项，需要拆开检索。
 
-先识别用户要查的指标及口径，区分维度、筛选条件和明确排除的指标。按 `lookupStatus` 处理检索结果。即使返回 `RESOLVED`，也要逐项核对名称、命中词、说明、结果类型和单位。只对遗漏或口径不符的指标补查，仍不确定时请用户确认。例如，命中“毛利”且单位为元时，不能据此回答“毛利率”。
+先识别用户要查的指标及口径，区分维度、筛选条件和明确排除的指标。按 `lookupStatus` 处理检索结果。即使返回 `RESOLVED`，也要逐项核对名称、命中词、说明、结果类型和单位。只对遗漏或口径不符的指标补查，仍不确定时请用户确认。补查时若 `matchedTerm` 只命中名称的一部分，应核实未命中的限定。例如，用户要看“净销售额”时，即使“销售额”的单位相同，也须确认口径是否符合“净额”的要求。
 
 - `RESOLVED` 的 `items` 列出本次确定的指标。每项包含 `metricKey`、`name` 和 `sourceTable`。`matchedTerm` 提供归一化后的命中词，直接按 `metric_key` 检索时为所传 key，无法确定对应词时省略。`valueType` 和 `unit` 提供已配置的结果类型和单位。可选字段 `description` 提供最多 80 个字符的说明，`calculationType` 标明计算类型。所有基础指标共用同一可见时间列时提供 `timeField`。按 `sourceTable` 从 `dimensionsByTable` 获取分组字段，同一张表只列一次。分组使用维度的 `field`，有说明时附带 `name`。
 - 同表维度提示需要 `data:schema:read`，只列出有权使用、标记为维度、地点或时间的可见字段，优先展示问题中提到的字段。一次最多提示 32 个维度，按不同来源表平均分配名额。与同表命中指标 key 同名的字段不会列入提示。`dimensionsTruncated=true` 表示还有更多。其他字段和跨表关联用 `get_table_schema` 核实。
@@ -183,14 +183,14 @@ Agent 查询前按需调用语义工具：
 
 澄清按用户和会话隔离。存在歧义时，指标执行、SQL、Python、图表、报告和导出工具返回 `METRIC_CLARIFICATION_REQUIRED`。重复调用、改传其他 key 或切换数据源都不能跳过确认。清空或删除会话会清除待选项和已读版本。
 
-聊天通过 `ask_user` 展示顺序固定的候选。只有回复该次提问才能确认。数字回复表示展示的编号，超出范围时须重新选择。数字 key 请写成 `key=1`，其他 key 可直接回复。若 `key=1` 本身也对应另一个候选，请改用展示编号。确认后需带上所选 `metric_key` 和原始 `hint` 重读，直到取得 `RESOLVED`。
+聊天通过 `ask_user` 展示顺序固定的候选。用户可在任一组回复“取消本轮”，放弃整轮澄清且不确认任何候选。确认和取消只接受当前提问的回复。数字回复表示展示的编号，超出范围时须重新选择。数字 key 请写成 `key=1`，其他 key 可直接回复。若 `key=1` 本身也对应另一个候选，请改用展示编号。确认后需带上所选 `metric_key` 和原始 `hint` 重读，直到取得 `RESOLVED`。
 
 原问题的可读命中集合、候选分组或相关指标口径变化时，整轮选择失效。用原始 `hint` 重查后，若仍有歧义，按新的候选重新确认。若重读或重查时找不回原始 `hint`，聊天可通过 `ask_user` 请用户补充原问题或回复“取消本轮”。原数据源停用或访问权限撤销后，系统在复核时清除待选项。
 
 外部 Agent 沿用同一 `X-Session-Id` 调用 `confirm_metric_choice`，每次都将当前的 `metadata.choiceId` 原样传入 `choice_id`。参见[外部调用示例](external-agent.md#查询指标口径与关联路径)。
 
 - 用户选定指标后提交 `{"choice_id":"<当前组的 choiceId>","metric_key":"paid_sales"}`。若 `metadata.confirmed=true`，以所选 `metric_key` 和原始 `hint` 重读。若为 `false`，仅传原始 `hint` 重新检索。每次返回 `AMBIGUOUS` 都须请用户选择当前组。
-- 遇到 `CANCEL_REQUIRED` 或在 `REREAD_REQUIRED`、`restartRequired=true` 时找不回原始 `hint`，征得用户同意后提交 `{"choice_id":"<当前的 choiceId>","cancel":true}`。等 `metadata.cancelled=true` 后再缩小范围重新检索。
+- 在任一组选择、重读或重查期间，或收到 `CANCEL_REQUIRED` 时，用户明确同意取消本轮后提交 `{"choice_id":"<当前的 choiceId>","cancel":true}`。等 `metadata.cancelled=true` 后再按用户需求重新检索。
 
 目录、候选和建议只展示当前用户可读取的已绑定来源指标。目录返回 `metric_key`、`name`、`description` 和 `unit`。候选和建议使用 `metricKey`、`name` 和 `description`，候选还提供 `sourceTable`、可见的 `timeField` 和已配置的 `valueType`、`unit`。这些说明最多 80 个字符。`hint` 未命中时，至少两个字符的片段可从名称、别名和 key 获得最多 5 个 `suggestions`，优先前缀和较短的补全。建议只能作为线索，确认后须用 key 重新检索。
 

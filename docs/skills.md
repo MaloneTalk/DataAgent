@@ -17,11 +17,11 @@ description: 一句话描述这个 Skill 做什么。
 1. 使用 `get_datasources` 确认目标数据源
 2. 使用 `get_domains`、`get_tables` 选择数据域和表或普通视图
 3. 先区分目标指标、分组和筛选条件，保留口径限定，排除用户明确不要的指标。用 `get_metric_caliber` 检索，已知标识传 `metric_key`，否则以 `hint` 传原问题、名称或别名。
-   - 对 `RESOLVED` 按目标逐项核对名称、`matchedTerm`、说明、`valueType` 和 `unit`。只补查遗漏或不符的目标，仍不明确时用 `ask_user` 澄清。
+   - 对 `RESOLVED` 按目标逐项核对名称、`matchedTerm`、说明、`valueType` 和 `unit`。只补查遗漏或不符的目标。命中词仅覆盖部分名称时，核实未命中的业务限定，仍不明确时用 `ask_user` 澄清。
    - `AMBIGUOUS` 时用 `ask_user` 展示当前组候选的来源表和可见时间列，请用户选择，再按选定 key 和原始 `hint` 重读。
    - `REREAD_REQUIRED` 时用 `confirmedMetricKey` 和原始 `hint` 直接重读。
    - `restartRequired=true` 时用原始 `hint` 重查，省略 `metric_key`。
-   - 重读或重查时若找不回原始 `hint`，用 `ask_user` 请用户补充原问题或取消。遇到 `CANCEL_REQUIRED` 时直接询问是否取消。仅在用户回复“取消本轮”并取消成功后重新检索。
+   - 任一组均可回复“取消本轮”放弃整轮澄清。当前组无合适候选、遇到 `CANCEL_REQUIRED` 或找不回原始 `hint` 时用 `ask_user` 征求用户意见。取消生效后再重新检索。
 4. 在同一会话、同一数据源下确认 `RESOLVED` 已覆盖要查询的所有指标，再用 `query_metrics` 传入 `metric_keys` 查询。分组或筛选前用 `get_table_schema` 核对字段。口径变化时重新读取，无法执行时说明原因，不用手写 SQL 替代
 5. 普通查询先用 `get_table_schema` 获取字段，多表场景传 `target_tables` 查询候选路径，只采用 `ALLOWED` 方案，再读取其他参与表和中间表的字段。使用 `preview_data` 执行只读 SELECT
 6. 多数据源时在上述工具中显式传入 `datasource_id`。两种查询均返回有界预览与 `result_id`，完整结果保存在快照中

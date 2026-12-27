@@ -261,7 +261,7 @@ public class MetricPromptConverter {
         StringBuilder text = new StringBuilder();
         if (!term.isEmpty()) text.append("“").append(term).append("”对应哪个指标？");
         else text.append("请选择本次使用的指标。");
-        text.append("请回复编号或完整 metricKey。数字 key 请写成 key=数字，若有歧义请用编号。\n");
+        text.append("请回复编号或完整 metricKey。数字 key 请写成 key=数字，若有歧义请用编号。要放弃本轮，请回复“取消本轮”。\n");
         for (int i = 0; i < items.size(); i++) {
             var metric = items.get(i);
             text.append(i + 1)

@@ -42,6 +42,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.mapstruct.BeanMapping;
 import org.mapstruct.Mapper;
@@ -133,14 +134,18 @@ public interface MetricConverter {
             MetricLookupBo.Matches matches,
             Map<String, MetricResolutionBo> byKey,
             Map<String, List<String>> visibleTerms) {
-        // 同一指标只展示首个可读命中词。澄清时若多个词都指向同一个 key，不能猜测用户选的是哪个词。
+        // 仅当同一 key 参与歧义且对应多个词时才省略命中词，其他指标仍展示首个可读命中。
+        var ambiguousKeys =
+                matches.conflicts().stream()
+                        .flatMap(group -> group.candidates().stream())
+                        .collect(Collectors.toSet());
         var matched = new HashMap<String, MetricResolutionBo>();
         for (var entry : visibleTerms.entrySet()) {
             var term = Optional.of(entry.getKey());
             for (var key : entry.getValue()) {
                 var resolution = byKey.get(key);
                 if (!matched.containsKey(key)) matched.put(key, resolution.withMatchedTerm(term));
-                else if (!matches.conflicts().isEmpty()) matched.put(key, resolution);
+                else if (ambiguousKeys.contains(key)) matched.put(key, resolution);
             }
         }
         var selected = matches.candidates().stream().map(matched::get).toList();

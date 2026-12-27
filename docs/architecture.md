@@ -87,7 +87,7 @@ analysis-results.directory/
 | 组件 | 职责 |
 | --- | --- |
 | `MetricQueryService` | 精确 key 直接查询，按名称或别名检索时分批读取授权范围内的指标。根据可读口径筛选命中、区分独立指标和歧义组 |
-| `MetricClarificationService` | 按用户和会话保存候选、原问题与整轮命中的摘要、已读版本。重读按当前权限复核完整命中。候选或口径变化时整轮作废，重查期间仍拦截数据操作。原问题丢失、无法确定指标组合或重查超限时，允许用户明确取消本轮 |
+| `MetricClarificationService` | 按用户和会话保存候选、原问题与整轮命中的摘要、已读版本。重读按当前权限复核完整命中。候选或口径变化时整轮作废，重查期间仍拦截数据操作。用户可在任一组明确取消本轮，取消不写入已读版本 |
 | `MetricExecutionService` | 校验指标定义与已读版本，编译查询并复用查询预览与快照流程 |
 | `QueryPreviewService` | 查询预览、结果快照发布与工具结果组装 |
 | `SqlExecutionService` | SQL 表列授权、JOIN 校验及 JDBC 执行编排 |

@@ -55,10 +55,10 @@ public interface MetricClarificationService {
     Optional<String> acceptUserReply(ToolCallContext context, String toolCallId, String reply);
 
     /**
-     * 复核权限和指标版本，记录当前组的明确选择或取消无法恢复的澄清。
+     * 复核权限和指标版本，记录当前组的明确选择或按用户意愿取消整轮澄清。
      * @param context 原调用者与会话
      * @param choiceId 当前候选组或取消请求的标识
-     * @param metricKey 用户选定的候选 key，仅在用户明确同意取消无法恢复的澄清时传 empty
+     * @param metricKey 用户选定的候选 key，仅在用户明确同意取消本轮时传 empty
      * @return 确认或取消生效时为 true，标识已失效或操作与当前状态不符时为 false
      */
     boolean confirmChoice(ToolCallContext context, String choiceId, Optional<String> metricKey);

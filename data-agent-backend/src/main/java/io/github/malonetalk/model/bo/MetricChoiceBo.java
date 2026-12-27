@@ -50,9 +50,9 @@ public record MetricChoiceBo(Integer id, String metricKey, String definitionHash
             return groups.isEmpty() && selected.isEmpty() && hintHash.isEmpty();
         }
 
-        /** 正在等用户选指标时不能跳过选择。等待重读或重查时，原问题丢失可由用户明确取消。 */
-        public boolean canCancel(String confirmedKey) {
-            return groups.isEmpty() || !confirmedKey.isEmpty();
+        /** 已确认或失效的组不再展示候选，只提示补充原问题或取消。 */
+        public boolean awaitingChoice(String confirmedKey) {
+            return !groups.isEmpty() && confirmedKey.isEmpty();
         }
 
         /** 旧候选只有版本列表，首次读取时须在会话锁内重新绑定。 */

@@ -46,11 +46,11 @@ public class GetMetricCaliberTool implements DataAgentTool {
     private static final String DESCRIPTION =
             """
             先识别各项目标指标，可将口语转为业务名称，保留“实付”等限定。区分分组和筛选，跳过用户明确排除的指标。已知 key 用 metric_key，否则用 hint 传原问题、名称或别名。省略两项浏览目录。
-            RESOLVED 可能只覆盖部分目标。按原问题逐项核对 items 的名称、命中词 matchedTerm、说明、结果类型 valueType 和单位 unit。只对遗漏或口径不符的目标按名称或别名补查，仍不确定先问用户，不用相近指标替代。
+            RESOLVED 可能只覆盖部分目标。按原问题逐项核对 items 的名称、命中词 matchedTerm、说明、结果类型 valueType 和单位 unit。仅对遗漏或不符的目标按完整名称或别名补查。若 matchedTerm 只命中目标名称的一部分，须核实其余限定，不能用销售额代替净销售额。仍不确定先问用户。
             仅将核对过的 key 在同一会话交给 query_metrics。按 sourceTable 从 dimensionsByTable 获取可见分组维度。目录和未命中建议不能直接执行。
             AMBIGUOUS 每次只展示当前命中词的候选。重读时同时传选定的 metric_key 和原始 hint，优先展示问题中的维度。重读后仍为 AMBIGUOUS 时，继续请用户选择当前组，直到 RESOLVED。禁止自行选取或提前执行查询。
             REREAD_REQUIRED 表示当前组已确认。将 confirmedMetricKey 作为 metric_key，带原始 hint 重读，无需重复确认。
-            遇到 CANCEL_REQUIRED 或重读、重查时找不回原始 hint，请用户决定是否取消本轮。
+            任一组候选都不合适、遇到 CANCEL_REQUIRED 或找不回原始 hint 时，请用户决定是否取消本轮。不得自行取消。
             restartRequired=true 时，在原会话和数据源仅用原始 hint 重新检索，省略 metric_key。
             """;
 
