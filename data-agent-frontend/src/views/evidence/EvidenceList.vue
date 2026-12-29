@@ -16,11 +16,17 @@
  -->
 
 <script setup lang="ts">
-  import { computed, onMounted, ref, toRefs } from 'vue';
+  import { computed, onMounted, ref, shallowRef, toRefs } from 'vue';
   import { DislikeOutlined, LikeOutlined } from '@ant-design/icons-vue';
   import { useI18n } from 'vue-i18n';
   import { usePagedList } from '@/composables/usePagedList';
-  import { getDataEvidence, setSqlFeedback, type DataEvidence, type SqlVote } from '@/api/evidence';
+  import {
+    getDataEvidence,
+    setSqlFeedback,
+    type DataEvidence,
+    type SqlFeedback,
+    type SqlVote,
+  } from '@/api/evidence';
   import { useUserStore } from '@/stores/user';
   import { formatDateTime } from '@/utils/dateTime';
   import ProvenancePanel from '@/views/chat/components/ProvenancePanel.vue';
@@ -39,23 +45,27 @@
   const sessionId = ref('');
   const answerId = ref('');
   const selectedId = ref('');
-  const saving = ref(false);
+  const pendingVote = shallowRef<Promise<SqlFeedback | undefined>>();
   const detailVisible = ref(false);
 
   const {
     rows,
     loading,
+    error,
     page: pagination,
     loadPage: fetchEvidence,
     handlePageChange,
     handleSizeChange,
-  } = usePagedList<DataEvidence>(pagination =>
-    getDataEvidence({
+  } = usePagedList<DataEvidence>(async pagination => {
+    const query = {
       ...pagination,
       sessionId: props.fixedSessionId || sessionId.value.trim() || undefined,
       answerId: answerId.value.trim() || undefined,
-    }),
-  );
+    };
+    // 保存期间切页或重新搜索时，等写请求结束再查询，避免旧数据覆盖新评价。
+    if (pendingVote.value) await pendingVote.value;
+    return getDataEvidence(query);
+  });
   const { page, pageSize, total } = toRefs(pagination);
   const selected = computed(() => rows.value.find(row => row.answerId === selectedId.value));
   const canVote = computed(
@@ -100,25 +110,21 @@
 
   async function vote(callId: string, choice: SqlVote) {
     const row = selected.value;
-    if (!row || !canVote.value || saving.value) return;
-    saving.value = true;
-    try {
-      const feedback = await setSqlFeedback({
-        sessionId: row.sessionId,
-        answerId: row.answerId,
-        callId,
-        vote: row.sqlFeedback[callId].vote === choice ? 'NONE' : choice,
-      });
-      // 保存期间列表可能已刷新，只更新当前页仍可见的同一条 SQL。
-      rows.value = rows.value.map(item => {
-        if (item.answerId !== row.answerId || !item.sqlFeedback?.[callId]?.vote) return item;
-        return { ...item, sqlFeedback: { ...item.sqlFeedback, [callId]: feedback } };
-      });
-    } catch {
-      // 请求拦截器统一提示，保留原评价。
-    } finally {
-      saving.value = false;
-    }
+    if (!row || !canVote.value || pendingVote.value) return;
+    // 失败由拦截器提示，保留原评价，不阻断等待中的列表查询。
+    pendingVote.value = setSqlFeedback({
+      sessionId: row.sessionId,
+      answerId: row.answerId,
+      callId,
+      vote: row.sqlFeedback[callId].vote === choice ? 'NONE' : choice,
+    }).catch(() => undefined);
+    const feedback = await pendingVote.value;
+    pendingVote.value = undefined;
+    if (!feedback) return;
+    rows.value = rows.value.map(item => {
+      if (item.answerId !== row.answerId || !item.sqlFeedback?.[callId]?.vote) return item;
+      return { ...item, sqlFeedback: { ...item.sqlFeedback, [callId]: feedback } };
+    });
   }
 
   onMounted(fetchEvidence);
@@ -157,7 +163,12 @@
       <el-button @click="reset">{{ t('common.reset') }}</el-button>
     </form>
 
-    <el-table v-loading="loading" :data="rows" style="width: 100%">
+    <el-table
+      v-loading="loading"
+      :data="rows"
+      :empty-text="loading ? '' : error || t('asset.evidence.empty')"
+      style="width: 100%"
+    >
       <el-table-column prop="answerId" label="Answer ID" min-width="220" show-overflow-tooltip />
       <el-table-column
         v-if="!fixedSessionId"
@@ -195,10 +206,6 @@
       </el-table-column>
     </el-table>
 
-    <div v-if="!loading && rows.length === 0" class="empty-tip">
-      {{ t('asset.evidence.empty') }}
-    </div>
-
     <div v-if="total > 0" class="pagination-wrap">
       <el-pagination
         v-model:current-page="page"
@@ -235,17 +242,13 @@
               <el-button
                 v-for="option in voteOptions"
                 :key="option.vote"
-                :icon="option.icon"
-                :disabled="saving"
+                :disabled="!!pendingVote"
                 :aria-pressed="feedback.vote === option.vote"
                 :type="feedback.vote === option.vote ? option.type : 'default'"
-                :title="
-                  feedback.vote === option.vote
-                    ? t('asset.evidence.undo')
-                    : t('asset.evidence.' + option.vote)
-                "
+                :title="feedback.vote === option.vote ? t('asset.evidence.undo') : undefined"
                 @click="vote(callId, option.vote)"
               >
+                <template #icon><component :is="option.icon" aria-hidden="true" /></template>
                 {{ t('asset.evidence.' + option.vote) }}
               </el-button>
             </el-button-group>
