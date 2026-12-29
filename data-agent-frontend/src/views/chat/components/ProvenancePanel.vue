@@ -16,6 +16,7 @@
  -->
 <script setup lang="ts">
   import { CopyDocument } from '@element-plus/icons-vue';
+  import { ElMessage } from 'element-plus';
   import { useI18n } from 'vue-i18n';
   import type { AnswerProvenance } from '@/api/agent';
   import type { DataEvidence } from '@/api/evidence';
@@ -23,8 +24,14 @@
   defineProps<{ provenance: AnswerProvenance; sqlFeedback: DataEvidence['sqlFeedback'] }>();
   const { t } = useI18n();
 
-  function copy(text: string | null) {
-    if (text) navigator.clipboard.writeText(text).catch(() => undefined);
+  async function copy(text: string | null) {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // 非安全上下文可能没有剪贴板 API，保留页面原文供手动复制。
+      ElMessage.warning(t('chat.message.copyFailed'));
+    }
   }
 
   function columnsText(columns: AnswerProvenance['tables'][number]['columns']): string {

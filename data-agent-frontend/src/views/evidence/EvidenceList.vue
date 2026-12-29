@@ -70,8 +70,7 @@
   function reset() {
     if (!props.fixedSessionId) sessionId.value = '';
     answerId.value = '';
-    page.value = 1;
-    fetchEvidence();
+    search();
   }
 
   function datasourceNames(row: DataEvidence) {
@@ -110,10 +109,11 @@
         callId,
         vote: row.sqlFeedback[callId].vote === choice ? 'NONE' : choice,
       });
-      // 列表使用 shallowRef，保存成功后替换原行，让详情与汇总同步更新。
-      rows.value = rows.value.map(item =>
-        item === row ? { ...item, sqlFeedback: { ...item.sqlFeedback, [callId]: feedback } } : item,
-      );
+      // 保存期间列表可能已刷新，只更新当前页仍可见的同一条 SQL。
+      rows.value = rows.value.map(item => {
+        if (item.answerId !== row.answerId || !item.sqlFeedback?.[callId]?.vote) return item;
+        return { ...item, sqlFeedback: { ...item.sqlFeedback, [callId]: feedback } };
+      });
     } catch {
       // 请求拦截器统一提示，保留原评价。
     } finally {
@@ -130,27 +130,32 @@
       <h2 class="page-title">{{ t('asset.evidence.title') }}</h2>
     </div>
 
-    <div class="search-bar">
+    <form
+      class="search-bar"
+      role="search"
+      :aria-label="t('asset.evidence.title')"
+      @submit.prevent="search"
+    >
       <el-input
         v-if="!fixedSessionId"
         v-model="sessionId"
+        aria-label="Session ID"
         placeholder="Session ID"
         clearable
         style="width: 240px"
-        @keyup.enter="search"
       />
       <el-input
         v-model="answerId"
+        aria-label="Answer ID"
         placeholder="Answer ID"
         clearable
         style="width: 240px"
-        @keyup.enter="search"
       />
-      <el-button type="primary" :loading="loading" @click="search">
+      <el-button type="primary" native-type="submit" :loading="loading">
         {{ t('asset.evidence.search') }}
       </el-button>
       <el-button @click="reset">{{ t('common.reset') }}</el-button>
-    </div>
+    </form>
 
     <el-table v-loading="loading" :data="rows" style="width: 100%">
       <el-table-column prop="answerId" label="Answer ID" min-width="220" show-overflow-tooltip />
