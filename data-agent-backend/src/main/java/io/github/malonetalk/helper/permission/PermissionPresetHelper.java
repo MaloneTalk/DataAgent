@@ -29,7 +29,7 @@ public final class PermissionPresetHelper {
                     new PermissionPresetBo(
                             "analysis",
                             "数据分析用户",
-                            "智能问数、SQL/Python 分析、会话与导出、报告与证据查看",
+                            "智能问数、SQL/Python 分析、会话与导出、报告与证据查看、SQL 评价",
                             codes(
                                     PermissionEnum.ANALYSIS_CHAT_USE,
                                     PermissionEnum.ANALYSIS_SQL_EXECUTE,
@@ -54,6 +54,7 @@ public final class PermissionPresetHelper {
                                     PermissionEnum.ASSET_EXPORT_DOWNLOAD,
                                     PermissionEnum.ASSET_EXPORT_DELETE,
                                     PermissionEnum.ASSET_EVIDENCE_READ,
+                                    PermissionEnum.ASSET_EVIDENCE_FEEDBACK,
                                     PermissionEnum.ACCESS_PAT_MANAGE)),
                     new PermissionPresetBo(
                             "semantic-admin",

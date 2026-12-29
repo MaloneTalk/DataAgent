@@ -20,10 +20,19 @@ import type { ApiResponse } from './request';
 import type { AnswerProvenance } from './agent';
 import type { PageResponse } from './types';
 
+export type SqlVote = 'UP' | 'DOWN' | 'NONE';
+
+export interface SqlFeedback {
+  vote: SqlVote;
+  updatedAt: string | null;
+}
+
 export interface DataEvidence {
   answerId: string;
   sessionId: string;
   evidence: AnswerProvenance;
+  ownSession: boolean;
+  sqlFeedback: Record<string, SqlFeedback>;
 }
 
 export interface DataEvidencePageQuery {
@@ -36,5 +45,16 @@ export interface DataEvidencePageQuery {
 export function getDataEvidence(query: DataEvidencePageQuery) {
   return request
     .get<ApiResponse<PageResponse<DataEvidence>>>('/agent/evidence', { params: query })
+    .then(res => res.data.data);
+}
+
+export function setSqlFeedback(input: {
+  sessionId: string;
+  answerId: string;
+  callId: string;
+  vote: SqlVote;
+}) {
+  return request
+    .put<ApiResponse<SqlFeedback>>('/agent/evidence/sql-feedback', input)
     .then(res => res.data.data);
 }

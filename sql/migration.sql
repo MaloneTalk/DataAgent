@@ -1913,3 +1913,21 @@ SET @migration_sql = IF(
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
+
+CREATE TABLE IF NOT EXISTS `sql_feedback` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT,
+    `session_id` VARCHAR(255) COLLATE utf8mb4_bin NOT NULL COMMENT '会话ID',
+    `answer_id` VARCHAR(255) NOT NULL COMMENT '初始用户消息ID',
+    `call_id` VARCHAR(255) COLLATE utf8mb4_bin NOT NULL COMMENT '回答内的SQL调用ID',
+    `user_id` INT NOT NULL COMMENT '评价人（会话所有者）',
+    `vote` VARCHAR(8) NOT NULL COMMENT 'UP 点赞，DOWN 点踩，NONE 已撤销',
+    `creator_id` BIGINT DEFAULT NULL,
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updater_id` BIGINT DEFAULT NULL,
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `is_deleted` TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_sql_feedback_call` (`answer_id`, `call_id`),
+    CONSTRAINT `fk_sql_feedback_answer`
+        FOREIGN KEY (`answer_id`) REFERENCES `answer_provenance` (`answer_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='单次SQL执行的最新反馈';

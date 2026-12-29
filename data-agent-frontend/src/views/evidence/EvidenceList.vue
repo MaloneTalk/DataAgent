@@ -16,14 +16,21 @@
  -->
 
 <script setup lang="ts">
-  import { onMounted, ref } from 'vue';
+  import { computed, onMounted, ref, toRefs } from 'vue';
+  import { DislikeOutlined, LikeOutlined } from '@ant-design/icons-vue';
   import { useI18n } from 'vue-i18n';
-  import { toRefs } from 'vue';
   import { usePagedList } from '@/composables/usePagedList';
-  import { getDataEvidence, type DataEvidence } from '@/api/evidence';
+  import { getDataEvidence, setSqlFeedback, type DataEvidence, type SqlVote } from '@/api/evidence';
+  import { useUserStore } from '@/stores/user';
+  import { formatDateTime } from '@/utils/dateTime';
   import ProvenancePanel from '@/views/chat/components/ProvenancePanel.vue';
 
   const { t } = useI18n();
+  const user = useUserStore();
+  const voteOptions = [
+    { vote: 'UP', icon: LikeOutlined, type: 'primary' },
+    { vote: 'DOWN', icon: DislikeOutlined, type: 'danger' },
+  ] as const;
 
   const props = defineProps<{
     fixedSessionId?: string;
@@ -31,11 +38,12 @@
 
   const sessionId = ref('');
   const answerId = ref('');
-  const selected = ref<DataEvidence | null>(null);
+  const selectedId = ref('');
+  const saving = ref(false);
   const detailVisible = ref(false);
 
   const {
-    rows: rows,
+    rows,
     loading,
     page: pagination,
     loadPage: fetchEvidence,
@@ -49,6 +57,10 @@
     }),
   );
   const { page, pageSize, total } = toRefs(pagination);
+  const selected = computed(() => rows.value.find(row => row.answerId === selectedId.value));
+  const canVote = computed(
+    () => selected.value?.ownSession && user.hasPermission('asset:evidence:feedback'),
+  );
 
   function search() {
     page.value = 1;
@@ -75,8 +87,38 @@
   }
 
   function showDetail(row: DataEvidence) {
-    selected.value = row;
+    selectedId.value = row.answerId;
     detailVisible.value = true;
+  }
+
+  function feedbackSummary(row: DataEvidence) {
+    const feedback = Object.values(row.sqlFeedback ?? {});
+    if (!feedback.length) return '-';
+    const up = feedback.filter(entry => entry.vote === 'UP').length;
+    const down = feedback.filter(entry => entry.vote === 'DOWN').length;
+    return up || down ? t('asset.evidence.voteCount', { up, down }) : t('asset.evidence.NONE');
+  }
+
+  async function vote(callId: string, choice: SqlVote) {
+    const row = selected.value;
+    if (!row || !canVote.value || saving.value) return;
+    saving.value = true;
+    try {
+      const feedback = await setSqlFeedback({
+        sessionId: row.sessionId,
+        answerId: row.answerId,
+        callId,
+        vote: row.sqlFeedback[callId].vote === choice ? 'NONE' : choice,
+      });
+      // 列表使用 shallowRef，保存成功后替换原行，让详情与汇总同步更新。
+      rows.value = rows.value.map(item =>
+        item === row ? { ...item, sqlFeedback: { ...item.sqlFeedback, [callId]: feedback } } : item,
+      );
+    } catch {
+      // 请求拦截器统一提示，保留原评价。
+    } finally {
+      saving.value = false;
+    }
   }
 
   onMounted(fetchEvidence);
@@ -131,6 +173,9 @@
       <el-table-column :label="t('asset.evidence.queryCount')" width="130">
         <template #default="{ row }">{{ queryCount(row) }}</template>
       </el-table-column>
+      <el-table-column :label="t('asset.evidence.feedback')" width="160">
+        <template #default="{ row }">{{ feedbackSummary(row) }}</template>
+      </el-table-column>
       <el-table-column
         :label="t('asset.evidence.datasource')"
         min-width="140"
@@ -164,11 +209,58 @@
     <el-dialog
       v-model="detailVisible"
       :title="t('asset.evidence.detailTitle')"
-      width="900px"
+      append-to-body
+      width="min(900px, 95vw)"
       top="30px"
-      @closed="selected = null"
+      @closed="selectedId = ''"
     >
-      <ProvenancePanel v-if="selected" :provenance="selected.evidence" />
+      <ProvenancePanel
+        v-if="selected"
+        :provenance="selected.evidence"
+        :sql-feedback="selected.sqlFeedback"
+      >
+        <template #sql-feedback="{ callId, feedback, position }">
+          <div class="sql-feedback">
+            <el-button-group
+              v-if="canVote"
+              role="group"
+              :aria-label="t('asset.evidence.rateSql', { position })"
+              size="small"
+            >
+              <el-button
+                v-for="option in voteOptions"
+                :key="option.vote"
+                :icon="option.icon"
+                :disabled="saving"
+                :aria-pressed="feedback.vote === option.vote"
+                :type="feedback.vote === option.vote ? option.type : 'default'"
+                :title="
+                  feedback.vote === option.vote
+                    ? t('asset.evidence.undo')
+                    : t('asset.evidence.' + option.vote)
+                "
+                @click="vote(callId, option.vote)"
+              >
+                {{ t('asset.evidence.' + option.vote) }}
+              </el-button>
+            </el-button-group>
+            <span v-else>{{ t('asset.evidence.' + feedback.vote) }}</span>
+            <time v-if="feedback.updatedAt" :datetime="formatDateTime(feedback.updatedAt)">
+              {{ formatDateTime(feedback.updatedAt) }}
+            </time>
+          </div>
+        </template>
+      </ProvenancePanel>
     </el-dialog>
   </div>
 </template>
+
+<style scoped>
+  .sql-feedback {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    color: var(--app-text-secondary);
+  }
+</style>

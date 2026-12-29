@@ -197,6 +197,7 @@ const messages = {
       'asset:export:download': '表格导出：下载',
       'asset:export:delete': '表格导出：删除',
       'asset:evidence:read': '数据证据：查看',
+      'asset:evidence:feedback': '数据证据：评价 SQL',
       'sys:user:read': '用户：查看',
       'sys:user:create': '用户：创建',
       'sys:user:update': '用户：修改',
@@ -223,7 +224,7 @@ const messages = {
     presets: {
       analysis: {
         name: '数据分析用户',
-        description: '智能问数、SQL/Python 分析、会话与导出、报告与证据查看',
+        description: '智能问数、SQL/Python 分析、会话与导出、报告与证据查看、SQL 评价',
       },
       'semantic-admin': {
         name: '语义管理员',

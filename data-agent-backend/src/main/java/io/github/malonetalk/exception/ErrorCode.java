@@ -196,6 +196,12 @@ public enum ErrorCode {
     /** 请给包含受限子查询的输出列指定别名。 */
     SQL_SUBQUERY_ALIAS_REQUIRED,
 
+    /** SQL 反馈值无效。 */
+    SQL_FEEDBACK_INVALID_VOTE,
+
+    /** 无法唯一定位一条可见且成功的 SQL 执行记录。 */
+    SQL_FEEDBACK_UNAVAILABLE,
+
     /** 历史导出无法核验数据权限，仅超级管理员可下载，请重新查询并导出。 */
     LEGACY_EXPORT_DOWNLOAD_FORBIDDEN,
 

@@ -86,8 +86,8 @@ export interface AnswerProvenance {
   status: string;
   datasources: { id: number; name: string | null; databaseName: string | null }[];
   sqlExecutions: {
-    callId: string;
-    sql: string;
+    callId: string | null;
+    sql: string | null;
     executedSql: string | null;
     status: string;
     returnedRows: number | null;

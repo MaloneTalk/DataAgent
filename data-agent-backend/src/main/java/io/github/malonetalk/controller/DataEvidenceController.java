@@ -22,17 +22,21 @@ import io.github.malonetalk.enums.PermissionEnum;
 import io.github.malonetalk.model.converter.BatchQueryConverter;
 import io.github.malonetalk.model.converter.EvidenceResponseConverter;
 import io.github.malonetalk.model.dto.DataEvidencePageQuery;
+import io.github.malonetalk.model.dto.SqlFeedbackRequest;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.vo.AnswerProvenanceVo.DataEvidenceVo;
+import io.github.malonetalk.model.vo.AnswerProvenanceVo.SqlFeedbackVo;
 import io.github.malonetalk.model.vo.BatchQueryVo;
 import io.github.malonetalk.service.provenance.AnswerProvenanceService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 数据证据查询入口；资产可见范围独立于会话的 read-all 权限。 */
+/** 数据证据查询与 SQL 评价入口，资产可见范围独立于会话的 read-all 权限。 */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/agent/evidence")
@@ -45,6 +49,13 @@ public class DataEvidenceController {
     @RequirePermission(PermissionEnum.ASSET_EVIDENCE_READ)
     public BatchQueryVo<DataEvidenceVo> listDataEvidence(@Valid DataEvidencePageQuery query) {
         return BatchQueryConverter.toVo(
-                provenance.getPage(query, users.requireAccessScope()), converter::toVo);
+                provenance.getPage(query, users.requireAccessScope(), users.checkAndGet().userId()),
+                converter::toVo);
+    }
+
+    @PutMapping("/sql-feedback")
+    @RequirePermission({PermissionEnum.ASSET_EVIDENCE_READ, PermissionEnum.ASSET_EVIDENCE_FEEDBACK})
+    public SqlFeedbackVo setSqlFeedback(@Valid @RequestBody SqlFeedbackRequest request) {
+        return converter.toVo(provenance.setSqlFeedback(users.checkAndGet().userId(), request));
     }
 }

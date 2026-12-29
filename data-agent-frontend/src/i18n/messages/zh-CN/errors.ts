@@ -81,6 +81,8 @@ const errors = {
     ROLE_NAME_ALREADY_EXISTS: '角色名称已存在，请更换名称',
     ROLE_REFERENCED_BY_USERS: '角色仍被用户使用，无法删除',
     SQL_SUBQUERY_ALIAS_REQUIRED: '请给包含受限子查询的输出列指定别名',
+    SQL_FEEDBACK_INVALID_VOTE: '请选择点赞、点踩或撤销评价',
+    SQL_FEEDBACK_UNAVAILABLE: '无法确认这条 SQL 的执行记录或访问权限，请刷新数据证据',
     LEGACY_EXPORT_DOWNLOAD_FORBIDDEN:
       '历史导出无法核验数据权限，仅超级管理员可下载，请重新查询并导出',
     ROW_POLICY_COLUMN_UNAVAILABLE: '行权限字段不存在或已失效，请重新选择字段',

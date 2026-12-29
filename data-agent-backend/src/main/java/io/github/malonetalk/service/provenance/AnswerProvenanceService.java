@@ -20,8 +20,10 @@ package io.github.malonetalk.service.provenance;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.DataEvidenceBo;
+import io.github.malonetalk.model.bo.AnswerProvenanceBo.SqlFeedbackBo;
 import io.github.malonetalk.model.bo.ChatStreamEvent;
 import io.github.malonetalk.model.dto.DataEvidencePageQuery;
+import io.github.malonetalk.model.dto.SqlFeedbackRequest;
 import java.util.List;
 
 /** 回答证据业务契约；实现与事务边界位于 impl 包。 */
@@ -30,8 +32,21 @@ public interface AnswerProvenanceService {
     /** 删除指定会话关联的回答证据。 */
     void deleteSession(String sessionId);
 
-    /** 按指定访问范围和筛选条件分页读取数据证据。 */
-    IPage<DataEvidenceBo> getPage(DataEvidencePageQuery query, AccessScope scope);
+    /**
+     * 分页读取可见证据和对应 SQL 的最新反馈。
+     * @param query 会话、回答和分页条件
+     * @param scope 本人或超级管理员的全量审计范围
+     * @param viewerId 当前用户 ID，用于区分本人会话与他人的只读记录
+     */
+    IPage<DataEvidenceBo> getPage(DataEvidencePageQuery query, AccessScope scope, int viewerId);
+
+    /**
+     * 设置本人会话中一条已确认成功的 SQL 的评价，重复设置同一状态不产生新记录。
+     * @param userId 当前登录用户 ID
+     * @param request 会话、回答、调用标识与期望的投票状态，NONE 表示撤销
+     * @return 保存后的当前评价
+     */
+    SqlFeedbackBo setSqlFeedback(int userId, SqlFeedbackRequest request);
 
     /**
      * 锁定当前回答证据后合并本次工具事件并保存，私有 SQL 来源只从当前用户的会话快照读取。

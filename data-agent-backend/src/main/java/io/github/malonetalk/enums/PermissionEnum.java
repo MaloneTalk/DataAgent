@@ -67,6 +67,7 @@ public enum PermissionEnum {
     ASSET_EXPORT_DOWNLOAD("asset:export:download", "表格导出：下载", "表格导出"),
     ASSET_EXPORT_DELETE("asset:export:delete", "表格导出：删除", "表格导出"),
     ASSET_EVIDENCE_READ("asset:evidence:read", "数据证据：查看", "数据证据"),
+    ASSET_EVIDENCE_FEEDBACK("asset:evidence:feedback", "数据证据：评价 SQL", "数据证据"),
     SYS_USER_READ("sys:user:read", "用户：查看", "用户"),
     SYS_USER_CREATE("sys:user:create", "用户：创建", "用户"),
     SYS_USER_UPDATE("sys:user:update", "用户：修改", "用户"),

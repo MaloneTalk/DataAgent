@@ -200,6 +200,7 @@ const messages = {
       'asset:export:download': 'Table Exports: Download',
       'asset:export:delete': 'Table Exports: Delete',
       'asset:evidence:read': 'Data Evidence: View',
+      'asset:evidence:feedback': 'Data Evidence: Rate SQL',
       'sys:user:read': 'Users: View',
       'sys:user:create': 'Users: Create',
       'sys:user:update': 'Users: Update',
@@ -227,7 +228,7 @@ const messages = {
       analysis: {
         name: 'Data Analyst',
         description:
-          'AI queries, SQL/Python analysis, sessions and exports, reports and evidence access',
+          'AI queries, SQL/Python analysis, sessions and exports, reports, evidence access and SQL feedback',
       },
       'semantic-admin': {
         name: 'Semantic Admin',

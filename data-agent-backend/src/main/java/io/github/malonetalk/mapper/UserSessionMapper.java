@@ -47,12 +47,13 @@ public interface UserSessionMapper extends AuditableMapper<UserSessionPo> {
                         .eq(UserSessionPo::getSessionId, sessionId));
     }
 
-    /** 查询用户全部会话 ID，供证据等归属过滤使用。 */
-    default List<String> selectSessionIdsByUserId(int userId) {
+    /** 只查询本人会话 ID。未指定候选范围时查询全部本人会话。 */
+    default List<String> selectSessionIdsByUserId(int userId, List<String> candidates) {
         return selectObjs(
                 Wrappers.<UserSessionPo>lambdaQuery()
                         .select(UserSessionPo::getSessionId)
-                        .eq(UserSessionPo::getUserId, userId));
+                        .eq(UserSessionPo::getUserId, userId)
+                        .in(!candidates.isEmpty(), UserSessionPo::getSessionId, candidates));
     }
 
     /** 查询有消息的聊天会话摘要；null 用户表示管理员全量可见。 */
