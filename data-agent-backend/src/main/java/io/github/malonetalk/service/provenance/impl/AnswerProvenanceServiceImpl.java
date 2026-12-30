@@ -97,7 +97,10 @@ public class AnswerProvenanceServiceImpl implements AnswerProvenanceService {
                         sessionId,
                         SemanticUtils.trimToNull(query.answerId()),
                         sessionId == null ? sessionIds : null);
-        var evidence = access.visibleDetails(page.getRecords(), scope);
+        var evidence =
+                page.getRecords().stream()
+                        .flatMap(record -> provenanceConverter.toEvidence(record).stream())
+                        .toList();
         return new Page<DataEvidenceBo>(pageNumber, pageSize, page.getTotal())
                 .setRecords(withFeedback(evidence, scope, viewerId));
     }
@@ -106,8 +109,39 @@ public class AnswerProvenanceServiceImpl implements AnswerProvenanceService {
     private List<DataEvidenceBo> withFeedback(
             List<DataEvidenceBo> rows, AccessScope scope, int viewerId) {
         if (rows.isEmpty()) return rows;
+        // 全量审计可查看其他人的历史详情，但只有本人的回答需要核验评价资格。
+        boolean auditAll = scope.userId().isEmpty();
+        var pageSessions = rows.stream().map(DataEvidenceBo::sessionId).distinct().toList();
+        var owned =
+                auditAll
+                        ? Set.copyOf(
+                                userSessionMapper.selectSessionIdsByUserId(viewerId, pageSessions))
+                        : Set.copyOf(pageSessions);
+        var candidates =
+                auditAll
+                        ? rows.stream()
+                                .filter(
+                                        row ->
+                                                owned.contains(row.sessionId())
+                                                        && !row.evidence()
+                                                                .sqlExecutions()
+                                                                .isEmpty())
+                                .toList()
+                        : rows;
+        var verified = access.verifiedAnswerIds(candidates, scope.userId().orElse(viewerId));
+        // 未核实来源的普通用户记录仍需裁剪。管理员保留审计内容和历史评价，只读展示。
+        var visible =
+                auditAll
+                        ? rows
+                        : rows.stream()
+                                .map(
+                                        row ->
+                                                verified.contains(row.answerId())
+                                                        ? row
+                                                        : provenanceConverter.restricted(row))
+                                .toList();
         var ids =
-                rows.stream()
+                visible.stream()
                         .filter(row -> !row.evidence().sqlExecutions().isEmpty())
                         .map(DataEvidenceBo::answerId)
                         .toList();
@@ -116,19 +150,13 @@ public class AnswerProvenanceServiceImpl implements AnswerProvenanceService {
                         ? Map.of()
                         : feedbackMapper.selectByAnswerIds(ids).stream()
                                 .collect(Collectors.groupingBy(SqlFeedbackPo::getAnswerId));
-        // 普通用户已在分页前限定本人会话。管理员只需查询本页中属于自己的会话 ID。
-        var pageSessions = rows.stream().map(DataEvidenceBo::sessionId).distinct().toList();
-        var owned =
-                scope.userId().isPresent()
-                        ? Set.copyOf(pageSessions)
-                        : Set.copyOf(
-                                userSessionMapper.selectSessionIdsByUserId(viewerId, pageSessions));
-        return rows.stream()
+        return visible.stream()
                 .map(
                         row ->
                                 feedbackConverter.withFeedback(
                                         row,
                                         owned.contains(row.sessionId()),
+                                        verified.contains(row.answerId()),
                                         feedbackCallIds(row),
                                         votes.getOrDefault(row.answerId(), List.of())))
                 .toList();
@@ -177,10 +205,13 @@ public class AnswerProvenanceServiceImpl implements AnswerProvenanceService {
                                 () ->
                                         BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
                                                 .toException());
-        boolean eligible =
-                access.visibleDetails(List.of(stored), scope).stream()
-                        .anyMatch(row -> feedbackCallIds(row).contains(request.callId()));
-        if (!eligible) {
+        var candidates =
+                provenanceConverter
+                        .toEvidence(stored)
+                        .filter(row -> feedbackCallIds(row).contains(request.callId()))
+                        .stream()
+                        .toList();
+        if (!access.verifiedAnswerIds(candidates, userId).contains(request.answerId())) {
             throw BusinessErrorBuilder.forType(ErrorType.SQL_FEEDBACK_UNAVAILABLE).toException();
         }
 

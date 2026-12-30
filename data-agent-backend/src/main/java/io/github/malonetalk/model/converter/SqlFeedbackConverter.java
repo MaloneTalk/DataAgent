@@ -60,6 +60,7 @@ public interface SqlFeedbackConverter {
     default DataEvidenceBo withFeedback(
             DataEvidenceBo row,
             boolean ownSession,
+            boolean sourcesVerified,
             Set<String> callIds,
             List<SqlFeedbackPo> votes) {
         Map<String, SqlFeedbackBo> feedback = new HashMap<>();
@@ -70,6 +71,11 @@ public interface SqlFeedbackConverter {
             }
         }
         return new DataEvidenceBo(
-                row.answerId(), row.sessionId(), row.evidence(), ownSession, feedback);
+                row.answerId(),
+                row.sessionId(),
+                row.evidence(),
+                ownSession,
+                sourcesVerified,
+                feedback);
     }
 }

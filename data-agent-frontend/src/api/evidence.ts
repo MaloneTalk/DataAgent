@@ -32,6 +32,7 @@ export interface DataEvidence {
   sessionId: string;
   evidence: AnswerProvenance;
   ownSession: boolean;
+  sourcesVerified: boolean;
   sqlFeedback: Record<string, SqlFeedback>;
 }
 

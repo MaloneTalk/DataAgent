@@ -38,6 +38,7 @@ public record AnswerProvenanceVo(
             String sessionId,
             AnswerProvenanceVo evidence,
             boolean ownSession,
+            boolean sourcesVerified,
             Map<String, SqlFeedbackVo> sqlFeedback)
             implements BaseVo {}
 

@@ -458,32 +458,6 @@ PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
 
--- 逻辑删除后允许同身份源用户重建：唯一键改为普通索引
-SET @migration_sql = IF(
-    EXISTS(
-        SELECT 1
-        FROM information_schema.STATISTICS
-        WHERE TABLE_SCHEMA = DATABASE()
-          AND TABLE_NAME = 'sys_user'
-          AND INDEX_NAME = 'uk_idp'
-    ),
-    'ALTER TABLE `sys_user` DROP INDEX `uk_idp`, ADD KEY `idx_idp` (`idp_type`, `idp_user_id`)',
-    IF(
-        EXISTS(
-            SELECT 1
-            FROM information_schema.STATISTICS
-            WHERE TABLE_SCHEMA = DATABASE()
-              AND TABLE_NAME = 'sys_user'
-              AND INDEX_NAME = 'idx_idp'
-        ),
-        'SELECT 1',
-        'ALTER TABLE `sys_user` ADD KEY `idx_idp` (`idp_type`, `idp_user_id`)'
-    )
-);
-PREPARE migration_statement FROM @migration_sql;
-EXECUTE migration_statement;
-DEALLOCATE PREPARE migration_statement;
-
 -- metric_info 业务属性：保留旧表达式及数值，不猜测单位、币种和结果类型。
 SET @migration_sql = IF(
     EXISTS(

@@ -45,7 +45,7 @@
 | 管理全局模型配置 / 接入点 | `sys:model:read`、`sys:model:update`、`sys:model:set-status`；拥有权限的用户也可创建本人私有模型 |
 | 管理 JDBC 驱动 | 查看要求 `data:jdbc-driver:read`，Maven 安装、确认候选驱动类、删除要求 `data:jdbc-driver:manage`，上传驱动包单独要求 `data:jdbc-driver:upload`；`datasource-admin` 预设包含前两项，上传权限需显式授予 |
 | 查看数据证据 | `asset:evidence:read`；普通用户只看本人会话，超级管理员可看全部 |
-| 评价 SQL | 需同时具备 `asset:evidence:read` 和 `asset:evidence:feedback`。仅会话所有者可以评价当前有权查看且确认执行成功的 SQL，超级管理员也不能代评 |
+| 评价 SQL | 需具备 `asset:evidence:read`、`asset:evidence:feedback` 和 `analysis:sql:execute`，并通过来源权限校验。仅会话所有者能评价成功执行的 SQL。超级管理员也不能代评，无法核验来源的历史记录仅供审计查看 |
 | 创建导出 | `asset:export:create`、`analysis:sql:execute`，以及输入快照的访问权限 |
 | 查看导出列表 / 下载附件 | 分别要求 `asset:export:read` / `asset:export:download`；快照下载还会重验来源数据权限。仅超级管理员可下载无法核验来源的历史 CSV |
 | 管理邀请码 | 查看要求 `sys:invite:read`；创建、启用和禁用要求 `sys:invite:manage`，创建和启用时另需 `sys:user:assign-role` |

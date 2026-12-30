@@ -41,9 +41,10 @@ public record AnswerProvenanceBo(
             String sessionId,
             AnswerProvenanceBo evidence,
             boolean ownSession,
+            boolean sourcesVerified,
             Map<String, SqlFeedbackBo> sqlFeedback) {
         public DataEvidenceBo(String answerId, String sessionId, AnswerProvenanceBo evidence) {
-            this(answerId, sessionId, evidence, false, Map.of());
+            this(answerId, sessionId, evidence, false, false, Map.of());
         }
     }
 

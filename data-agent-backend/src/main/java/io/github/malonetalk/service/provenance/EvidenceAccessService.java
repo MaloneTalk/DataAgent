@@ -17,13 +17,12 @@
  */
 package io.github.malonetalk.service.provenance;
 
-import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.DataEvidenceBo;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
-import io.github.malonetalk.model.po.AnswerProvenancePo;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** 回答证据的来源授权与历史详情可见性。 */
 public interface EvidenceAccessService {
@@ -37,9 +36,10 @@ public interface EvidenceAccessService {
             String sessionId, int userId, Collection<String> resultIds);
 
     /**
-     * 按当前授权裁剪一页历史证据，不改写已保存的审计记录。
-     * @param records 已完成会话范围过滤的分页记录
-     * @param scope 本人或超级管理员全量审计范围
+     * 批量核验本人回答的快照、数据权限和指标版本，供证据展示和 SQL 评价共用。
+     * @param records 已核实会话归属的本人回答
+     * @param userId 当前用户 ID
+     * @return 所有来源均通过核验的回答 ID
      */
-    List<DataEvidenceBo> visibleDetails(List<AnswerProvenancePo> records, AccessScope scope);
+    Set<String> verifiedAnswerIds(List<DataEvidenceBo> records, int userId);
 }

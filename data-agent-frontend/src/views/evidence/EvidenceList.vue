@@ -69,7 +69,10 @@
   const { page, pageSize, total } = toRefs(pagination);
   const selected = computed(() => rows.value.find(row => row.answerId === selectedId.value));
   const canVote = computed(
-    () => selected.value?.ownSession && user.hasPermission('asset:evidence:feedback'),
+    () =>
+      selected.value?.ownSession &&
+      selected.value.sourcesVerified &&
+      user.hasPermission('asset:evidence:feedback'),
   );
 
   function search() {
