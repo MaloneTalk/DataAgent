@@ -16,14 +16,22 @@
  -->
 <script setup lang="ts">
   import { CopyDocument } from '@element-plus/icons-vue';
+  import { ElMessage } from 'element-plus';
   import { useI18n } from 'vue-i18n';
   import type { AnswerProvenance } from '@/api/agent';
+  import type { DataEvidence } from '@/api/evidence';
 
-  defineProps<{ provenance: AnswerProvenance }>();
+  defineProps<{ provenance: AnswerProvenance; sqlFeedback: DataEvidence['sqlFeedback'] }>();
   const { t } = useI18n();
 
-  function copy(text: string) {
-    navigator.clipboard.writeText(text).catch(() => undefined);
+  async function copy(text: string | null) {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // 非安全上下文可能没有剪贴板 API，保留页面原文供手动复制。
+      ElMessage.warning(t('chat.message.copyFailed'));
+    }
   }
 
   function columnsText(columns: AnswerProvenance['tables'][number]['columns']): string {
@@ -87,8 +95,8 @@
         <h4>{{ t('chat.provenance.sectionSql') }}</h4>
         <p v-if="!provenance.sqlExecutions.length">{{ t('common.none') }}</p>
         <div
-          v-for="sql in provenance.sqlExecutions"
-          :key="sql.callId"
+          v-for="(sql, index) in provenance.sqlExecutions"
+          :key="`${index}-${sql.callId}`"
           class="provenance-panel__item"
         >
           <div>
@@ -97,12 +105,13 @@
                 ? t('chat.provenance.sqlSuccess')
                 : t('chat.provenance.sqlUnconfirmed')
             }}
-            <span class="provenance-panel__muted">· {{ sql.callId }}</span>
+            <span v-if="sql.callId" class="provenance-panel__muted">· {{ sql.callId }}</span>
             <span v-if="sql.returnedRows !== null">
               {{ t('chat.provenance.returnedRows', { count: sql.returnedRows }) }}
             </span>
             <span v-if="sql.truncated">{{ t('chat.provenance.truncated') }}</span>
             <button
+              v-if="sql.sql"
               type="button"
               class="provenance-panel__copy"
               :title="t('chat.provenance.copySql')"
@@ -112,7 +121,14 @@
               <el-icon><CopyDocument /></el-icon>
             </button>
           </div>
-          <pre class="provenance-panel__sql">{{ sql.sql }}</pre>
+          <pre v-if="sql.sql" class="provenance-panel__sql"><code>{{ sql.sql }}</code></pre>
+          <slot
+            v-if="sql.callId && sqlFeedback?.[sql.callId]?.vote"
+            name="sql-feedback"
+            :call-id="sql.callId"
+            :feedback="sqlFeedback[sql.callId]"
+            :position="index + 1"
+          />
           <details
             v-if="sql.executedSql && sql.executedSql !== sql.sql"
             class="provenance-panel__executed"
@@ -124,11 +140,11 @@
                 class="provenance-panel__copy"
                 :title="t('chat.provenance.copySql')"
                 :aria-label="t('chat.provenance.copySql')"
-                @click="copy(sql.executedSql || '')"
+                @click="copy(sql.executedSql)"
               >
                 <el-icon><CopyDocument /></el-icon>
               </button>
-              <pre>{{ sql.executedSql }}</pre>
+              <pre><code>{{ sql.executedSql }}</code></pre>
             </div>
           </details>
         </div>

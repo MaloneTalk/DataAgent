@@ -17,7 +17,11 @@
  */
 package io.github.malonetalk.model.bo;
 
+import io.github.malonetalk.enums.SqlFeedbackVote;
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import lombok.Builder;
 import lombok.With;
 
@@ -31,7 +35,23 @@ public record AnswerProvenanceBo(
         List<TableUse> tables,
         List<String> warnings) {
 
-    public record DataEvidenceBo(String answerId, String sessionId, AnswerProvenanceBo evidence) {}
+    /** 反馈按调用 ID 关联到可见证据，不参与回答续接和原始 SQL 证据的序列化。 */
+    public record DataEvidenceBo(
+            String answerId,
+            String sessionId,
+            AnswerProvenanceBo evidence,
+            boolean ownSession,
+            boolean sourcesVerified,
+            Map<String, SqlFeedbackBo> sqlFeedback) {
+        public DataEvidenceBo(String answerId, String sessionId, AnswerProvenanceBo evidence) {
+            this(answerId, sessionId, evidence, false, false, Map.of());
+        }
+    }
+
+    public record SqlFeedbackBo(SqlFeedbackVote vote, Optional<LocalDateTime> updatedAt) {
+        public static final SqlFeedbackBo NONE =
+                new SqlFeedbackBo(SqlFeedbackVote.NONE, Optional.empty());
+    }
 
     /** resultId 只在内部证据中保存，供历史详情按当前授权重新检查。 */
     public record DatasourceUse(Integer id, String name, String databaseName, String resultId) {}

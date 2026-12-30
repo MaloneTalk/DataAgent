@@ -98,6 +98,9 @@ const errors = {
     ROLE_REFERENCED_BY_USERS: 'The role is still assigned to users and cannot be deleted.',
     SQL_SUBQUERY_ALIAS_REQUIRED:
       'Specify an alias for each output expression containing a row-filtered subquery.',
+    SQL_FEEDBACK_INVALID_VOTE: 'Choose like, dislike or remove your rating.',
+    SQL_FEEDBACK_UNAVAILABLE:
+      'Unable to verify this SQL execution or your access. Refresh the evidence.',
     LEGACY_EXPORT_DOWNLOAD_FORBIDDEN:
       'Only super administrators can download legacy exports. Run the query and export again.',
     ROW_POLICY_COLUMN_UNAVAILABLE:

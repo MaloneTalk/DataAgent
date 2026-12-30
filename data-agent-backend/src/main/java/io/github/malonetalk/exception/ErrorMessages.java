@@ -227,6 +227,11 @@ public final class ErrorMessages {
     public static final String SQL_SUBQUERY_ALIAS_REQUIRED =
             "Specify an alias for each output expression containing a row-filtered subquery.";
 
+    public static final String SQL_FEEDBACK_INVALID_VOTE = "SQL feedback must be UP, DOWN or NONE.";
+
+    public static final String SQL_FEEDBACK_UNAVAILABLE =
+            "The SQL execution is unavailable or cannot be uniquely identified.";
+
     /** 历史导出无法核验数据权限，仅超级管理员可下载，请重新查询并导出。 */
     public static final String LEGACY_EXPORT_DOWNLOAD_FORBIDDEN =
             "Only super administrators can download legacy exports. Run the query and export"

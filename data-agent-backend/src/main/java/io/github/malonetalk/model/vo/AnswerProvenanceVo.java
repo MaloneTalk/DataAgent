@@ -17,7 +17,9 @@
  */
 package io.github.malonetalk.model.vo;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import lombok.Builder;
 
 @Builder
@@ -31,8 +33,16 @@ public record AnswerProvenanceVo(
         List<String> warnings)
         implements BaseVo {
 
-    public record DataEvidenceVo(String answerId, String sessionId, AnswerProvenanceVo evidence)
+    public record DataEvidenceVo(
+            String answerId,
+            String sessionId,
+            AnswerProvenanceVo evidence,
+            boolean ownSession,
+            boolean sourcesVerified,
+            Map<String, SqlFeedbackVo> sqlFeedback)
             implements BaseVo {}
+
+    public record SqlFeedbackVo(String vote, LocalDateTime updatedAt) implements BaseVo {}
 
     public record DatasourceUse(Integer id, String name, String databaseName) {}
 

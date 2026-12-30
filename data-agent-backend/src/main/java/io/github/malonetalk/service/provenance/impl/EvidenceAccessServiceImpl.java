@@ -24,9 +24,7 @@ import io.github.malonetalk.model.bo.AnswerProvenanceBo.DataEvidenceBo;
 import io.github.malonetalk.model.bo.AnswerProvenanceBo.MetricUse;
 import io.github.malonetalk.model.bo.QuerySnapshotBo;
 import io.github.malonetalk.model.bo.UserContextBo;
-import io.github.malonetalk.model.converter.AnswerProvenanceConverter;
 import io.github.malonetalk.model.converter.MetricChoiceConverter;
-import io.github.malonetalk.model.po.AnswerProvenancePo;
 import io.github.malonetalk.service.asset.ResultAccessService;
 import io.github.malonetalk.service.asset.ResultSnapshotService;
 import io.github.malonetalk.service.metric.MetricDefinitionService;
@@ -59,7 +57,6 @@ public class EvidenceAccessServiceImpl implements EvidenceAccessService {
     private final DataPermissionService dataPermissions;
     private final MetricDefinitionService definitions;
     private final MetricChoiceConverter choices;
-    private final AnswerProvenanceConverter converter;
 
     @Override
     public Map<String, QuerySnapshotBo> authorizedSnapshots(
@@ -73,23 +70,15 @@ public class EvidenceAccessServiceImpl implements EvidenceAccessService {
     }
 
     @Override
-    public List<DataEvidenceBo> visibleDetails(
-            List<AnswerProvenancePo> records, AccessScope scope) {
-        if (records.isEmpty()) return List.of();
-        // 全量审计范围仅由超级管理员入口授予；本人范围逐条重验，未核实的详情不返回。
-        var page =
-                records.stream().flatMap(record -> converter.toEvidence(record).stream()).toList();
-        if (scope.userId().isEmpty()) return page;
-        var checks = forUser(scope.userId().orElseThrow());
-        var checked = page.stream().map(checks::checkSources).toList();
+    public Set<String> verifiedAnswerIds(List<DataEvidenceBo> records, int userId) {
+        if (records.isEmpty()) return Set.of();
+        var checks = forUser(userId);
+        var checked = records.stream().map(checks::checkSources).toList();
         var visible = checks.visibleVersions(checked);
         return checked.stream()
-                .map(
-                        row ->
-                                row.required().filter(visible::containsAll).isPresent()
-                                        ? row.record()
-                                        : converter.restricted(row.record()))
-                .toList();
+                .filter(row -> row.required().filter(visible::containsAll).isPresent())
+                .map(row -> row.record().answerId())
+                .collect(Collectors.toSet());
     }
 
     /** 来源不可信时拒绝整条记录。空集合表示已核实来源且未使用指标。 */

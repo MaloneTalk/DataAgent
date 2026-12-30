@@ -348,6 +348,18 @@ public enum ErrorType {
             ErrorMessages.SQL_SUBQUERY_ALIAS_REQUIRED,
             ErrorHints.CORRECT_REQUEST_PARAMETERS),
 
+    SQL_FEEDBACK_INVALID_VOTE(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.SQL_FEEDBACK_INVALID_VOTE,
+            ErrorMessages.SQL_FEEDBACK_INVALID_VOTE,
+            ErrorHints.CORRECT_REQUEST_PARAMETERS),
+
+    SQL_FEEDBACK_UNAVAILABLE(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.SQL_FEEDBACK_UNAVAILABLE,
+            ErrorMessages.SQL_FEEDBACK_UNAVAILABLE,
+            ErrorHints.REFRESH_AVAILABLE_RESOURCES),
+
     LEGACY_EXPORT_DOWNLOAD_FORBIDDEN(
             ErrorStatusCodes.FORBIDDEN,
             ErrorCode.LEGACY_EXPORT_DOWNLOAD_FORBIDDEN,

@@ -309,11 +309,11 @@
       <el-dialog
         v-model="evidenceDialogVisible"
         :title="t('chat.view.evidenceTitle')"
-        width="960px"
+        width="min(960px, 95vw)"
         top="30px"
         destroy-on-close
       >
-        <EvidenceList :fixed-session-id="sessionId ?? undefined" />
+        <EvidenceList :key="sessionId ?? 'new'" :fixed-session-id="sessionId ?? undefined" />
       </el-dialog>
     </div>
   </div>

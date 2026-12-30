@@ -458,32 +458,6 @@ PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
 
--- 逻辑删除后允许同身份源用户重建：唯一键改为普通索引
-SET @migration_sql = IF(
-    EXISTS(
-        SELECT 1
-        FROM information_schema.STATISTICS
-        WHERE TABLE_SCHEMA = DATABASE()
-          AND TABLE_NAME = 'sys_user'
-          AND INDEX_NAME = 'uk_idp'
-    ),
-    'ALTER TABLE `sys_user` DROP INDEX `uk_idp`, ADD KEY `idx_idp` (`idp_type`, `idp_user_id`)',
-    IF(
-        EXISTS(
-            SELECT 1
-            FROM information_schema.STATISTICS
-            WHERE TABLE_SCHEMA = DATABASE()
-              AND TABLE_NAME = 'sys_user'
-              AND INDEX_NAME = 'idx_idp'
-        ),
-        'SELECT 1',
-        'ALTER TABLE `sys_user` ADD KEY `idx_idp` (`idp_type`, `idp_user_id`)'
-    )
-);
-PREPARE migration_statement FROM @migration_sql;
-EXECUTE migration_statement;
-DEALLOCATE PREPARE migration_statement;
-
 -- metric_info 业务属性：保留旧表达式及数值，不猜测单位、币种和结果类型。
 SET @migration_sql = IF(
     EXISTS(
@@ -1913,3 +1887,21 @@ SET @migration_sql = IF(
 PREPARE migration_statement FROM @migration_sql;
 EXECUTE migration_statement;
 DEALLOCATE PREPARE migration_statement;
+
+CREATE TABLE IF NOT EXISTS `sql_feedback` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT,
+    `session_id` VARCHAR(255) COLLATE utf8mb4_bin NOT NULL COMMENT '会话ID',
+    `answer_id` VARCHAR(255) NOT NULL COMMENT '初始用户消息ID',
+    `call_id` VARCHAR(255) COLLATE utf8mb4_bin NOT NULL COMMENT '回答内的SQL调用ID',
+    `user_id` INT NOT NULL COMMENT '评价人（会话所有者）',
+    `vote` VARCHAR(8) NOT NULL COMMENT 'UP 点赞，DOWN 点踩，NONE 已撤销',
+    `creator_id` BIGINT DEFAULT NULL,
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updater_id` BIGINT DEFAULT NULL,
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `is_deleted` TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_sql_feedback_call` (`answer_id`, `call_id`),
+    CONSTRAINT `fk_sql_feedback_answer`
+        FOREIGN KEY (`answer_id`) REFERENCES `answer_provenance` (`answer_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='单次SQL执行的最新反馈';
