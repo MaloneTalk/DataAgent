@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2026 github.com/MaloneTalk
+ * Copyright (C) 2026-2027 github.com/MaloneTalk
  *
  * This program is free software: you can redistribute it and/or modify
  * it under the terms of the GNU Affero General Public License as
@@ -22,7 +22,7 @@ import vueParser from 'vue-eslint-parser';
 import eslintConfigPrettier from 'eslint-config-prettier';
 
 const LICENSE_LINES = [
-  'Copyright (C) 2026 github.com/MaloneTalk',
+  'Copyright (C) 2026-2027 github.com/MaloneTalk',
   '',
   'This program is free software: you can redistribute it and/or modify',
   'it under the terms of the GNU Affero General Public License as',
@@ -38,15 +38,16 @@ const LICENSE_LINES = [
   'along with this program.  If not, see <https://www.gnu.org/licenses/>.',
 ];
 
-const LICENSE_HEADER_JS = ['/*', ...LICENSE_LINES.map(l => ` * ${l}`), ' */'].join('\n');
-const LICENSE_HEADER_VUE = ['<!--', ...LICENSE_LINES.map(l => ` * ${l}`), ' -->'].join('\n');
+const toCommentLine = line => (line ? ` * ${line}` : ' *');
+const LICENSE_HEADER_JS = ['/*', ...LICENSE_LINES.map(toCommentLine), ' */'].join('\n');
+const LICENSE_HEADER_VUE = ['<!--', ...LICENSE_LINES.map(toCommentLine), ' -->'].join('\n');
 
 // 检查文本是否包含完整的 AGPLv3 许可证声明
 function hasValidLicense(text) {
   const contentStr = text.replace(/\s+/g, ' ').trim();
 
   const requiredPatterns = [
-    /Copyright\s*\(C\)\s*2026\s*github\.com\/MaloneTalk/i,
+    /Copyright\s*\(C\)\s*2026-2027\s*github\.com\/MaloneTalk/i,
     /GNU\s+Affero\s+General\s+Public\s+License/i,
     /version\s+3/i,
     /Free\s+Software\s+Foundation/i,
@@ -93,11 +94,26 @@ const licenseHeaderPlugin = {
               if (htmlComment.found && hasValidLicense(htmlComment.content)) {
                 return;
               }
+              const headerComment =
+                htmlComment.found && /Copyright|License/i.test(htmlComment.content)
+                  ? htmlComment
+                  : null;
 
               context.report({
                 loc: { line: 1, column: 0 },
                 message: '文件缺少许可证声明',
                 fix(fixer) {
+                  if (headerComment) {
+                    const comment = sourceText.slice(headerComment.start, headerComment.end);
+                    const updated = comment.replace(
+                      /Copyright\s*\(C\)\s*\d{4}(?:-\d{4})?\s*github\.com\/MaloneTalk/i,
+                      LICENSE_LINES[0],
+                    );
+                    return fixer.replaceTextRange(
+                      [headerComment.start, headerComment.end],
+                      updated,
+                    );
+                  }
                   // 在文件开头插入
                   return fixer.insertTextBeforeRange([0, 0], header + '\n\n');
                 },
@@ -110,11 +126,26 @@ const licenseHeaderPlugin = {
               if (first && first.range[0] === 0 && hasValidLicense(first.value)) {
                 return;
               }
+              const headerComment =
+                first && first.range[0] === 0 && /Copyright|License/i.test(first.value)
+                  ? first
+                  : null;
 
               context.report({
                 loc: { line: 1, column: 0 },
                 message: '文件缺少许可证声明',
                 fix(fixer) {
+                  if (headerComment) {
+                    const comment = sourceText.slice(
+                      headerComment.range[0],
+                      headerComment.range[1],
+                    );
+                    const updated = comment.replace(
+                      /Copyright\s*\(C\)\s*\d{4}(?:-\d{4})?\s*github\.com\/MaloneTalk/i,
+                      LICENSE_LINES[0],
+                    );
+                    return fixer.replaceTextRange(headerComment.range, updated);
+                  }
                   // 在文件开头插入
                   return fixer.insertTextBeforeRange([0, 0], header + '\n\n');
                 },
