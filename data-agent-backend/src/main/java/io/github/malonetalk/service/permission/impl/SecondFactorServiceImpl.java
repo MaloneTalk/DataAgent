@@ -55,8 +55,16 @@ public class SecondFactorServiceImpl implements SecondFactorService {
     private final SecondFactorProperties properties;
 
     @Override
+    public void requireEnabled() {
+        if (!properties.isEnabled()) {
+            throw BusinessErrorBuilder.forType(ErrorType.SECOND_FACTOR_DISABLED).toException();
+        }
+    }
+
+    @Override
     public SecondFactorStatusBo status(Integer userId) {
         SysUserPo user = requireActiveState(userId);
+        boolean enabled = properties.isEnabled();
         List<SysUserPasskeyPo> passkeys =
                 passkeyMapper.selectList(
                         Wrappers.<SysUserPasskeyPo>lambdaQuery()
@@ -75,12 +83,15 @@ public class SecondFactorServiceImpl implements SecondFactorService {
         boolean roleForced = superAdminForced || roleOnlyForced;
         String roleName = roleOnlyForced ? roleName(user) : null;
         boolean userEnabled = Boolean.TRUE.equals(user.getRequireSecondFactor());
-        boolean effectiveRequired = roleForced || userEnabled;
+        boolean effectiveRequired = enabled && (roleForced || userEnabled);
         String forcedBy =
-                superAdminForced
-                        ? "SUPER_ADMIN"
-                        : roleOnlyForced ? "ROLE" : userEnabled ? "USER" : "NONE";
+                !enabled
+                        ? "NONE"
+                        : superAdminForced
+                                ? "SUPER_ADMIN"
+                                : roleOnlyForced ? "ROLE" : userEnabled ? "USER" : "NONE";
         return SecondFactorStatusBo.builder()
+                .enabled(enabled)
                 .roleForced(roleForced)
                 .superAdminForced(superAdminForced)
                 .forcedBy(forcedBy)
@@ -107,6 +118,9 @@ public class SecondFactorServiceImpl implements SecondFactorService {
 
     @Override
     public void requireSatisfied(UserContextBo user, String rawStepUpToken) {
+        if (!properties.isEnabled()) {
+            return;
+        }
         SysUserPo state = requireActiveState(user.userId());
         boolean roleForced = roleForced(state);
         boolean userEnabled = Boolean.TRUE.equals(state.getRequireSecondFactor());
@@ -138,6 +152,7 @@ public class SecondFactorServiceImpl implements SecondFactorService {
 
     @Override
     public StepUpBo issueStepUp(Integer userId, String method) {
+        requireEnabled();
         SysUserPo state = requireActiveState(userId);
         int tokenVersion = state.getTokenVersion() == null ? 0 : state.getTokenVersion();
         String token = jwtUtils.generateStepUp(state.getId(), tokenVersion);
@@ -149,6 +164,7 @@ public class SecondFactorServiceImpl implements SecondFactorService {
     @Override
     public SecondFactorStatusBo updatePreference(
             Integer userId, boolean enabled, String password, String rawStepUpToken) {
+        requireEnabled();
         SysUserPo state = requireActiveState(userId);
         if (roleForced(state)) {
             throw BusinessErrorBuilder.forType(ErrorType.SECOND_FACTOR_REQUIRED_BY_ROLE)

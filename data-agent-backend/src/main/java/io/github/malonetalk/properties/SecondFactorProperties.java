@@ -30,6 +30,9 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "auth.second-factor")
 public class SecondFactorProperties {
 
+    /** 是否开启整个项目的二次验证机制；关闭后敏感操作不再要求 step-up。 */
+    private boolean enabled = true;
+
     /** step-up JWT 有效期；客户端在有效期内复用短时证明。 */
     private Duration stepUpTtl = Duration.ofMinutes(30);
 

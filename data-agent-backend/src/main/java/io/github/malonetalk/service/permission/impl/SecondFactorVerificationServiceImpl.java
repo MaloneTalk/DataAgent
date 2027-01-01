@@ -57,6 +57,7 @@ public class SecondFactorVerificationServiceImpl implements SecondFactorVerifica
     @Transactional
     @Override
     public SecondFactorVerificationBo create(Integer userId, Long patId, String toolName) {
+        secondFactorService.requireEnabled();
         String verificationId = RandomCodeUtils.alphanumeric(32);
         String pollSecret = RandomCodeUtils.alphanumeric(48);
         String userCode = RandomCodeUtils.alphanumeric(8).toUpperCase(Locale.ROOT);
@@ -130,6 +131,7 @@ public class SecondFactorVerificationServiceImpl implements SecondFactorVerifica
     @Transactional
     @Override
     public void approve(Integer userId, String verificationId) {
+        secondFactorService.requireEnabled();
         SecondFactorVerificationPo row = find(verificationId);
         if (row == null || !userId.equals(row.getUserId())) {
             throw BusinessErrorBuilder.forType(ErrorType.SECOND_FACTOR_VERIFICATION_SESSION_INVALID)

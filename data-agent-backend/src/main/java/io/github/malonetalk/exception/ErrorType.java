@@ -956,6 +956,12 @@ public enum ErrorType {
             ErrorMessages.REQUEST_RATE_LIMITED,
             ErrorHints.REQUEST_RATE_LIMITED),
 
+    SECOND_FACTOR_DISABLED(
+            ErrorStatusCodes.FORBIDDEN,
+            ErrorCode.SECOND_FACTOR_DISABLED,
+            ErrorMessages.SECOND_FACTOR_DISABLED,
+            ErrorHints.SECOND_FACTOR_DISABLED),
+
     SECOND_FACTOR_REQUIRED(
             ErrorStatusCodes.FORBIDDEN,
             ErrorCode.SECOND_FACTOR_REQUIRED,

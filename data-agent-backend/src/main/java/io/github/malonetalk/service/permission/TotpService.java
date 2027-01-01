@@ -26,6 +26,9 @@ public interface TotpService {
     /** 生成待确认 TOTP 密钥并返回密钥与 otpauth URI；已启用时拒绝重复绑定。 */
     TotpSetupBo startEnrollment(Integer userId);
 
+    /** 返回当前已启用 TOTP 的密钥与 otpauth URI，供通过二次验证后重新查看绑定二维码。 */
+    TotpSetupBo currentEnrollment(Integer userId);
+
     /** 确认待绑定密钥的验证码并启用 TOTP；首次绑定因子时同时生成恢复码。 */
     RecoveryCodesBo confirmEnrollment(Integer userId, String code);
 

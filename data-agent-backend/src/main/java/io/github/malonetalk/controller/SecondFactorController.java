@@ -94,6 +94,17 @@ public class SecondFactorController {
         return converter.toVo(totpService.startEnrollment(userId));
     }
 
+    @PostMapping("/totp/enrollment")
+    public TotpSetupVo viewTotpEnrollment(
+            @RequestBody(required = false) PasswordConfirmDto dto,
+            @RequestHeader(value = SecondFactorService.STEP_UP_HEADER, required = false)
+                    String stepUpToken) {
+        Integer userId = userId();
+        secondFactorService.requireManagementProof(
+                userId, dto == null ? null : dto.password(), stepUpToken);
+        return converter.toVo(totpService.currentEnrollment(userId));
+    }
+
     @PostMapping("/totp/confirm")
     public RecoveryCodesVo confirmTotp(@Valid @RequestBody TotpCodeDto dto) {
         return new RecoveryCodesVo(totpService.confirmEnrollment(userId(), dto.code()).codes());

@@ -26,37 +26,60 @@ let pendingPromise: Promise<boolean> | null = null;
 export const useSecondFactorStore = defineStore('secondFactor', () => {
   const status = ref<SecondFactorStatus | null>(null);
   const stepUpToken = ref<string | null>(null);
+  const stepUpExpiresAt = ref<number>(0);
   const dialogVisible = ref(false);
   const setupPromptVisible = ref(false);
+  const setupPromptDismissed = ref(false);
 
   async function refreshStatus() {
     try {
       status.value = await fetchSecondFactorStatus();
-      setupPromptVisible.value = Boolean(status.value?.setupRequired);
+      const setupRequired = Boolean(status.value?.setupRequired);
+      if (!setupRequired) {
+        setupPromptVisible.value = false;
+        setupPromptDismissed.value = false;
+      } else if (!setupPromptDismissed.value) {
+        setupPromptVisible.value = true;
+      }
     } catch {
       // 未登录或会话失效由认证流程处理。
     }
     return status.value;
   }
 
-  function setStepUpToken(token: string) {
+  function setStepUpToken(token: string, expiresAt?: string) {
     stepUpToken.value = token;
+    const parsedExpiry = expiresAt ? Date.parse(expiresAt) : NaN;
+    stepUpExpiresAt.value = Number.isFinite(parsedExpiry) ? parsedExpiry : 0;
   }
 
   function getStepUpToken(): string | null {
+    if (!stepUpToken.value) return null;
+    if (stepUpExpiresAt.value > 0 && stepUpExpiresAt.value <= Date.now()) {
+      clearStepUpToken();
+      return null;
+    }
     return stepUpToken.value;
   }
 
   function clearStepUpToken() {
     stepUpToken.value = null;
+    stepUpExpiresAt.value = 0;
   }
 
   function notifySetupRequired() {
+    setupPromptDismissed.value = false;
     setupPromptVisible.value = true;
   }
 
   function dismissSetupPrompt() {
     setupPromptVisible.value = false;
+    setupPromptDismissed.value = true;
+  }
+
+  function resetSetupPromptState() {
+    setupPromptVisible.value = false;
+    setupPromptDismissed.value = false;
   }
 
   function promptStepUp(): Promise<boolean> {
@@ -87,6 +110,7 @@ export const useSecondFactorStore = defineStore('secondFactor', () => {
     clearStepUpToken,
     notifySetupRequired,
     dismissSetupPrompt,
+    resetSetupPromptState,
     promptStepUp,
     completeStepUp,
   };

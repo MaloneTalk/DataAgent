@@ -66,7 +66,7 @@
         void secondFactorStore.refreshStatus();
       } else {
         secondFactorStore.clearStepUpToken();
-        secondFactorStore.dismissSetupPrompt();
+        secondFactorStore.resetSetupPromptState();
       }
     },
     { immediate: true },

@@ -469,6 +469,9 @@ public enum ErrorCode {
     /** 当前操作需要先通过二次验证。 */
     SECOND_FACTOR_REQUIRED,
 
+    /** 当前部署已关闭二次验证机制。 */
+    SECOND_FACTOR_DISABLED,
+
     /** 当前策略要求二次验证，但用户尚未绑定任何验证因子。 */
     SECOND_FACTOR_SETUP_REQUIRED,
 

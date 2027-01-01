@@ -27,6 +27,9 @@ public interface SecondFactorService {
     /** 请求头名称；敏感操作通过该头携带 step-up JWT。 */
     String STEP_UP_HEADER = "X-Step-Up-Token";
 
+    /** 确认当前部署已开启二次验证机制；关闭时抛出 SECOND_FACTOR_DISABLED。 */
+    void requireEnabled();
+
     /** 返回当前用户的角色策略、绑定状态、Passkey 列表和恢复码剩余数量。 */
     SecondFactorStatusBo status(Integer userId);
 

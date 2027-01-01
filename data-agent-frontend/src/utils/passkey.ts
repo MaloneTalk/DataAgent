@@ -17,6 +17,7 @@
  */
 
 import type { PasskeyCredentialPayload, PasskeyOptions } from '@/api/secondFactor';
+import { translate } from '@/i18n';
 
 export function passkeySupported(): boolean {
   return (
@@ -77,6 +78,34 @@ function mapCredentialPayload(credential: PublicKeyCredential): PasskeyCredentia
   };
 }
 
+function mapPasskeyError(error: unknown): Error {
+  if (error instanceof Error && !(error instanceof DOMException)) {
+    return error;
+  }
+  const name = error instanceof DOMException ? error.name : '';
+  if (name === 'NotAllowedError' || name === 'AbortError') {
+    return new Error(translate('system.secondFactor.passkeyCancelled'));
+  }
+  if (name === 'InvalidStateError') {
+    return new Error(translate('system.secondFactor.passkeyInvalidState'));
+  }
+  if (name === 'SecurityError') {
+    return new Error(translate('system.secondFactor.passkeySecurityError'));
+  }
+  if (name === 'NotSupportedError') {
+    return new Error(translate('system.secondFactor.passkeyUnsupported'));
+  }
+  return new Error(translate('system.secondFactor.passkeyOperationFailed'));
+}
+
+async function runPasskeyOperation<T>(operation: () => Promise<T>): Promise<T> {
+  try {
+    return await operation();
+  } catch (error) {
+    throw mapPasskeyError(error);
+  }
+}
+
 export async function createPasskeyCredential(
   options: PasskeyOptions,
 ): Promise<PasskeyCredentialPayload> {
@@ -88,11 +117,14 @@ export async function createPasskeyCredential(
     user: { ...user, id: base64UrlToBuffer(user.id as string) },
     excludeCredentials: mapDescriptors(publicKey.excludeCredentials),
   } as unknown as PublicKeyCredentialCreationOptions;
-  const credential = (await navigator.credentials.create({
-    publicKey: creationOptions,
-  })) as PublicKeyCredential | null;
+  const credential = await runPasskeyOperation(
+    () =>
+      navigator.credentials.create({
+        publicKey: creationOptions,
+      }) as Promise<PublicKeyCredential | null>,
+  );
   if (!credential) {
-    throw new Error('Passkey registration was cancelled.');
+    throw new Error(translate('system.secondFactor.passkeyCancelled'));
   }
   return mapCredentialPayload(credential);
 }
@@ -106,11 +138,14 @@ export async function getPasskeyAssertion(
     challenge: base64UrlToBuffer(publicKey.challenge as string),
     allowCredentials: mapDescriptors(publicKey.allowCredentials),
   } as unknown as PublicKeyCredentialRequestOptions;
-  const credential = (await navigator.credentials.get({
-    publicKey: requestOptions,
-  })) as PublicKeyCredential | null;
+  const credential = await runPasskeyOperation(
+    () =>
+      navigator.credentials.get({
+        publicKey: requestOptions,
+      }) as Promise<PublicKeyCredential | null>,
+  );
   if (!credential) {
-    throw new Error('Passkey verification was cancelled.');
+    throw new Error(translate('system.secondFactor.passkeyCancelled'));
   }
   return mapCredentialPayload(credential);
 }

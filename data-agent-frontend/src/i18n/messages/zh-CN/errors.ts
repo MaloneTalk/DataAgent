@@ -182,6 +182,7 @@ const errors = {
     THIRD_PARTY_IDENTITY_ALREADY_BOUND: '该第三方账号已绑定其他本地账号',
     THIRD_PARTY_PROVIDER_ALREADY_BOUND: '当前账号已绑定该平台，请先解绑后再绑定新的第三方账号',
     THIRD_PARTY_EXCHANGE_CODE_INVALID: '第三方登录交换码无效或已过期，请重新登录',
+    SECOND_FACTOR_DISABLED: '当前部署已关闭二次验证机制',
     SECOND_FACTOR_REQUIRED: '当前操作需要先完成二次验证',
     SECOND_FACTOR_SETUP_REQUIRED: '请先绑定二次验证方式后再执行该操作',
     SECOND_FACTOR_CODE_INVALID: '验证码错误、已过期或已使用',

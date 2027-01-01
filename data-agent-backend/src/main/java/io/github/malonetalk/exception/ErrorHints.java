@@ -439,6 +439,10 @@ public final class ErrorHints {
     /** 请求过频时稍后重试。 */
     public static final String REQUEST_RATE_LIMITED = "请稍后重试，避免短时间内重复提交请求。";
 
+    /** 当前部署关闭二次验证时说明配置入口。 */
+    public static final String SECOND_FACTOR_DISABLED =
+            "当前部署已关闭二次验证机制，如需启用请联系管理员修改 auth.second-factor.enabled 配置。";
+
     /** 完成二次验证后重试敏感操作。 */
     public static final String SECOND_FACTOR_REQUIRED = "请先完成 TOTP、Passkey 或恢复码验证，再重试当前操作。";
 

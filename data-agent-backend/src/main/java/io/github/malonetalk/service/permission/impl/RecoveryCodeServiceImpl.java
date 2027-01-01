@@ -24,6 +24,7 @@ import io.github.malonetalk.mapper.SysUserRecoveryCodeMapper;
 import io.github.malonetalk.model.bo.RecoveryCodesBo;
 import io.github.malonetalk.model.po.SysUserRecoveryCodePo;
 import io.github.malonetalk.service.permission.RecoveryCodeService;
+import io.github.malonetalk.service.permission.SecondFactorService;
 import io.github.malonetalk.utils.RandomCodeUtils;
 import io.github.malonetalk.utils.Sha256Utils;
 import java.nio.charset.StandardCharsets;
@@ -43,10 +44,17 @@ public class RecoveryCodeServiceImpl implements RecoveryCodeService {
     private static final int CODE_LENGTH = 12;
 
     private final SysUserRecoveryCodeMapper recoveryCodeMapper;
+    private final SecondFactorService secondFactorService;
 
     @Transactional
     @Override
     public RecoveryCodesBo regenerate(Integer userId) {
+        secondFactorService.requireEnabled();
+        if (!secondFactorService.hasBoundFactor(userId)) {
+            throw BusinessErrorBuilder.forType(ErrorType.SECOND_FACTOR_SETUP_REQUIRED)
+                    .message("Bind TOTP or Passkey before generating recovery codes.")
+                    .toException();
+        }
         recoveryCodeMapper.delete(
                 Wrappers.<SysUserRecoveryCodePo>lambdaQuery()
                         .eq(SysUserRecoveryCodePo::getUserId, userId));
@@ -71,6 +79,7 @@ public class RecoveryCodeServiceImpl implements RecoveryCodeService {
     @Transactional
     @Override
     public void verifyAndConsume(Integer userId, String code) {
+        secondFactorService.requireEnabled();
         List<SysUserRecoveryCodePo> rows =
                 recoveryCodeMapper.selectList(
                         Wrappers.<SysUserRecoveryCodePo>lambdaQuery()

@@ -22,9 +22,11 @@
   import { useI18n } from 'vue-i18n';
   import QRCode from 'qrcode';
   import { useSecondFactorStore } from '@/stores/secondFactor';
+  import { useUserStore } from '@/stores/user';
   import {
     confirmTotp,
     disableTotp,
+    fetchTotpEnrollment,
     passkeyRegistrationOptions,
     regenerateRecoveryCodes,
     removePasskey,
@@ -33,11 +35,16 @@
     verifyPasskeyRegistration,
   } from '@/api/secondFactor';
   import { createPasskeyCredential, passkeySupported } from '@/utils/passkey';
+  import { ApiError } from '@/api/request';
+  import { downloadBlob } from '@/utils/download';
 
   const { t } = useI18n();
   const store = useSecondFactorStore();
-  const busy = ref(false);
+  const userStore = useUserStore();
+  const loadingAction = ref<string | null>(null);
+  const busy = computed(() => loadingAction.value !== null);
   const totpDialogVisible = ref(false);
+  const totpDialogMode = ref<'setup' | 'view'>('setup');
   const totpSetup = ref<{ secret: string; otpauthUri: string } | null>(null);
   const totpQr = ref('');
   const totpCode = ref('');
@@ -79,6 +86,7 @@
 
   async function ensureProof(): Promise<{ password?: string } | null> {
     if (hasFactor.value) {
+      if (store.getStepUpToken()) return {};
       const verified = await store.promptStepUp();
       return verified ? {} : null;
     }
@@ -115,26 +123,54 @@
     }
   }
 
+  function exportRecoveryCodes() {
+    const userId = userStore.userInfo?.userId;
+    const content =
+      (userId != null ? `User ID: ${userId}\n\n` : '') + recoveryCodes.value.join('\n') + '\n';
+    const filename =
+      userId != null ? `data-agent-recovery-codes-${userId}.txt` : 'data-agent-recovery-codes.txt';
+    downloadBlob(filename, new Blob([content], { type: 'text/plain;charset=utf-8' }));
+  }
+
   async function startTotpSetup() {
     if (busy.value) return;
     const proof = await ensureProof();
     if (!proof) return;
-    busy.value = true;
+    loadingAction.value = 'totp-setup';
     try {
       totpSetup.value = await setupTotp(proof.password);
       totpQr.value = await QRCode.toDataURL(totpSetup.value.otpauthUri, { width: 220 });
       totpCode.value = '';
+      totpDialogMode.value = 'setup';
       totpDialogVisible.value = true;
     } catch {
       // 错误由请求层提示
     } finally {
-      busy.value = false;
+      loadingAction.value = null;
+    }
+  }
+
+  async function viewTotpEnrollment() {
+    if (busy.value) return;
+    const proof = await ensureProof();
+    if (!proof) return;
+    loadingAction.value = 'totp-view';
+    try {
+      totpSetup.value = await fetchTotpEnrollment();
+      totpQr.value = await QRCode.toDataURL(totpSetup.value.otpauthUri, { width: 220 });
+      totpCode.value = '';
+      totpDialogMode.value = 'view';
+      totpDialogVisible.value = true;
+    } catch {
+      // 错误由请求层提示
+    } finally {
+      loadingAction.value = null;
     }
   }
 
   async function submitTotpConfirm() {
     if (!totpCode.value.trim() || busy.value) return;
-    busy.value = true;
+    loadingAction.value = 'totp-confirm';
     try {
       const codes = await confirmTotp(totpCode.value.trim());
       totpDialogVisible.value = false;
@@ -144,7 +180,7 @@
     } catch {
       // 错误由请求层提示
     } finally {
-      busy.value = false;
+      loadingAction.value = null;
     }
   }
 
@@ -161,7 +197,7 @@
     }
     const proof = await ensureProof();
     if (!proof) return;
-    busy.value = true;
+    loadingAction.value = 'totp-disable';
     try {
       await disableTotp(proof.password);
       ElMessage.success(t('system.secondFactor.totpDisabled'));
@@ -169,7 +205,7 @@
     } catch {
       // 错误由请求层提示
     } finally {
-      busy.value = false;
+      loadingAction.value = null;
     }
   }
 
@@ -192,7 +228,7 @@
       .then(result => result.value.trim())
       .catch(() => '');
     if (!name) return;
-    busy.value = true;
+    loadingAction.value = 'passkey-add';
     try {
       const options = await passkeyRegistrationOptions(proof.password);
       const credential = await createPasskeyCredential(options);
@@ -205,11 +241,11 @@
       await store.refreshStatus();
       showRecoveryCodes(result.recoveryCodes);
     } catch (error) {
-      await ElMessageBox.alert((error as Error).message, t('common.tip'), {
-        confirmButtonText: t('common.confirm'),
-      }).catch(() => {});
+      if (!(error instanceof ApiError)) {
+        ElMessage.error((error as Error).message);
+      }
     } finally {
-      busy.value = false;
+      loadingAction.value = null;
     }
   }
 
@@ -226,7 +262,7 @@
     }
     const proof = await ensureProof();
     if (!proof) return;
-    busy.value = true;
+    loadingAction.value = `passkey-remove:${id}`;
     try {
       await removePasskey(id, proof.password);
       ElMessage.success(t('system.secondFactor.passkeyRemoved'));
@@ -234,7 +270,7 @@
     } catch {
       // 错误由请求层提示
     } finally {
-      busy.value = false;
+      loadingAction.value = null;
     }
   }
 
@@ -242,7 +278,7 @@
     if (busy.value) return;
     const proof = await ensureProof();
     if (!proof) return;
-    busy.value = true;
+    loadingAction.value = 'recovery';
     try {
       const codes = await regenerateRecoveryCodes(proof.password);
       await store.refreshStatus();
@@ -250,7 +286,7 @@
     } catch {
       // 错误由请求层提示
     } finally {
-      busy.value = false;
+      loadingAction.value = null;
     }
   }
 
@@ -258,7 +294,7 @@
     if (busy.value || !status.value || status.value.roleForced) return;
     const proof = await ensureProof();
     if (!proof) return;
-    busy.value = true;
+    loadingAction.value = 'preference';
     try {
       await updateSecondFactorPreference({ enabled, password: proof.password });
       ElMessage.success(t('system.secondFactor.preferenceSaved'));
@@ -266,102 +302,157 @@
     } catch {
       await store.refreshStatus();
     } finally {
-      busy.value = false;
+      loadingAction.value = null;
     }
   }
 </script>
 
 <template>
   <div v-if="status" class="second-factor-panel">
-    <div v-if="status.roleForced" class="factor-card">
-      <el-alert type="info" :closable="false" show-icon :title="forcedHint" />
-    </div>
-
-    <div class="factor-card">
-      <div class="factor-header">
-        <div>
-          <div class="factor-title">{{ t('system.secondFactor.personalPreference') }}</div>
-          <div class="factor-desc">{{ personalPreferenceDesc }}</div>
-        </div>
-        <el-switch
-          :model-value="status.userEnabled"
-          :disabled="busy || status.roleForced"
-          @change="(value: string | number | boolean) => onTogglePreference(Boolean(value))"
-        />
+    <el-alert
+      v-if="!status.enabled"
+      type="info"
+      :closable="false"
+      show-icon
+      :title="t('system.secondFactor.globalDisabledTitle')"
+      :description="t('system.secondFactor.globalDisabledDescription')"
+    />
+    <template v-else>
+      <div v-if="status.roleForced" class="factor-card">
+        <el-alert type="info" :closable="false" show-icon :title="forcedHint" />
       </div>
-    </div>
 
-    <div class="factor-card">
-      <div class="factor-header">
-        <div>
-          <div class="factor-title">{{ t('system.secondFactor.totp') }}</div>
-          <div class="factor-desc">
-            {{ status.totpEnabled ? t('system.secondFactor.totpEnabledDesc') : totpDisabledDesc }}
+      <div class="factor-card">
+        <div class="factor-header">
+          <div>
+            <div class="factor-title">{{ t('system.secondFactor.personalPreference') }}</div>
+            <div class="factor-desc">{{ personalPreferenceDesc }}</div>
+          </div>
+          <el-switch
+            :model-value="status.userEnabled"
+            :loading="loadingAction === 'preference'"
+            :disabled="busy || status.roleForced"
+            @change="(value: string | number | boolean) => onTogglePreference(Boolean(value))"
+          />
+        </div>
+      </div>
+
+      <div class="factor-card">
+        <div class="factor-header">
+          <div>
+            <div class="factor-title">{{ t('system.secondFactor.totp') }}</div>
+            <div class="factor-desc">
+              {{ status.totpEnabled ? t('system.secondFactor.totpEnabledDesc') : totpDisabledDesc }}
+            </div>
+          </div>
+          <div class="factor-actions">
+            <el-button
+              v-if="!status.totpEnabled"
+              type="primary"
+              :loading="loadingAction === 'totp-setup'"
+              :disabled="busy && loadingAction !== 'totp-setup'"
+              @click="startTotpSetup"
+            >
+              {{ t('system.secondFactor.setupTotp') }}
+            </el-button>
+            <template v-else>
+              <el-button
+                :loading="loadingAction === 'totp-view'"
+                :disabled="busy && loadingAction !== 'totp-view'"
+                @click="viewTotpEnrollment"
+              >
+                {{ t('system.secondFactor.viewTotp') }}
+              </el-button>
+              <el-button
+                :loading="loadingAction === 'totp-disable'"
+                :disabled="busy && loadingAction !== 'totp-disable'"
+                @click="onDisableTotp"
+              >
+                {{ t('system.secondFactor.disableTotp') }}
+              </el-button>
+            </template>
           </div>
         </div>
-        <el-button
-          v-if="!status.totpEnabled"
-          type="primary"
-          :loading="busy"
-          @click="startTotpSetup"
-        >
-          {{ t('system.secondFactor.setupTotp') }}
-        </el-button>
-        <el-button v-else :loading="busy" @click="onDisableTotp">
-          {{ t('system.secondFactor.disableTotp') }}
-        </el-button>
       </div>
-    </div>
 
-    <div v-if="status.passkeyEnabled" class="factor-card">
-      <div class="factor-header">
-        <div>
-          <div class="factor-title">{{ t('system.secondFactor.passkey') }}</div>
-          <div class="factor-desc">
-            {{
-              passkeySupported()
-                ? t('system.secondFactor.passkeyDesc')
-                : t('system.secondFactor.passkeyUnsupported')
-            }}
+      <div v-if="status.passkeyEnabled" class="factor-card">
+        <div class="factor-header">
+          <div>
+            <div class="factor-title">{{ t('system.secondFactor.passkey') }}</div>
+            <div class="factor-desc">
+              {{
+                passkeySupported()
+                  ? t('system.secondFactor.passkeyDesc')
+                  : t('system.secondFactor.passkeyUnsupported')
+              }}
+            </div>
+          </div>
+          <el-button
+            type="primary"
+            :loading="loadingAction === 'passkey-add'"
+            :disabled="!passkeyAvailable || (busy && loadingAction !== 'passkey-add')"
+            @click="addPasskey"
+          >
+            {{ t('system.secondFactor.addPasskey') }}
+          </el-button>
+        </div>
+        <div v-if="status.passkeys.length" class="passkey-list">
+          <div v-for="item in status.passkeys" :key="item.id" class="passkey-row">
+            <span class="passkey-name">{{ item.name }}</span>
+            <el-button
+              size="small"
+              :loading="loadingAction === `passkey-remove:${item.id}`"
+              :disabled="busy && loadingAction !== `passkey-remove:${item.id}`"
+              @click="onRemovePasskey(item.id)"
+            >
+              {{ t('system.secondFactor.removePasskey') }}
+            </el-button>
           </div>
         </div>
-        <el-button type="primary" :disabled="!passkeyAvailable" :loading="busy" @click="addPasskey">
-          {{ t('system.secondFactor.addPasskey') }}
-        </el-button>
       </div>
-      <div v-if="status.passkeys.length" class="passkey-list">
-        <div v-for="item in status.passkeys" :key="item.id" class="passkey-row">
-          <span class="passkey-name">{{ item.name }}</span>
-          <el-button size="small" :disabled="busy" @click="onRemovePasskey(item.id)">
-            {{ t('system.secondFactor.removePasskey') }}
+
+      <div class="factor-card">
+        <div class="factor-header">
+          <div>
+            <div class="factor-title">{{ t('system.secondFactor.recoveryCodes') }}</div>
+            <div class="factor-desc">
+              {{
+                hasFactor
+                  ? t('system.secondFactor.recoveryRemaining', { count: status.recoveryCodeCount })
+                  : t('system.secondFactor.recoveryBindFirst')
+              }}
+            </div>
+          </div>
+          <el-button
+            :loading="loadingAction === 'recovery'"
+            :disabled="!hasFactor || (busy && loadingAction !== 'recovery')"
+            @click="onRegenerateRecoveryCodes"
+          >
+            {{ t('system.secondFactor.regenerateRecoveryCodes') }}
           </el-button>
         </div>
       </div>
-    </div>
-
-    <div class="factor-card">
-      <div class="factor-header">
-        <div>
-          <div class="factor-title">{{ t('system.secondFactor.recoveryCodes') }}</div>
-          <div class="factor-desc">
-            {{ t('system.secondFactor.recoveryRemaining', { count: status.recoveryCodeCount }) }}
-          </div>
-        </div>
-        <el-button :loading="busy" @click="onRegenerateRecoveryCodes">
-          {{ t('system.secondFactor.regenerateRecoveryCodes') }}
-        </el-button>
-      </div>
-    </div>
+    </template>
 
     <el-dialog
       v-model="totpDialogVisible"
-      :title="t('system.secondFactor.setupTotp')"
+      :title="
+        totpDialogMode === 'view'
+          ? t('system.secondFactor.viewTotpTitle')
+          : t('system.secondFactor.setupTotp')
+      "
       width="460px"
     >
       <div v-if="totpSetup" class="totp-dialog">
         <img v-if="totpQr" :src="totpQr" alt="TOTP QR" class="totp-qr" />
+        <p class="totp-hint">{{ t('system.secondFactor.totpSetupHint') }}</p>
+        <p v-if="totpDialogMode === 'view'" class="totp-hint">
+          {{ t('system.secondFactor.totpMultiDeviceHint') }}
+        </p>
+        <p class="totp-secret-label">{{ t('system.secondFactor.totpManualSecretLabel') }}</p>
         <div class="totp-secret">{{ totpSetup.secret }}</div>
         <el-input
+          v-if="totpDialogMode === 'setup'"
           v-model="totpCode"
           maxlength="6"
           :placeholder="t('system.secondFactor.totpPlaceholder')"
@@ -369,17 +460,26 @@
         />
       </div>
       <template #footer>
-        <el-button @click="totpDialogVisible = false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" :loading="busy" @click="submitTotpConfirm">
-          {{ t('common.confirm') }}
+        <el-button v-if="totpDialogMode === 'view'" @click="totpDialogVisible = false">
+          {{ t('common.close') }}
         </el-button>
+        <template v-else>
+          <el-button @click="totpDialogVisible = false">{{ t('common.cancel') }}</el-button>
+          <el-button
+            type="primary"
+            :loading="loadingAction === 'totp-confirm'"
+            @click="submitTotpConfirm"
+          >
+            {{ t('common.confirm') }}
+          </el-button>
+        </template>
       </template>
     </el-dialog>
 
     <el-dialog
       v-model="recoveryCodesVisible"
       :title="t('system.secondFactor.recoveryCodes')"
-      width="520px"
+      width="560px"
     >
       <el-alert
         type="warning"
@@ -391,6 +491,9 @@
         <code v-for="code in recoveryCodes" :key="code">{{ code }}</code>
       </div>
       <template #footer>
+        <el-button @click="exportRecoveryCodes">
+          {{ t('system.secondFactor.exportRecoveryCodes') }}
+        </el-button>
         <el-button type="primary" @click="copyRecoveryCodes">
           {{ t('system.secondFactor.copyRecoveryCodes') }}
         </el-button>
@@ -420,6 +523,13 @@
     align-items: center;
     justify-content: space-between;
     gap: 16px;
+  }
+
+  .factor-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
   }
 
   .factor-title {
@@ -459,6 +569,20 @@
   .totp-qr {
     width: 220px;
     height: 220px;
+  }
+
+  .totp-hint {
+    margin: 0;
+    color: var(--app-text-secondary);
+    font-size: 13px;
+    line-height: 1.6;
+    text-align: center;
+  }
+
+  .totp-secret-label {
+    margin: 0;
+    color: var(--app-text-secondary);
+    font-size: 12px;
   }
 
   .totp-secret {

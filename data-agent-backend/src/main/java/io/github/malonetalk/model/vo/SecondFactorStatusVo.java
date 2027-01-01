@@ -20,6 +20,7 @@ package io.github.malonetalk.model.vo;
 import java.util.List;
 
 public record SecondFactorStatusVo(
+        boolean enabled,
         boolean roleForced,
         boolean superAdminForced,
         String forcedBy,

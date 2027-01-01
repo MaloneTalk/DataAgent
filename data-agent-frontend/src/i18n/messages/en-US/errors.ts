@@ -221,6 +221,7 @@ const errors = {
       'Your account already has a binding for this provider. Unbind it before binding another account.',
     THIRD_PARTY_EXCHANGE_CODE_INVALID:
       'The third-party sign-in exchange code is invalid or expired. Please sign in again.',
+    SECOND_FACTOR_DISABLED: 'Second-factor authentication is disabled for this deployment',
     SECOND_FACTOR_REQUIRED: 'A second-factor verification is required',
     SECOND_FACTOR_SETUP_REQUIRED: 'Please bind a second factor before this operation',
     SECOND_FACTOR_CODE_INVALID: 'The verification code is invalid, expired, or already used',

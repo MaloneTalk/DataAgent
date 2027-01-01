@@ -62,6 +62,7 @@ public class TotpServiceImpl implements TotpService {
 
     @Override
     public TotpSetupBo startEnrollment(Integer userId) {
+        secondFactorService.requireEnabled();
         SysUserPo state = support.requireActiveState(userId);
         if (Boolean.TRUE.equals(state.getTotpEnabled())) {
             throw BusinessErrorBuilder.forType(ErrorType.SECOND_FACTOR_ALREADY_ENABLED)
@@ -74,22 +75,39 @@ public class TotpServiceImpl implements TotpService {
         patch.setTotpEnabled(false);
         patch.setTotpLastUsedStep(null);
         sysUserMapper.updateById(patch);
+        return new TotpSetupBo(secret, otpauthUri(state.getUsername(), secret));
+    }
+
+    @Override
+    public TotpSetupBo currentEnrollment(Integer userId) {
+        secondFactorService.requireEnabled();
+        SysUserPo state = support.requireActiveState(userId);
+        if (!Boolean.TRUE.equals(state.getTotpEnabled())
+                || state.getTotpSecret() == null
+                || state.getTotpSecret().isBlank()) {
+            throw BusinessErrorBuilder.forType(ErrorType.SECOND_FACTOR_SETUP_REQUIRED)
+                    .toException();
+        }
+        String secret = support.decryptSecret(state.getTotpSecret());
+        return new TotpSetupBo(secret, otpauthUri(state.getUsername(), secret));
+    }
+
+    private String otpauthUri(String username, String secret) {
         String issuer = properties.getTotpIssuer();
-        String label = issuer + ":" + state.getUsername();
-        String uri =
-                "otpauth://totp/"
-                        + URLEncoder.encode(label, StandardCharsets.UTF_8).replace("+", "%20")
-                        + "?secret="
-                        + secret
-                        + "&issuer="
-                        + URLEncoder.encode(issuer, StandardCharsets.UTF_8).replace("+", "%20")
-                        + "&algorithm=SHA1&digits=6&period=30";
-        return new TotpSetupBo(secret, uri);
+        String label = issuer + ":" + username;
+        return "otpauth://totp/"
+                + URLEncoder.encode(label, StandardCharsets.UTF_8).replace("+", "%20")
+                + "?secret="
+                + secret
+                + "&issuer="
+                + URLEncoder.encode(issuer, StandardCharsets.UTF_8).replace("+", "%20")
+                + "&algorithm=SHA1&digits=6&period=30";
     }
 
     @Transactional
     @Override
     public RecoveryCodesBo confirmEnrollment(Integer userId, String code) {
+        secondFactorService.requireEnabled();
         SysUserPo state = support.requireActiveState(userId);
         if (Boolean.TRUE.equals(state.getTotpEnabled())) {
             throw BusinessErrorBuilder.forType(ErrorType.SECOND_FACTOR_ALREADY_ENABLED)
@@ -127,6 +145,7 @@ public class TotpServiceImpl implements TotpService {
     @Transactional
     @Override
     public void disable(Integer userId) {
+        secondFactorService.requireEnabled();
         SysUserPo state = support.requireActiveState(userId);
         if (!Boolean.TRUE.equals(state.getTotpEnabled())) {
             return;
@@ -154,6 +173,7 @@ public class TotpServiceImpl implements TotpService {
 
     @Override
     public void verifyCode(Integer userId, String code) {
+        secondFactorService.requireEnabled();
         SysUserPo state = support.requireActiveState(userId);
         if (!Boolean.TRUE.equals(state.getTotpEnabled())) {
             throw BusinessErrorBuilder.forType(ErrorType.SECOND_FACTOR_SETUP_REQUIRED)

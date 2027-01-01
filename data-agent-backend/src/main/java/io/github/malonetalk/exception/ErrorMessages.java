@@ -591,6 +591,10 @@ public final class ErrorMessages {
     /** JOIN 来源不是当前 schema 内的直接物理表引用。 */
     public static final String SQL_JOIN_SOURCE_UNSUPPORTED = "Unsupported JOIN source.";
 
+    /** 当前部署已关闭二次验证机制。 */
+    public static final String SECOND_FACTOR_DISABLED =
+            "Second-factor authentication is disabled for this deployment.";
+
     /** 当前操作需要先通过二次验证。 */
     public static final String SECOND_FACTOR_REQUIRED =
             "A second-factor verification is required before this operation.";

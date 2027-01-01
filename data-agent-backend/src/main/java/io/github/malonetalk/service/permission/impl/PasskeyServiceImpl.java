@@ -333,6 +333,7 @@ public class PasskeyServiceImpl implements PasskeyService {
     }
 
     private void requireAvailable() {
+        secondFactorService.requireEnabled();
         if (!properties.getPasskey().isEnabled()) {
             throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_DISABLED).toException();
         }

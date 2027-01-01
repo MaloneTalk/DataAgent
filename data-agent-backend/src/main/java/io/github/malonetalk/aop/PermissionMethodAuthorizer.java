@@ -77,6 +77,9 @@ public class PermissionMethodAuthorizer {
     private static final SecondFactorService TEST_SECOND_FACTOR_SERVICE =
             new SecondFactorService() {
                 @Override
+                public void requireEnabled() {}
+
+                @Override
                 public io.github.malonetalk.model.bo.SecondFactorStatusBo status(Integer userId) {
                     throw new IllegalStateException(
                             "Second-factor status is unavailable in tests.");

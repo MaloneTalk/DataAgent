@@ -28,6 +28,7 @@ export interface PasskeyCredential {
 }
 
 export interface SecondFactorStatus {
+  enabled: boolean;
   roleForced: boolean;
   superAdminForced?: boolean;
   forcedBy?: 'SUPER_ADMIN' | 'ROLE' | 'USER' | 'NONE';
@@ -83,6 +84,12 @@ export function updateSecondFactorPreference(payload: { enabled: boolean; passwo
 export function setupTotp(password?: string) {
   return request
     .post<ApiResponse<TotpSetup>>('/auth/2fa/totp/setup', password ? { password } : {})
+    .then(res => res.data.data);
+}
+
+export function fetchTotpEnrollment() {
+  return request
+    .post<ApiResponse<TotpSetup>>('/auth/2fa/totp/enrollment', {})
     .then(res => res.data.data);
 }
 

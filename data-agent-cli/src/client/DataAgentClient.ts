@@ -93,6 +93,7 @@ export interface SecondFactorHandler {
 }
 
 export interface SecondFactorStatusVo {
+  enabled: boolean;
   roleForced: boolean;
   userEnabled: boolean;
   effectiveRequired: boolean;

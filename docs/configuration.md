@@ -342,6 +342,7 @@ export JWT_EXPIRATION_HOURS="24"
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
+| `auth.second-factor.enabled` | `true` | 是否开启整个项目的二次验证机制（`AUTH_2FA_ENABLED`） |
 | `auth.second-factor.step-up-ttl` | `30m` | 敏感操作 step-up JWT 有效期（环境变量 `AUTH_2FA_STEP_UP_TTL`） |
 | `auth.second-factor.force-super-admin` | `true` | 是否强制超级管理员绑定 2FA（`AUTH_2FA_FORCE_SUPER_ADMIN`） |
 | `auth.second-factor.totp-issuer` | `DataAgent` | TOTP otpauth URI 中的签发者名称（`AUTH_2FA_TOTP_ISSUER`） |

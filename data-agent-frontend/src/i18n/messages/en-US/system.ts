@@ -499,13 +499,25 @@ const messages = {
   },
   secondFactor: {
     verifyTitle: 'Two-Factor Verification',
+    globalDisabledTitle: 'Two-factor authentication is disabled',
+    globalDisabledDescription:
+      'This deployment has disabled two-factor authentication. Sensitive operations will not require verification.',
     verify: 'Verify',
     totp: 'TOTP',
     totpPlaceholder: 'Enter the 6-digit code',
+    totpSetupHint:
+      'Scan the QR code with an authenticator app such as Microsoft Authenticator, Google Authenticator, or 1Password, then enter the 6-digit code.',
+    totpManualSecretLabel: 'If you cannot scan the QR code, enter this key manually:',
+    totpMultiDeviceHint:
+      'Multiple devices can scan the same QR code; disabling TOTP invalidates all devices.',
     totpEnabledDesc: 'TOTP is enabled and will be requested before sensitive operations.',
-    totpDisabledDesc: 'TOTP is not enabled. Bind TOTP or Passkey as a second factor.',
-    totpDisabledDescNoPasskey: 'TOTP is not enabled. Bind TOTP as a second factor.',
+    totpDisabledDesc:
+      'TOTP is not enabled. Bind TOTP with an authenticator app such as Microsoft Authenticator or Google Authenticator, or add a Passkey.',
+    totpDisabledDescNoPasskey:
+      'TOTP is not enabled. Bind TOTP with an authenticator app such as Microsoft Authenticator or Google Authenticator.',
     setupTotp: 'Bind TOTP',
+    viewTotp: 'View QR code',
+    viewTotpTitle: 'View TOTP Binding',
     disableTotp: 'Disable TOTP',
     disableTotpConfirm: 'Are you sure you want to disable TOTP?',
     totpEnabled: 'TOTP enabled',
@@ -514,6 +526,12 @@ const messages = {
     passkeyDesc: 'Use device biometrics or a security key.',
     passkeyDisabled: 'Passkey is disabled for this deployment.',
     passkeyUnsupported: 'This browser or connection does not support Passkey.',
+    passkeyCancelled: 'Passkey operation was cancelled or timed out. Please try again.',
+    passkeyInvalidState:
+      'The Passkey state is invalid or already registered. Try again or use another device.',
+    passkeySecurityError: 'The current page is not a secure context and cannot use Passkey.',
+    passkeyOperationFailed:
+      'Passkey operation failed. Please try again or use another verification method.',
     passkeyHint: 'Click below and complete Passkey verification in the system prompt.',
     verifyPasskey: 'Verify with Passkey',
     addPasskey: 'Add Passkey',
@@ -529,12 +547,14 @@ const messages = {
     recoveryCodes: 'Recovery codes',
     recoveryPlaceholder: 'Enter a recovery code',
     recoveryRemaining: 'Remaining recovery codes: {count}',
+    recoveryBindFirst: 'Bind TOTP or Passkey before generating recovery codes.',
     regenerateRecoveryCodes: 'Regenerate recovery codes',
     recoverySaveOnce:
       'Recovery codes are shown only once. Copy and save them now; each code can be used once.',
     recoveryCopied: 'Recovery codes copied',
     copyFailed: 'Copy failed',
     copyRecoveryCodes: 'Copy all',
+    exportRecoveryCodes: 'Export as TXT',
     noMethod: 'No second-factor method is available. Please bind one first.',
     verifiedForCli: 'Verification succeeded and the CLI operation was approved',
     verifyDesc: 'Enter a verification code to continue.',

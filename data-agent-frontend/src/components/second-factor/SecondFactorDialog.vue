@@ -65,8 +65,8 @@
     },
   );
 
-  function applyStepUp(token: string) {
-    store.setStepUpToken(token);
+  function applyStepUp(token: string, expiresAt: string) {
+    store.setStepUpToken(token, expiresAt);
     store.completeStepUp(true);
   }
 
@@ -76,7 +76,7 @@
     errorMessage.value = '';
     try {
       const result = await verifyTotp(code.value.trim());
-      applyStepUp(result.token);
+      applyStepUp(result.token, result.expiresAt);
     } catch (error) {
       errorMessage.value = (error as Error).message;
     } finally {
@@ -90,7 +90,7 @@
     errorMessage.value = '';
     try {
       const result = await verifyRecoveryCode(code.value.trim());
-      applyStepUp(result.token);
+      applyStepUp(result.token, result.expiresAt);
     } catch (error) {
       errorMessage.value = (error as Error).message;
     } finally {
@@ -109,7 +109,7 @@
         challengeToken: options.challengeToken,
         credential,
       });
-      applyStepUp(result.token);
+      applyStepUp(result.token, result.expiresAt);
     } catch (error) {
       errorMessage.value = (error as Error).message;
     } finally {
