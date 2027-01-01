@@ -556,6 +556,8 @@ const messages = {
     copyRecoveryCodes: 'Copy all',
     exportRecoveryCodes: 'Export as TXT',
     noMethod: 'No second-factor method is available. Please bind one first.',
+    recoveryManagementOnly:
+      'Recovery codes can only be used to manage two-factor methods. Rebind TOTP or Passkey in your profile first.',
     verifiedForCli: 'Verification succeeded and the CLI operation was approved',
     verifyDesc: 'Enter a verification code to continue.',
     verifySessionMissing: 'Missing verification session identifier',

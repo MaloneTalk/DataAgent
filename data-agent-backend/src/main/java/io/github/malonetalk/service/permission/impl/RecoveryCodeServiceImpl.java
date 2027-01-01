@@ -80,6 +80,11 @@ public class RecoveryCodeServiceImpl implements RecoveryCodeService {
     @Override
     public void verifyAndConsume(Integer userId, String code) {
         secondFactorService.requireEnabled();
+        if (!secondFactorService.hasBoundFactor(userId)) {
+            throw BusinessErrorBuilder.forType(ErrorType.SECOND_FACTOR_SETUP_REQUIRED)
+                    .message("Bind TOTP or Passkey before using recovery codes.")
+                    .toException();
+        }
         List<SysUserRecoveryCodePo> rows =
                 recoveryCodeMapper.selectList(
                         Wrappers.<SysUserRecoveryCodePo>lambdaQuery()

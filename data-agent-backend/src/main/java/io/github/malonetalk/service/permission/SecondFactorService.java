@@ -27,6 +27,11 @@ public interface SecondFactorService {
     /** 请求头名称；敏感操作通过该头携带 step-up JWT。 */
     String STEP_UP_HEADER = "X-Step-Up-Token";
 
+    String METHOD_TOTP = "totp";
+    String METHOD_PASSKEY = "passkey";
+    String METHOD_RECOVERY_CODE = "recovery_code";
+    String METHOD_CLI_VERIFICATION = "cli-verification";
+
     /** 确认当前部署已开启二次验证机制；关闭时抛出 SECOND_FACTOR_DISABLED。 */
     void requireEnabled();
 
@@ -39,8 +44,14 @@ public interface SecondFactorService {
     /** 校验指定用户已绑定因子时的 step-up 证明，不判断当前操作策略。 */
     void requireValidStepUp(Integer userId, String rawStepUpToken);
 
-    /** 校验管理 2FA 的操作者身份：已绑定因子时要求 step-up，未绑定时校验当前密码。 */
-    void requireManagementProof(Integer userId, String password, String rawStepUpToken);
+    /** 校验管理 2FA 的操作者身份：已绑定因子时要求 step-up，未绑定时校验当前密码，默认不允许恢复码。 */
+    default String requireManagementProof(Integer userId, String password, String rawStepUpToken) {
+        return requireManagementProof(userId, password, rawStepUpToken, false);
+    }
+
+    /** 校验因子管理证明并返回认证方式；allowRecovery 决定是否接受恢复码签发的受限证明。 */
+    String requireManagementProof(
+            Integer userId, String password, String rawStepUpToken, boolean allowRecovery);
 
     /** 为已完成二次验证的用户签发 step-up JWT。 */
     StepUpBo issueStepUp(Integer userId, String method);

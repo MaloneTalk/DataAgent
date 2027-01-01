@@ -90,7 +90,7 @@ public class SecondFactorController {
                     String stepUpToken) {
         Integer userId = userId();
         secondFactorService.requireManagementProof(
-                userId, dto == null ? null : dto.password(), stepUpToken);
+                userId, dto == null ? null : dto.password(), stepUpToken, true);
         return converter.toVo(totpService.startEnrollment(userId));
     }
 
@@ -101,7 +101,7 @@ public class SecondFactorController {
                     String stepUpToken) {
         Integer userId = userId();
         secondFactorService.requireManagementProof(
-                userId, dto == null ? null : dto.password(), stepUpToken);
+                userId, dto == null ? null : dto.password(), stepUpToken, false);
         return converter.toVo(totpService.currentEnrollment(userId));
     }
 
@@ -116,9 +116,10 @@ public class SecondFactorController {
             @RequestHeader(value = SecondFactorService.STEP_UP_HEADER, required = false)
                     String stepUpToken) {
         Integer userId = userId();
-        secondFactorService.requireManagementProof(
-                userId, dto == null ? null : dto.password(), stepUpToken);
-        totpService.disable(userId);
+        String method =
+                secondFactorService.requireManagementProof(
+                        userId, dto == null ? null : dto.password(), stepUpToken, true);
+        totpService.disable(userId, SecondFactorService.METHOD_RECOVERY_CODE.equals(method));
         return BooleanVo.TRUE;
     }
 
@@ -127,7 +128,8 @@ public class SecondFactorController {
         Integer userId = userId();
         rateLimit("second-factor-totp", userId, request);
         totpService.verifyCode(userId, dto.code());
-        return converter.toVo(secondFactorService.issueStepUp(userId, "totp"));
+        return converter.toVo(
+                secondFactorService.issueStepUp(userId, SecondFactorService.METHOD_TOTP));
     }
 
     @PostMapping("/recovery-codes/verify")
@@ -136,7 +138,8 @@ public class SecondFactorController {
         Integer userId = userId();
         rateLimit("second-factor-recovery", userId, request);
         recoveryCodeService.verifyAndConsume(userId, dto.code());
-        return converter.toVo(secondFactorService.issueStepUp(userId, "recovery_code"));
+        return converter.toVo(
+                secondFactorService.issueStepUp(userId, SecondFactorService.METHOD_RECOVERY_CODE));
     }
 
     @PostMapping("/recovery-codes/regenerate")
@@ -146,7 +149,7 @@ public class SecondFactorController {
                     String stepUpToken) {
         Integer userId = userId();
         secondFactorService.requireManagementProof(
-                userId, dto == null ? null : dto.password(), stepUpToken);
+                userId, dto == null ? null : dto.password(), stepUpToken, true);
         return new RecoveryCodesVo(recoveryCodeService.regenerate(userId).codes());
     }
 
@@ -157,7 +160,7 @@ public class SecondFactorController {
                     String stepUpToken) {
         Integer userId = userId();
         secondFactorService.requireManagementProof(
-                userId, dto == null ? null : dto.password(), stepUpToken);
+                userId, dto == null ? null : dto.password(), stepUpToken, true);
         return converter.toVo(passkeyService.registrationOptions(userId));
     }
 
@@ -178,7 +181,8 @@ public class SecondFactorController {
         Integer userId = userId();
         rateLimit("second-factor-passkey", userId, request);
         passkeyService.verifyAssertion(userId, dto);
-        return converter.toVo(secondFactorService.issueStepUp(userId, "passkey"));
+        return converter.toVo(
+                secondFactorService.issueStepUp(userId, SecondFactorService.METHOD_PASSKEY));
     }
 
     @GetMapping("/passkeys")
@@ -193,9 +197,10 @@ public class SecondFactorController {
             @RequestHeader(value = SecondFactorService.STEP_UP_HEADER, required = false)
                     String stepUpToken) {
         Integer userId = userId();
-        secondFactorService.requireManagementProof(
-                userId, dto == null ? null : dto.password(), stepUpToken);
-        passkeyService.remove(userId, id);
+        String method =
+                secondFactorService.requireManagementProof(
+                        userId, dto == null ? null : dto.password(), stepUpToken, true);
+        passkeyService.remove(userId, id, SecondFactorService.METHOD_RECOVERY_CODE.equals(method));
         return BooleanVo.TRUE;
     }
 

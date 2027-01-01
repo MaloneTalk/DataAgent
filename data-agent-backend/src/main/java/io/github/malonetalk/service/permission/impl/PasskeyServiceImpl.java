@@ -307,7 +307,7 @@ public class PasskeyServiceImpl implements PasskeyService {
 
     @Transactional
     @Override
-    public void remove(Integer userId, Long id) {
+    public void remove(Integer userId, Long id, boolean allowLastFactorRemoval) {
         SysUserPasskeyPo row =
                 id == null
                         ? null
@@ -321,13 +321,18 @@ public class PasskeyServiceImpl implements PasskeyService {
         }
         SysUserPo state = support.requireActiveState(userId);
         boolean hasTotp = Boolean.TRUE.equals(state.getTotpEnabled());
+        boolean passkeyUsable = properties.getPasskey().isEnabled();
         long remaining = existingCount(userId) - 1;
-        if (!hasTotp && remaining <= 0 && secondFactorService.status(userId).effectiveRequired()) {
+        if (passkeyUsable
+                && !hasTotp
+                && remaining <= 0
+                && secondFactorService.status(userId).effectiveRequired()
+                && !allowLastFactorRemoval) {
             throw BusinessErrorBuilder.forType(ErrorType.SECOND_FACTOR_LAST_FACTOR_REQUIRED)
                     .toException();
         }
         passkeyMapper.deleteById(id);
-        if (!hasTotp && remaining <= 0) {
+        if (!hasTotp && (!passkeyUsable || remaining <= 0)) {
             recoveryCodes.clear(userId);
         }
     }

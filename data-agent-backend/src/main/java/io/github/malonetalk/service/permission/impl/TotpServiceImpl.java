@@ -132,31 +132,33 @@ public class TotpServiceImpl implements TotpService {
         if (updated == 0) {
             throw BusinessErrorBuilder.forType(ErrorType.SECOND_FACTOR_CODE_INVALID).toException();
         }
-        boolean hasPasskey =
-                passkeyMapper.selectCount(
-                                Wrappers.<SysUserPasskeyPo>lambdaQuery()
-                                        .eq(SysUserPasskeyPo::getUserId, userId))
-                        > 0;
-        return hasPasskey
+        boolean hasUsablePasskey =
+                properties.getPasskey().isEnabled()
+                        && passkeyMapper.selectCount(
+                                        Wrappers.<SysUserPasskeyPo>lambdaQuery()
+                                                .eq(SysUserPasskeyPo::getUserId, userId))
+                                > 0;
+        return hasUsablePasskey
                 ? new RecoveryCodesBo(java.util.List.of())
                 : recoveryCodes.regenerate(userId);
     }
 
     @Transactional
     @Override
-    public void disable(Integer userId) {
+    public void disable(Integer userId, boolean allowLastFactorRemoval) {
         secondFactorService.requireEnabled();
         SysUserPo state = support.requireActiveState(userId);
         if (!Boolean.TRUE.equals(state.getTotpEnabled())) {
             return;
         }
-        boolean hasPasskey =
-                passkeyMapper.selectCount(
-                                Wrappers.<SysUserPasskeyPo>lambdaQuery()
-                                        .eq(SysUserPasskeyPo::getUserId, userId))
-                        > 0;
+        boolean hasUsablePasskey =
+                properties.getPasskey().isEnabled()
+                        && passkeyMapper.selectCount(
+                                        Wrappers.<SysUserPasskeyPo>lambdaQuery()
+                                                .eq(SysUserPasskeyPo::getUserId, userId))
+                                > 0;
         SecondFactorStatusBo status = secondFactorService.status(userId);
-        if (!hasPasskey && status.effectiveRequired()) {
+        if (!hasUsablePasskey && status.effectiveRequired() && !allowLastFactorRemoval) {
             throw BusinessErrorBuilder.forType(ErrorType.SECOND_FACTOR_LAST_FACTOR_REQUIRED)
                     .toException();
         }
@@ -166,7 +168,7 @@ public class TotpServiceImpl implements TotpService {
         patch.setTotpEnabled(false);
         patch.setTotpLastUsedStep(null);
         sysUserMapper.updateById(patch);
-        if (!hasPasskey) {
+        if (!hasUsablePasskey) {
             recoveryCodes.clear(userId);
         }
     }

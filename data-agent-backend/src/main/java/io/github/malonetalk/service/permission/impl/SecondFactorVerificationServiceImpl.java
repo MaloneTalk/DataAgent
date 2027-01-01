@@ -113,7 +113,9 @@ public class SecondFactorVerificationServiceImpl implements SecondFactorVerifica
             return new SecondFactorVerificationStatusBo(STATUS_CONSUMED, null);
         }
         return new SecondFactorVerificationStatusBo(
-                STATUS_CONSUMED, secondFactorService.issueStepUp(userId, "cli-verification"));
+                STATUS_CONSUMED,
+                secondFactorService.issueStepUp(
+                        userId, SecondFactorService.METHOD_CLI_VERIFICATION));
     }
 
     @Override

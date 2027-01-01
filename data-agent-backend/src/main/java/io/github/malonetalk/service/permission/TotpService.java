@@ -33,7 +33,12 @@ public interface TotpService {
     RecoveryCodesBo confirmEnrollment(Integer userId, String code);
 
     /** 关闭 TOTP；策略要求保留因子时拒绝删除最后一个因子。 */
-    void disable(Integer userId);
+    default void disable(Integer userId) {
+        disable(userId, false);
+    }
+
+    /** 关闭 TOTP；allowLastFactorRemoval 为 true 时允许恢复码流程替换最后一个因子。 */
+    void disable(Integer userId, boolean allowLastFactorRemoval);
 
     /** 校验已启用 TOTP 的验证码并原子推进防重放时间步。 */
     void verifyCode(Integer userId, String code);

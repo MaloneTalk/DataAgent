@@ -43,11 +43,12 @@
     () => Boolean(status.value?.passkeyEnabled) && (status.value?.passkeys.length ?? 0) > 0,
   );
   const hasRecovery = computed(() => (status.value?.recoveryCodeCount ?? 0) > 0);
+  const showRecovery = computed(() => hasRecovery.value && store.dialogAllowsRecovery);
   const canPasskey = computed(() => hasPasskey.value && passkeySupported());
   const activeMode = computed<VerifyMode | null>(() => {
     if (mode.value === 'totp' && hasTotp.value) return 'totp';
     if (mode.value === 'passkey' && canPasskey.value) return 'passkey';
-    if (mode.value === 'recovery' && hasRecovery.value) return 'recovery';
+    if (mode.value === 'recovery' && showRecovery.value) return 'recovery';
     return null;
   });
 
@@ -61,7 +62,7 @@
       await store.refreshStatus();
       if (hasTotp.value) mode.value = 'totp';
       else if (canPasskey.value) mode.value = 'passkey';
-      else if (hasRecovery.value) mode.value = 'recovery';
+      else if (showRecovery.value) mode.value = 'recovery';
     },
   );
 
@@ -146,14 +147,14 @@
         show-icon
       />
       <div class="verify-methods">
-        <el-radio-group v-if="hasTotp || canPasskey || hasRecovery" v-model="mode">
+        <el-radio-group v-if="hasTotp || canPasskey || showRecovery" v-model="mode">
           <el-radio-button v-if="hasTotp" value="totp">
             {{ t('system.secondFactor.totp') }}
           </el-radio-button>
           <el-radio-button v-if="canPasskey" value="passkey">
             {{ t('system.secondFactor.passkey') }}
           </el-radio-button>
-          <el-radio-button v-if="hasRecovery" value="recovery">
+          <el-radio-button v-if="showRecovery" value="recovery">
             {{ t('system.secondFactor.recoveryCode') }}
           </el-radio-button>
         </el-radio-group>
@@ -166,7 +167,7 @@
           @keyup.enter="submitTotp"
         />
       </template>
-      <template v-else-if="mode === 'recovery' && hasRecovery">
+      <template v-else-if="mode === 'recovery' && showRecovery">
         <el-input
           v-model="code"
           maxlength="16"
@@ -177,7 +178,13 @@
       <template v-else-if="mode === 'passkey' && canPasskey">
         <p class="verify-hint">{{ t('system.secondFactor.passkeyHint') }}</p>
       </template>
-      <p v-else class="verify-hint">{{ t('system.secondFactor.noMethod') }}</p>
+      <p v-else class="verify-hint">
+        {{
+          hasRecovery && !store.dialogAllowsRecovery
+            ? t('system.secondFactor.recoveryManagementOnly')
+            : t('system.secondFactor.noMethod')
+        }}
+      </p>
     </div>
     <template #footer>
       <div class="verify-actions">

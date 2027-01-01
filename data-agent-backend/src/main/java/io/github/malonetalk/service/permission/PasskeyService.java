@@ -44,5 +44,10 @@ public interface PasskeyService {
     List<PasskeyCredentialBo> list(Integer userId);
 
     /** 删除当前用户的指定 Passkey；策略要求时拒绝删除最后一个验证因子。 */
-    void remove(Integer userId, Long id);
+    default void remove(Integer userId, Long id) {
+        remove(userId, id, false);
+    }
+
+    /** 删除指定 Passkey；allowLastFactorRemoval 为 true 时允许恢复码流程替换最后一个因子。 */
+    void remove(Integer userId, Long id, boolean allowLastFactorRemoval);
 }

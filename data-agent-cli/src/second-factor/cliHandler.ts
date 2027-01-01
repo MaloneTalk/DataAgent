@@ -56,7 +56,7 @@ export function createCliSecondFactorHandler(): SecondFactorHandler {
     const status = await context.client
       .getSecondFactorStatus(context.signal)
       .catch(() => undefined);
-    const canUseCode = Boolean(status?.totpEnabled || (status?.recoveryCodeCount ?? 0) > 0);
+    const canUseCode = Boolean(status?.totpEnabled);
     if (process.stdin.isTTY && (canUseCode || !status)) {
       return promptCode(challenge, context);
     }
@@ -68,7 +68,7 @@ export function createCliSecondFactorHandler(): SecondFactorHandler {
     context: SecondFactorContext,
   ): Promise<StepUpToken> {
     const code = (
-      await promptHiddenLine('Enter TOTP or recovery code (empty to cancel): ').catch(error => {
+      await promptHiddenLine('Enter 6-digit TOTP code (empty to cancel): ').catch(error => {
         throw error instanceof CliError
           ? error
           : new CliError(
@@ -86,9 +86,15 @@ export function createCliSecondFactorHandler(): SecondFactorHandler {
         'Second-factor verification was cancelled.',
       );
     }
-    const token = /^\d{6}$/.test(code)
-      ? await context.client.verifyTotp(code, context.signal)
-      : await context.client.verifyRecoveryCode(code, context.signal);
+    if (!/^\d{6}$/.test(code)) {
+      throw new CliError(
+        ExitCode.Auth,
+        'SECOND_FACTOR_CODE_INVALID',
+        'Enter the 6-digit TOTP code from your authenticator app.',
+        challenge.hint,
+      );
+    }
+    const token = await context.client.verifyTotp(code, context.signal);
     current = token;
     return token;
   }

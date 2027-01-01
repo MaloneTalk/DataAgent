@@ -53,7 +53,9 @@
 
   const status = computed(() => store.status);
   const hasFactor = computed(
-    () => Boolean(status.value?.totpEnabled) || (status.value?.passkeys.length ?? 0) > 0,
+    () =>
+      Boolean(status.value?.totpEnabled) ||
+      (Boolean(status.value?.passkeyEnabled) && (status.value?.passkeys.length ?? 0) > 0),
   );
   const passkeyAvailable = computed(
     () => Boolean(status.value?.passkeyEnabled) && passkeySupported(),
@@ -84,10 +86,10 @@
     void store.refreshStatus();
   });
 
-  async function ensureProof(): Promise<{ password?: string } | null> {
+  async function ensureProof(allowRecovery = true): Promise<{ password?: string } | null> {
     if (hasFactor.value) {
       if (store.getStepUpToken()) return {};
-      const verified = await store.promptStepUp();
+      const verified = await store.promptStepUp({ allowRecovery });
       return verified ? {} : null;
     }
     try {
@@ -124,11 +126,13 @@
   }
 
   function exportRecoveryCodes() {
-    const userId = userStore.userInfo?.userId;
+    const username = userStore.userInfo?.username?.trim();
+    const safeUsername = username ? username.replace(/[\\/:*?"<>|\s]+/g, '_') : '';
     const content =
-      (userId != null ? `User ID: ${userId}\n\n` : '') + recoveryCodes.value.join('\n') + '\n';
-    const filename =
-      userId != null ? `data-agent-recovery-codes-${userId}.txt` : 'data-agent-recovery-codes.txt';
+      (username ? `Username: ${username}\n\n` : '') + recoveryCodes.value.join('\n') + '\n';
+    const filename = safeUsername
+      ? `data-agent-recovery-codes-${safeUsername}.txt`
+      : 'data-agent-recovery-codes.txt';
     downloadBlob(filename, new Blob([content], { type: 'text/plain;charset=utf-8' }));
   }
 
@@ -152,7 +156,7 @@
 
   async function viewTotpEnrollment() {
     if (busy.value) return;
-    const proof = await ensureProof();
+    const proof = await ensureProof(false);
     if (!proof) return;
     loadingAction.value = 'totp-view';
     try {
@@ -292,7 +296,7 @@
 
   async function onTogglePreference(enabled: boolean) {
     if (busy.value || !status.value || status.value.roleForced) return;
-    const proof = await ensureProof();
+    const proof = await ensureProof(false);
     if (!proof) return;
     loadingAction.value = 'preference';
     try {

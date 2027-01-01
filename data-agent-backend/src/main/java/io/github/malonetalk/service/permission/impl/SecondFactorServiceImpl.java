@@ -77,7 +77,8 @@ public class SecondFactorServiceImpl implements SecondFactorService {
                                         .eq(SysUserRecoveryCodePo::getUserId, userId)
                                         .isNull(SysUserRecoveryCodePo::getUsedAt)));
         boolean totpEnabled = Boolean.TRUE.equals(user.getTotpEnabled());
-        boolean hasFactor = totpEnabled || !passkeys.isEmpty();
+        boolean passkeyEnabled = properties.getPasskey().isEnabled();
+        boolean hasFactor = totpEnabled || (passkeyEnabled && !passkeys.isEmpty());
         boolean superAdminForced = isSuperAdminForced(user);
         boolean roleOnlyForced = isRoleForced(user);
         boolean roleForced = superAdminForced || roleOnlyForced;
@@ -100,7 +101,7 @@ public class SecondFactorServiceImpl implements SecondFactorService {
                 .effectiveRequired(effectiveRequired)
                 .setupRequired(effectiveRequired && !hasFactor)
                 .totpEnabled(totpEnabled)
-                .passkeyEnabled(properties.getPasskey().isEnabled())
+                .passkeyEnabled(passkeyEnabled)
                 .passkeys(
                         passkeys.stream()
                                 .map(
@@ -112,7 +113,7 @@ public class SecondFactorServiceImpl implements SecondFactorService {
                                                         .lastUsedAt(item.getLastUsedAt())
                                                         .build())
                                 .toList())
-                .recoveryCodeCount(recoveryCount)
+                .recoveryCodeCount(hasFactor ? recoveryCount : 0)
                 .build();
     }
 
@@ -132,22 +133,23 @@ public class SecondFactorServiceImpl implements SecondFactorService {
             throw BusinessErrorBuilder.forType(ErrorType.SECOND_FACTOR_SETUP_REQUIRED)
                     .toException();
         }
-        requireTokenMatches(state, rawStepUpToken);
+        requireTokenMatches(state, rawStepUpToken, false);
     }
 
     @Override
     public void requireValidStepUp(Integer userId, String rawStepUpToken) {
-        requireTokenMatches(requireActiveState(userId), rawStepUpToken);
+        requireTokenMatches(requireActiveState(userId), rawStepUpToken, false);
     }
 
     @Override
-    public void requireManagementProof(Integer userId, String password, String rawStepUpToken) {
+    public String requireManagementProof(
+            Integer userId, String password, String rawStepUpToken, boolean allowRecovery) {
         SysUserPo state = requireActiveState(userId);
         if (hasBoundFactor(state)) {
-            requireTokenMatches(state, rawStepUpToken);
-            return;
+            return requireTokenMatches(state, rawStepUpToken, allowRecovery);
         }
         sysUserService.verifyCurrentPassword(userId, password);
+        return "password";
     }
 
     @Override
@@ -155,7 +157,7 @@ public class SecondFactorServiceImpl implements SecondFactorService {
         requireEnabled();
         SysUserPo state = requireActiveState(userId);
         int tokenVersion = state.getTokenVersion() == null ? 0 : state.getTokenVersion();
-        String token = jwtUtils.generateStepUp(state.getId(), tokenVersion);
+        String token = jwtUtils.generateStepUp(state.getId(), tokenVersion, method);
         LocalDateTime expiresAt = LocalDateTime.now().plus(properties.getStepUpTtl());
         return new StepUpBo(token, expiresAt);
     }
@@ -170,7 +172,7 @@ public class SecondFactorServiceImpl implements SecondFactorService {
             throw BusinessErrorBuilder.forType(ErrorType.SECOND_FACTOR_REQUIRED_BY_ROLE)
                     .toException();
         }
-        requireManagementProof(userId, password, rawStepUpToken);
+        requireManagementProof(userId, password, rawStepUpToken, false);
         SysUserPo patch = new SysUserPo();
         patch.setId(userId);
         patch.setRequireSecondFactor(enabled);
@@ -194,6 +196,9 @@ public class SecondFactorServiceImpl implements SecondFactorService {
     private boolean hasBoundFactor(SysUserPo state) {
         if (Boolean.TRUE.equals(state.getTotpEnabled())) {
             return true;
+        }
+        if (!properties.getPasskey().isEnabled()) {
+            return false;
         }
         return passkeyMapper.selectCount(
                         Wrappers.<SysUserPasskeyPo>lambdaQuery()
@@ -228,13 +233,20 @@ public class SecondFactorServiceImpl implements SecondFactorService {
         return role == null ? null : role.getName();
     }
 
-    private void requireTokenMatches(SysUserPo state, String rawStepUpToken) {
-        JwtUtils.TokenClaims claims = jwtUtils.parseStepUp(rawStepUpToken);
+    private String requireTokenMatches(
+            SysUserPo state, String rawStepUpToken, boolean allowRecovery) {
+        JwtUtils.StepUpClaims claims = jwtUtils.parseStepUp(rawStepUpToken);
         int currentVersion = state.getTokenVersion() == null ? 0 : state.getTokenVersion();
         if (claims == null
                 || !state.getId().equals(claims.userId())
                 || claims.tokenVersion() != currentVersion) {
             throw BusinessErrorBuilder.forType(ErrorType.SECOND_FACTOR_REQUIRED).toException();
         }
+        if (!allowRecovery && METHOD_RECOVERY_CODE.equals(claims.method())) {
+            throw BusinessErrorBuilder.forType(ErrorType.SECOND_FACTOR_REQUIRED)
+                    .message("Recovery codes can only be used to manage two-factor methods.")
+                    .toException();
+        }
+        return claims.method();
     }
 }

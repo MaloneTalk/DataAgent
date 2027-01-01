@@ -94,8 +94,13 @@ public class PermissionMethodAuthorizer {
                 public void requireValidStepUp(Integer userId, String rawStepUpToken) {}
 
                 @Override
-                public void requireManagementProof(
-                        Integer userId, String password, String rawStepUpToken) {}
+                public String requireManagementProof(
+                        Integer userId,
+                        String password,
+                        String rawStepUpToken,
+                        boolean allowRecovery) {
+                    return "password";
+                }
 
                 @Override
                 public StepUpBo issueStepUp(Integer userId, String method) {

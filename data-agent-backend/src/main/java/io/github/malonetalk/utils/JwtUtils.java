@@ -68,9 +68,18 @@ public class JwtUtils {
         return generate(userId, tokenVersion, PURPOSE_ACCESS, expirationMillis);
     }
 
-    /** 签发短时 step-up token，仅用于敏感操作前证明已通过二次验证。 */
-    public String generateStepUp(Integer userId, int tokenVersion) {
-        return generate(userId, tokenVersion, PURPOSE_STEP_UP, stepUpExpirationMillis);
+    /** 签发短时 step-up token，写入认证方式供敏感操作与因子管理区分恢复码权限。 */
+    public String generateStepUp(Integer userId, int tokenVersion, String method) {
+        Date now = new Date();
+        return Jwts.builder()
+                .subject(String.valueOf(userId))
+                .claim("ver", tokenVersion)
+                .claim("purpose", PURPOSE_STEP_UP)
+                .claim("amr", method)
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + stepUpExpirationMillis))
+                .signWith(key)
+                .compact();
     }
 
     /** 签发无状态 Passkey challenge token，绑定用户、会话版本、操作和挑战值。 */
@@ -101,9 +110,25 @@ public class JwtUtils {
         return parsePurpose(token, PURPOSE_ACCESS);
     }
 
-    /** 验证签名、有效期和用途并解析 step-up token 用户与会话版本；无效返回 null。 */
-    public TokenClaims parseStepUp(String token) {
-        return parsePurpose(token, PURPOSE_STEP_UP);
+    /** 验证签名、有效期、用途和认证方式并解析 step-up token；无效返回 null。 */
+    public StepUpClaims parseStepUp(String token) {
+        Claims claims = parseClaims(token, PURPOSE_STEP_UP);
+        if (claims == null) {
+            return null;
+        }
+        try {
+            TokenClaims identity = identity(claims);
+            if (identity == null) {
+                return null;
+            }
+            String method = claims.get("amr", String.class);
+            if (method == null || method.isBlank()) {
+                return null;
+            }
+            return new StepUpClaims(identity.userId(), identity.tokenVersion(), method);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** 验证签名、有效期和用途并解析 Passkey challenge；无效或缺少挑战声明返回 null。 */
@@ -184,6 +209,9 @@ public class JwtUtils {
 
     /** JWT 中与身份校验相关的声明。 */
     public record TokenClaims(Integer userId, int tokenVersion) {}
+
+    /** step-up JWT 中与身份及认证方式相关的声明。 */
+    public record StepUpClaims(Integer userId, int tokenVersion, String method) {}
 
     /** Passkey challenge token 中与验证相关的声明。 */
     public record PasskeyChallengeClaims(

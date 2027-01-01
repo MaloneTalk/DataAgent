@@ -67,7 +67,8 @@ public class AgentSecondFactorController {
         UserPatBo pat = pat(request);
         rateLimit("second-factor-totp", pat.userId(), request);
         totpService.verifyCode(pat.userId(), dto.code());
-        return converter.toVo(secondFactorService.issueStepUp(pat.userId(), "totp"));
+        return converter.toVo(
+                secondFactorService.issueStepUp(pat.userId(), SecondFactorService.METHOD_TOTP));
     }
 
     @PostMapping("/recovery-codes/verify")
@@ -76,7 +77,9 @@ public class AgentSecondFactorController {
         UserPatBo pat = pat(request);
         rateLimit("second-factor-recovery", pat.userId(), request);
         recoveryCodeService.verifyAndConsume(pat.userId(), dto.code());
-        return converter.toVo(secondFactorService.issueStepUp(pat.userId(), "recovery_code"));
+        return converter.toVo(
+                secondFactorService.issueStepUp(
+                        pat.userId(), SecondFactorService.METHOD_RECOVERY_CODE));
     }
 
     @PostMapping("/verification-sessions")

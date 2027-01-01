@@ -531,6 +531,8 @@ const messages = {
     copyRecoveryCodes: '复制全部',
     exportRecoveryCodes: '导出为 TXT',
     noMethod: '当前没有可用的二次验证方式，请先完成绑定。',
+    recoveryManagementOnly:
+      '恢复码仅可用于管理二次验证方式，请先在个人中心重新绑定 TOTP 或 Passkey。',
     verifiedForCli: '验证成功，已批准 CLI 操作',
     verifyDesc: '请输入验证码完成二次验证。',
     verifySessionMissing: '缺少验证会话标识',

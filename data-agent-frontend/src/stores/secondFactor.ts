@@ -28,6 +28,7 @@ export const useSecondFactorStore = defineStore('secondFactor', () => {
   const stepUpToken = ref<string | null>(null);
   const stepUpExpiresAt = ref<number>(0);
   const dialogVisible = ref(false);
+  const dialogAllowsRecovery = ref(false);
   const setupPromptVisible = ref(false);
   const setupPromptDismissed = ref(false);
 
@@ -82,8 +83,9 @@ export const useSecondFactorStore = defineStore('secondFactor', () => {
     setupPromptDismissed.value = false;
   }
 
-  function promptStepUp(): Promise<boolean> {
+  function promptStepUp(options?: { allowRecovery?: boolean }): Promise<boolean> {
     if (pendingPromise) return pendingPromise;
+    dialogAllowsRecovery.value = Boolean(options?.allowRecovery);
     dialogVisible.value = true;
     pendingPromise = new Promise<boolean>(resolve => {
       pendingResolver = resolve;
@@ -103,6 +105,7 @@ export const useSecondFactorStore = defineStore('secondFactor', () => {
     status,
     stepUpToken,
     dialogVisible,
+    dialogAllowsRecovery,
     setupPromptVisible,
     refreshStatus,
     setStepUpToken,
