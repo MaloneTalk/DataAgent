@@ -138,7 +138,7 @@ Grafana：http://localhost:3001（`admin` / `admin`），在 Explore 中分别�
 | JDK | 17 或更高（推荐 21） | 后端基于 Spring Boot 4 |
 | Maven | 3.9+ | 构建与运行后端 |
 | Node.js | 22（≥ 22.13） | 与前端 CI 对齐；现有 ESLint 10 不支持 Node 18 |
-| npm | 随 Node.js 安装 | 按 `package-lock.json` 安装；可选 pnpm 11.24.0，与 Docker 构建一致 |
+| pnpm | 11.24.0 | 按 `pnpm-lock.yaml` 安装前端依赖，与 CI 和 Docker 构建一致 |
 | MySQL | 5.7 或 8.x | 元数据库；SQL 脚本兼容 5.7，Docker 示例使用 8.0 |
 | Python | 3，命令为 `python3` | 仅 Python 分析工具需要，另安装 pandas、numpy、scipy |
 
@@ -226,8 +226,8 @@ mvn spring-boot:run "-Dspring-boot.run.arguments=--io.github.malonetalk.skill.fi
 
 ```bash
 cd data-agent-frontend
-npm ci
-npm run dev
+pnpm install --frozen-lockfile
+pnpm run dev
 ```
 
 前端默认运行在 http://localhost:3000 ，开发代理已把 `/api` 转发到 `http://localhost:8080`（见 `vite.config.ts`）。
