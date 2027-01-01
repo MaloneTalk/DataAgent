@@ -47,3 +47,4 @@ jobs:
           cache-dependency-path: data-agent-frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
+      - run: pnpm test

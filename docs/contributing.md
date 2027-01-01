@@ -32,9 +32,10 @@ pnpm install --frozen-lockfile
 pnpm run lint:check
 pnpm run format:check
 pnpm run build
+pnpm test
 ```
 
-`build` 包含 TypeScript 检查和 Vite 构建。`lint:check`、`format:check` 不改文件；需要修复时，仅对相关文件运行 ESLint 或 Prettier。当前前端 CI 不执行 `pnpm test`。
+`build` 包含 TypeScript 检查和 Vite 构建。`lint:check`、`format:check` 不改文件；需要修复时，仅对相关文件运行 ESLint 或 Prettier。`pnpm test` 使用 Node.js 内置测试运行器执行 `tests/` 下的测试。
 
 CLI 只在修改该模块时检查。它有独立的锁文件与发布流程，命令以 `package.json` 和 `.github/workflows/cli.yml` 为准。
 
@@ -54,7 +55,7 @@ npm run build
 | 工作流 | 环境 | 检查 |
 | --- | --- | --- |
 | `backend.yml` | JDK 17 | `mvn verify`：编译、测试、Checkstyle、Spotless |
-| `frontend.yml` | Node 22、pnpm 11.24.0 | `pnpm install --frozen-lockfile`、ESLint、Prettier、类型检查与构建 |
+| `frontend.yml` | Node 22、pnpm 11.24.0 | `pnpm install --frozen-lockfile`、ESLint、Prettier、类型检查、构建与测试 |
 | `cli.yml` | Node 24 | 安装锁定依赖、ESLint、Prettier、构建与测试 |
 | `dsh.yml` | Node 24 | 安装锁定依赖、ESLint、Prettier、构建与类型检查 |
 

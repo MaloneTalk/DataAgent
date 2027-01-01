@@ -20,9 +20,10 @@ pnpm run dev
 pnpm run lint:check
 pnpm run format:check
 pnpm run build
+pnpm test
 ```
 
-CI 不执行 `pnpm test`；是否运行现有测试按任务要求决定。格式修复和开发约定见 [CODE_STYLE.md](CODE_STYLE.md)。
+`pnpm test` 使用 Node.js 内置测试运行器执行 `tests/` 下的测试。格式修复和开发约定见 [CODE_STYLE.md](CODE_STYLE.md)。
 
 ## 代码分工
 

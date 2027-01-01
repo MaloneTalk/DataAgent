@@ -29,9 +29,10 @@ pnpm install --frozen-lockfile
 pnpm run lint:check
 pnpm run format:check
 pnpm run build
+pnpm test
 ```
 
-`lint:check`、`format:check` 只检查，不修改文件；`build` 执行 `vue-tsc -b` 和 Vite 构建。前端 CI 不执行测试，测试按任务要求单独处理。
+`lint:check`、`format:check` 只检查，不修改文件；`build` 执行 `vue-tsc -b` 和 Vite 构建；`test` 使用 Node.js 内置测试运行器执行 `tests/` 下的测试。
 
 发现格式问题时只修复相关文件，例如：
 
