@@ -590,4 +590,71 @@ public final class ErrorMessages {
 
     /** JOIN 来源不是当前 schema 内的直接物理表引用。 */
     public static final String SQL_JOIN_SOURCE_UNSUPPORTED = "Unsupported JOIN source.";
+
+    /** 当前操作需要先通过二次验证。 */
+    public static final String SECOND_FACTOR_REQUIRED =
+            "A second-factor verification is required before this operation.";
+
+    /** 策略要求二次验证但尚未绑定因子。 */
+    public static final String SECOND_FACTOR_SETUP_REQUIRED =
+            "Second-factor authentication must be configured before this operation.";
+
+    /** TOTP 验证码无效或已使用。 */
+    public static final String SECOND_FACTOR_CODE_INVALID =
+            "The verification code is invalid, expired, or already used.";
+
+    /** TOTP 密钥解密失败。 */
+    public static final String SECOND_FACTOR_SECRET_INVALID =
+            "The stored TOTP secret cannot be read.";
+
+    /** TOTP 已启用。 */
+    public static final String SECOND_FACTOR_ALREADY_ENABLED =
+            "TOTP is already enabled for this account.";
+
+    /** 角色强制要求二次验证。 */
+    public static final String SECOND_FACTOR_REQUIRED_BY_ROLE =
+            "The current role requires second-factor authentication.";
+
+    /** 至少需要保留一种验证因子。 */
+    public static final String SECOND_FACTOR_LAST_FACTOR_REQUIRED =
+            "At least one second factor must remain enabled.";
+
+    /** 恢复码无效。 */
+    public static final String RECOVERY_CODE_INVALID =
+            "The recovery code is invalid or has already been used.";
+
+    /** 尚未生成恢复码。 */
+    public static final String RECOVERY_CODES_NOT_GENERATED =
+            "Recovery codes have not been generated for this account.";
+
+    /** Passkey 未启用。 */
+    public static final String PASSKEY_DISABLED = "Passkey authentication is not enabled.";
+
+    /** Passkey 配置无效。 */
+    public static final String PASSKEY_CONFIG_INVALID =
+            "Passkey configuration is invalid on the server.";
+
+    /** Passkey 挑战无效。 */
+    public static final String PASSKEY_CHALLENGE_INVALID =
+            "The Passkey challenge is invalid or expired.";
+
+    /** Passkey 验证失败。 */
+    public static final String PASSKEY_VERIFICATION_FAILED =
+            "The Passkey registration or assertion could not be verified.";
+
+    /** Passkey 凭证不存在。 */
+    public static final String PASSKEY_CREDENTIAL_NOT_FOUND =
+            "The Passkey credential does not exist or belongs to another user.";
+
+    /** Passkey 凭证数量过多。 */
+    public static final String PASSKEY_CREDENTIAL_LIMIT_EXCEEDED =
+            "The maximum number of Passkey credentials has been reached.";
+
+    /** 无可用交互通道。 */
+    public static final String SECOND_FACTOR_INTERACTIVE_UNAVAILABLE =
+            "No interactive channel is available to complete second-factor verification.";
+
+    /** 验证会话无效。 */
+    public static final String SECOND_FACTOR_VERIFICATION_SESSION_INVALID =
+            "The second-factor verification session is invalid, expired, or already consumed.";
 }

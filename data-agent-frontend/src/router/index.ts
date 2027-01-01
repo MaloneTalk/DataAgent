@@ -65,6 +65,12 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'layout.routes.changePassword' },
   },
   {
+    path: '/second-factor/verify',
+    name: 'SecondFactorVerify',
+    component: () => import('@/views/second-factor/VerifyView.vue'),
+    meta: { titleKey: 'layout.routes.secondFactorVerify' },
+  },
+  {
     path: '/',
     redirect: '/chat',
   },
@@ -235,7 +241,9 @@ router.beforeEach(async to => {
   const userStore = useUserStore();
   const isGuestOnly = to.path === '/login' || to.path === '/register' || to.path === '/setup';
   if (!userStore.isLoggedIn && !isGuestOnly) {
-    return '/login';
+    return to.path === '/second-factor/verify'
+      ? { path: '/login', query: { redirect: to.fullPath } }
+      : '/login';
   }
   if (!userStore.isLoggedIn) return;
   if (!userStore.userInfo) {

@@ -81,6 +81,8 @@
         <opentelemetry-instrumentation.version>2.9.0-alpha</opentelemetry-instrumentation.version>
         <opentelemetry-api-incubator.version>1.55.0-alpha</opentelemetry-api-incubator.version>
         <maven-resolver.version>1.9.27</maven-resolver.version>
+        <totp.version>1.7.1</totp.version>
+        <webauthn.version>2.10.1</webauthn.version>
     </properties>
 
     <dependencyManagement>
@@ -270,6 +272,20 @@
         <dependency>
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-oauth2-core</artifactId>
+        </dependency>
+
+        <!-- TOTP（RFC 6238）算法实现；密钥加密、防重放和限流由业务层负责。 -->
+        <dependency>
+            <groupId>dev.samstevens.totp</groupId>
+            <artifactId>totp</artifactId>
+            <version>${totp.version}</version>
+        </dependency>
+
+        <!-- Passkey / WebAuthn 服务端验证；仅使用库核心，不启用 Spring Security 过滤链。 -->
+        <dependency>
+            <groupId>com.yubico</groupId>
+            <artifactId>webauthn-server-core</artifactId>
+            <version>${webauthn.version}</version>
         </dependency>
     </dependencies>
 

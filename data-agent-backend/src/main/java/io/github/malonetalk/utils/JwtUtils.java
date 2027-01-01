@@ -17,6 +17,8 @@
  */
 package io.github.malonetalk.utils;
 
+import io.github.malonetalk.properties.SecondFactorProperties;
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
@@ -28,68 +30,164 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * 使用 HMAC 密钥签发和校验 JWT，承载 userId 与会话版本；权限由请求处理流程实时查询，不写入 token。
+ * 使用 HMAC 密钥签发和校验 JWT，承载用户 ID、会话版本与用途；权限由请求处理流程实时查询，不写入 token。
  *
  * <p>密钥来源环境变量 {@code JWT_SECRET}（须 ≥ 32 字节）；未配置或过短时启动期生成随机密钥并告警——
  * 此时重启会让所有已签发 token 失效，生产环境必须配置固定密钥。
- * 不维护刷新 token 或黑名单；改密或重置密码时递增用户 tokenVersion 使旧 token 失效，客户端登出时清除本地 token。
+ * 所有 token 必须声明用途，access、step-up 和 Passkey challenge 互相不接受，旧 token 不再兼容。
  */
 @Component
 @Slf4j
 public class JwtUtils {
 
+    public static final String PURPOSE_ACCESS = "access";
+    public static final String PURPOSE_STEP_UP = "step_up";
+    public static final String PURPOSE_PASSKEY_CHALLENGE = "passkey_challenge";
+
     private static final int MIN_SECRET_BYTES = 32;
 
     private final SecretKey key;
     private final long expirationMillis;
+    private final long stepUpExpirationMillis;
+    private final long challengeExpirationMillis;
 
-    /** 按小时配置有效期；密钥为 null 或不足 32 个 UTF-8 字节时生成仅本次运行有效的随机密钥。 */
+    /** 按小时配置登录 token 有效期；step-up 与 Passkey challenge 有效期取自二次验证配置。 */
     public JwtUtils(
             @Value("${jwt.secret:}") String secret,
-            @Value("${jwt.expiration-hours:24}") long expirationHours) {
+            @Value("${jwt.expiration-hours:24}") long expirationHours,
+            SecondFactorProperties secondFactorProperties) {
         this.key = resolveKey(secret);
         this.expirationMillis = expirationHours * 3600_000L;
+        this.stepUpExpirationMillis = secondFactorProperties.getStepUpTtl().toMillis();
+        this.challengeExpirationMillis =
+                secondFactorProperties.getPasskey().getChallengeTtl().toMillis();
     }
 
-    /**
-     * 将用户 ID 写入 subject、会话版本写入 ver claim，按配置有效期签发 token。
-     * 调用方须提供有效 ID；null 会写入字符串 "null"，无法被 {@link #parse(String)} 解析为身份。
-     */
+    /** 签发 access token；调用方须提供有效用户 ID。 */
     public String generate(Integer userId, int tokenVersion) {
+        return generate(userId, tokenVersion, PURPOSE_ACCESS, expirationMillis);
+    }
+
+    /** 签发短时 step-up token，仅用于敏感操作前证明已通过二次验证。 */
+    public String generateStepUp(Integer userId, int tokenVersion) {
+        return generate(userId, tokenVersion, PURPOSE_STEP_UP, stepUpExpirationMillis);
+    }
+
+    /** 签发无状态 Passkey challenge token，绑定用户、会话版本、操作和挑战值。 */
+    public String generatePasskeyChallenge(
+            Integer userId, int tokenVersion, String challenge, String operation) {
+        return generatePasskeyChallenge(
+                userId, tokenVersion, challenge, operation, challengeExpirationMillis);
+    }
+
+    /** 签发指定有效期的 Passkey challenge token，供验证时校验原始挑战和操作。 */
+    public String generatePasskeyChallenge(
+            Integer userId, int tokenVersion, String challenge, String operation, long ttlMillis) {
         Date now = new Date();
         return Jwts.builder()
                 .subject(String.valueOf(userId))
                 .claim("ver", tokenVersion)
+                .claim("purpose", PURPOSE_PASSKEY_CHALLENGE)
+                .claim("challenge", challenge)
+                .claim("operation", operation)
                 .issuedAt(now)
-                .expiration(new Date(now.getTime() + expirationMillis))
+                .expiration(new Date(now.getTime() + ttlMillis))
                 .signWith(key)
                 .compact();
     }
 
-    /**
-     * 验证签名和有效期并解析用户 ID 与会话版本；空 token、签名错误、过期、非整数 subject 或缺失 ver 均返回 null。
-     * 输入不做首尾空白裁剪，由调用方负责从请求头提取 token。缺少 ver 的旧 token 不再被接受。
-     */
+    /** 验证签名、有效期和用途并解析 access token 用户与会话版本；无效返回 null。 */
     public TokenClaims parse(String token) {
-        if (token == null || token.isBlank()) {
+        return parsePurpose(token, PURPOSE_ACCESS);
+    }
+
+    /** 验证签名、有效期和用途并解析 step-up token 用户与会话版本；无效返回 null。 */
+    public TokenClaims parseStepUp(String token) {
+        return parsePurpose(token, PURPOSE_STEP_UP);
+    }
+
+    /** 验证签名、有效期和用途并解析 Passkey challenge；无效或缺少挑战声明返回 null。 */
+    public PasskeyChallengeClaims parsePasskeyChallenge(String token) {
+        Claims claims = parseClaims(token, PURPOSE_PASSKEY_CHALLENGE);
+        if (claims == null) {
             return null;
         }
         try {
-            var claims =
-                    Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
-            Integer userId = Integer.valueOf(claims.getSubject());
-            Object version = claims.get("ver");
-            if (!(version instanceof Number number) || number.intValue() < 0) {
+            TokenClaims identity = identity(claims);
+            if (identity == null) {
                 return null;
             }
-            return new TokenClaims(userId, number.intValue());
+            String challenge = claims.get("challenge", String.class);
+            String operation = claims.get("operation", String.class);
+            if (challenge == null
+                    || challenge.isBlank()
+                    || operation == null
+                    || operation.isBlank()) {
+                return null;
+            }
+            return new PasskeyChallengeClaims(
+                    identity.userId(), identity.tokenVersion(), challenge, operation);
         } catch (Exception e) {
             return null;
         }
     }
 
+    private String generate(Integer userId, int tokenVersion, String purpose, long ttlMillis) {
+        Date now = new Date();
+        return Jwts.builder()
+                .subject(String.valueOf(userId))
+                .claim("ver", tokenVersion)
+                .claim("purpose", purpose)
+                .issuedAt(now)
+                .expiration(new Date(now.getTime() + ttlMillis))
+                .signWith(key)
+                .compact();
+    }
+
+    private TokenClaims parsePurpose(String token, String requiredPurpose) {
+        Claims claims = parseClaims(token, requiredPurpose);
+        if (claims == null) {
+            return null;
+        }
+        try {
+            return identity(claims);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Claims parseClaims(String token, String requiredPurpose) {
+        if (token == null || token.isBlank()) {
+            return null;
+        }
+        try {
+            Claims claims =
+                    Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+            String purpose = claims.get("purpose", String.class);
+            if (!requiredPurpose.equals(purpose)) {
+                return null;
+            }
+            return claims;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private TokenClaims identity(Claims claims) {
+        Integer userId = Integer.valueOf(claims.getSubject());
+        Object version = claims.get("ver");
+        if (!(version instanceof Number number) || number.intValue() < 0) {
+            return null;
+        }
+        return new TokenClaims(userId, number.intValue());
+    }
+
     /** JWT 中与身份校验相关的声明。 */
     public record TokenClaims(Integer userId, int tokenVersion) {}
+
+    /** Passkey challenge token 中与验证相关的声明。 */
+    public record PasskeyChallengeClaims(
+            Integer userId, int tokenVersion, String challenge, String operation) {}
 
     private static SecretKey resolveKey(String secret) {
         if (secret != null && secret.getBytes(StandardCharsets.UTF_8).length >= MIN_SECRET_BYTES) {
@@ -100,7 +198,6 @@ public class JwtUtils {
                         + " key. All tokens will invalidate on restart. Configure JWT_SECRET for"
                         + " production.",
                 MIN_SECRET_BYTES);
-        // 随机密钥只保存在当前实例中，应用重启后无法验证之前签发的 token。
         byte[] randomBytes = new byte[MIN_SECRET_BYTES];
         new SecureRandom().nextBytes(randomBytes);
         return Keys.hmacShaKeyFor(randomBytes);

@@ -94,14 +94,14 @@ public class JdbcDriverController {
             },
             readOnly = false)
     @PostMapping
-    @RequirePermission(PermissionEnum.JDBC_DRIVER_MANAGE)
+    @RequirePermission(value = PermissionEnum.JDBC_DRIVER_MANAGE, secondFactorSensitive = true)
     public JdbcDriverVo install(@Valid @CliOperationParam @RequestBody JdbcDriverDto request) {
         requireRuntimeExtensionEnabled();
         return converter.toVo(driverService.install(request));
     }
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @RequirePermission(PermissionEnum.JDBC_DRIVER_UPLOAD)
+    @RequirePermission(value = PermissionEnum.JDBC_DRIVER_UPLOAD, secondFactorSensitive = true)
     public JdbcDriverVo upload(
             @RequestParam("file") MultipartFile file,
             @RequestParam(required = false) String name,
@@ -119,7 +119,7 @@ public class JdbcDriverController {
             },
             readOnly = false)
     @PutMapping("/{id}/driver-class")
-    @RequirePermission(PermissionEnum.JDBC_DRIVER_MANAGE)
+    @RequirePermission(value = PermissionEnum.JDBC_DRIVER_MANAGE, secondFactorSensitive = true)
     public JdbcDriverVo confirmDriverClass(
             @PathVariable Integer id,
             @Valid @CliOperationParam @RequestBody JdbcDriverClassDto request) {
@@ -133,7 +133,7 @@ public class JdbcDriverController {
             constraints = {"仍被数据源引用的驱动不能删除", "内置驱动为配置的虚拟记录，不能通过该接口删除"},
             readOnly = false)
     @DeleteMapping("/{id}")
-    @RequirePermission(PermissionEnum.JDBC_DRIVER_MANAGE)
+    @RequirePermission(value = PermissionEnum.JDBC_DRIVER_MANAGE, secondFactorSensitive = true)
     public BooleanVo deleteById(@PathVariable Integer id) {
         driverService.deleteById(id);
         return BooleanVo.TRUE;

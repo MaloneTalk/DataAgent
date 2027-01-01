@@ -954,7 +954,109 @@ public enum ErrorType {
             ErrorStatusCodes.TOO_MANY_REQUESTS,
             ErrorCode.REQUEST_RATE_LIMITED,
             ErrorMessages.REQUEST_RATE_LIMITED,
-            ErrorHints.REQUEST_RATE_LIMITED);
+            ErrorHints.REQUEST_RATE_LIMITED),
+
+    SECOND_FACTOR_REQUIRED(
+            ErrorStatusCodes.FORBIDDEN,
+            ErrorCode.SECOND_FACTOR_REQUIRED,
+            ErrorMessages.SECOND_FACTOR_REQUIRED,
+            ErrorHints.SECOND_FACTOR_REQUIRED),
+
+    SECOND_FACTOR_SETUP_REQUIRED(
+            ErrorStatusCodes.FORBIDDEN,
+            ErrorCode.SECOND_FACTOR_SETUP_REQUIRED,
+            ErrorMessages.SECOND_FACTOR_SETUP_REQUIRED,
+            ErrorHints.SECOND_FACTOR_SETUP_REQUIRED),
+
+    SECOND_FACTOR_CODE_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.SECOND_FACTOR_CODE_INVALID,
+            ErrorMessages.SECOND_FACTOR_CODE_INVALID,
+            ErrorHints.SECOND_FACTOR_CODE_INVALID),
+
+    SECOND_FACTOR_SECRET_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.SECOND_FACTOR_SECRET_INVALID,
+            ErrorMessages.SECOND_FACTOR_SECRET_INVALID,
+            ErrorHints.SECOND_FACTOR_SECRET_INVALID),
+
+    SECOND_FACTOR_ALREADY_ENABLED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.SECOND_FACTOR_ALREADY_ENABLED,
+            ErrorMessages.SECOND_FACTOR_ALREADY_ENABLED,
+            ErrorHints.SECOND_FACTOR_ALREADY_ENABLED),
+
+    SECOND_FACTOR_REQUIRED_BY_ROLE(
+            ErrorStatusCodes.FORBIDDEN,
+            ErrorCode.SECOND_FACTOR_REQUIRED_BY_ROLE,
+            ErrorMessages.SECOND_FACTOR_REQUIRED_BY_ROLE,
+            ErrorHints.SECOND_FACTOR_REQUIRED_BY_ROLE),
+
+    SECOND_FACTOR_LAST_FACTOR_REQUIRED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.SECOND_FACTOR_LAST_FACTOR_REQUIRED,
+            ErrorMessages.SECOND_FACTOR_LAST_FACTOR_REQUIRED,
+            ErrorHints.SECOND_FACTOR_LAST_FACTOR_REQUIRED),
+
+    RECOVERY_CODE_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.RECOVERY_CODE_INVALID,
+            ErrorMessages.RECOVERY_CODE_INVALID,
+            ErrorHints.RECOVERY_CODE_INVALID),
+
+    RECOVERY_CODES_NOT_GENERATED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.RECOVERY_CODES_NOT_GENERATED,
+            ErrorMessages.RECOVERY_CODES_NOT_GENERATED,
+            ErrorHints.RECOVERY_CODES_NOT_GENERATED),
+
+    PASSKEY_DISABLED(
+            ErrorStatusCodes.FORBIDDEN,
+            ErrorCode.PASSKEY_DISABLED,
+            ErrorMessages.PASSKEY_DISABLED,
+            ErrorHints.PASSKEY_DISABLED),
+
+    PASSKEY_CONFIG_INVALID(
+            ErrorStatusCodes.INTERNAL_SERVER_ERROR,
+            ErrorCode.PASSKEY_CONFIG_INVALID,
+            ErrorMessages.PASSKEY_CONFIG_INVALID,
+            ErrorHints.PASSKEY_CONFIG_INVALID),
+
+    PASSKEY_CHALLENGE_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.PASSKEY_CHALLENGE_INVALID,
+            ErrorMessages.PASSKEY_CHALLENGE_INVALID,
+            ErrorHints.PASSKEY_CHALLENGE_INVALID),
+
+    PASSKEY_VERIFICATION_FAILED(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.PASSKEY_VERIFICATION_FAILED,
+            ErrorMessages.PASSKEY_VERIFICATION_FAILED,
+            ErrorHints.PASSKEY_VERIFICATION_FAILED),
+
+    PASSKEY_CREDENTIAL_NOT_FOUND(
+            ErrorStatusCodes.NOT_FOUND,
+            ErrorCode.PASSKEY_CREDENTIAL_NOT_FOUND,
+            ErrorMessages.PASSKEY_CREDENTIAL_NOT_FOUND,
+            ErrorHints.PASSKEY_CREDENTIAL_NOT_FOUND),
+
+    PASSKEY_CREDENTIAL_LIMIT_EXCEEDED(
+            ErrorStatusCodes.CONFLICT,
+            ErrorCode.PASSKEY_CREDENTIAL_LIMIT_EXCEEDED,
+            ErrorMessages.PASSKEY_CREDENTIAL_LIMIT_EXCEEDED,
+            ErrorHints.PASSKEY_CREDENTIAL_LIMIT_EXCEEDED),
+
+    SECOND_FACTOR_INTERACTIVE_UNAVAILABLE(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.SECOND_FACTOR_INTERACTIVE_UNAVAILABLE,
+            ErrorMessages.SECOND_FACTOR_INTERACTIVE_UNAVAILABLE,
+            ErrorHints.SECOND_FACTOR_INTERACTIVE_UNAVAILABLE),
+
+    SECOND_FACTOR_VERIFICATION_SESSION_INVALID(
+            ErrorStatusCodes.BAD_REQUEST,
+            ErrorCode.SECOND_FACTOR_VERIFICATION_SESSION_INVALID,
+            ErrorMessages.SECOND_FACTOR_VERIFICATION_SESSION_INVALID,
+            ErrorHints.SECOND_FACTOR_VERIFICATION_SESSION_INVALID);
 
     /** 响应中的数字 code；HTTP 出口同时使用它设置响应状态。 */
     private final int code;

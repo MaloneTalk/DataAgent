@@ -336,3 +336,21 @@ export JWT_EXPIRATION_HOURS="24"
 仓库 Compose 将结果目录固定为 `/app/analysis-results` 并挂载持久卷。行数可在 `.env` 设置 `ANALYSIS_RESULTS_MAX_ROWS`。如需设置 `ANALYSIS_RESULTS_MAX_BYTES` 或 `ANALYSIS_RESULTS_PYTHON_COMMAND`，还需在 `backend.environment` 中传入对应变量。
 
 快照按会话保存，不自动过期或定时清理；备份需包含整个结果目录。展示限制、下载参数和图表用法见[图表与结果](charts.md)。
+
+
+## 二次验证配置
+
+| 配置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `auth.second-factor.step-up-ttl` | `30m` | 敏感操作 step-up JWT 有效期（环境变量 `AUTH_2FA_STEP_UP_TTL`） |
+| `auth.second-factor.totp-issuer` | `DataAgent` | TOTP otpauth URI 中的签发者名称（`AUTH_2FA_TOTP_ISSUER`） |
+| `auth.second-factor.public-base-url` | 回退到 `third-party-auth.public-base-url` | CLI 浏览器验证页面外部地址（`AUTH_2FA_PUBLIC_BASE_URL`） |
+| `auth.second-factor.verification-session-ttl` | `5m` | CLI/外部 Agent 浏览器验证会话有效期（`AUTH_2FA_VERIFICATION_SESSION_TTL`） |
+| `auth.second-factor.passkey.enabled` | `false` | 是否开启 Passkey；开启时要求 `rp-id` 与非空 `allowed-origins`（`AUTH_PASSKEY_ENABLED`） |
+| `auth.second-factor.passkey.rp-id` | 空 | Passkey Relying Party ID，必须与前端访问域名一致（`AUTH_PASSKEY_RP_ID`） |
+| `auth.second-factor.passkey.rp-name` | `Data Agent` | Passkey 展示名称（`AUTH_PASSKEY_RP_NAME`） |
+| `auth.second-factor.passkey.allowed-origins` | 空 | 允许的 WebAuthn origin，逗号分隔（`AUTH_PASSKEY_ALLOWED_ORIGINS`） |
+| `auth.second-factor.passkey.challenge-ttl` | `5m` | Passkey 挑战有效期（`AUTH_PASSKEY_CHALLENGE_TTL`） |
+| `auth.second-factor.passkey.max-credentials-per-user` | `10` | 单用户 Passkey 凭证上限（`AUTH_PASSKEY_MAX_CREDENTIALS_PER_USER`） |
+
+Passkey 需要 HTTPS 安全上下文（`localhost` 例外）并绑定稳定域名；反向代理场景需正确配置 `rp-id` 和 `allowed-origins`。CLI/外部 Agent 的浏览器验证页面地址由 `auth.second-factor.public-base-url`（或 `THIRD_PARTY_AUTH_PUBLIC_BASE_URL`）生成。

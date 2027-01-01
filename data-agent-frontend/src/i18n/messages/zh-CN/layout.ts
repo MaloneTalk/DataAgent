@@ -45,6 +45,7 @@ const layout = {
     oauthCallback: '第三方登录',
     setup: '初始化管理员',
     changePassword: '修改密码',
+    secondFactorVerify: '二次验证',
     chat: 'AI 智能分析',
     modelConfig: '模型配置',
     dataSource: '数据源管理',
@@ -181,6 +182,7 @@ const layout = {
     tabs: {
       profile: '基本资料',
       security: '安全设置',
+      secondFactor: '二次验证',
       bindings: '登录方式',
       tokens: '访问令牌',
     },

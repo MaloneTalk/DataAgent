@@ -67,35 +67,45 @@ public class ThirdPartyAuthProviderController {
     }
 
     @PostMapping
-    @RequirePermission(PermissionEnum.SYS_THIRD_PARTY_AUTH_MANAGE)
+    @RequirePermission(
+            value = PermissionEnum.SYS_THIRD_PARTY_AUTH_MANAGE,
+            secondFactorSensitive = true)
     public ThirdPartyAuthProviderVo create(
             @Valid @RequestBody ThirdPartyAuthProviderRequest request) {
         return converter.toVo(providerService.create(request));
     }
 
     @PutMapping("/{id}")
-    @RequirePermission(PermissionEnum.SYS_THIRD_PARTY_AUTH_MANAGE)
+    @RequirePermission(
+            value = PermissionEnum.SYS_THIRD_PARTY_AUTH_MANAGE,
+            secondFactorSensitive = true)
     public ThirdPartyAuthProviderVo update(
             @PathVariable Integer id, @Valid @RequestBody ThirdPartyAuthProviderRequest request) {
         return converter.toVo(providerService.update(id, request));
     }
 
     @DeleteMapping("/{id}")
-    @RequirePermission(PermissionEnum.SYS_THIRD_PARTY_AUTH_MANAGE)
+    @RequirePermission(
+            value = PermissionEnum.SYS_THIRD_PARTY_AUTH_MANAGE,
+            secondFactorSensitive = true)
     public BooleanVo delete(@PathVariable Integer id) {
         providerService.deleteById(id);
         return BooleanVo.TRUE;
     }
 
     @PutMapping("/{id}/enable")
-    @RequirePermission(PermissionEnum.SYS_THIRD_PARTY_AUTH_MANAGE)
+    @RequirePermission(
+            value = PermissionEnum.SYS_THIRD_PARTY_AUTH_MANAGE,
+            secondFactorSensitive = true)
     public BooleanVo enable(@PathVariable Integer id) {
         providerService.updateStatus(id, Status.ACTIVE);
         return BooleanVo.TRUE;
     }
 
     @PutMapping("/{id}/disable")
-    @RequirePermission(PermissionEnum.SYS_THIRD_PARTY_AUTH_MANAGE)
+    @RequirePermission(
+            value = PermissionEnum.SYS_THIRD_PARTY_AUTH_MANAGE,
+            secondFactorSensitive = true)
     public BooleanVo disable(@PathVariable Integer id) {
         providerService.updateStatus(id, Status.INACTIVE);
         return BooleanVo.TRUE;

@@ -69,6 +69,9 @@ public interface RoleConverter {
     @BeanMapping(ignoreByDefault = true)
     @Mapping(target = "name", source = "request.name")
     @Mapping(target = "description", source = "request.description")
+    @Mapping(
+            target = "forceSecondFactor",
+            expression = "java(request.forceSecondFactor() == null || request.forceSecondFactor())")
     @Mapping(target = "createTime", source = "now")
     @Mapping(target = "updateTime", source = "now")
     SysRolePo toPo(RoleRequest request, LocalDateTime now);

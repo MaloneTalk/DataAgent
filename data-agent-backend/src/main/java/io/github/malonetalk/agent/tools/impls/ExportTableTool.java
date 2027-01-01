@@ -47,7 +47,11 @@ public class ExportTableTool implements DataAgentTool {
     private final TableExportService tableExportService;
     private final ResultSnapshotConverter converter;
 
-    @RequirePermission(value = PermissionEnum.ASSET_EXPORT_CREATE, userId = "#ctx.userId()")
+    @RequirePermission(
+            value = PermissionEnum.ASSET_EXPORT_CREATE,
+            userId = "#ctx.userId()",
+            secondFactorSensitive = true,
+            stepUpToken = "#ctx.stepUpToken().orElse(null)")
     @Tool(
             name = "export_table",
             converter = ToolResultBoConverter.class,

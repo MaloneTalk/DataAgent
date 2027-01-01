@@ -18,6 +18,8 @@
 package io.github.malonetalk.helper.tool;
 
 import io.agentscope.core.tool.ToolSuspendException;
+import io.github.malonetalk.exception.BusinessException;
+import io.github.malonetalk.exception.ErrorCode;
 import io.github.malonetalk.exception.ErrorResponse;
 import io.github.malonetalk.exception.ExceptionResponseMapper;
 import io.github.malonetalk.model.bo.AgentErrorBo;
@@ -44,6 +46,9 @@ public class ToolExceptionMapper {
     public static final String METADATA_ERROR_CODE = "errorCode";
     public static final String METADATA_ERROR_MESSAGE = "message";
     public static final String METADATA_ERROR_HINT = "hint";
+
+    /** 内置 Agent 工具因二次验证挂起时写入 reason 的协议前缀，后接业务错误码。 */
+    public static final String SECOND_FACTOR_SUSPEND_PREFIX = "SECOND_FACTOR:";
 
     // 错误契约仅包含标量字段；固定写入器避免响应配置改变模型接收的结构，且可安全并发复用。
     private static final ObjectWriter ERROR_WRITER =
@@ -98,6 +103,19 @@ public class ToolExceptionMapper {
                         (System.nanoTime() - startedAt) / 1_000_000);
             }
             return result;
+        } catch (BusinessException exception) {
+            boolean secondFactor =
+                    context.map(ToolCallContext::suspendOnSecondFactor).orElse(false)
+                            && isSecondFactorError(exception);
+            if (secondFactor) {
+                throw new ToolSuspendException(
+                        SECOND_FACTOR_SUSPEND_PREFIX + exception.getErrorCode().name());
+            }
+            ErrorResponse errorResponse = exceptionResponseMapper.resolve(exception);
+            String logContext =
+                    operation + " durationMs=" + (System.nanoTime() - startedAt) / 1_000_000;
+            exceptionResponseMapper.logMapped(log, exception, errorResponse, logContext);
+            return failure(errorResponse);
         } catch (ToolSuspendException exception) {
             // 挂起不是错误：交给 agentscope 走 ask_user/ask_caliber 恢复流程，吞掉会破坏交互语义。
             log.info(
@@ -112,6 +130,11 @@ public class ToolExceptionMapper {
             exceptionResponseMapper.logMapped(log, exception, errorResponse, logContext);
             return failure(errorResponse);
         }
+    }
+
+    private static boolean isSecondFactorError(BusinessException exception) {
+        return exception.getErrorCode() == ErrorCode.SECOND_FACTOR_REQUIRED
+                || exception.getErrorCode() == ErrorCode.SECOND_FACTOR_SETUP_REQUIRED;
     }
 
     /** 将异常或显式失败结果输出为同一错误契约，保留 success=false 供现有工具消费者识别。 */

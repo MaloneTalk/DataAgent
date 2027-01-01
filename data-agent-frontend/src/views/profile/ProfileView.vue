@@ -23,10 +23,11 @@
   import BasicInfoPanel from './components/BasicInfoPanel.vue';
   import LoginMethodsPanel from './components/LoginMethodsPanel.vue';
   import PatPanel from './components/PatPanel.vue';
+  import SecondFactorPanel from './components/SecondFactorPanel.vue';
   import ChangePasswordForm from '@/components/common/ChangePasswordForm.vue';
   import { useUserStore } from '@/stores/user';
 
-  type ProfileTab = 'profile' | 'security' | 'bindings' | 'tokens';
+  type ProfileTab = 'profile' | 'security' | 'secondFactor' | 'bindings' | 'tokens';
 
   const { t } = useI18n();
   const route = useRoute();
@@ -34,7 +35,7 @@
   const userStore = useUserStore();
 
   const availableTabs = computed<ProfileTab[]>(() => {
-    const tabs: ProfileTab[] = ['profile', 'security', 'bindings'];
+    const tabs: ProfileTab[] = ['profile', 'security', 'secondFactor', 'bindings'];
     if (userStore.hasPermission('access:pat:manage')) {
       tabs.push('tokens');
     }
@@ -112,6 +113,9 @@
             <ChangePasswordForm />
           </div>
         </div>
+      </el-tab-pane>
+      <el-tab-pane :label="t('layout.profile.tabs.secondFactor')" name="secondFactor">
+        <SecondFactorPanel v-if="activeTab === 'secondFactor'" />
       </el-tab-pane>
       <el-tab-pane :label="t('layout.profile.tabs.bindings')" name="bindings">
         <LoginMethodsPanel v-if="activeTab === 'bindings'" />

@@ -53,9 +53,19 @@ public class AgentToolServiceImpl implements AgentToolService {
             Map<String, Object> input,
             UserContextBo user,
             Optional<String> externalSessionId) {
+        return callTool(name, input, user, externalSessionId, null);
+    }
+
+    @Override
+    public AgentToolCallResultBo callTool(
+            String name,
+            Map<String, Object> input,
+            UserContextBo user,
+            Optional<String> externalSessionId,
+            String stepUpToken) {
         Optional<String> traceId =
                 Optional.ofNullable(tracer.currentSpan()).map(span -> span.context().traceId());
-        ToolCallContext context = contexts.build(user, externalSessionId);
+        ToolCallContext context = contexts.build(user, externalSessionId, stepUpToken);
         ToolResultBo result =
                 toolExceptions.runOperation(
                         name, Optional.of(context), () -> invoker.invoke(name, input, context));

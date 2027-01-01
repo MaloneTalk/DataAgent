@@ -30,6 +30,7 @@ public enum ChatStreamEventType {
     THINKING("thinking"),
     TEXT("text"),
     QUESTION("question"),
+    SECOND_FACTOR_REQUIRED("second_factor_required"),
     REPORT("report"),
     DONE("done"),
     ERROR("error");

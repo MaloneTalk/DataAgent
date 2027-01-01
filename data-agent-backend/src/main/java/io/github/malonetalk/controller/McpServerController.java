@@ -61,34 +61,34 @@ public class McpServerController {
     }
 
     @PostMapping
-    @RequirePermission(PermissionEnum.SYS_MCP_UPDATE)
+    @RequirePermission(value = PermissionEnum.SYS_MCP_UPDATE, secondFactorSensitive = true)
     public McpServerResponse save(@Valid @RequestBody McpServerRequest request) {
         return mcpServerConverter.toResponse(mcpServerService.create(request));
     }
 
     @PutMapping("/{id}")
-    @RequirePermission(PermissionEnum.SYS_MCP_UPDATE)
+    @RequirePermission(value = PermissionEnum.SYS_MCP_UPDATE, secondFactorSensitive = true)
     public McpServerResponse update(
             @PathVariable Integer id, @Valid @RequestBody McpServerRequest request) {
         return mcpServerConverter.toResponse(mcpServerService.update(id, request));
     }
 
     @DeleteMapping("/{id}")
-    @RequirePermission(PermissionEnum.SYS_MCP_UPDATE)
+    @RequirePermission(value = PermissionEnum.SYS_MCP_UPDATE, secondFactorSensitive = true)
     public ScalarVo<Boolean> deleteById(@PathVariable Integer id) {
         mcpServerService.deleteById(id);
         return new ScalarVo<>(true);
     }
 
     @PutMapping("/{id}/enable")
-    @RequirePermission(PermissionEnum.SYS_MCP_SET_STATUS)
+    @RequirePermission(value = PermissionEnum.SYS_MCP_SET_STATUS, secondFactorSensitive = true)
     public ScalarVo<Boolean> enable(@PathVariable Integer id) {
         mcpServerService.updateStatus(id, Status.ACTIVE);
         return new ScalarVo<>(true);
     }
 
     @PutMapping("/{id}/disable")
-    @RequirePermission(PermissionEnum.SYS_MCP_SET_STATUS)
+    @RequirePermission(value = PermissionEnum.SYS_MCP_SET_STATUS, secondFactorSensitive = true)
     public ScalarVo<Boolean> disable(@PathVariable Integer id) {
         mcpServerService.updateStatus(id, Status.INACTIVE);
         return new ScalarVo<>(true);

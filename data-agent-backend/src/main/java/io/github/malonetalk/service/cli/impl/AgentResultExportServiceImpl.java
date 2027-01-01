@@ -40,7 +40,10 @@ public class AgentResultExportServiceImpl implements AgentResultExportService {
     private final TableExportService exports;
 
     @Override
-    @RequirePermission(value = PermissionEnum.ASSET_EXPORT_CREATE, userId = "#user.userId()")
+    @RequirePermission(
+            value = PermissionEnum.ASSET_EXPORT_CREATE,
+            userId = "#user.userId()",
+            secondFactorSensitive = true)
     public void exportCsv(
             UserContextBo user,
             Optional<String> externalSessionId,

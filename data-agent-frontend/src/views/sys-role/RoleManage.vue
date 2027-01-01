@@ -55,7 +55,12 @@
   const editingId = ref<number | null>(null);
   const isEdit = computed(() => editingId.value !== null);
   const formRef = ref<FormInstance>();
-  const form = reactive({ name: '', description: '', copyFromRoleId: 0 });
+  const form = reactive({
+    name: '',
+    description: '',
+    forceSecondFactor: true,
+    copyFromRoleId: 0,
+  });
   const rules = computed<FormRules<typeof form>>(() => ({
     name: [{ required: true, message: t('system.role.nameRequired'), trigger: 'blur' }],
   }));
@@ -64,6 +69,7 @@
     editingId.value = null;
     form.name = '';
     form.description = '';
+    form.forceSecondFactor = true;
     form.copyFromRoleId = 0;
     formVisible.value = true;
   }
@@ -71,6 +77,7 @@
     editingId.value = null;
     form.name = t('system.role.copyName', { name: role.name });
     form.description = role.description ?? '';
+    form.forceSecondFactor = role.forceSecondFactor ?? true;
     form.copyFromRoleId = role.id;
     formVisible.value = true;
   }
@@ -78,6 +85,7 @@
     editingId.value = role.id;
     form.name = role.name;
     form.description = role.description;
+    form.forceSecondFactor = role.forceSecondFactor ?? true;
     formVisible.value = true;
   }
   async function onSubmitForm() {
@@ -88,18 +96,21 @@
         await sysRoleApi.updateRole(editingId.value, {
           name: form.name,
           description: form.description,
+          forceSecondFactor: form.forceSecondFactor,
         });
         ElMessage.success(t('system.role.updated'));
       } else if (form.copyFromRoleId > 0) {
         await sysRoleApi.copyRole(form.copyFromRoleId, {
           name: form.name,
           description: form.description,
+          forceSecondFactor: form.forceSecondFactor,
         });
         ElMessage.success(t('system.role.copySuccess'));
       } else {
         const created = await sysRoleApi.createRole({
           name: form.name,
           description: form.description,
+          forceSecondFactor: form.forceSecondFactor,
         });
         ElMessage.success(t('system.role.created'));
         formVisible.value = false;
@@ -251,6 +262,10 @@
             :rows="3"
             :placeholder="t('common.optional')"
           />
+        </el-form-item>
+        <el-form-item :label="t('system.role.forceSecondFactor')">
+          <el-switch v-model="form.forceSecondFactor" />
+          <span class="form-hint">{{ t('system.role.forceSecondFactorHint') }}</span>
         </el-form-item>
         <el-form-item v-if="!isEdit && canGrant" :label="t('system.role.copyFrom')">
           <el-select v-model="form.copyFromRoleId" style="width: 100%">

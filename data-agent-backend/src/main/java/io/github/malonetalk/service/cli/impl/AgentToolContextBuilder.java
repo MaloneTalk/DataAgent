@@ -36,6 +36,12 @@ public class AgentToolContextBuilder {
 
     /** 将外部 session 归入 CLIENT 命名空间，并重新读取当前允许使用的数据源。 */
     public ToolCallContext build(UserContextBo user, Optional<String> externalSessionId) {
+        return build(user, externalSessionId, null);
+    }
+
+    /** 为外部工具调用附加快照式 step-up token；未提供时保持普通调用行为。 */
+    public ToolCallContext build(
+            UserContextBo user, Optional<String> externalSessionId, String stepUpToken) {
         String sessionId =
                 SessionIdHelper.buildSessionId(
                         CLIENT_AGENT_CODE,
@@ -46,6 +52,7 @@ public class AgentToolContextBuilder {
                 .userId(user.userId())
                 .datasourceIds(
                         dataPermissions.accessibleDatasourceIds(user).stream().sorted().toList())
+                .stepUpToken(Optional.ofNullable(stepUpToken))
                 .build();
     }
 }

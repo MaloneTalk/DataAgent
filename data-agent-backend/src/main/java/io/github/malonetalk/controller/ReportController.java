@@ -52,7 +52,7 @@ public class ReportController {
     }
 
     @DeleteMapping("/{id}")
-    @RequirePermission(PermissionEnum.ASSET_REPORT_DELETE)
+    @RequirePermission(value = PermissionEnum.ASSET_REPORT_DELETE, secondFactorSensitive = true)
     public ScalarVo<Boolean> delete(@PathVariable Integer id) {
         RequestAssertUtils.requireNonNegative(id, "id must be non-negative.");
         reportService.deleteById(id, users.requireAccessScope());

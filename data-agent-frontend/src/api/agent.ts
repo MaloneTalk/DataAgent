@@ -15,7 +15,13 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import request, { ApiError, handleApiError, getAuthToken, type ApiResponse } from './request';
+import request, {
+  ApiError,
+  handleApiError,
+  getAuthToken,
+  getStepUpToken,
+  type ApiResponse,
+} from './request';
 import type { BooleanVo } from './types';
 import { translate } from '@/i18n';
 
@@ -26,6 +32,7 @@ export type ChatStreamEventType =
   | 'thinking'
   | 'text'
   | 'question'
+  | 'second_factor_required'
   | 'report'
   | 'done'
   | 'error';
@@ -136,6 +143,8 @@ export interface ChatStreamEvent {
   toolCall: ToolCallInfo | null;
   toolResult: ToolResultInfo | null;
   errorCode: string | null;
+  message?: string | null;
+  hint?: string | null;
 }
 
 export interface SessionInfo {
@@ -148,12 +157,18 @@ export interface SessionInfo {
   datasources: Array<{ id: number; name: string | null }>;
 }
 
+export interface SecondFactorResume {
+  toolCallId: string;
+  toolName: string;
+}
+
 export interface ChatRequest {
   sessionId: string;
   executionId?: string;
   message?: string;
   toolResults?: ToolResultInput[];
   datasourceIds?: number[];
+  secondFactorResume?: SecondFactorResume;
 }
 
 export interface TurnItem {
@@ -167,6 +182,10 @@ function authHeaders(): Record<string, string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (token) {
     headers.Authorization = `Bearer ${token}`;
+  }
+  const stepUpToken = getStepUpToken();
+  if (stepUpToken) {
+    headers['X-Step-Up-Token'] = stepUpToken;
   }
   return headers;
 }

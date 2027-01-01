@@ -75,14 +75,14 @@ public class SysUserController {
     }
 
     @PostMapping
-    @RequirePermission(PermissionEnum.SYS_USER_CREATE)
+    @RequirePermission(value = PermissionEnum.SYS_USER_CREATE, secondFactorSensitive = true)
     public UserVo create(@Valid @RequestBody UserCreateDto dto) {
         return userConverter.toVo(sysUserService.create(holder.checkAndGet(), dto));
     }
 
     /** 批量创建指定角色的本地账号，响应中的初始密码仅返回一次。 */
     @PostMapping("/batch")
-    @RequirePermission(PermissionEnum.SYS_USER_CREATE)
+    @RequirePermission(value = PermissionEnum.SYS_USER_CREATE, secondFactorSensitive = true)
     public ListVo<BatchCreatedUserVo> batchCreate(@Valid @RequestBody BatchCreateUserDto dto) {
         return new ListVo<>(
                 sysUserService.batchCreate(holder.checkAndGet(), dto).stream()
@@ -91,14 +91,14 @@ public class SysUserController {
     }
 
     @PutMapping("/{id}")
-    @RequirePermission(PermissionEnum.SYS_USER_UPDATE)
+    @RequirePermission(value = PermissionEnum.SYS_USER_UPDATE, secondFactorSensitive = true)
     public UserVo update(@PathVariable Integer id, @Valid @RequestBody UserUpdateDto dto) {
         return userConverter.toVo(sysUserService.update(holder.checkAndGet(), id, dto));
     }
 
     /** 管理员重置用户密码（不需旧密码）。 */
     @PutMapping("/{id}/password")
-    @RequirePermission(PermissionEnum.SYS_USER_RESET_PASSWORD)
+    @RequirePermission(value = PermissionEnum.SYS_USER_RESET_PASSWORD, secondFactorSensitive = true)
     public BooleanVo resetPassword(
             @PathVariable Integer id, @Valid @RequestBody ResetPasswordDto dto) {
         sysUserService.resetPassword(holder.checkAndGet(), id, dto.newPassword());
@@ -107,7 +107,7 @@ public class SysUserController {
 
     /** 启 / 停用户。 */
     @PutMapping("/{id}/status")
-    @RequirePermission(PermissionEnum.SYS_USER_SET_STATUS)
+    @RequirePermission(value = PermissionEnum.SYS_USER_SET_STATUS, secondFactorSensitive = true)
     public BooleanVo updateStatus(
             @PathVariable Integer id, @RequestParam @Min(0) @Max(1) Integer status) {
         sysUserService.updateStatus(holder.checkAndGet(), id, status);
@@ -116,7 +116,7 @@ public class SysUserController {
 
     /** 管理员启停用户的本地密码登录，用于第三方平台不可用时恢复登录、或关闭指定账号的密码入口。 */
     @PutMapping("/{id}/local-login")
-    @RequirePermission(PermissionEnum.SYS_USER_UPDATE)
+    @RequirePermission(value = PermissionEnum.SYS_USER_UPDATE, secondFactorSensitive = true)
     public UserVo updateLocalLogin(
             @PathVariable Integer id, @Valid @RequestBody LocalLoginUpdateDto dto) {
         return userConverter.toVo(
@@ -126,13 +126,13 @@ public class SysUserController {
 
     /** 批量启用或禁用用户，已达到目标状态的用户会被忽略，返回实际更新数量。 */
     @PutMapping("/batch-status")
-    @RequirePermission(PermissionEnum.SYS_USER_SET_STATUS)
+    @RequirePermission(value = PermissionEnum.SYS_USER_SET_STATUS, secondFactorSensitive = true)
     public ScalarVo<Integer> batchUpdateStatus(@Valid @RequestBody BatchUpdateUserStatusDto dto) {
         return new ScalarVo<>(
                 sysUserService.batchUpdateStatus(holder.checkAndGet(), dto.ids(), dto.status()));
     }
 
-    @RequirePermission(PermissionEnum.SYS_USER_ASSIGN_ROLE)
+    @RequirePermission(value = PermissionEnum.SYS_USER_ASSIGN_ROLE, secondFactorSensitive = true)
     @PutMapping("/{id}/role")
     public BooleanVo assignRole(@PathVariable Integer id, @RequestBody @Valid AssignRoleDto dto) {
         sysUserService.assignRole(holder.checkAndGet(), id, dto.roleId());

@@ -27,10 +27,10 @@ import java.lang.annotation.Target;
 /**
  * 声明调用方法前必须具备的功能权限，由权限切面执行。
  *
- * <p>可用于方法级覆盖类级行为。如果用户不具备相应的权限则返回 403。
+ * <p>仅支持方法级声明。如果用户不具备相应的权限则返回 403。
  * 与 {@link ErrorCode#FORBIDDEN} 联动。
  */
-@Target({ElementType.TYPE, ElementType.METHOD})
+@Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface RequirePermission {
 
@@ -47,4 +47,14 @@ public @interface RequirePermission {
      * 使用 HTTP 认证入口建立的当前用户。Service 和异步入口必须显式指定，不能依赖 ThreadLocal。
      */
     String userId() default "";
+
+    /** 该操作受二次验证策略保护；是否实际强制由角色和用户策略决定。 */
+    boolean secondFactorSensitive() default false;
+
+    /**
+     * 从方法参数解析 step-up token 的 SpEL 表达式，例如 {@code #ctx.stepUpToken().orElse(null)}。
+     *
+     * <p>留空时仅从当前 HTTP 请求头读取；非 HTTP 入口必须显式指定，不能依赖 ThreadLocal。
+     */
+    String stepUpToken() default "";
 }

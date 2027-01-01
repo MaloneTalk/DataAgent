@@ -24,6 +24,26 @@ import org.apache.ibatis.annotations.Mapper;
 @Mapper
 public interface SysUserMapper extends AuditableMapper<SysUserPo> {
 
+    /** 只查询二次验证策略和 TOTP 所需字段，避免普通请求读取 TOTP 密钥。 */
+    default SysUserPo selectSecondFactorState(Integer userId) {
+        return selectOne(
+                Wrappers.<SysUserPo>lambdaQuery()
+                        .select(
+                                SysUserPo::getId,
+                                SysUserPo::getUsername,
+                                SysUserPo::getDisplayName,
+                                SysUserPo::getRoleId,
+                                SysUserPo::getSuperAdmin,
+                                SysUserPo::getStatus,
+                                SysUserPo::getRequireSecondFactor,
+                                SysUserPo::getTotpSecret,
+                                SysUserPo::getTotpEnabled,
+                                SysUserPo::getTotpLastUsedStep,
+                                SysUserPo::getTokenVersion,
+                                SysUserPo::getCreateTime)
+                        .eq(SysUserPo::getId, userId));
+    }
+
     /** 只查询身份字段和状态，账号可用性由 Service 判断。 */
     default SysUserPo selectAuthProjection(Integer userId) {
         return selectOne(

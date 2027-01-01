@@ -60,34 +60,34 @@ public class ModelEndpointController {
     }
 
     @PostMapping
-    @RequirePermission(PermissionEnum.SYS_MODEL_UPDATE)
+    @RequirePermission(value = PermissionEnum.SYS_MODEL_UPDATE, secondFactorSensitive = true)
     public ModelEndpointResponse create(@Valid @RequestBody ModelEndpointRequest request) {
         return converter.toEndpointResponse(endpointService.create(request));
     }
 
     @PutMapping("/{id}")
-    @RequirePermission(PermissionEnum.SYS_MODEL_UPDATE)
+    @RequirePermission(value = PermissionEnum.SYS_MODEL_UPDATE, secondFactorSensitive = true)
     public ModelEndpointResponse update(
             @PathVariable Integer id, @Valid @RequestBody ModelEndpointRequest request) {
         return converter.toEndpointResponse(endpointService.update(id, request));
     }
 
     @DeleteMapping("/{id}")
-    @RequirePermission(PermissionEnum.SYS_MODEL_UPDATE)
+    @RequirePermission(value = PermissionEnum.SYS_MODEL_UPDATE, secondFactorSensitive = true)
     public BooleanVo delete(@PathVariable Integer id) {
         endpointService.deleteById(id);
         return BooleanVo.TRUE;
     }
 
     @PutMapping("/{id}/enable")
-    @RequirePermission(PermissionEnum.SYS_MODEL_SET_STATUS)
+    @RequirePermission(value = PermissionEnum.SYS_MODEL_SET_STATUS, secondFactorSensitive = true)
     public BooleanVo enable(@PathVariable Integer id) {
         endpointService.updateStatus(id, Status.ACTIVE);
         return BooleanVo.TRUE;
     }
 
     @PutMapping("/{id}/disable")
-    @RequirePermission(PermissionEnum.SYS_MODEL_SET_STATUS)
+    @RequirePermission(value = PermissionEnum.SYS_MODEL_SET_STATUS, secondFactorSensitive = true)
     public BooleanVo disable(@PathVariable Integer id) {
         endpointService.updateStatus(id, Status.INACTIVE);
         return BooleanVo.TRUE;

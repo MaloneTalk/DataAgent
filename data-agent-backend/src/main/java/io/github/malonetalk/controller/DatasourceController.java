@@ -113,7 +113,7 @@ public class DatasourceController {
             },
             readOnly = false)
     @PostMapping
-    @RequirePermission(PermissionEnum.DATA_DATASOURCE_CREATE)
+    @RequirePermission(value = PermissionEnum.DATA_DATASOURCE_CREATE, secondFactorSensitive = true)
     public BooleanVo save(@Valid @CliOperationParam @RequestBody DatasourceDto request) {
         dataSourceService.save(request);
         return BooleanVo.TRUE;
@@ -130,7 +130,7 @@ public class DatasourceController {
             },
             readOnly = false)
     @PutMapping("/{id}")
-    @RequirePermission(PermissionEnum.DATA_DATASOURCE_UPDATE)
+    @RequirePermission(value = PermissionEnum.DATA_DATASOURCE_UPDATE, secondFactorSensitive = true)
     public BooleanVo update(
             @PathVariable Integer id,
             @Valid @CliOperationParam @RequestBody DatasourceDto request) {
@@ -139,7 +139,7 @@ public class DatasourceController {
     }
 
     @DeleteMapping("/{id}")
-    @RequirePermission(PermissionEnum.DATA_DATASOURCE_DELETE)
+    @RequirePermission(value = PermissionEnum.DATA_DATASOURCE_DELETE, secondFactorSensitive = true)
     public BooleanVo deleteById(@PathVariable Integer id) {
         dataSourceService.deleteById(id);
         return BooleanVo.TRUE;
@@ -166,7 +166,9 @@ public class DatasourceController {
             description = "启用数据源，使其可被问数和语义维护使用；需用户确认。",
             readOnly = false)
     @PutMapping("/{id}/activate")
-    @RequirePermission(PermissionEnum.DATA_DATASOURCE_SET_STATUS)
+    @RequirePermission(
+            value = PermissionEnum.DATA_DATASOURCE_SET_STATUS,
+            secondFactorSensitive = true)
     public BooleanVo activate(@PathVariable Integer id) {
         dataSourceService.updateStatus(id, Status.ACTIVE);
         return BooleanVo.TRUE;
@@ -177,7 +179,9 @@ public class DatasourceController {
             description = "停用数据源；停用后不可用于问数，需用户确认。",
             readOnly = false)
     @PutMapping("/{id}/deactivate")
-    @RequirePermission(PermissionEnum.DATA_DATASOURCE_SET_STATUS)
+    @RequirePermission(
+            value = PermissionEnum.DATA_DATASOURCE_SET_STATUS,
+            secondFactorSensitive = true)
     public BooleanVo deactivate(@PathVariable Integer id) {
         dataSourceService.updateStatus(id, Status.INACTIVE);
         return BooleanVo.TRUE;

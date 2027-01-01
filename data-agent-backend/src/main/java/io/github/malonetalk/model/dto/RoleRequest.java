@@ -19,4 +19,7 @@ package io.github.malonetalk.model.dto;
 
 import jakarta.validation.constraints.NotBlank;
 
-public record RoleRequest(@NotBlank(message = "name 不能为空") String name, String description) {}
+public record RoleRequest(
+        @NotBlank(message = "name 不能为空") String name,
+        String description,
+        Boolean forceSecondFactor) {}

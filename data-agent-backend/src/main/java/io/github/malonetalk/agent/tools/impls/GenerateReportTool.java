@@ -42,7 +42,11 @@ public class GenerateReportTool implements DataAgentTool {
     private final ReportService reportService;
     private final ReportContentService reportContent;
 
-    @RequirePermission(value = PermissionEnum.ASSET_REPORT_GENERATE, userId = "#ctx.userId()")
+    @RequirePermission(
+            value = PermissionEnum.ASSET_REPORT_GENERATE,
+            userId = "#ctx.userId()",
+            secondFactorSensitive = true,
+            stepUpToken = "#ctx.stepUpToken().orElse(null)")
     @Tool(
             name = ToolCallConstants.GENERATE_REPORT,
             converter = ToolResultBoConverter.class,

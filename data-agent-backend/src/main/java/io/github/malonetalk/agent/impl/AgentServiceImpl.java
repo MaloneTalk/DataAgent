@@ -18,10 +18,15 @@
 package io.github.malonetalk.agent.impl;
 
 import io.agentscope.core.ReActAgent;
+import io.agentscope.core.message.Msg;
+import io.agentscope.core.message.MsgRole;
+import io.agentscope.core.message.TextBlock;
+import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.session.Session;
 import io.github.malonetalk.agent.AgentFactory;
 import io.github.malonetalk.agent.AgentService;
 import io.github.malonetalk.agent.ChatTurnPreparationService;
+import io.github.malonetalk.agent.tools.AgentToolRuntime;
 import io.github.malonetalk.enums.ChatStreamEventType;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorResponse;
@@ -32,6 +37,8 @@ import io.github.malonetalk.model.bo.AccessScope;
 import io.github.malonetalk.model.bo.ChatCommandBo;
 import io.github.malonetalk.model.bo.ChatStreamEvent;
 import io.github.malonetalk.model.bo.PreparedChatTurnBo;
+import io.github.malonetalk.model.bo.SecondFactorResumeBo;
+import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.service.model.ModelConfigService;
 import io.github.malonetalk.service.permission.SessionOwnershipService;
 import io.github.malonetalk.service.provenance.AnswerProvenanceService;
@@ -71,6 +78,7 @@ public class AgentServiceImpl implements AgentService {
     private final AgentFactory agentFactory;
     private final SessionChartService charts;
     private final ModelConfigService modelConfigService;
+    private final AgentToolRuntime toolRuntime;
 
     @Override
     public void cancel(int userId, String sessionId, String executionId) {
@@ -176,9 +184,13 @@ public class AgentServiceImpl implements AgentService {
         String sessionId = turn.context().sessionId();
         agent.loadIfExists(session, sessionId);
         List<ChatStreamEvent> provenanceEvents = new ArrayList<>();
+        Msg inputMessage = turn.message();
+        if (turn.secondFactorResume().isPresent()) {
+            inputMessage = resumeSecondFactorTool(agent, turn);
+        }
 
         // Agent 调用保留在取消链中；trace context 由 chatStream 统一传入 Reactor。
-        return eventStream.stream(agent, turn.message())
+        return eventStream.stream(agent, inputMessage)
                 .subscribeOn(Schedulers.boundedElastic())
                 .flatMapIterable(eventConverter::map)
                 .doOnNext(
@@ -200,6 +212,21 @@ public class AgentServiceImpl implements AgentService {
                                         provenanceEvents,
                                         "COMPLETE"))
                 .doFinally(signal -> finishTurn(agent, session, turn, provenanceEvents, signal));
+    }
+
+    /** 使用原工具入参重新执行挂起工具，并把真实结果作为原 toolCallId 的结果继续同一轮对话。 */
+    private Msg resumeSecondFactorTool(ReActAgent agent, PreparedChatTurnBo turn) {
+        SecondFactorResumeBo resume = turn.secondFactorResume().orElseThrow();
+        ToolResultBo result =
+                toolRuntime.invoke(
+                        resume.toolName(), resume.input(), turn.context(), agent.getMemory());
+        ToolResultBlock block =
+                new ToolResultBlock(
+                        resume.toolCallId(),
+                        resume.toolName(),
+                        List.of(TextBlock.builder().text(result.text()).build()),
+                        result.metadata());
+        return Msg.builder().role(MsgRole.TOOL).content(block).build();
     }
 
     /** 中断同样保存记忆和部分证据；记忆保存失败不能跳过部分证据的收尾。 */

@@ -68,34 +68,34 @@ public class ModelConfigController {
     }
 
     @PostMapping("/shared")
-    @RequirePermission(PermissionEnum.SYS_MODEL_UPDATE)
+    @RequirePermission(value = PermissionEnum.SYS_MODEL_UPDATE, secondFactorSensitive = true)
     public ModelConfigResponse createShared(@Valid @RequestBody ModelConfigRequest request) {
         return converter.toConfigResponse(configService.createShared(request));
     }
 
     @PutMapping("/shared/{id}")
-    @RequirePermission(PermissionEnum.SYS_MODEL_UPDATE)
+    @RequirePermission(value = PermissionEnum.SYS_MODEL_UPDATE, secondFactorSensitive = true)
     public ModelConfigResponse updateShared(
             @PathVariable Integer id, @Valid @RequestBody ModelConfigRequest request) {
         return converter.toConfigResponse(configService.updateShared(id, request));
     }
 
     @DeleteMapping("/shared/{id}")
-    @RequirePermission(PermissionEnum.SYS_MODEL_UPDATE)
+    @RequirePermission(value = PermissionEnum.SYS_MODEL_UPDATE, secondFactorSensitive = true)
     public BooleanVo deleteShared(@PathVariable Integer id) {
         configService.deleteShared(id);
         return BooleanVo.TRUE;
     }
 
     @PutMapping("/shared/{id}/enable")
-    @RequirePermission(PermissionEnum.SYS_MODEL_SET_STATUS)
+    @RequirePermission(value = PermissionEnum.SYS_MODEL_SET_STATUS, secondFactorSensitive = true)
     public BooleanVo enableShared(@PathVariable Integer id) {
         configService.updateSharedStatus(id, Status.ACTIVE);
         return BooleanVo.TRUE;
     }
 
     @PutMapping("/shared/{id}/disable")
-    @RequirePermission(PermissionEnum.SYS_MODEL_SET_STATUS)
+    @RequirePermission(value = PermissionEnum.SYS_MODEL_SET_STATUS, secondFactorSensitive = true)
     public BooleanVo disableShared(@PathVariable Integer id) {
         configService.updateSharedStatus(id, Status.INACTIVE);
         return BooleanVo.TRUE;
@@ -117,14 +117,14 @@ public class ModelConfigController {
     }
 
     @PostMapping("/mine")
-    @RequirePermission(PermissionEnum.ANALYSIS_CHAT_USE)
+    @RequirePermission(value = PermissionEnum.ANALYSIS_CHAT_USE, secondFactorSensitive = true)
     public ModelConfigResponse createMine(@Valid @RequestBody ModelConfigRequest request) {
         return converter.toConfigResponse(
                 configService.createMine(users.checkAndGet().userId(), request));
     }
 
     @PutMapping("/mine/{id}")
-    @RequirePermission(PermissionEnum.ANALYSIS_CHAT_USE)
+    @RequirePermission(value = PermissionEnum.ANALYSIS_CHAT_USE, secondFactorSensitive = true)
     public ModelConfigResponse updateMine(
             @PathVariable Integer id, @Valid @RequestBody ModelConfigRequest request) {
         return converter.toConfigResponse(
@@ -132,21 +132,21 @@ public class ModelConfigController {
     }
 
     @DeleteMapping("/mine/{id}")
-    @RequirePermission(PermissionEnum.ANALYSIS_CHAT_USE)
+    @RequirePermission(value = PermissionEnum.ANALYSIS_CHAT_USE, secondFactorSensitive = true)
     public BooleanVo deleteMine(@PathVariable Integer id) {
         configService.deleteMine(users.checkAndGet().userId(), id);
         return BooleanVo.TRUE;
     }
 
     @PutMapping("/mine/{id}/enable")
-    @RequirePermission(PermissionEnum.ANALYSIS_CHAT_USE)
+    @RequirePermission(value = PermissionEnum.ANALYSIS_CHAT_USE, secondFactorSensitive = true)
     public BooleanVo enableMine(@PathVariable Integer id) {
         configService.updateMineStatus(users.checkAndGet().userId(), id, Status.ACTIVE);
         return BooleanVo.TRUE;
     }
 
     @PutMapping("/mine/{id}/disable")
-    @RequirePermission(PermissionEnum.ANALYSIS_CHAT_USE)
+    @RequirePermission(value = PermissionEnum.ANALYSIS_CHAT_USE, secondFactorSensitive = true)
     public BooleanVo disableMine(@PathVariable Integer id) {
         configService.updateMineStatus(users.checkAndGet().userId(), id, Status.INACTIVE);
         return BooleanVo.TRUE;

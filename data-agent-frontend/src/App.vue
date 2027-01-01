@@ -17,15 +17,22 @@
 
 <script setup lang="ts">
   import { computed, watch } from 'vue';
+  import { useRouter } from 'vue-router';
   import { useRoute, RouterView } from 'vue-router';
   import { useI18n } from 'vue-i18n';
   import AppHeader from './components/layout/AppHeader.vue';
+  import SecondFactorDialog from './components/second-factor/SecondFactorDialog.vue';
+  import { useUserStore } from './stores/user';
+  import { useSecondFactorStore } from './stores/secondFactor';
   import AppSidebar from './components/layout/AppSidebar.vue';
   import { getElementLocale } from './i18n/locales';
   import { useLocaleStore } from './stores/locale';
 
   const route = useRoute();
   const localeStore = useLocaleStore();
+  const userStore = useUserStore();
+  const secondFactorStore = useSecondFactorStore();
+  const router = useRouter();
   const { t, locale } = useI18n();
   const isGuestPage = computed(
     () =>
@@ -36,6 +43,24 @@
       route.path === '/change-password',
   );
   const elementLocale = computed(() => getElementLocale(localeStore.locale));
+
+  watch(
+    () => userStore.userInfo?.userId,
+    userId => {
+      if (userId) {
+        void secondFactorStore.refreshStatus();
+      } else {
+        secondFactorStore.clearStepUpToken();
+        secondFactorStore.dismissSetupPrompt();
+      }
+    },
+    { immediate: true },
+  );
+
+  function goBindSecondFactor() {
+    secondFactorStore.dismissSetupPrompt();
+    void router.push({ path: '/profile', query: { tab: 'secondFactor' } });
+  }
 
   watch(
     [() => route.meta.titleKey, locale],
@@ -55,6 +80,20 @@
       </div>
     </div>
     <div v-else class="app-container">
+      <el-alert
+        v-if="secondFactorStore.setupPromptVisible"
+        class="second-factor-banner"
+        type="warning"
+        show-icon
+        :closable="false"
+        :title="t('system.secondFactor.setupBanner')"
+      >
+        <template #default>
+          <el-button type="warning" size="small" @click="goBindSecondFactor">
+            {{ t('system.secondFactor.goBind') }}
+          </el-button>
+        </template>
+      </el-alert>
       <AppHeader show-account />
       <div class="app-main">
         <AppSidebar />
@@ -63,6 +102,7 @@
         </main>
       </div>
     </div>
+    <SecondFactorDialog />
   </el-config-provider>
 </template>
 
@@ -93,6 +133,10 @@
     display: flex;
     flex: 1;
     overflow: hidden;
+  }
+
+  .second-factor-banner {
+    margin: 8px 16px 0;
   }
 
   .app-content {
