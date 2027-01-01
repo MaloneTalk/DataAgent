@@ -1,0 +1,154 @@
+# Manual cleanup for old ghcr.io image versions.
+# - Keeps `latest`, `dev`, `pr` and clean release (X.Y.Z) tags regardless of age.
+# - Deletes other tagged and untagged versions older than `retention_days`
+#   (platform child manifests and attestations created with an old build are
+#   deleted together with their parent index).
+# - `dry_run` defaults to true so maintainers can review the list first.
+
+name: image cleanup
+
+on:
+  workflow_dispatch:
+    inputs:
+      retention_days:
+        description: "Delete non-current image versions older than this many days"
+        type: string
+        default: "30"
+      dry_run:
+        description: "Only list versions that would be deleted"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Clean up old image versions
+    runs-on: ubuntu-latest
+    if: github.repository == 'MaloneTalk/DataAgent'
+    environment: image-release
+    steps:
+      - name: Prune old image versions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RETENTION_DAYS: ${{ inputs.retention_days }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          from datetime import datetime, timedelta, timezone
+
+          OWNER = "MaloneTalk"
+          PACKAGES = [
+              "data-agent-backend",
+              "data-agent-mysql",
+              "data-agent-frontend",
+          ]
+          KEEP_TAGS = {"latest", "dev", "pr"}
+          RELEASE_TAG = re.compile(r"^\d+\.\d+\.\d+$")
+
+          raw_days = os.environ.get("RETENTION_DAYS", "30").strip()
+          if not raw_days.isdigit():
+              print(f"::error::retention_days must be a non-negative integer: {raw_days}")
+              sys.exit(1)
+          retention_days = int(raw_days)
+          dry_run = os.environ.get("DRY_RUN", "true") == "true"
+          cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+
+          def gh(*args):
+              return subprocess.run(
+                  ["gh", *args], check=True, capture_output=True, text=True
+              ).stdout
+
+          def list_versions(package):
+              raw = gh(
+                  "api",
+                  "--paginate",
+                  "--slurp",
+                  f"orgs/{OWNER}/packages/container/{package}/versions?per_page=100",
+              )
+              versions = []
+              for page in json.loads(raw):
+                  versions.extend(page)
+              return versions
+
+          def tags_of(version):
+              return [
+                  t.lower()
+                  for t in (version.get("metadata") or {})
+                  .get("container", {})
+                  .get("tags", [])
+              ]
+
+          def is_kept(version):
+              return any(
+                  t in KEEP_TAGS or RELEASE_TAG.match(t) for t in tags_of(version)
+              )
+
+          def created_at(version):
+              return datetime.fromisoformat(
+                  version["created_at"].replace("Z", "+00:00")
+              )
+
+          summary = [
+              f"### Image cleanup ({'dry run' if dry_run else 'delete'})",
+              f"- Retention: {retention_days} days",
+              f"- Cutoff: {cutoff.isoformat()}",
+              "",
+          ]
+          failures = []
+
+          for package in PACKAGES:
+              versions = list_versions(package)
+              to_delete = [
+                  v
+                  for v in versions
+                  if not is_kept(v) and created_at(v) < cutoff
+              ]
+              kept = len(versions) - len(to_delete)
+              line = (
+                  f"**{package}**: total {len(versions)}, keep {kept}, "
+                  f"{'would delete' if dry_run else 'deleting'} {len(to_delete)}"
+              )
+              print(line)
+              summary.append(f"- {line}")
+              for v in sorted(to_delete, key=created_at):
+                  tags = tags_of(v)
+                  label = ", ".join(tags) if tags else "(untagged)"
+                  detail = (
+                      f"{package} version {v['id']} {label} "
+                      f"{v['created_at']} {v['name'][:19]}"
+                  )
+                  summary.append(f"  - `{v['id']}` {label} {v['created_at']}")
+                  if dry_run:
+                      print(f"  would delete: {detail}")
+                      continue
+                  try:
+                      gh(
+                          "api",
+                          "-X",
+                          "DELETE",
+                          f"orgs/{OWNER}/packages/container/{package}/versions/{v['id']}",
+                      )
+                      print(f"  deleted: {detail}")
+                  except subprocess.CalledProcessError as exc:
+                      print(f"::error::failed to delete {detail}: {exc.stderr.strip()}")
+                      failures.append(f"{package}:{v['id']}")
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+              fh.write("\n".join(summary) + "\n")
+
+          if failures:
+              print(f"::error::{len(failures)} version(s) failed to delete: {failures}")
+              sys.exit(1)
+          PY
