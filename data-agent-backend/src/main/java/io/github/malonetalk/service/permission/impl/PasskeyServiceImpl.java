@@ -18,30 +18,25 @@
 package io.github.malonetalk.service.permission.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.yubico.webauthn.AssertionRequest;
-import com.yubico.webauthn.AssertionResult;
-import com.yubico.webauthn.CredentialRepository;
-import com.yubico.webauthn.FinishAssertionOptions;
-import com.yubico.webauthn.FinishRegistrationOptions;
-import com.yubico.webauthn.RegisteredCredential;
-import com.yubico.webauthn.RegistrationResult;
-import com.yubico.webauthn.RelyingParty;
-import com.yubico.webauthn.StartRegistrationOptions;
-import com.yubico.webauthn.data.AttestationConveyancePreference;
-import com.yubico.webauthn.data.AuthenticatorSelectionCriteria;
-import com.yubico.webauthn.data.AuthenticatorTransport;
-import com.yubico.webauthn.data.ByteArray;
-import com.yubico.webauthn.data.PublicKeyCredential;
-import com.yubico.webauthn.data.PublicKeyCredentialCreationOptions;
-import com.yubico.webauthn.data.PublicKeyCredentialDescriptor;
-import com.yubico.webauthn.data.PublicKeyCredentialParameters;
-import com.yubico.webauthn.data.PublicKeyCredentialRequestOptions;
-import com.yubico.webauthn.data.PublicKeyCredentialType;
-import com.yubico.webauthn.data.RelyingPartyIdentity;
-import com.yubico.webauthn.data.ResidentKeyRequirement;
-import com.yubico.webauthn.data.UserIdentity;
-import com.yubico.webauthn.data.UserVerificationRequirement;
+import com.webauthn4j.WebAuthnManager;
+import com.webauthn4j.converter.util.ObjectConverter;
+import com.webauthn4j.credential.CredentialRecordImpl;
+import com.webauthn4j.data.AuthenticationData;
+import com.webauthn4j.data.AuthenticationParameters;
+import com.webauthn4j.data.AuthenticationRequest;
+import com.webauthn4j.data.PublicKeyCredentialParameters;
+import com.webauthn4j.data.PublicKeyCredentialType;
+import com.webauthn4j.data.RegistrationData;
+import com.webauthn4j.data.RegistrationParameters;
+import com.webauthn4j.data.RegistrationRequest;
+import com.webauthn4j.data.attestation.authenticator.AAGUID;
+import com.webauthn4j.data.attestation.authenticator.AttestedCredentialData;
+import com.webauthn4j.data.attestation.authenticator.COSEKey;
+import com.webauthn4j.data.attestation.statement.COSEAlgorithmIdentifier;
+import com.webauthn4j.data.attestation.statement.NoneAttestationStatement;
+import com.webauthn4j.data.client.Origin;
+import com.webauthn4j.data.client.challenge.DefaultChallenge;
+import com.webauthn4j.server.ServerProperty;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.SysUserMapper;
@@ -60,12 +55,17 @@ import io.github.malonetalk.service.permission.RecoveryCodeService;
 import io.github.malonetalk.service.permission.SecondFactorService;
 import io.github.malonetalk.utils.JwtUtils;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -77,6 +77,8 @@ public class PasskeyServiceImpl implements PasskeyService {
 
     private static final String OPERATION_REGISTER = "register";
     private static final String OPERATION_AUTHENTICATE = "authenticate";
+    private static final long TIMEOUT_MILLIS = 60_000L;
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final SysUserMapper sysUserMapper;
     private final SysUserPasskeyMapper passkeyMapper;
@@ -85,7 +87,9 @@ public class PasskeyServiceImpl implements PasskeyService {
     private final SecondFactorService secondFactorService;
     private final JwtUtils jwtUtils;
     private final SecondFactorProperties properties;
-    private final ObjectMapper objectMapper;
+    private final ObjectConverter objectConverter = new ObjectConverter();
+    private final WebAuthnManager webAuthnManager =
+            WebAuthnManager.createNonStrictWebAuthnManager(objectConverter);
 
     @Override
     public PasskeyOptionsBo registrationOptions(Integer userId) {
@@ -96,34 +100,13 @@ public class PasskeyServiceImpl implements PasskeyService {
             throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_CREDENTIAL_LIMIT_EXCEEDED)
                     .toException();
         }
-        RelyingParty party = relyingParty();
-        UserIdentity identity = userIdentity(user);
-        PublicKeyCredentialCreationOptions options =
-                party.startRegistration(
-                        StartRegistrationOptions.builder()
-                                .user(identity)
-                                .authenticatorSelection(
-                                        AuthenticatorSelectionCriteria.builder()
-                                                .residentKey(ResidentKeyRequirement.PREFERRED)
-                                                .userVerification(
-                                                        UserVerificationRequirement.REQUIRED)
-                                                .build())
-                                .build());
-        int tokenVersion = tokenVersion(user);
+        byte[] challengeBytes = randomBytes(32);
+        String challengeBase64Url = base64Url(challengeBytes);
         String challengeToken =
                 jwtUtils.generatePasskeyChallenge(
-                        userId,
-                        tokenVersion,
-                        options.getChallenge().getBase64Url(),
-                        OPERATION_REGISTER);
-        try {
-            return new PasskeyOptionsBo(
-                    challengeToken, publicKeyMap(options.toCredentialsCreateJson()));
-        } catch (Exception e) {
-            throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_CONFIG_INVALID)
-                    .cause(e)
-                    .toException();
-        }
+                        userId, tokenVersion(user), challengeBase64Url, OPERATION_REGISTER);
+        return new PasskeyOptionsBo(
+                challengeToken, creationOptions(user, challengeBase64Url, existing));
     }
 
     @Transactional
@@ -134,59 +117,61 @@ public class PasskeyServiceImpl implements PasskeyService {
         SysUserPo user = support.requireActiveState(userId);
         JwtUtils.PasskeyChallengeClaims challenge =
                 requireChallenge(user, request.challengeToken(), OPERATION_REGISTER);
-        PublicKeyCredentialCreationOptions options =
-                registrationRequestOptions(user, challenge.challenge());
-        PublicKeyCredential<?, ?> credential = parseRegistrationCredential(request.credential());
-        if (credential == null) {
-            throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_VERIFICATION_FAILED).toException();
-        }
-        RegistrationResult result;
+        PasskeyCredentialDto dto = request.credential();
+        RegistrationRequest registrationRequest =
+                new RegistrationRequest(
+                        decodeBase64Url(dto.attestationObject()),
+                        decodeBase64Url(dto.clientDataJSON()),
+                        null,
+                        transportValues(dto.transports()));
+        RegistrationData registrationData;
         try {
-            @SuppressWarnings("unchecked")
-            var registrationCredential =
-                    (PublicKeyCredential<
-                                    com.yubico.webauthn.data.AuthenticatorAttestationResponse,
-                                    com.yubico.webauthn.data.ClientRegistrationExtensionOutputs>)
-                            credential;
-            result =
-                    relyingParty()
-                            .finishRegistration(
-                                    FinishRegistrationOptions.builder()
-                                            .request(options)
-                                            .response(registrationCredential)
-                                            .build());
+            registrationData =
+                    webAuthnManager.verify(
+                            registrationRequest,
+                            registrationParameters(user, challenge.challenge()));
         } catch (Exception e) {
             throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_VERIFICATION_FAILED)
                     .cause(e)
                     .toException();
         }
-        if (!result.isUserVerified()) {
+        var authData = registrationData.getAttestationObject().getAuthenticatorData();
+        if (!authData.isFlagUP() || !authData.isFlagUV()) {
+            throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_VERIFICATION_FAILED).toException();
+        }
+        AttestedCredentialData attested = authData.getAttestedCredentialData();
+        if (attested == null
+                || attested.getCredentialId() == null
+                || attested.getCOSEKey() == null) {
+            throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_VERIFICATION_FAILED).toException();
+        }
+        byte[] credentialId = attested.getCredentialId();
+        if (passkeyMapper.selectCount(
+                                Wrappers.<SysUserPasskeyPo>lambdaQuery()
+                                        .eq(SysUserPasskeyPo::getUserId, userId)
+                                        .apply("credential_id = {0}", (Object) credentialId))
+                        > 0
+                || findByCredentialId(credentialId) != null) {
             throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_VERIFICATION_FAILED).toException();
         }
         long priorPasskeys = existingCount(userId);
-        String credentialIdBase64 = result.getKeyId().getId().getBase64Url();
-        if (passkeyMapper.selectCount(
-                        Wrappers.<SysUserPasskeyPo>lambdaQuery()
-                                .eq(SysUserPasskeyPo::getUserId, userId)
-                                .apply("credential_id = {0}", result.getKeyId().getId().getBytes()))
-                > 0) {
-            throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_VERIFICATION_FAILED).toException();
-        }
         SysUserPasskeyPo row = new SysUserPasskeyPo();
         row.setUserId(userId);
-        row.setCredentialId(result.getKeyId().getId().getBytes());
-        row.setPublicKey(result.getPublicKeyCose().getBytes());
-        row.setSignCount(result.getSignatureCount());
+        row.setCredentialId(credentialId);
+        try {
+            row.setPublicKey(
+                    objectConverter.getCborConverter().writeValueAsBytes(attested.getCOSEKey()));
+        } catch (Exception e) {
+            throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_VERIFICATION_FAILED)
+                    .cause(e)
+                    .toException();
+        }
+        row.setSignCount(authData.getSignCount());
         row.setName(request.name().trim());
-        row.setTransports(
-                joinTransports(
-                        new java.util.LinkedHashSet<>(
-                                result.getKeyId()
-                                        .getTransports()
-                                        .orElse(java.util.Collections.emptySortedSet()))));
-        row.setAaguid(result.getAaguid().getHex());
-        row.setBackupEligible(result.isBackupEligible());
-        row.setBackupState(result.isBackedUp());
+        row.setTransports(joinTransportValues(registrationData.getTransports()));
+        row.setAaguid(attested.getAaguid().getValue().toString());
+        row.setBackupEligible(authData.isFlagBE());
+        row.setBackupState(authData.isFlagBS());
         try {
             passkeyMapper.insert(row);
         } catch (RuntimeException e) {
@@ -211,38 +196,21 @@ public class PasskeyServiceImpl implements PasskeyService {
     @Override
     public PasskeyOptionsBo authenticationOptions(Integer userId) {
         requireAvailable();
-        SysUserPo user = support.requireActiveState(userId);
+        support.requireActiveState(userId);
         List<SysUserPasskeyPo> rows = passkeyRows(userId);
         if (rows.isEmpty()) {
             throw BusinessErrorBuilder.forType(ErrorType.SECOND_FACTOR_SETUP_REQUIRED)
                     .toException();
         }
-        PublicKeyCredentialRequestOptions options =
-                PublicKeyCredentialRequestOptions.builder()
-                        .challenge(randomByteArray())
-                        .rpId(properties.getPasskey().getRpId())
-                        .allowCredentials(descriptors(rows))
-                        .userVerification(UserVerificationRequirement.REQUIRED)
-                        .build();
-        AssertionRequest request =
-                AssertionRequest.builder()
-                        .publicKeyCredentialRequestOptions(options)
-                        .username(user.getUsername())
-                        .build();
+        byte[] challengeBytes = randomBytes(32);
+        String challengeBase64Url = base64Url(challengeBytes);
         String challengeToken =
                 jwtUtils.generatePasskeyChallenge(
                         userId,
-                        tokenVersion(user),
-                        options.getChallenge().getBase64Url(),
+                        tokenVersion(support.requireActiveState(userId)),
+                        challengeBase64Url,
                         OPERATION_AUTHENTICATE);
-        try {
-            return new PasskeyOptionsBo(
-                    challengeToken, publicKeyMap(request.toCredentialsGetJson()));
-        } catch (Exception e) {
-            throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_CONFIG_INVALID)
-                    .cause(e)
-                    .toException();
-        }
+        return new PasskeyOptionsBo(challengeToken, requestOptions(challengeBase64Url, rows));
     }
 
     @Transactional
@@ -252,41 +220,52 @@ public class PasskeyServiceImpl implements PasskeyService {
         SysUserPo user = support.requireActiveState(userId);
         JwtUtils.PasskeyChallengeClaims challenge =
                 requireChallenge(user, request.challengeToken(), OPERATION_AUTHENTICATE);
-        AssertionRequest assertionRequest = assertionRequest(user, challenge.challenge());
-        PublicKeyCredential<?, ?> credential = parseAssertionCredential(request.credential());
-        if (credential == null) {
+        PasskeyCredentialDto dto = request.credential();
+        byte[] credentialId = decodeBase64Url(dto.id());
+        SysUserPasskeyPo row = findByCredentialId(credentialId);
+        if (row == null || !userId.equals(row.getUserId())) {
             throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_VERIFICATION_FAILED).toException();
         }
-        AssertionResult result;
+        AuthenticationRequest authenticationRequest =
+                new AuthenticationRequest(
+                        credentialId,
+                        dto.userHandle() == null ? null : decodeBase64Url(dto.userHandle()),
+                        decodeBase64Url(dto.authenticatorData()),
+                        decodeBase64Url(dto.clientDataJSON()),
+                        null,
+                        decodeBase64Url(dto.signature()));
+        AuthenticationData authenticationData;
         try {
-            @SuppressWarnings("unchecked")
-            var assertionCredential =
-                    (PublicKeyCredential<
-                                    com.yubico.webauthn.data.AuthenticatorAssertionResponse,
-                                    com.yubico.webauthn.data.ClientAssertionExtensionOutputs>)
-                            credential;
-            result =
-                    relyingParty()
-                            .finishAssertion(
-                                    FinishAssertionOptions.builder()
-                                            .request(assertionRequest)
-                                            .response(assertionCredential)
-                                            .build());
+            authenticationData =
+                    webAuthnManager.verify(
+                            authenticationRequest,
+                            new AuthenticationParameters(
+                                    serverProperty(challenge.challenge()),
+                                    credentialRecord(row),
+                                    List.of(row.getCredentialId()),
+                                    true,
+                                    true));
         } catch (Exception e) {
             throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_VERIFICATION_FAILED)
                     .cause(e)
                     .toException();
         }
-        if (!result.isSuccess() || !result.isUserVerified()) {
+        var authData = authenticationData.getAuthenticatorData();
+        if (!authData.isFlagUP() || !authData.isFlagUV()) {
             throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_VERIFICATION_FAILED).toException();
         }
-        SysUserPasskeyPo row = findByCredentialId(result.getCredentialId().getBytes());
-        if (row == null || !userId.equals(row.getUserId())) {
+        if (!Arrays.equals(credentialId, authenticationData.getCredentialId())) {
+            throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_VERIFICATION_FAILED).toException();
+        }
+        byte[] returnedUserHandle = authenticationData.getUserHandle();
+        if (returnedUserHandle != null
+                && returnedUserHandle.length > 0
+                && !Arrays.equals(returnedUserHandle, userHandleBytes(userId))) {
             throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_VERIFICATION_FAILED).toException();
         }
         SysUserPasskeyPo patch = new SysUserPasskeyPo();
         patch.setId(row.getId());
-        patch.setSignCount(result.getSignatureCount());
+        patch.setSignCount(authData.getSignCount());
         patch.setLastUsedAt(LocalDateTime.now());
         passkeyMapper.updateById(patch);
     }
@@ -350,119 +329,31 @@ public class PasskeyServiceImpl implements PasskeyService {
         }
     }
 
-    private RelyingParty relyingParty() {
-        RelyingPartyIdentity identity =
-                RelyingPartyIdentity.builder()
-                        .id(properties.getPasskey().getRpId())
-                        .name(properties.getPasskey().getRpName())
-                        .build();
-        return RelyingParty.builder()
-                .identity(identity)
-                .credentialRepository(credentialRepository())
-                .origins(
-                        properties.getPasskey().getAllowedOrigins().stream()
-                                .filter(origin -> origin != null && !origin.isBlank())
-                                .collect(Collectors.toSet()))
-                .attestationConveyancePreference(AttestationConveyancePreference.NONE)
-                .allowUntrustedAttestation(true)
-                .validateSignatureCounter(true)
-                .build();
+    private RegistrationParameters registrationParameters(SysUserPo user, String challenge) {
+        List<PublicKeyCredentialParameters> params =
+                List.of(
+                        new PublicKeyCredentialParameters(
+                                PublicKeyCredentialType.PUBLIC_KEY, COSEAlgorithmIdentifier.ES256),
+                        new PublicKeyCredentialParameters(
+                                PublicKeyCredentialType.PUBLIC_KEY, COSEAlgorithmIdentifier.RS256));
+        return new RegistrationParameters(serverPropertyFor(user, challenge), params, true, true);
     }
 
-    private CredentialRepository credentialRepository() {
-        return new CredentialRepository() {
-            @Override
-            public Set<PublicKeyCredentialDescriptor> getCredentialIdsForUsername(String username) {
-                SysUserPo user = findUserByUsername(username);
-                if (user == null) return Set.of();
-                return descriptors(passkeyRows(user.getId())).stream().collect(Collectors.toSet());
-            }
-
-            @Override
-            public Optional<ByteArray> getUserHandleForUsername(String username) {
-                SysUserPo user = findUserByUsername(username);
-                return user == null ? Optional.empty() : Optional.of(userHandle(user.getId()));
-            }
-
-            @Override
-            public Optional<String> getUsernameForUserHandle(ByteArray userHandle) {
-                Integer userId = parseUserHandle(userHandle);
-                if (userId == null) return Optional.empty();
-                SysUserPo user = sysUserMapper.selectById(userId);
-                return user == null ? Optional.empty() : Optional.of(user.getUsername());
-            }
-
-            @Override
-            public Optional<RegisteredCredential> lookup(
-                    ByteArray credentialId, ByteArray userHandle) {
-                SysUserPasskeyPo row = findByCredentialId(credentialId.getBytes());
-                Integer userId = parseUserHandle(userHandle);
-                if (row == null || userId == null || !userId.equals(row.getUserId())) {
-                    return Optional.empty();
-                }
-                return Optional.of(toRegisteredCredential(row));
-            }
-
-            @Override
-            public Set<RegisteredCredential> lookupAll(ByteArray userHandle) {
-                Integer userId = parseUserHandle(userHandle);
-                if (userId == null) return Set.of();
-                return passkeyRows(userId).stream()
-                        .map(PasskeyServiceImpl.this::toRegisteredCredential)
+    private ServerProperty serverProperty(String challenge) {
+        Set<Origin> origins =
+                properties.getPasskey().getAllowedOrigins().stream()
+                        .filter(origin -> origin != null && !origin.isBlank())
+                        .map(Origin::new)
                         .collect(Collectors.toSet());
-            }
-        };
-    }
-
-    private RegisteredCredential toRegisteredCredential(SysUserPasskeyPo row) {
-        return RegisteredCredential.builder()
-                .credentialId(new ByteArray(row.getCredentialId()))
-                .userHandle(userHandle(row.getUserId()))
-                .publicKeyCose(new ByteArray(row.getPublicKey()))
-                .signatureCount(row.getSignCount() == null ? 0L : row.getSignCount())
-                .transports(parseTransports(row.getTransports()))
-                .backupEligible(row.getBackupEligible())
-                .backupState(row.getBackupState())
+        return ServerProperty.builder()
+                .origins(origins)
+                .rpId(properties.getPasskey().getRpId())
+                .challenge(new DefaultChallenge(decodeBase64Url(challenge)))
                 .build();
     }
 
-    private PublicKeyCredentialCreationOptions registrationRequestOptions(
-            SysUserPo user, String challengeBase64Url) {
-        return PublicKeyCredentialCreationOptions.builder()
-                .rp(
-                        RelyingPartyIdentity.builder()
-                                .id(properties.getPasskey().getRpId())
-                                .name(properties.getPasskey().getRpName())
-                                .build())
-                .user(userIdentity(user))
-                .challenge(byteArrayFromBase64Url(challengeBase64Url))
-                .pubKeyCredParams(
-                        List.of(
-                                PublicKeyCredentialParameters.ES256,
-                                PublicKeyCredentialParameters.RS256))
-                .attestation(AttestationConveyancePreference.NONE)
-                .authenticatorSelection(
-                        AuthenticatorSelectionCriteria.builder()
-                                .residentKey(ResidentKeyRequirement.PREFERRED)
-                                .userVerification(UserVerificationRequirement.REQUIRED)
-                                .build())
-                .excludeCredentials(Set.copyOf(descriptors(passkeyRows(user.getId()))))
-                .build();
-    }
-
-    private AssertionRequest assertionRequest(SysUserPo user, String challengeBase64Url) {
-        List<PublicKeyCredentialDescriptor> descriptors = descriptors(passkeyRows(user.getId()));
-        PublicKeyCredentialRequestOptions options =
-                PublicKeyCredentialRequestOptions.builder()
-                        .challenge(byteArrayFromBase64Url(challengeBase64Url))
-                        .rpId(properties.getPasskey().getRpId())
-                        .allowCredentials(descriptors)
-                        .userVerification(UserVerificationRequirement.REQUIRED)
-                        .build();
-        return AssertionRequest.builder()
-                .publicKeyCredentialRequestOptions(options)
-                .username(user.getUsername())
-                .build();
+    private ServerProperty serverPropertyFor(SysUserPo user, String challenge) {
+        return serverProperty(challenge);
     }
 
     private JwtUtils.PasskeyChallengeClaims requireChallenge(
@@ -477,23 +368,24 @@ public class PasskeyServiceImpl implements PasskeyService {
         return claims;
     }
 
-    private PublicKeyCredential<?, ?> parseRegistrationCredential(PasskeyCredentialDto dto) {
+    private CredentialRecordImpl credentialRecord(SysUserPasskeyPo row) {
         try {
-            Map<String, Object> response = new LinkedHashMap<>();
-            response.put("clientDataJSON", dto.clientDataJSON());
-            response.put("attestationObject", dto.attestationObject());
-            if (dto.transports() != null) {
-                response.put("transports", dto.transports());
-            }
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("id", dto.id());
-            body.put("rawId", dto.rawId());
-            body.put(
-                    "type", dto.type() == null || dto.type().isBlank() ? "public-key" : dto.type());
-            body.put("response", response);
-            body.put("clientExtensionResults", Map.of());
-            String json = objectMapper.writeValueAsString(body);
-            return PublicKeyCredential.parseRegistrationResponseJson(json);
+            COSEKey coseKey =
+                    objectConverter.getCborConverter().readValue(row.getPublicKey(), COSEKey.class);
+            AttestedCredentialData attested =
+                    new AttestedCredentialData(
+                            parseAaguid(row.getAaguid()), row.getCredentialId(), coseKey);
+            return new CredentialRecordImpl(
+                    new NoneAttestationStatement(),
+                    true,
+                    Boolean.TRUE.equals(row.getBackupEligible()),
+                    Boolean.TRUE.equals(row.getBackupState()),
+                    row.getSignCount() == null ? 0L : row.getSignCount(),
+                    attested,
+                    null,
+                    null,
+                    null,
+                    parseTransports(row.getTransports()));
         } catch (Exception e) {
             throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_VERIFICATION_FAILED)
                     .cause(e)
@@ -501,68 +393,66 @@ public class PasskeyServiceImpl implements PasskeyService {
         }
     }
 
-    private PublicKeyCredential<?, ?> parseAssertionCredential(PasskeyCredentialDto dto) {
-        try {
-            Map<String, Object> response = new LinkedHashMap<>();
-            response.put("clientDataJSON", dto.clientDataJSON());
-            response.put("authenticatorData", dto.authenticatorData());
-            response.put("signature", dto.signature());
-            if (dto.userHandle() != null && !dto.userHandle().isBlank()) {
-                response.put("userHandle", dto.userHandle());
-            }
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("id", dto.id());
-            body.put("rawId", dto.rawId());
-            body.put(
-                    "type", dto.type() == null || dto.type().isBlank() ? "public-key" : dto.type());
-            body.put("response", response);
-            body.put("clientExtensionResults", Map.of());
-            return PublicKeyCredential.parseAssertionResponseJson(
-                    objectMapper.writeValueAsString(body));
-        } catch (Exception e) {
-            throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_VERIFICATION_FAILED)
-                    .cause(e)
-                    .toException();
-        }
+    private Map<String, Object> creationOptions(
+            SysUserPo user, String challenge, List<SysUserPasskeyPo> existing) {
+        Map<String, Object> rp = new LinkedHashMap<>();
+        rp.put("id", properties.getPasskey().getRpId());
+        rp.put("name", properties.getPasskey().getRpName());
+        Map<String, Object> userEntity = new LinkedHashMap<>();
+        userEntity.put("id", base64Url(userHandleBytes(user.getId())));
+        userEntity.put("name", user.getUsername());
+        userEntity.put(
+                "displayName",
+                user.getDisplayName() == null || user.getDisplayName().isBlank()
+                        ? user.getUsername()
+                        : user.getDisplayName());
+        Map<String, Object> selection = new LinkedHashMap<>();
+        selection.put("residentKey", "preferred");
+        selection.put("userVerification", "required");
+        Map<String, Object> options = new LinkedHashMap<>();
+        options.put("rp", rp);
+        options.put("user", userEntity);
+        options.put("challenge", challenge);
+        options.put("pubKeyCredParams", pubKeyCredParams());
+        options.put("timeout", TIMEOUT_MILLIS);
+        options.put("attestation", "none");
+        options.put("authenticatorSelection", selection);
+        options.put("excludeCredentials", descriptors(existing));
+        options.put("extensions", Map.of());
+        return options;
     }
 
-    private Map<String, Object> publicKeyMap(String json) {
-        try {
-            Map<?, ?> root = objectMapper.readValue(json, Map.class);
-            Object publicKey = root.get("publicKey");
-            @SuppressWarnings("unchecked")
-            Map<String, Object> result =
-                    publicKey instanceof Map<?, ?> map
-                            ? (Map<String, Object>) map
-                            : (Map<String, Object>) root;
-            return result;
-        } catch (Exception e) {
-            throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_CONFIG_INVALID)
-                    .cause(e)
-                    .toException();
-        }
+    private Map<String, Object> requestOptions(String challenge, List<SysUserPasskeyPo> rows) {
+        Map<String, Object> options = new LinkedHashMap<>();
+        options.put("challenge", challenge);
+        options.put("rpId", properties.getPasskey().getRpId());
+        options.put("timeout", TIMEOUT_MILLIS);
+        options.put("allowCredentials", descriptors(rows));
+        options.put("userVerification", "required");
+        options.put("extensions", Map.of());
+        return options;
     }
 
-    private UserIdentity userIdentity(SysUserPo user) {
-        return UserIdentity.builder()
-                .name(user.getUsername())
-                .displayName(
-                        user.getDisplayName() == null || user.getDisplayName().isBlank()
-                                ? user.getUsername()
-                                : user.getDisplayName())
-                .id(userHandle(user.getId()))
-                .build();
+    private List<Map<String, Object>> pubKeyCredParams() {
+        List<Map<String, Object>> params = new ArrayList<>();
+        params.add(Map.of("type", "public-key", "alg", -7));
+        params.add(Map.of("type", "public-key", "alg", -257));
+        return params;
     }
 
-    private List<PublicKeyCredentialDescriptor> descriptors(List<SysUserPasskeyPo> rows) {
+    private List<Map<String, Object>> descriptors(List<SysUserPasskeyPo> rows) {
         return rows.stream()
                 .map(
-                        row ->
-                                PublicKeyCredentialDescriptor.builder()
-                                        .id(new ByteArray(row.getCredentialId()))
-                                        .type(PublicKeyCredentialType.PUBLIC_KEY)
-                                        .transports(parseTransports(row.getTransports()))
-                                        .build())
+                        row -> {
+                            Map<String, Object> descriptor = new LinkedHashMap<>();
+                            descriptor.put("type", "public-key");
+                            descriptor.put("id", base64Url(row.getCredentialId()));
+                            Set<String> transports = transportStrings(row.getTransports());
+                            if (!transports.isEmpty()) {
+                                descriptor.put("transports", transports);
+                            }
+                            return descriptor;
+                        })
                 .toList();
     }
 
@@ -585,52 +475,95 @@ public class PasskeyServiceImpl implements PasskeyService {
                         .last("LIMIT 1"));
     }
 
-    private SysUserPo findUserByUsername(String username) {
-        return sysUserMapper.selectOne(
-                Wrappers.<SysUserPo>lambdaQuery().eq(SysUserPo::getUsername, username));
-    }
-
     private static int tokenVersion(SysUserPo user) {
         return user.getTokenVersion() == null ? 0 : user.getTokenVersion();
     }
 
-    private static ByteArray userHandle(Integer userId) {
-        return new ByteArray(String.valueOf(userId).getBytes(StandardCharsets.UTF_8));
+    private static byte[] userHandleBytes(Integer userId) {
+        return String.valueOf(userId).getBytes(StandardCharsets.UTF_8);
     }
 
-    private static Integer parseUserHandle(ByteArray userHandle) {
+    private static AAGUID parseAaguid(String value) {
+        if (value == null || value.isBlank()) {
+            return AAGUID.ZERO;
+        }
         try {
-            return Integer.valueOf(new String(userHandle.getBytes(), StandardCharsets.UTF_8));
+            if (value.contains("-")) {
+                return new AAGUID(UUID.fromString(value));
+            }
+            byte[] bytes = hexToBytes(value);
+            return new AAGUID(bytes);
         } catch (RuntimeException e) {
-            return null;
+            return AAGUID.ZERO;
         }
     }
 
-    private static ByteArray randomByteArray() {
-        byte[] bytes = new byte[32];
-        new java.security.SecureRandom().nextBytes(bytes);
-        return new ByteArray(bytes);
+    private static byte[] randomBytes(int length) {
+        byte[] bytes = new byte[length];
+        RANDOM.nextBytes(bytes);
+        return bytes;
     }
 
-    private static ByteArray byteArrayFromBase64Url(String value) {
+    private static String base64Url(byte[] bytes) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static byte[] decodeBase64Url(String value) {
+        if (value == null || value.isBlank()) {
+            throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_VERIFICATION_FAILED).toException();
+        }
         try {
-            return ByteArray.fromBase64Url(value);
-        } catch (Exception e) {
-            throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_CHALLENGE_INVALID)
+            String normalized = value.replace('-', '+').replace('_', '/');
+            int padding = (4 - normalized.length() % 4) % 4;
+            return Base64.getDecoder().decode(normalized + "=".repeat(padding));
+        } catch (IllegalArgumentException e) {
+            throw BusinessErrorBuilder.forType(ErrorType.PASSKEY_VERIFICATION_FAILED)
                     .cause(e)
                     .toException();
         }
     }
 
-    private static Set<AuthenticatorTransport> parseTransports(String value) {
+    private static byte[] hexToBytes(String value) {
+        if (value.length() % 2 != 0) {
+            throw new IllegalArgumentException("Invalid AAGUID hex.");
+        }
+        byte[] bytes = new byte[value.length() / 2];
+        for (int i = 0; i < bytes.length; i++) {
+            bytes[i] = (byte) Integer.parseInt(value.substring(i * 2, i * 2 + 2), 16);
+        }
+        return bytes;
+    }
+
+    private static Set<String> transportValues(List<String> transports) {
+        if (transports == null) {
+            return Set.of();
+        }
+        return transports.stream()
+                .filter(value -> value != null && !value.isBlank())
+                .map(String::trim)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    private static String joinTransportValues(
+            Set<com.webauthn4j.data.AuthenticatorTransport> transports) {
+        if (transports == null || transports.isEmpty()) {
+            return null;
+        }
+        return transports.stream()
+                .map(com.webauthn4j.data.AuthenticatorTransport::getValue)
+                .sorted()
+                .collect(Collectors.joining(","));
+    }
+
+    private static Set<com.webauthn4j.data.AuthenticatorTransport> parseTransports(String value) {
         if (value == null || value.isBlank()) {
             return Set.of();
         }
-        Set<AuthenticatorTransport> result = new java.util.LinkedHashSet<>();
+        Set<com.webauthn4j.data.AuthenticatorTransport> result = new LinkedHashSet<>();
         for (String item : value.split(",")) {
             if (!item.isBlank()) {
                 try {
-                    result.add(AuthenticatorTransport.of(item.trim()));
+                    result.add(com.webauthn4j.data.AuthenticatorTransport.create(item.trim()));
                 } catch (RuntimeException ignored) {
                     // 无法识别的历史传输方式不影响断言验证的其他校验。
                 }
@@ -639,13 +572,9 @@ public class PasskeyServiceImpl implements PasskeyService {
         return result;
     }
 
-    private static String joinTransports(Set<AuthenticatorTransport> transports) {
-        if (transports == null || transports.isEmpty()) {
-            return null;
-        }
-        return transports.stream()
-                .map(AuthenticatorTransport::getId)
-                .sorted()
-                .collect(Collectors.joining(","));
+    private static Set<String> transportStrings(String value) {
+        return parseTransports(value).stream()
+                .map(com.webauthn4j.data.AuthenticatorTransport::getValue)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 }

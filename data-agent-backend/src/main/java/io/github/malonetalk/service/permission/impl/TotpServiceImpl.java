@@ -18,10 +18,6 @@
 package io.github.malonetalk.service.permission.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import dev.samstevens.totp.code.CodeGenerator;
-import dev.samstevens.totp.code.DefaultCodeGenerator;
-import dev.samstevens.totp.code.HashingAlgorithm;
-import dev.samstevens.totp.secret.DefaultSecretGenerator;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.mapper.SysUserMapper;
@@ -36,10 +32,9 @@ import io.github.malonetalk.service.permission.RecoveryCodeService;
 import io.github.malonetalk.service.permission.SecondFactorService;
 import io.github.malonetalk.service.permission.TotpService;
 import io.github.malonetalk.utils.CredentialEncryptor;
+import io.github.malonetalk.utils.TotpUtils;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,8 +43,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class TotpServiceImpl implements TotpService {
 
-    private static final int PERIOD_SECONDS = 30;
-
     private final SysUserMapper sysUserMapper;
     private final SysUserPasskeyMapper passkeyMapper;
     private final CredentialEncryptor encryptor;
@@ -57,8 +50,6 @@ public class TotpServiceImpl implements TotpService {
     private final RecoveryCodeService recoveryCodes;
     private final SecondFactorService secondFactorService;
     private final SecondFactorProperties properties;
-    private final CodeGenerator codeGenerator = new DefaultCodeGenerator(HashingAlgorithm.SHA1, 6);
-    private final DefaultSecretGenerator secretGenerator = new DefaultSecretGenerator();
 
     @Override
     public TotpSetupBo startEnrollment(Integer userId) {
@@ -68,7 +59,7 @@ public class TotpServiceImpl implements TotpService {
             throw BusinessErrorBuilder.forType(ErrorType.SECOND_FACTOR_ALREADY_ENABLED)
                     .toException();
         }
-        String secret = secretGenerator.generate();
+        String secret = TotpUtils.generateSecret();
         SysUserPo patch = new SysUserPo();
         patch.setId(userId);
         patch.setTotpSecret(encryptor.encrypt(secret));
@@ -222,20 +213,6 @@ public class TotpServiceImpl implements TotpService {
         if (normalized.length() != 6) {
             return null;
         }
-        long currentStep = Instant.now().getEpochSecond() / PERIOD_SECONDS;
-        for (long offset = -1; offset <= 1; offset++) {
-            long step = currentStep + offset;
-            try {
-                String expected = codeGenerator.generate(secret, step);
-                if (MessageDigest.isEqual(
-                        expected.getBytes(StandardCharsets.UTF_8),
-                        normalized.getBytes(StandardCharsets.UTF_8))) {
-                    return step;
-                }
-            } catch (Exception ignored) {
-                // 生成失败按验证码无效处理，不向调用方暴露密钥细节。
-            }
-        }
-        return null;
+        return TotpUtils.findMatchingStep(secret, normalized);
     }
 }
