@@ -31,10 +31,13 @@ public record ToolCallContext(
         String sessionId,
         Integer userId,
         List<Integer> datasourceIds,
-        Optional<ExecutionHandle> execution) {
+        Optional<ExecutionHandle> execution,
+        Optional<String> stepUpToken,
+        boolean suspendOnSecondFactor) {
 
     public ToolCallContext {
         datasourceIds = datasourceIds == null ? List.of() : List.copyOf(datasourceIds);
         execution = execution == null ? Optional.empty() : execution;
+        stepUpToken = stepUpToken == null ? Optional.empty() : stepUpToken;
     }
 }

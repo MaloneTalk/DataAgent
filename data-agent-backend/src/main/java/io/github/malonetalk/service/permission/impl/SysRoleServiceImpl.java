@@ -87,7 +87,11 @@ public class SysRoleServiceImpl implements SysRoleService {
                     .toException();
         }
         checkNameConflict(request.name(), null);
+        SysRolePo source = sysRoleMapper.selectById(sourceRoleId);
         SysRolePo role = roleConverter.toPo(request, LocalDateTime.now());
+        if (request.forceSecondFactor() == null && source != null) {
+            role.setForceSecondFactor(source.getForceSecondFactor());
+        }
         sysRoleMapper.insert(role);
         permissions.copyGrants(actor, sourceRoleId, role.getId());
         return roleConverter.toResponse(role);
@@ -99,6 +103,9 @@ public class SysRoleServiceImpl implements SysRoleService {
         checkNameConflict(request.name(), id);
         role.setName(request.name());
         role.setDescription(request.description());
+        if (request.forceSecondFactor() != null) {
+            role.setForceSecondFactor(request.forceSecondFactor());
+        }
         sysRoleMapper.updateById(role);
         return roleConverter.toResponse(role);
     }

@@ -24,12 +24,14 @@ export interface RoleResponse {
   id: number;
   name: string;
   description: string;
+  forceSecondFactor: boolean;
   createTime: string;
 }
 
 export interface RoleRequest {
   name: string;
   description: string;
+  forceSecondFactor?: boolean;
 }
 
 export interface RowCondition {

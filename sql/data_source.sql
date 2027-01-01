@@ -264,6 +264,7 @@ CREATE TABLE IF NOT EXISTS `sys_role` (
     `id`          INT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     `name`        VARCHAR(64)  NOT NULL COMMENT '角色名称',
     `description` VARCHAR(255) NULL COMMENT '角色描述',
+    `force_second_factor` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否强制二次验证:0否,1是',
     `creator_id`  BIGINT DEFAULT NULL COMMENT '创建人ID',
     `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     `updater_id`  BIGINT DEFAULT NULL COMMENT '修改人ID',
@@ -320,6 +321,10 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
     `status`        TINYINT NOT NULL DEFAULT 1 COMMENT '1=启用 0=禁用',
     `must_change_password` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否必须修改密码:0否,1是',
     `local_login_enabled` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否允许本地密码登录:0否,1是',
+    `require_second_factor` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '用户是否要求敏感操作二次验证:0否,1是',
+    `totp_secret` TEXT NULL COMMENT 'TOTP密钥（加密存储）',
+    `totp_enabled` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否启用TOTP:0否,1是',
+    `totp_last_used_step` BIGINT DEFAULT NULL COMMENT '最近成功使用的TOTP时间步，用于防重放',
     `token_version` INT NOT NULL DEFAULT 0 COMMENT 'JWT会话版本，改密或重置密码时递增',
     `creator_id`    BIGINT       DEFAULT NULL COMMENT '创建人ID',
     `create_time`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -576,3 +581,63 @@ CREATE TABLE IF NOT EXISTS `sys_invite_code` (
     UNIQUE KEY `uk_invite_code` (`code`),
     KEY `idx_invite_role_status` (`role_id`, `status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='注册邀请码';
+
+-- 用户 Passkey 凭证；一个用户可绑定多个凭证。
+CREATE TABLE IF NOT EXISTS `sys_user_passkey` (
+    `id`              BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `user_id`         INT NOT NULL COMMENT '用户ID，关联 sys_user.id',
+    `credential_id`   VARBINARY(512) NOT NULL COMMENT 'WebAuthn凭证ID',
+    `public_key`      VARBINARY(2048) NOT NULL COMMENT 'COSE公钥',
+    `sign_count`      BIGINT NOT NULL DEFAULT 0 COMMENT '签名计数器',
+    `name`            VARCHAR(64) NOT NULL COMMENT '凭证名称',
+    `transports`      VARCHAR(64) DEFAULT NULL COMMENT '传输方式',
+    `aaguid`          VARCHAR(64) DEFAULT NULL COMMENT '认证器AAGUID',
+    `backup_eligible` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否支持备份',
+    `backup_state`    TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否已备份',
+    `last_used_at`    DATETIME DEFAULT NULL COMMENT '最近使用时间',
+    `creator_id`      BIGINT DEFAULT NULL,
+    `create_time`     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updater_id`      BIGINT DEFAULT NULL,
+    `update_time`     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `is_deleted`      TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_user_passkey_credential` (`credential_id`),
+    KEY `idx_user_passkey_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户Passkey凭证';
+
+-- 一次性恢复码：只保存哈希，明文仅在生成时返回一次。
+CREATE TABLE IF NOT EXISTS `sys_user_recovery_code` (
+    `id`          BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `user_id`     INT NOT NULL COMMENT '用户ID，关联 sys_user.id',
+    `code_hash`   CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'SHA-256哈希',
+    `used_at`     DATETIME DEFAULT NULL COMMENT '使用时间；NULL表示未使用',
+    `creator_id`  BIGINT DEFAULT NULL,
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updater_id`  BIGINT DEFAULT NULL,
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `is_deleted`  TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_user_recovery_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户一次性恢复码';
+
+-- CLI/外部 Agent 浏览器二次验证会话。
+CREATE TABLE IF NOT EXISTS `second_factor_verification` (
+    `id`                BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `verification_id`   CHAR(32) NOT NULL COMMENT '验证会话ID',
+    `user_id`           INT NOT NULL COMMENT '用户ID',
+    `pat_id`            BIGINT NOT NULL COMMENT '发起验证的PAT ID',
+    `poll_secret_hash`  CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '轮询密钥哈希',
+    `user_code`         VARCHAR(16) NOT NULL COMMENT '用户码',
+    `status`            VARCHAR(16) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/APPROVED/CANCELLED/EXPIRED/CONSUMED',
+    `expires_at`        DATETIME NOT NULL COMMENT '过期时间',
+    `approved_at`       DATETIME DEFAULT NULL COMMENT '批准时间',
+    `consumed_at`       DATETIME DEFAULT NULL COMMENT '消费时间',
+    `creator_id`        BIGINT DEFAULT NULL,
+    `create_time`       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updater_id`        BIGINT DEFAULT NULL,
+    `update_time`       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `is_deleted`        TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_second_factor_verification_id` (`verification_id`),
+    KEY `idx_second_factor_verification_expiry` (`status`, `expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='二次验证会话';

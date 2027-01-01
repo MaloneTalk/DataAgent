@@ -72,20 +72,22 @@ public class SysRoleController {
     }
 
     @PostMapping
-    @RequirePermission(PermissionEnum.SYS_ROLE_CREATE)
+    @RequirePermission(value = PermissionEnum.SYS_ROLE_CREATE, secondFactorSensitive = true)
     public RoleResponse create(@Valid @RequestBody RoleRequest request) {
         return converter.toVo(sysRoleService.create(request));
     }
 
     @PostMapping("/{sourceRoleId}/copy")
-    @RequirePermission({PermissionEnum.SYS_ROLE_CREATE, PermissionEnum.SYS_ROLE_GRANT})
+    @RequirePermission(
+            value = {PermissionEnum.SYS_ROLE_CREATE, PermissionEnum.SYS_ROLE_GRANT},
+            secondFactorSensitive = true)
     public RoleResponse copy(
             @PathVariable Integer sourceRoleId, @Valid @RequestBody RoleRequest request) {
         return converter.toVo(sysRoleService.copy(holder.checkAndGet(), sourceRoleId, request));
     }
 
     @PutMapping("/{id}")
-    @RequirePermission(PermissionEnum.SYS_ROLE_UPDATE)
+    @RequirePermission(value = PermissionEnum.SYS_ROLE_UPDATE, secondFactorSensitive = true)
     public RoleResponse update(@PathVariable Integer id, @Valid @RequestBody RoleRequest request) {
         return converter.toVo(sysRoleService.update(id, request));
     }
@@ -98,7 +100,7 @@ public class SysRoleController {
     }
 
     @DeleteMapping("/{id}")
-    @RequirePermission(PermissionEnum.SYS_ROLE_DELETE)
+    @RequirePermission(value = PermissionEnum.SYS_ROLE_DELETE, secondFactorSensitive = true)
     public ScalarVo<Void> delete(
             @PathVariable Integer id,
             @RequestParam(defaultValue = "false") boolean disableInviteCodes) {
@@ -114,7 +116,7 @@ public class SysRoleController {
     }
 
     @PutMapping("/{roleId}/permissions")
-    @RequirePermission(PermissionEnum.SYS_ROLE_GRANT)
+    @RequirePermission(value = PermissionEnum.SYS_ROLE_GRANT, secondFactorSensitive = true)
     public ScalarVo<Void> savePermissions(
             @PathVariable Integer roleId, @Valid @RequestBody SaveTablePermissionRequest request) {
         permissions.savePermissions(holder.checkAndGet(), roleId, request);
@@ -122,7 +124,7 @@ public class SysRoleController {
     }
 
     @PutMapping("/{roleId}/columns")
-    @RequirePermission(PermissionEnum.SYS_ROLE_GRANT)
+    @RequirePermission(value = PermissionEnum.SYS_ROLE_GRANT, secondFactorSensitive = true)
     public ScalarVo<Void> saveColumnPermissions(
             @PathVariable Integer roleId, @Valid @RequestBody SaveColumnPermissionRequest request) {
         permissions.saveColumnPermissions(holder.checkAndGet(), roleId, request);
@@ -137,7 +139,7 @@ public class SysRoleController {
     }
 
     @PutMapping("/{roleId}/data-scope")
-    @RequirePermission(PermissionEnum.SYS_ROLE_GRANT)
+    @RequirePermission(value = PermissionEnum.SYS_ROLE_GRANT, secondFactorSensitive = true)
     public ScalarVo<Void> saveDataScope(
             @PathVariable Integer roleId, @Valid @RequestBody RoleDataScopeDto request) {
         permissions.saveDataScope(holder.checkAndGet(), roleId, request);
@@ -160,7 +162,7 @@ public class SysRoleController {
         return new ScalarVo<>(permissions.getCapabilities(id));
     }
 
-    @RequirePermission(PermissionEnum.SYS_ROLE_GRANT)
+    @RequirePermission(value = PermissionEnum.SYS_ROLE_GRANT, secondFactorSensitive = true)
     @PutMapping("/{id}/capabilities")
     public ScalarVo<Void> saveCapabilities(
             @PathVariable Integer id, @Valid @RequestBody RoleCapabilitiesDto dto) {

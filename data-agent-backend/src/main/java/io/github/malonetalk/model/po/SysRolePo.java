@@ -32,4 +32,5 @@ public class SysRolePo extends BasePo {
 
     private String name;
     private String description;
+    private Boolean forceSecondFactor;
 }

@@ -28,6 +28,7 @@ import { DataAgentClient } from '../client/DataAgentClient.js';
 import { CliError, ExitCode } from '../errors.js';
 import type { CommonOptions } from '../options.js';
 import { nextTrace } from '../trace/store.js';
+import { createCliSecondFactorHandler } from '../second-factor/cliHandler.js';
 import { VERSION } from '../version.js';
 
 export interface Runtime {
@@ -107,6 +108,7 @@ export async function createRuntime(options: CommonOptions): Promise<Runtime> {
     verbose: options.verbose,
     logger: options.verbose ? line => process.stderr.write(`${line}\n`) : undefined,
     traceProvider: sessionKey => nextTrace(sessionKey),
+    secondFactorHandler: createCliSecondFactorHandler(),
   });
   return { client, config, baseUrl, token, timeoutSeconds, sessionId, options };
 }

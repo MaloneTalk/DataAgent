@@ -28,8 +28,11 @@ public record ChatRequest(
         String message,
         @Size(max = 20) List<@Valid ToolResultInput> toolResults,
         @Size(max = 20) List<@NotNull Integer> datasourceIds,
-        @Size(max = 64) String executionId) {
+        @Size(max = 64) String executionId,
+        @Valid SecondFactorResume secondFactorResume) {
 
     public record ToolResultInput(
             @NotBlank String toolCallId, @NotBlank String toolName, @NotNull String output) {}
+
+    public record SecondFactorResume(@NotBlank String toolCallId, @NotBlank String toolName) {}
 }

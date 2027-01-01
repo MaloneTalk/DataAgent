@@ -212,3 +212,14 @@ SQL 执行由 `SqlExecutionService` 编排：
 授权写入由 Service 事务协调。角色删除和角色分配锁定同一角色记录，避免留下指向已删除角色的用户；被用户引用的角色不能删除。角色仍存在启用中的邀请码时删除默认返回冲突，管理员确认后传 `disableInviteCodes=true`，服务在同一事务内禁用邀请码、清理授权并删除角色。邀请码注册在事务中用 `used_count` CAS 占用次数；邀请码无效、并发注册冲突和用户名重复分别返回 `INVITE_CODE_INVALID`、`INVITE_CODE_USAGE_CONFLICT`、`USERNAME_ALREADY_EXISTS` 等独立业务错误码。
 
 角色授权、用户角色分配、PAT 操作及第三方账号解绑用 `@OperationLog` 记录操作者、目标和完成摘要，不记录完整请求或令牌。应用日志输出见[日志说明](observability.md)。[角色功能权限变更](#查看功能权限变更)单独保存在元数据库的 `role_capability_log` 表中。
+
+## 二次验证（2FA）
+
+敏感操作受角色和用户策略保护。`@RequirePermission(secondFactorSensitive = true)` 声明需要按策略校验的操作；执行前按以下规则判断：
+
+- 角色 `force_second_factor` 为开启（新建和迁移角色默认开启）或超级管理员时，必须已绑定 TOTP/Passkey 并通过 step-up 验证；个人无法关闭。
+- 角色不强制时，用户可在「个人中心 → 个人强制二次验证」控制；个人开关与角色均不强制时忽略 2FA，即使已绑定因子。
+- 策略要求但尚未绑定因子时返回 `SECOND_FACTOR_SETUP_REQUIRED`，界面只提示并引导到个人中心绑定，不强制跳转。
+- 已绑定因子后，管理二次验证方式必须通过 TOTP、Passkey 或恢复码完成 step-up；未绑定时才允许使用当前密码完成首次绑定。
+- 2FA 属于用户私密信息，管理员不能查看、修改或重置用户的二次验证方式；恢复码用于用户丢失设备后的自助恢复。敏感操作 step-up token 默认有效期 30 分钟，通过 `X-Step-Up-Token` 传递。
+- CLI/外部 Agent 可通过 PAT 调用 `/agent/2fa/**` 完成 TOTP/恢复码验证或创建浏览器验证会话；内置 Agent 在敏感工具前挂起并通过浏览器完成验证后恢复原工具调用。

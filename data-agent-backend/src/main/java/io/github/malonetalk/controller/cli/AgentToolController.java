@@ -34,6 +34,7 @@ import io.github.malonetalk.model.vo.ListVo;
 import io.github.malonetalk.model.vo.ToolResultVo;
 import io.github.malonetalk.model.vo.UserPatVo;
 import io.github.malonetalk.service.cli.AgentToolService;
+import io.github.malonetalk.service.permission.SecondFactorService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
@@ -87,9 +88,14 @@ public class AgentToolController {
     @RequirePatScope(PatScope.QUERY)
     public ToolResultVo queryMetrics(
             @RequestBody(required = false) String input,
-            @RequestHeader(name = "X-Session-Id", required = false) String externalSessionId) {
+            @RequestHeader(name = "X-Session-Id", required = false) String externalSessionId,
+            @RequestHeader(value = SecondFactorService.STEP_UP_HEADER, required = false)
+                    String stepUpToken) {
         return invoke(
-                ToolCallConstants.QUERY_METRICS, MetricToolInput.parse(input), externalSessionId);
+                ToolCallConstants.QUERY_METRICS,
+                MetricToolInput.parse(input),
+                externalSessionId,
+                stepUpToken);
     }
 
     @PostMapping("/tools/{name}")
@@ -97,14 +103,25 @@ public class AgentToolController {
     public ToolResultVo callTool(
             @PathVariable String name,
             @RequestBody(required = false) Map<String, Object> input,
-            @RequestHeader(name = "X-Session-Id", required = false) String externalSessionId) {
-        return invoke(name, Optional.ofNullable(input).orElseGet(Map::of), externalSessionId);
+            @RequestHeader(name = "X-Session-Id", required = false) String externalSessionId,
+            @RequestHeader(value = SecondFactorService.STEP_UP_HEADER, required = false)
+                    String stepUpToken) {
+        return invoke(
+                name,
+                Optional.ofNullable(input).orElseGet(Map::of),
+                externalSessionId,
+                stepUpToken);
     }
 
-    private ToolResultVo invoke(String name, Map<String, Object> input, String externalSessionId) {
+    private ToolResultVo invoke(
+            String name, Map<String, Object> input, String externalSessionId, String stepUpToken) {
         var call =
                 tools.callTool(
-                        name, input, users.checkAndGet(), Optional.ofNullable(externalSessionId));
+                        name,
+                        input,
+                        users.checkAndGet(),
+                        Optional.ofNullable(externalSessionId),
+                        stepUpToken);
         return new ToolResultVo(
                 call.result().text(), call.result().metadata(), call.traceId().orElse(null));
     }

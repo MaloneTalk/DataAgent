@@ -133,7 +133,8 @@
       if (result.user.mustChangePassword) {
         await router.replace('/change-password');
       } else {
-        await router.push('/chat');
+        const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '';
+        await router.push(redirect.startsWith('/') ? redirect : '/chat');
       }
     } catch (error) {
       if (error instanceof ApiError) {

@@ -37,6 +37,7 @@ public class SysUserBo {
     private Integer status;
     private Boolean mustChangePassword;
     private Boolean localLoginEnabled;
+    private Boolean requireSecondFactor;
     private Integer tokenVersion;
     private LocalDateTime createTime;
 }

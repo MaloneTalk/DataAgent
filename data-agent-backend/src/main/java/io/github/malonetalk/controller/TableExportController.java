@@ -56,7 +56,7 @@ public class TableExportController {
     }
 
     @GetMapping("/{id}/download")
-    @RequirePermission(PermissionEnum.ASSET_EXPORT_DOWNLOAD)
+    @RequirePermission(value = PermissionEnum.ASSET_EXPORT_DOWNLOAD, secondFactorSensitive = true)
     public ResponseEntity<byte[]> download(
             @PathVariable String id, @RequestParam String sessionId) {
         TableExportResource file =
@@ -74,7 +74,7 @@ public class TableExportController {
     }
 
     @DeleteMapping("/results/{resultId}/{format}")
-    @RequirePermission(PermissionEnum.ASSET_EXPORT_DELETE)
+    @RequirePermission(value = PermissionEnum.ASSET_EXPORT_DELETE, secondFactorSensitive = true)
     public ScalarVo<Boolean> deleteAttachment(
             @PathVariable String resultId,
             @PathVariable String format,

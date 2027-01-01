@@ -34,10 +34,8 @@ import org.springframework.stereotype.Component;
 public class MethodPermissionAspect {
     private final PermissionMethodAuthorizer authorizer;
 
-    /** 拦截方法或类上的权限声明；错误协议由各调用入口处理。 */
-    @Before(
-            "@annotation(io.github.malonetalk.annotation.RequirePermission)"
-                    + " || @within(io.github.malonetalk.annotation.RequirePermission)")
+    /** 拦截方法上的权限声明；错误协议由各调用入口处理。 */
+    @Before("@annotation(io.github.malonetalk.annotation.RequirePermission)")
     public void authorize(JoinPoint invocation) {
         var signature = (MethodSignature) invocation.getSignature();
         authorizer.authorize(

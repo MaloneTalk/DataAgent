@@ -23,6 +23,7 @@
   import BasicInfoPanel from './components/BasicInfoPanel.vue';
   import LoginMethodsPanel from './components/LoginMethodsPanel.vue';
   import PatPanel from './components/PatPanel.vue';
+  import SecondFactorPanel from './components/SecondFactorPanel.vue';
   import ChangePasswordForm from '@/components/common/ChangePasswordForm.vue';
   import { useUserStore } from '@/stores/user';
 
@@ -43,8 +44,9 @@
 
   function resolveTab(value: unknown): ProfileTab {
     const candidate = typeof value === 'string' ? value : '';
-    return availableTabs.value.includes(candidate as ProfileTab)
-      ? (candidate as ProfileTab)
+    const normalized = candidate === 'secondFactor' ? 'security' : candidate;
+    return availableTabs.value.includes(normalized as ProfileTab)
+      ? (normalized as ProfileTab)
       : 'profile';
   }
 
@@ -96,20 +98,25 @@
         <BasicInfoPanel v-if="activeTab === 'profile'" />
       </el-tab-pane>
       <el-tab-pane :label="t('layout.profile.tabs.security')" name="security">
-        <div v-if="activeTab === 'security'" class="security-panel">
-          <el-alert
-            v-if="userStore.userInfo && !userStore.userInfo.localLoginEnabled"
-            type="info"
-            :closable="false"
-            show-icon
-            :title="t('layout.profile.security.localLoginDisabledTitle')"
-            :description="t('layout.profile.security.localLoginDisabledDescription')"
-          />
-          <div v-else class="password-form-wrap">
-            <div class="password-form-subtitle">
-              {{ t('layout.changePassword.subtitle') }}
+        <div v-if="activeTab === 'security'" class="security-layout">
+          <div class="security-column">
+            <el-alert
+              v-if="userStore.userInfo && !userStore.userInfo.localLoginEnabled"
+              type="info"
+              :closable="false"
+              show-icon
+              :title="t('layout.profile.security.localLoginDisabledTitle')"
+              :description="t('layout.profile.security.localLoginDisabledDescription')"
+            />
+            <div v-else class="password-form-wrap">
+              <div class="password-form-subtitle">
+                {{ t('layout.changePassword.subtitle') }}
+              </div>
+              <ChangePasswordForm />
             </div>
-            <ChangePasswordForm />
+          </div>
+          <div class="security-column">
+            <SecondFactorPanel />
           </div>
         </div>
       </el-tab-pane>
@@ -128,8 +135,21 @@
 </template>
 
 <style scoped>
-  .security-panel {
-    max-width: 520px;
+  .security-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  .security-column {
+    min-width: 0;
+  }
+
+  @media (max-width: 1100px) {
+    .security-layout {
+      grid-template-columns: 1fr;
+    }
   }
 
   .password-form-subtitle {

@@ -306,6 +306,18 @@ public class SysUserServiceImpl implements SysUserService {
     }
 
     /** 更新密码并递增 JWT 会话版本，使改密或重置前的所有登录 token 立即失效。 */
+    /** 校验当前密码哈希；本地登录开关只影响登录入口，不影响已登录用户的敏感操作确认。 */
+    @Override
+    public void verifyCurrentPassword(Integer userId, String password) {
+        SysUserPo user = userId == null ? null : sysUserMapper.selectById(userId);
+        if (user == null
+                || user.getPasswordHash() == null
+                || password == null
+                || !PasswordUtils.verify(password, user.getPasswordHash())) {
+            throw BusinessErrorBuilder.forType(ErrorType.INVALID_OLD_PASSWORD).toException();
+        }
+    }
+
     private void updatePassword(SysUserPo user, String newPassword, boolean mustChangePassword) {
         int currentVersion = user.getTokenVersion() == null ? 0 : user.getTokenVersion();
         SysUserPo patch = new SysUserPo();

@@ -1905,3 +1905,100 @@ CREATE TABLE IF NOT EXISTS `sql_feedback` (
     CONSTRAINT `fk_sql_feedback_answer`
         FOREIGN KEY (`answer_id`) REFERENCES `answer_provenance` (`answer_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='单次SQL执行的最新反馈';
+
+-- 是否强制角色用户执行敏感操作前二次验证。
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_role'
+          AND COLUMN_NAME = 'force_second_factor'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `sys_role` ADD COLUMN `force_second_factor` TINYINT(1) NOT NULL DEFAULT 1 COMMENT ''是否强制二次验证:0否,1是'' AFTER `description`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_user'
+          AND COLUMN_NAME = 'require_second_factor'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `sys_user` ADD COLUMN `require_second_factor` TINYINT(1) NOT NULL DEFAULT 0 COMMENT ''用户是否要求敏感操作二次验证:0否,1是'' AFTER `local_login_enabled`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+SET @migration_sql = IF(
+    EXISTS(
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_user'
+          AND COLUMN_NAME = 'totp_secret'
+    ),
+    'SELECT 1',
+    'ALTER TABLE `sys_user` ADD COLUMN `totp_secret` TEXT NULL COMMENT ''TOTP密钥（加密存储）'' AFTER `require_second_factor`, ADD COLUMN `totp_enabled` TINYINT(1) NOT NULL DEFAULT 0 COMMENT ''是否启用TOTP:0否,1是'' AFTER `totp_secret`, ADD COLUMN `totp_last_used_step` BIGINT DEFAULT NULL COMMENT ''最近成功使用的TOTP时间步，用于防重放'' AFTER `totp_enabled`'
+);
+PREPARE migration_statement FROM @migration_sql;
+EXECUTE migration_statement;
+DEALLOCATE PREPARE migration_statement;
+
+CREATE TABLE IF NOT EXISTS `sys_user_passkey` (
+    `id`              BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `user_id`         INT NOT NULL COMMENT '用户ID，关联 sys_user.id',
+    `credential_id`   VARBINARY(512) NOT NULL COMMENT 'WebAuthn凭证ID',
+    `public_key`      VARBINARY(2048) NOT NULL COMMENT 'COSE公钥',
+    `sign_count`      BIGINT NOT NULL DEFAULT 0 COMMENT '签名计数器',
+    `name`            VARCHAR(64) NOT NULL COMMENT '凭证名称',
+    `transports`      VARCHAR(64) DEFAULT NULL COMMENT '传输方式',
+    `aaguid`          VARCHAR(64) DEFAULT NULL COMMENT '认证器AAGUID',
+    `backup_eligible` TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否支持备份',
+    `backup_state`    TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否已备份',
+    `last_used_at`    DATETIME DEFAULT NULL COMMENT '最近使用时间',
+    `creator_id`      BIGINT DEFAULT NULL,
+    `create_time`     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updater_id`      BIGINT DEFAULT NULL,
+    `update_time`     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `is_deleted`      TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_user_passkey_credential` (`credential_id`),
+    KEY `idx_user_passkey_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户Passkey凭证';
+
+CREATE TABLE IF NOT EXISTS `sys_user_recovery_code` (
+    `id`          BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `user_id`     INT NOT NULL COMMENT '用户ID，关联 sys_user.id',
+    `code_hash`   CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT 'SHA-256哈希',
+    `used_at`     DATETIME DEFAULT NULL COMMENT '使用时间；NULL表示未使用',
+    `creator_id`  BIGINT DEFAULT NULL,
+    `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updater_id`  BIGINT DEFAULT NULL,
+    `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `is_deleted`  TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    KEY `idx_user_recovery_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户一次性恢复码';
+
+CREATE TABLE IF NOT EXISTS `second_factor_verification` (
+    `id`                BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    `verification_id`   CHAR(32) NOT NULL COMMENT '验证会话ID',
+    `user_id`           INT NOT NULL COMMENT '用户ID',
+    `pat_id`            BIGINT NOT NULL COMMENT '发起验证的PAT ID',
+    `poll_secret_hash`  CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '轮询密钥哈希',
+    `user_code`         VARCHAR(16) NOT NULL COMMENT '用户码',
+    `status`            VARCHAR(16) NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/APPROVED/CANCELLED/EXPIRED/CONSUMED',
+    `expires_at`        DATETIME NOT NULL COMMENT '过期时间',
+    `approved_at`       DATETIME DEFAULT NULL COMMENT '批准时间',
+    `consumed_at`       DATETIME DEFAULT NULL COMMENT '消费时间',
+    `creator_id`        BIGINT DEFAULT NULL,
+    `create_time`       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updater_id`        BIGINT DEFAULT NULL,
+    `update_time`       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `is_deleted`        TINYINT(1) NOT NULL DEFAULT 0,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_second_factor_verification_id` (`verification_id`),
+    KEY `idx_second_factor_verification_expiry` (`status`, `expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='二次验证会话';

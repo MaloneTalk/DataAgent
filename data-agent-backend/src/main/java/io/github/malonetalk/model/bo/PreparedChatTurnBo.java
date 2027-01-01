@@ -22,4 +22,13 @@ import java.util.Optional;
 
 /** 已完成授权和续接校验的运行时输入；userText 仅用于更新普通提问的会话摘要。 */
 public record PreparedChatTurnBo(
-        ToolCallContext context, Msg message, String answerId, Optional<String> userText) {}
+        ToolCallContext context,
+        Msg message,
+        String answerId,
+        Optional<String> userText,
+        Optional<SecondFactorResumeBo> secondFactorResume) {
+
+    public PreparedChatTurnBo {
+        secondFactorResume = secondFactorResume == null ? Optional.empty() : secondFactorResume;
+    }
+}

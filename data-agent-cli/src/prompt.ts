@@ -80,6 +80,18 @@ function promptLine(label: string): Promise<string> {
   });
 }
 
+/** 在交互式 TTY 中读取敏感输入；无 TTY 时明确失败，避免阻塞 Agent 进程。 */
+export async function promptHiddenLine(label: string): Promise<string> {
+  if (!process.stdin.isTTY) {
+    throw new CliError(
+      ExitCode.Usage,
+      'SECOND_FACTOR_INTERACTIVE_UNAVAILABLE',
+      'No interactive terminal is available for second-factor input.',
+    );
+  }
+  return promptSecret(label);
+}
+
 function promptSecret(label: string): Promise<string> {
   return new Promise(resolve => {
     const rl = readline.createInterface({

@@ -44,5 +44,9 @@ public class SysUserPo extends BasePo {
     private Integer status;
     private Boolean mustChangePassword;
     private Boolean localLoginEnabled;
+    private Boolean requireSecondFactor;
+    private String totpSecret;
+    private Boolean totpEnabled;
+    private Long totpLastUsedStep;
     private Integer tokenVersion;
 }

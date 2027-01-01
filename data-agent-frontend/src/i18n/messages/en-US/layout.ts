@@ -45,6 +45,7 @@ const layout = {
     oauthCallback: 'Third-party Sign In',
     setup: 'Admin Setup',
     changePassword: 'Change Password',
+    secondFactorVerify: 'Two-Factor Verification',
     chat: 'AI Analysis',
     modelConfig: 'Model Config',
     dataSource: 'Data Sources',
@@ -181,6 +182,7 @@ const layout = {
     tabs: {
       profile: 'Profile',
       security: 'Security',
+      secondFactor: 'Two-Factor',
       bindings: 'Sign-in Methods',
       tokens: 'Access Tokens',
     },

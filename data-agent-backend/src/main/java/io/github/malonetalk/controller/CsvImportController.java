@@ -80,7 +80,9 @@ public class CsvImportController {
 
     @PostMapping("/{id}/confirm")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    @RequirePermission({PermissionEnum.DATA_CSV_IMPORT, PermissionEnum.SEMANTIC_TABLE_SYNC})
+    @RequirePermission(
+            value = {PermissionEnum.DATA_CSV_IMPORT, PermissionEnum.SEMANTIC_TABLE_SYNC},
+            secondFactorSensitive = true)
     public CsvImportVo confirm(
             @PathVariable String id, @Valid @RequestBody CsvImportConfirmDto request) {
         return converter.toVo(service.confirm(holder.checkAndGet(), id, request));
@@ -114,14 +116,16 @@ public class CsvImportController {
 
     @PostMapping("/{id}/sync")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    @RequirePermission({PermissionEnum.DATA_CSV_IMPORT, PermissionEnum.SEMANTIC_TABLE_SYNC})
+    @RequirePermission(
+            value = {PermissionEnum.DATA_CSV_IMPORT, PermissionEnum.SEMANTIC_TABLE_SYNC},
+            secondFactorSensitive = true)
     public BooleanVo sync(@PathVariable String id) {
         service.retrySync(holder.checkAndGet(), id);
         return BooleanVo.TRUE;
     }
 
     @DeleteMapping("/{id}")
-    @RequirePermission(PermissionEnum.DATA_CSV_DELETE)
+    @RequirePermission(value = PermissionEnum.DATA_CSV_DELETE, secondFactorSensitive = true)
     public BooleanVo delete(@PathVariable String id) throws Exception {
         service.delete(holder.checkAndGet(), id);
         return BooleanVo.TRUE;

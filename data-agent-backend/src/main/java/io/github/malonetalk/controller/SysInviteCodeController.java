@@ -62,13 +62,13 @@ public class SysInviteCodeController {
     }
 
     @PostMapping
-    @RequirePermission(PermissionEnum.SYS_INVITE_MANAGE)
+    @RequirePermission(value = PermissionEnum.SYS_INVITE_MANAGE, secondFactorSensitive = true)
     public InviteCodeVo create(@Valid @RequestBody InviteCodeCreateDto dto) {
         return converter.toVo(inviteCodeService.create(holder.checkAndGet(), dto));
     }
 
     @PutMapping("/{id}/status")
-    @RequirePermission(PermissionEnum.SYS_INVITE_MANAGE)
+    @RequirePermission(value = PermissionEnum.SYS_INVITE_MANAGE, secondFactorSensitive = true)
     public BooleanVo updateStatus(
             @PathVariable Integer id, @RequestParam @Min(0) @Max(1) Integer status) {
         inviteCodeService.updateStatus(holder.checkAndGet(), id, status);

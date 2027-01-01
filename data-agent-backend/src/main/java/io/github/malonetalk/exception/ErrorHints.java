@@ -438,4 +438,67 @@ public final class ErrorHints {
 
     /** 请求过频时稍后重试。 */
     public static final String REQUEST_RATE_LIMITED = "请稍后重试，避免短时间内重复提交请求。";
+
+    /** 当前部署关闭二次验证时说明配置入口。 */
+    public static final String SECOND_FACTOR_DISABLED =
+            "当前部署已关闭二次验证机制，如需启用请联系管理员修改 auth.second-factor.enabled 配置。";
+
+    /** 完成二次验证后重试敏感操作。 */
+    public static final String SECOND_FACTOR_REQUIRED = "请先完成 TOTP、Passkey 或恢复码验证，再重试当前操作。";
+
+    /** 引导用户在个人中心绑定二次验证因子。 */
+    public static final String SECOND_FACTOR_SETUP_REQUIRED =
+            "请前往个人中心的二次验证页面绑定 TOTP 或 Passkey 后再继续。";
+
+    /** 检查验证码并避免重复使用。 */
+    public static final String SECOND_FACTOR_CODE_INVALID = "请检查验证码是否正确，等待下一个验证码后重新提交，不要重复使用旧验证码。";
+
+    /** 检查主密钥并重新绑定 TOTP。 */
+    public static final String SECOND_FACTOR_SECRET_INVALID =
+            "请确认 DATA_AGENT_MASTER_KEY 未发生变化，并重新绑定 TOTP。";
+
+    /** 如需更换 TOTP 先关闭当前绑定。 */
+    public static final String SECOND_FACTOR_ALREADY_ENABLED =
+            "当前账号已启用 TOTP；如需更换设备，请先通过二次验证后关闭旧绑定。";
+
+    /** 角色强制时通过管理员调整角色策略。 */
+    public static final String SECOND_FACTOR_REQUIRED_BY_ROLE =
+            "当前角色强制要求二次验证，个人无法关闭；如需豁免请联系管理员调整角色策略。";
+
+    /** 先关闭个人开关或绑定其他因子。 */
+    public static final String SECOND_FACTOR_LAST_FACTOR_REQUIRED =
+            "请先绑定其他验证因子，或关闭个人强制开关后再删除最后一个因子。";
+
+    /** 使用新的恢复码或重新生成恢复码。 */
+    public static final String RECOVERY_CODE_INVALID = "请检查恢复码是否输入正确；每个恢复码只能使用一次，如需更多请重新生成。";
+
+    /** 先通过已有因子生成恢复码。 */
+    public static final String RECOVERY_CODES_NOT_GENERATED = "请先完成一次二次验证后重新生成恢复码。";
+
+    /** 联系管理员开启 Passkey 能力。 */
+    public static final String PASSKEY_DISABLED = "当前部署未开启 Passkey，请使用 TOTP 或恢复码验证。";
+
+    /** 检查 Passkey 的 RP ID 与允许来源配置。 */
+    public static final String PASSKEY_CONFIG_INVALID =
+            "请检查服务端 Passkey 的 rp-id 与 allowed-origins 配置。";
+
+    /** 重新发起 Passkey 验证。 */
+    public static final String PASSKEY_CHALLENGE_INVALID = "请重新发起 Passkey 验证。";
+
+    /** 重新尝试 Passkey 验证或改用其他方式。 */
+    public static final String PASSKEY_VERIFICATION_FAILED =
+            "请确认使用的是当前站点注册的 Passkey 后重试，或改用 TOTP/恢复码。";
+
+    /** 刷新凭证列表后重试。 */
+    public static final String PASSKEY_CREDENTIAL_NOT_FOUND = "请刷新 Passkey 凭证列表，选择当前账号下的有效凭证。";
+
+    /** 删除不再使用的 Passkey 后重试。 */
+    public static final String PASSKEY_CREDENTIAL_LIMIT_EXCEEDED = "请先删除不再使用的 Passkey 凭证后再添加新的凭证。";
+
+    /** 在具备终端的命令行或浏览器中完成验证。 */
+    public static final String SECOND_FACTOR_INTERACTIVE_UNAVAILABLE =
+            "请在交互式终端中输入 TOTP，或在浏览器中打开验证页面完成二次验证。";
+
+    /** 重新创建验证会话。 */
+    public static final String SECOND_FACTOR_VERIFICATION_SESSION_INVALID = "验证会话无效或已过期，请重新发起当前操作。";
 }

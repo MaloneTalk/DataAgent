@@ -64,6 +64,9 @@ public interface SysUserService {
     /** 验证指定用户的旧密码后替换为新密码哈希；调用入口必须将 userId 绑定为当前登录用户。 */
     void changePassword(Integer userId, String oldPassword, String newPassword);
 
+    /** 校验指定用户的当前密码哈希；不改变会话版本，也不要求本地登录开关处于开启状态。 */
+    void verifyCurrentPassword(Integer userId, String password);
+
     /** 为账号重置密码，无需旧密码；入口负责重置权限，服务拒绝缺少密码哈希的账号及普通操作者对超级管理员的修改。 */
     void resetPassword(UserContextBo actor, Integer id, String newPassword);
 

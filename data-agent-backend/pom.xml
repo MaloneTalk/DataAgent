@@ -81,6 +81,7 @@
         <opentelemetry-instrumentation.version>2.9.0-alpha</opentelemetry-instrumentation.version>
         <opentelemetry-api-incubator.version>1.55.0-alpha</opentelemetry-api-incubator.version>
         <maven-resolver.version>1.9.27</maven-resolver.version>
+        <webauthn4j.version>0.31.0.RELEASE</webauthn4j.version>
     </properties>
 
     <dependencyManagement>
@@ -270,6 +271,13 @@
         <dependency>
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-oauth2-core</artifactId>
+        </dependency>
+
+        <!-- Passkey / WebAuthn 服务端验证；使用 Spring Security WebAuthn 同源的 WebAuthn4J 核心库。 -->
+        <dependency>
+            <groupId>com.webauthn4j</groupId>
+            <artifactId>webauthn4j-core</artifactId>
+            <version>${webauthn4j.version}</version>
         </dependency>
     </dependencies>
 

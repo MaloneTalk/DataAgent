@@ -35,4 +35,14 @@ public interface AgentToolService {
             Map<String, Object> input,
             UserContextBo user,
             Optional<String> externalSessionId);
+
+    /** 在指定 step-up token 下执行工具；显式传递证明以支持敏感工具的二次验证。 */
+    default AgentToolCallResultBo callTool(
+            String name,
+            Map<String, Object> input,
+            UserContextBo user,
+            Optional<String> externalSessionId,
+            String stepUpToken) {
+        return callTool(name, input, user, externalSessionId);
+    }
 }

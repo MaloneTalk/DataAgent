@@ -57,6 +57,9 @@ export class ApiError extends Error {
 
 interface AuthHooks {
   getToken: () => string | null;
+  getStepUpToken: () => string | null;
+  requireStepUp: (error: ApiError) => Promise<boolean>;
+  onSecondFactorSetupRequired: () => void;
   onUnauthorized: (message: string) => void;
   onForbidden: () => void;
   showError: (error: ApiError) => void;
@@ -64,6 +67,9 @@ interface AuthHooks {
 
 let authHooks: AuthHooks = {
   getToken: () => null,
+  getStepUpToken: () => null,
+  requireStepUp: async () => false,
+  onSecondFactorSetupRequired: () => {},
   onUnauthorized: () => {},
   onForbidden: () => {},
   showError: () => {},
@@ -77,6 +83,10 @@ export function getAuthToken() {
   return authHooks.getToken();
 }
 
+export function getStepUpToken() {
+  return authHooks.getStepUpToken();
+}
+
 const service: AxiosInstance = axios.create({
   baseURL: '/api',
   timeout: 30000,
@@ -86,6 +96,10 @@ service.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   const token = getAuthToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  const stepUpToken = getStepUpToken();
+  if (stepUpToken) {
+    config.headers['X-Step-Up-Token'] = stepUpToken;
   }
   return config;
 });
@@ -99,8 +113,23 @@ function isCredentialEndpoint(url?: string) {
   return (
     url === '/auth/login' ||
     url?.endsWith('/auth/login') === true ||
-    url?.endsWith('/auth/oauth/exchange') === true
+    url?.endsWith('/auth/oauth/exchange') === true ||
+    url?.endsWith('/auth/2fa/totp/verify') === true ||
+    url?.endsWith('/auth/2fa/recovery-codes/verify') === true ||
+    url?.endsWith('/auth/2fa/passkey/verify') === true
   );
+}
+
+function isSecondFactorEndpoint(url?: string) {
+  return url?.includes('/auth/2fa/') === true;
+}
+
+function isSecondFactorErrorCode(errorCode?: string | null) {
+  return errorCode === 'SECOND_FACTOR_REQUIRED' || errorCode === 'SECOND_FACTOR_SETUP_REQUIRED';
+}
+
+interface StepUpRetryConfig extends InternalAxiosRequestConfig {
+  __stepUpRetried?: boolean;
 }
 
 service.interceptors.response.use(
@@ -127,14 +156,26 @@ service.interceptors.response.use(
         body = undefined;
       }
     }
-    return Promise.reject(
-      handleApiError(
-        body,
-        error.message || translate('errors.networkError'),
-        error.response?.status,
-        { credentialRequest: isCredentialEndpoint(error.config?.url) },
-      ),
+    const config = error.config as StepUpRetryConfig | undefined;
+    const apiError = handleApiError(
+      body,
+      error.message || translate('errors.networkError'),
+      error.response?.status,
+      { credentialRequest: isCredentialEndpoint(config?.url) },
     );
+    if (
+      apiError.errorCode === 'SECOND_FACTOR_REQUIRED' &&
+      config &&
+      !config.__stepUpRetried &&
+      !isSecondFactorEndpoint(config.url)
+    ) {
+      const verified = await authHooks.requireStepUp(apiError);
+      if (verified) {
+        config.__stepUpRetried = true;
+        return service.request(config);
+      }
+    }
+    return Promise.reject(apiError);
   },
 );
 
@@ -156,6 +197,7 @@ export function handleApiError(
     responseStatus === 401 && !credentialFailure
       ? translate('errors.sessionExpired')
       : fallbackMessage;
+  const secondFactorError = isSecondFactorErrorCode(response?.errorCode);
   const resolvedMessage = resolveMessage(response, message);
   const translatedMessage = isFieldValidationErrors(response?.data)
     ? null
@@ -166,7 +208,11 @@ export function handleApiError(
     hint: response?.hint,
     details: response?.data,
   });
-  if (responseStatus === 401 && !credentialFailure) {
+  if (secondFactorError) {
+    if (response?.errorCode === 'SECOND_FACTOR_SETUP_REQUIRED') {
+      authHooks.onSecondFactorSetupRequired();
+    }
+  } else if (responseStatus === 401 && !credentialFailure) {
     handleUnauthorized(error.message);
   } else if (!options.credentialRequest) {
     if (responseStatus === 403) authHooks.onForbidden();

@@ -25,6 +25,7 @@ import io.github.malonetalk.model.bo.ChatStreamEvent;
 import io.github.malonetalk.model.dto.ChatRequest;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.model.vo.BooleanVo;
+import io.github.malonetalk.service.permission.SecondFactorService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -36,6 +37,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -62,8 +64,11 @@ public class AgentController {
     @PostMapping(value = "/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @RequirePermission(PermissionEnum.ANALYSIS_CHAT_USE)
     public Flux<ServerSentEvent<ChatStreamEvent>> chatStream(
-            @Valid @RequestBody ChatRequest request) {
+            @Valid @RequestBody ChatRequest request,
+            @RequestHeader(value = SecondFactorService.STEP_UP_HEADER, required = false)
+                    String stepUpToken) {
         // Capture the authenticated identity before Reactor switches threads.
+        var resume = request.secondFactorResume();
         var command =
                 ChatCommandBo.builder()
                         .userId(users.checkAndGet().userId())
@@ -72,6 +77,9 @@ public class AgentController {
                         .toolResults(request.toolResults())
                         .datasourceIds(request.datasourceIds())
                         .executionId(Optional.ofNullable(request.executionId()))
+                        .stepUpToken(Optional.ofNullable(stepUpToken))
+                        .resumeToolCallId(resume == null ? null : resume.toolCallId())
+                        .resumeToolName(resume == null ? null : resume.toolName())
                         .build();
         return agentService
                 .chatStream(command)

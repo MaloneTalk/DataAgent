@@ -30,6 +30,8 @@ export interface PendingQuestion {
 export type { ChatMessage, TraceStep } from './chatReducer';
 import { prepareMessage, reduceChatEvent, type ChatMessage } from './chatReducer';
 import { translate } from '@/i18n';
+import { useSecondFactorStore } from '@/stores/secondFactor';
+import type { ChatRequest, SecondFactorResume } from '@/api/agent';
 
 let seq = 0;
 function nextId(): string {
@@ -46,6 +48,7 @@ export function useAgentChat(initialSessionId?: string) {
   const abortController = shallowRef<AbortController | null>(null);
   let activeExecutionId: string | null = null;
   const pendingQuestion = ref<PendingQuestion | null>(null);
+  const secondFactorStore = useSecondFactorStore();
   const selectedDatasourceIds = ref<number[]>([]);
   const lastReportContent = ref<string | null>(null);
 
@@ -123,6 +126,41 @@ export function useAgentChat(initialSessionId?: string) {
     return sessionCreation;
   }
 
+  async function consumeChatStream(
+    request: ChatRequest,
+    agentMsgId: string,
+    controller: AbortController,
+    datasourceIds: number[],
+  ): Promise<SecondFactorResume | null> {
+    let pendingResume: SecondFactorResume | null = null;
+    for await (const event of streamChat(request, controller.signal)) {
+      if (controller.signal.aborted) break;
+      if (isStopping.value) continue;
+      if (event.errorCode === 'FORBIDDEN') window.dispatchEvent(new Event('permissions-changed'));
+      messages.value = messages.value.map(message =>
+        message.id === agentMsgId ? reduceChatEvent(message, event) : message,
+      );
+      if (event.type === 'tool_call' && isInteractiveTool(event.toolCall?.name)) {
+        const call = event.toolCall!;
+        const def = INTERACTIVE_TOOLS[call.name];
+        pendingQuestion.value = {
+          toolCallId: call.id,
+          toolName: call.name,
+          question: (call.input[def.questionField] as string) ?? '',
+          datasourceIds: [...datasourceIds],
+        };
+      }
+      if (event.type === 'second_factor_required' && event.toolCall) {
+        pendingResume = {
+          toolCallId: event.toolCall.id,
+          toolName: event.toolCall.name,
+        };
+      }
+      if (event.type === 'report') lastReportContent.value = event.toolResult?.output ?? null;
+    }
+    return pendingResume;
+  }
+
   async function sendMessage(text: string, modelConfigId?: number) {
     if (isStreaming.value || !text.trim()) return;
 
@@ -142,7 +180,7 @@ export function useAgentChat(initialSessionId?: string) {
 
     pendingQuestion.value = null;
 
-    const request =
+    const request: ChatRequest =
       pq != null
         ? {
             sessionId: currentSessionId,
@@ -158,24 +196,22 @@ export function useAgentChat(initialSessionId?: string) {
           };
 
     try {
-      for await (const event of streamChat(request, controller.signal)) {
-        if (controller.signal.aborted) break;
-        if (isStopping.value) continue;
-        if (event.errorCode === 'FORBIDDEN') window.dispatchEvent(new Event('permissions-changed'));
-        messages.value = messages.value.map(message =>
-          message.id === agentMsg.id ? reduceChatEvent(message, event) : message,
+      let pendingResume = await consumeChatStream(request, agentMsg.id, controller, datasourceIds);
+      while (pendingResume && !isStopping.value && !controller.signal.aborted) {
+        const verified = await secondFactorStore.promptStepUp();
+        if (!verified || isStopping.value || controller.signal.aborted) break;
+        activeExecutionId = crypto.getRandomValues(new Uint32Array(4)).join('-');
+        pendingResume = await consumeChatStream(
+          {
+            sessionId: currentSessionId,
+            executionId: activeExecutionId,
+            datasourceIds,
+            secondFactorResume: pendingResume,
+          },
+          agentMsg.id,
+          controller,
+          datasourceIds,
         );
-        if (event.type === 'tool_call' && isInteractiveTool(event.toolCall?.name)) {
-          const call = event.toolCall!;
-          const def = INTERACTIVE_TOOLS[call.name];
-          pendingQuestion.value = {
-            toolCallId: call.id,
-            toolName: call.name,
-            question: (call.input[def.questionField] as string) ?? '',
-            datasourceIds: [...datasourceIds],
-          };
-        }
-        if (event.type === 'report') lastReportContent.value = event.toolResult?.output ?? null;
       }
     } catch (e) {
       if ((e as Error).name !== 'AbortError') {

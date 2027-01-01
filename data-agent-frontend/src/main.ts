@@ -28,6 +28,7 @@ import { permission } from './directives/permission';
 import App from './App.vue';
 import { useUserStore } from './stores/user';
 import { useLocaleStore } from './stores/locale';
+import { useSecondFactorStore } from './stores/secondFactor';
 import './styles/theme.css';
 import './styles/main.css';
 
@@ -39,11 +40,16 @@ app.directive('permission', permission);
 // 启动时从 localStorage 恢复登录态（路由守卫据此决定是否放行）。
 const userStore = useUserStore(pinia);
 userStore.restore();
+const secondFactorStore = useSecondFactorStore(pinia);
 useLocaleStore(pinia);
 let schemaUpgradeAlertShown = false;
 configureAuthHooks({
   getToken: () => userStore.token || null,
+  getStepUpToken: () => secondFactorStore.getStepUpToken(),
+  requireStepUp: () => secondFactorStore.promptStepUp(),
+  onSecondFactorSetupRequired: () => secondFactorStore.notifySetupRequired(),
   onUnauthorized: message => {
+    secondFactorStore.clearStepUpToken();
     userStore.logout();
     localStorage.removeItem('userInfo');
     if (window.location.pathname !== '/login') window.location.href = '/login';
@@ -51,6 +57,10 @@ configureAuthHooks({
   },
   onForbidden: () => window.dispatchEvent(new Event('permissions-changed')),
   showError: error => {
+    if (error.errorCode === 'SECOND_FACTOR_SETUP_REQUIRED') {
+      secondFactorStore.notifySetupRequired();
+      return;
+    }
     if (error.errorCode === 'PASSWORD_CHANGE_REQUIRED') {
       if (router.currentRoute.value.path !== '/change-password') {
         void router.push('/change-password');

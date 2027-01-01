@@ -19,4 +19,9 @@ package io.github.malonetalk.model.bo;
 
 import java.time.LocalDateTime;
 
-public record RoleBo(Integer id, String name, String description, LocalDateTime createTime) {}
+public record RoleBo(
+        Integer id,
+        String name,
+        String description,
+        Boolean forceSecondFactor,
+        LocalDateTime createTime) {}

@@ -29,4 +29,12 @@ public record ChatCommandBo(
         String message,
         List<ChatRequest.ToolResultInput> toolResults,
         List<Integer> datasourceIds,
-        Optional<String> executionId) {}
+        Optional<String> executionId,
+        Optional<String> stepUpToken,
+        String resumeToolCallId,
+        String resumeToolName) {
+
+    public ChatCommandBo {
+        stepUpToken = stepUpToken == null ? Optional.empty() : stepUpToken;
+    }
+}

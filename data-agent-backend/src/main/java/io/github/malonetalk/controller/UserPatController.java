@@ -48,7 +48,7 @@ public class UserPatController {
     private final UserContextHolder userContextHolder;
 
     @PostMapping
-    @RequirePermission(PermissionEnum.ACCESS_PAT_MANAGE)
+    @RequirePermission(value = PermissionEnum.ACCESS_PAT_MANAGE, secondFactorSensitive = true)
     public UserPatCreatedVo create(@Valid @RequestBody UserPatCreateDto request) {
         UserPatCreateResultBo result = userPatService.create(currentUserId(), request);
         return new UserPatCreatedVo(converter.toVo(result.pat()), result.token());
@@ -62,7 +62,7 @@ public class UserPatController {
     }
 
     @DeleteMapping("/{id}")
-    @RequirePermission(PermissionEnum.ACCESS_PAT_MANAGE)
+    @RequirePermission(value = PermissionEnum.ACCESS_PAT_MANAGE, secondFactorSensitive = true)
     public BooleanVo revoke(@PathVariable Long id) {
         userPatService.revoke(currentUserId(), id);
         return BooleanVo.TRUE;

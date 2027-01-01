@@ -43,7 +43,7 @@ public class ResultController {
     private final UserContextHolder holder;
 
     @GetMapping("/{resultId}/download")
-    @RequirePermission(PermissionEnum.ASSET_EXPORT_DOWNLOAD)
+    @RequirePermission(value = PermissionEnum.ASSET_EXPORT_DOWNLOAD, secondFactorSensitive = true)
     public ResponseEntity<Resource> download(
             @PathVariable String resultId,
             @RequestParam String sessionId,

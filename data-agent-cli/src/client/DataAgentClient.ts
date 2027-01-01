@@ -64,6 +64,64 @@ export interface TraceProvider {
   (sessionKey: string): Promise<{ traceparent: string; traceId: string }>;
 }
 
+export type SecondFactorMethod = 'TOTP' | 'PASSKEY' | 'RECOVERY_CODE';
+
+export interface StepUpToken {
+  token: string;
+  expiresAt: string;
+}
+
+export interface SecondFactorChallenge {
+  errorCode: 'SECOND_FACTOR_REQUIRED' | 'SECOND_FACTOR_SETUP_REQUIRED';
+  requiredMethods?: SecondFactorMethod[];
+  message?: string;
+  hint?: string;
+  toolName?: string;
+}
+
+export interface SecondFactorContext {
+  signal?: AbortSignal;
+  client: DataAgentClient;
+}
+
+export interface SecondFactorHandler {
+  getStepUpToken(): StepUpToken | undefined;
+  acquire(
+    challenge: SecondFactorChallenge,
+    context: SecondFactorContext,
+  ): Promise<StepUpToken | null>;
+}
+
+export interface SecondFactorStatusVo {
+  enabled: boolean;
+  roleForced: boolean;
+  userEnabled: boolean;
+  effectiveRequired: boolean;
+  setupRequired: boolean;
+  totpEnabled: boolean;
+  passkeyEnabled: boolean;
+  passkeys: Array<{
+    id: number;
+    name: string;
+    createTime: string | null;
+    lastUsedAt: string | null;
+  }>;
+  recoveryCodeCount: number;
+}
+
+export interface SecondFactorVerificationVo {
+  verificationId: string;
+  verificationUrl: string;
+  userCode: string;
+  pollSecret: string;
+  expiresAt: string;
+}
+
+export interface SecondFactorVerificationStatusVo {
+  status: string;
+  stepUp?: StepUpToken | null;
+}
+
 export interface DataAgentClientOptions {
   baseUrl: string;
   token?: string;
@@ -74,6 +132,7 @@ export interface DataAgentClientOptions {
   verbose?: boolean;
   logger?: (message: string) => void;
   traceProvider: TraceProvider;
+  secondFactorHandler?: SecondFactorHandler;
 }
 
 interface ApiEnvelope<T> {
@@ -94,6 +153,7 @@ export class DataAgentClient {
   private readonly verbose: boolean;
   private readonly logger?: (message: string) => void;
   private readonly traceProvider: TraceProvider;
+  private readonly secondFactorHandler?: SecondFactorHandler;
 
   constructor(options: DataAgentClientOptions) {
     this.baseUrl = options.baseUrl;
@@ -105,6 +165,58 @@ export class DataAgentClient {
     this.verbose = Boolean(options.verbose);
     this.logger = options.logger;
     this.traceProvider = options.traceProvider;
+    this.secondFactorHandler = options.secondFactorHandler;
+  }
+
+  /** 将服务端返回的相对验证地址解析为完整 URL，供浏览器打开。 */
+  resolveUrl(url: string): string {
+    if (/^https?:\/\//i.test(url)) return url;
+    return `${this.baseUrl.replace(/\/+$/, '')}${url.startsWith('/') ? '' : '/'}${url}`;
+  }
+
+  getSecondFactorStatus(signal?: AbortSignal): Promise<SecondFactorStatusVo> {
+    return this.request<SecondFactorStatusVo>('GET', '/agent/2fa/status', undefined, signal, false);
+  }
+
+  verifyTotp(code: string, signal?: AbortSignal): Promise<StepUpToken> {
+    return this.request<StepUpToken>('POST', '/agent/2fa/totp/verify', { code }, signal, false);
+  }
+
+  verifyRecoveryCode(code: string, signal?: AbortSignal): Promise<StepUpToken> {
+    return this.request<StepUpToken>(
+      'POST',
+      '/agent/2fa/recovery-codes/verify',
+      { code },
+      signal,
+      false,
+    );
+  }
+
+  createSecondFactorVerificationSession(
+    input?: { toolName?: string },
+    signal?: AbortSignal,
+  ): Promise<SecondFactorVerificationVo> {
+    return this.request<SecondFactorVerificationVo>(
+      'POST',
+      '/agent/2fa/verification-sessions',
+      input ?? {},
+      signal,
+      false,
+    );
+  }
+
+  pollSecondFactorVerificationSession(
+    verificationId: string,
+    pollSecret: string,
+    signal?: AbortSignal,
+  ): Promise<SecondFactorVerificationStatusVo> {
+    return this.request<SecondFactorVerificationStatusVo>(
+      'GET',
+      `/agent/2fa/verification-sessions/${encodeURIComponent(verificationId)}?pollSecret=${encodeURIComponent(pollSecret)}`,
+      undefined,
+      signal,
+      false,
+    );
   }
 
   health(signal?: AbortSignal): Promise<UserPatVo> {
@@ -128,13 +240,35 @@ export class DataAgentClient {
     input: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<ToolResultVo> {
-    const result = await this.request<ToolResultVo>(
-      'POST',
-      `/agent/tools/${encodeURIComponent(name)}`,
-      input,
-      signal,
-    );
-    return { ...result, metadata: result.metadata ?? {} };
+    let retried = false;
+    while (true) {
+      const result = await this.request<ToolResultVo>(
+        'POST',
+        `/agent/tools/${encodeURIComponent(name)}`,
+        input,
+        signal,
+      );
+      const toolResult = { ...result, metadata: result.metadata ?? {} };
+      const errorCode = toolResult.metadata.errorCode;
+      if (
+        !retried &&
+        this.secondFactorHandler &&
+        isSecondFactorErrorCode(errorCode) &&
+        (await this.acquireSecondFactor(
+          {
+            errorCode,
+            message: stringValue(toolResult.metadata.message) ?? result.text,
+            hint: stringValue(toolResult.metadata.hint),
+            toolName: name,
+          },
+          signal,
+        ))
+      ) {
+        retried = true;
+        continue;
+      }
+      return toolResult;
+    }
   }
 
   listMaintenanceOperations(signal?: AbortSignal): Promise<CliOperationVo[]> {
@@ -209,6 +343,7 @@ export class DataAgentClient {
     resultId: string,
     onResponse: (response: Response) => Promise<void>,
     signal?: AbortSignal,
+    retried = false,
   ): Promise<void> {
     const path = `/agent/results/${encodeURIComponent(resultId)}/export`;
     const headers = await this.buildHeaders('text/csv, application/json', false);
@@ -272,6 +407,22 @@ export class DataAgentClient {
       }
       await onResponse(response);
     } catch (error) {
+      if (
+        error instanceof CliError &&
+        !retried &&
+        this.secondFactorHandler &&
+        isSecondFactorErrorCode(error.errorCode) &&
+        (await this.acquireSecondFactor(
+          {
+            errorCode: error.errorCode as SecondFactorChallenge['errorCode'],
+            message: error.message,
+            hint: error.hint,
+          },
+          signal,
+        ))
+      ) {
+        return this.exportResult(resultId, onResponse, signal, true);
+      }
       if (error instanceof CliError) {
         throw error;
       }
@@ -322,6 +473,10 @@ export class DataAgentClient {
     if (this.token) {
       headers.Authorization = `Bearer ${this.token}`;
     }
+    const stepUp = this.secondFactorHandler?.getStepUpToken();
+    if (stepUp && new Date(stepUp.expiresAt).getTime() > Date.now()) {
+      headers['X-Step-Up-Token'] = stepUp.token;
+    }
     if (this.sessionId) {
       headers['X-Session-Id'] = this.sessionId;
     }
@@ -336,6 +491,8 @@ export class DataAgentClient {
     path: string,
     body?: unknown,
     signal?: AbortSignal,
+    allowSecondFactor = true,
+    retried = false,
   ): Promise<T> {
     const headers = await this.buildHeaders('application/json', body !== undefined);
     const controller = new AbortController();
@@ -370,6 +527,23 @@ export class DataAgentClient {
       }
       return envelope.data as T;
     } catch (error) {
+      if (
+        error instanceof CliError &&
+        allowSecondFactor &&
+        !retried &&
+        this.secondFactorHandler &&
+        isSecondFactorErrorCode(error.errorCode) &&
+        (await this.acquireSecondFactor(
+          {
+            errorCode: error.errorCode as SecondFactorChallenge['errorCode'],
+            message: error.message,
+            hint: error.hint,
+          },
+          signal,
+        ))
+      ) {
+        return this.request<T>(method, path, body, signal, allowSecondFactor, true);
+      }
       if (error instanceof CliError) {
         throw error;
       }
@@ -391,11 +565,31 @@ export class DataAgentClient {
     }
   }
 
+  private async acquireSecondFactor(
+    challenge: SecondFactorChallenge,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
+    const handler = this.secondFactorHandler;
+    if (!handler) return false;
+    const token = await handler.acquire(challenge, { signal, client: this });
+    return Boolean(token);
+  }
+
   private log(message: string): void {
     if (this.verbose && this.logger) {
       this.logger(message);
     }
   }
+}
+
+function isSecondFactorErrorCode(
+  value: unknown,
+): value is 'SECOND_FACTOR_REQUIRED' | 'SECOND_FACTOR_SETUP_REQUIRED' {
+  return value === 'SECOND_FACTOR_REQUIRED' || value === 'SECOND_FACTOR_SETUP_REQUIRED';
+}
+
+function stringValue(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
 function parseEnvelope<T>(text: string): ApiEnvelope<T> | undefined {

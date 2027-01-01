@@ -464,7 +464,61 @@ public enum ErrorCode {
     THIRD_PARTY_EXCHANGE_CODE_INVALID,
 
     /** 请求频率超过当前限流策略。 */
-    REQUEST_RATE_LIMITED;
+    REQUEST_RATE_LIMITED,
+
+    /** 当前操作需要先通过二次验证。 */
+    SECOND_FACTOR_REQUIRED,
+
+    /** 当前部署已关闭二次验证机制。 */
+    SECOND_FACTOR_DISABLED,
+
+    /** 当前策略要求二次验证，但用户尚未绑定任何验证因子。 */
+    SECOND_FACTOR_SETUP_REQUIRED,
+
+    /** TOTP 验证码不正确、已过期或已使用。 */
+    SECOND_FACTOR_CODE_INVALID,
+
+    /** 已保存的 TOTP 密钥无法解密。 */
+    SECOND_FACTOR_SECRET_INVALID,
+
+    /** 当前账号已启用 TOTP，不能重复开始绑定。 */
+    SECOND_FACTOR_ALREADY_ENABLED,
+
+    /** 当前角色强制要求二次验证，不能关闭个人开关。 */
+    SECOND_FACTOR_REQUIRED_BY_ROLE,
+
+    /** 当前策略要求保留至少一种验证因子。 */
+    SECOND_FACTOR_LAST_FACTOR_REQUIRED,
+
+    /** 恢复码无效或已使用。 */
+    RECOVERY_CODE_INVALID,
+
+    /** 当前账号尚未生成恢复码。 */
+    RECOVERY_CODES_NOT_GENERATED,
+
+    /** 当前部署未启用 Passkey。 */
+    PASSKEY_DISABLED,
+
+    /** Passkey 配置无效，无法执行验证。 */
+    PASSKEY_CONFIG_INVALID,
+
+    /** Passkey 挑战 token 无效或已过期。 */
+    PASSKEY_CHALLENGE_INVALID,
+
+    /** Passkey 注册或断言验证失败。 */
+    PASSKEY_VERIFICATION_FAILED,
+
+    /** Passkey 凭证不存在或不属于当前用户。 */
+    PASSKEY_CREDENTIAL_NOT_FOUND,
+
+    /** Passkey 凭证数量超过上限。 */
+    PASSKEY_CREDENTIAL_LIMIT_EXCEEDED,
+
+    /** 当前环境没有可用的二次验证交互通道。 */
+    SECOND_FACTOR_INTERACTIVE_UNAVAILABLE,
+
+    /** CLI 浏览器验证会话无效或已过期。 */
+    SECOND_FACTOR_VERIFICATION_SESSION_INVALID;
 
     /** 返回既有对外业务码；枚举名称属于兼容契约，不应随展示文案改名。 */
     public String getCode() {

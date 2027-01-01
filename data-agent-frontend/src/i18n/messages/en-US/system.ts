@@ -97,6 +97,9 @@ const messages = {
   },
   role: {
     title: 'Role Management',
+    forceSecondFactor: 'Force Two-Factor',
+    forceSecondFactorHint:
+      'Require TOTP, Passkey, or a recovery code before sensitive operations for users of this role.',
     create: 'New Role',
     edit: 'Edit Role',
     name: 'Role Name',
@@ -493,6 +496,99 @@ const messages = {
     expiresAtLabel: 'Expires At: ',
     loadFailed: 'Failed to load data, ',
     clickRetry: 'click to retry',
+  },
+  secondFactor: {
+    verifyTitle: 'Two-Factor Verification',
+    globalDisabledTitle: 'Two-factor authentication is disabled',
+    globalDisabledDescription:
+      'This deployment has disabled two-factor authentication. Sensitive operations will not require verification.',
+    verify: 'Verify',
+    totp: 'TOTP',
+    totpPlaceholder: 'Enter the 6-digit code',
+    totpSetupHint:
+      'Scan the QR code with an authenticator app such as Microsoft Authenticator, Google Authenticator, or 1Password, then enter the 6-digit code.',
+    totpManualSecretLabel: 'If you cannot scan the QR code, enter this key manually:',
+    totpMultiDeviceHint:
+      'Multiple devices can scan the same QR code; disabling TOTP invalidates all devices.',
+    totpEnabledDesc: 'TOTP is enabled and will be requested before sensitive operations.',
+    totpDisabledDesc:
+      'TOTP is not enabled. Bind TOTP with an authenticator app such as Microsoft Authenticator or Google Authenticator, or add a Passkey.',
+    totpDisabledDescNoPasskey:
+      'TOTP is not enabled. Bind TOTP with an authenticator app such as Microsoft Authenticator or Google Authenticator.',
+    setupTotp: 'Bind TOTP',
+    viewTotp: 'View QR code',
+    viewTotpTitle: 'View TOTP Binding',
+    disableTotp: 'Disable TOTP',
+    disableTotpConfirm: 'Are you sure you want to disable TOTP?',
+    totpEnabled: 'TOTP enabled',
+    totpDisabled: 'TOTP disabled',
+    passkey: 'Passkey',
+    passkeyDesc: 'Use device biometrics or a security key.',
+    passkeyDisabled: 'Passkey is disabled for this deployment.',
+    passkeyUnsupported: 'This browser or connection does not support Passkey.',
+    passkeyCancelled: 'Passkey operation was cancelled or timed out. Please try again.',
+    passkeyInvalidState:
+      'The Passkey state is invalid or already registered. Try again or use another device.',
+    passkeySecurityError: 'The current page is not a secure context and cannot use Passkey.',
+    passkeyOperationFailed:
+      'Passkey operation failed. Please try again or use another verification method.',
+    passkeyHint: 'Click below and complete Passkey verification in the system prompt.',
+    verifyPasskey: 'Verify with Passkey',
+    addPasskey: 'Add Passkey',
+    passkeyNameTitle: 'Add Passkey',
+    passkeyNamePrompt: 'Enter a name for this Passkey',
+    passkeyNamePlaceholder: 'For example: Work laptop',
+    passkeyNameRequired: 'Please enter a Passkey name',
+    passkeyAdded: 'Passkey added',
+    passkeyRemoved: 'Passkey removed',
+    removePasskey: 'Remove',
+    removePasskeyConfirm: 'Remove this Passkey?',
+    recoveryCode: 'Recovery code',
+    recoveryCodes: 'Recovery codes',
+    recoveryPlaceholder: 'Enter a recovery code',
+    recoveryRemaining: 'Remaining recovery codes: {count}',
+    recoveryBindFirst: 'Bind TOTP or Passkey before generating recovery codes.',
+    regenerateRecoveryCodes: 'Regenerate recovery codes',
+    recoverySaveOnce:
+      'Recovery codes are shown only once. Copy and save them now; each code can be used once.',
+    recoveryCopied: 'Recovery codes copied',
+    copyFailed: 'Copy failed',
+    copyRecoveryCodes: 'Copy all',
+    exportRecoveryCodes: 'Export as TXT',
+    noMethod: 'No second-factor method is available. Please bind one first.',
+    recoveryManagementOnly:
+      'Recovery codes can only be used to manage two-factor methods. Rebind TOTP or Passkey in your profile first.',
+    verifiedForCli: 'Verification succeeded and the CLI operation was approved',
+    verifyDesc: 'Enter a verification code to continue.',
+    verifySessionMissing: 'Missing verification session identifier',
+    verifyCliDescription:
+      'Complete two-factor verification in this browser to approve the CLI or external Agent operation.',
+    verifyAndApprove: 'Verify and approve',
+    passwordTitle: 'Confirm current password',
+    passwordPrompt: 'Enter your current password to bind or manage two-factor authentication.',
+    passwordPlaceholder: 'Current password',
+    passwordRequired: 'Please enter the current password',
+    personalPreference: 'Personal two-factor enforcement',
+    personalPreferenceDesc:
+      'When enabled, sensitive operations require TOTP, Passkey, or a recovery code. Cannot be disabled when the role forces it.',
+    personalPreferenceDescNoPasskey:
+      'When enabled, sensitive operations require TOTP or a recovery code. Cannot be disabled when the role forces it.',
+    roleForcedHint:
+      'Your role requires two-factor authentication; this preference cannot be disabled.',
+    preferenceSaved: 'Two-factor settings saved',
+    setupBanner:
+      'Your account policy recommends binding two-factor authentication before sensitive operations.',
+    setupDialogTitle: 'Two-Factor Setup Required',
+    setupReasonSuperAdmin:
+      'Project policy requires administrators to bind two-factor authentication before sensitive operations.',
+    setupReasonRole:
+      'The current role "{role}" requires two-factor authentication before sensitive operations.',
+    setupReasonRoleNoName:
+      'The current role requires two-factor authentication before sensitive operations.',
+    setupReasonUser:
+      'Two-factor authentication is enabled for this account. Bind a factor before sensitive operations.',
+    remindLater: 'Remind me later',
+    goBind: 'Bind now',
   },
 };
 
