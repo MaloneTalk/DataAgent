@@ -1,10 +1,10 @@
 # Manual cleanup for old ghcr.io image versions.
-# - Keeps `latest`, `dev`, `pr` and standard release tags (X.Y.Z / vX.Y.Z)
-#   regardless of age; other unrecognized tags are also kept to stay safe.
-# - Only deletes older versions whose tags are all disposable dev/preview
-#   markers (containing dev/snapshot/preview) plus untagged versions older than
-#   `retention_days`. Untagged manifests referenced by a kept tagged version
-#   (platform children and attestations) are protected using the manifest index.
+# - Keeps standard release tags (X.Y.Z) and the current channel pointers
+#   (`latest`, `dev`, `pr`) regardless of age.
+# - Deletes any other older tag (dev/snapshot/preview builds, arbitrary
+#   non-standard tags) plus untagged versions older than `retention_days`.
+#   Untagged manifests referenced by a kept tagged version (platform children
+#   and attestations) are protected using the manifest index.
 # - `dry_run` defaults to true so maintainers can review the list first.
 
 name: image cleanup
@@ -64,12 +64,10 @@ jobs:
               "data-agent-mysql",
               "data-agent-frontend",
           ]
-          # Current channel pointers and standard release versions are never deleted.
+          # Only standard release versions and current channel pointers survive
+          # any age; every other non-standard tag is disposable.
           KEEP_TAGS = {"latest", "dev", "pr"}
-          RELEASE_TAG = re.compile(r"^v?\d+\.\d+\.\d+$")
-          # Tags that identify disposable builds (e.g. 0.9.1-SNAPSHOT.abc.1,
-          # 1.0.5-dev.alice.abc1234.t20270101123000).
-          DISPOSABLE_TAG = re.compile(r"(^|[.-])(dev|snapshot|preview)([.-]|$)", re.I)
+          RELEASE_TAG = re.compile(r"^\d+\.\d+\.\d+$")
 
           raw_days = os.environ.get("RETENTION_DAYS", "30").strip()
           if not raw_days.isdigit():
@@ -150,11 +148,8 @@ jobs:
                       untagged_old.append(v)
                   elif any(is_kept_tag(t) for t in tags):
                       kept_tagged_old.append(v)
-                  elif all(DISPOSABLE_TAG.search(t) for t in tags):
-                      tagged_delete.append(v)
                   else:
-                      # Unrecognized tags are kept conservatively.
-                      kept_tagged_old.append(v)
+                      tagged_delete.append(v)
 
               protected = set()
               resolve_ok = True
