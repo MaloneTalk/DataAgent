@@ -92,6 +92,7 @@ def main():
         versions = list_versions(package)
         tagged_delete = []
         untagged_old = []
+        recent_untagged = []
         # Every tagged version that survives this run (regardless of age) may
         # reference child manifests that must never be deleted, including when
         # a multi-arch push straddles the retention cutoff.
@@ -103,6 +104,8 @@ def main():
             if not tags:
                 if old:
                     untagged_old.append(v)
+                else:
+                    recent_untagged.append(v)
             elif any(is_kept_tag(t) for t in tags) or not old:
                 kept_tagged.append(v)
             else:
@@ -141,6 +144,19 @@ def main():
                 f"referenced by kept tags"
             )
         summary.append(f"- {line}")
+        print(f"  keep {len(kept_tagged)} tagged version(s):")
+        summary.append(f"  kept tagged ({len(kept_tagged)}):")
+        for v in sorted(kept_tagged, key=created_at):
+            tags = tags_of(v)
+            label = ", ".join(tags) if tags else "(untagged)"
+            summary.append(f"    - `{v['id']}` {label} {v['created_at']}")
+            print(
+                f"  keep: {package} version {v['id']} {label} "
+                f"{v['created_at']}"
+            )
+        kept_untagged = len(recent_untagged) + len(skipped_untagged)
+        print(f"  keep {kept_untagged} untagged version(s)")
+        summary.append(f"  kept untagged ({kept_untagged})")
         for v in sorted(tagged_delete + untagged_delete, key=created_at):
             tags = tags_of(v)
             label = ", ".join(tags) if tags else "(untagged)"
