@@ -2,7 +2,8 @@
 # - Maintainers dispatch with a PR number; the workflow definition always comes
 #   from the default branch and checks out `refs/pull/<pr>/head`, so it works
 #   for fork PRs too.
-# - `approve` gates every build behind the `preview` environment approval.
+# - `prepare` resolves the PR metadata first (so bad input fails fast), then
+#   `approve` gates every build behind the `preview` environment approval.
 # - All four parts are built together so a preview matches one commit:
 #   backend/mysql and frontend images are pushed under the fixed `pr` tag plus
 #   a per-build version tag (concurrent previews overwrite `pr` on purpose),
@@ -30,19 +31,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  approve:
-    name: Await preview approval
-    runs-on: ubuntu-latest
-    if: github.repository == 'MaloneTalk/DataAgent'
-    environment: preview
-    steps:
-      - name: Confirm approval before publishing preview
-        run: echo "Preview approved; proceeding to build."
-
   prepare:
     name: Prepare preview
     runs-on: ubuntu-latest
-    needs: approve
     if: github.repository == 'MaloneTalk/DataAgent'
     permissions:
       contents: read
@@ -82,10 +73,20 @@ jobs:
             echo "- Artifacts: \`pr-${PR}-cli-tarball\`, \`pr-${PR}-dsh-tarball\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  approve:
+    name: Await preview approval
+    runs-on: ubuntu-latest
+    needs: prepare
+    if: github.repository == 'MaloneTalk/DataAgent'
+    environment: preview
+    steps:
+      - name: Confirm approval before publishing preview
+        run: echo "Preview approved; proceeding to build."
+
   backend-image:
     name: Publish backend preview images
     runs-on: ubuntu-latest
-    needs: prepare
+    needs: [prepare, approve]
     permissions:
       contents: read
       packages: write
@@ -153,7 +154,7 @@ jobs:
   frontend-image:
     name: Publish frontend preview image
     runs-on: ubuntu-latest
-    needs: prepare
+    needs: [prepare, approve]
     permissions:
       contents: read
       packages: write
@@ -204,7 +205,7 @@ jobs:
   cli-package:
     name: Package CLI preview
     runs-on: ubuntu-latest
-    needs: prepare
+    needs: [prepare, approve]
     permissions:
       contents: read
     steps:
@@ -239,7 +240,7 @@ jobs:
   dsh-package:
     name: Package DSH preview
     runs-on: ubuntu-latest
-    needs: prepare
+    needs: [prepare, approve]
     permissions:
       contents: read
     steps:
