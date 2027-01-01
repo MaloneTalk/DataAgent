@@ -4,6 +4,7 @@
   "version": "0.9.1-dev",
   "description": "Web frontend for DataAgent.",
   "type": "module",
+  "packageManager": "pnpm@11.24.0",
   "engines": {
     "node": ">=22.13"
   },

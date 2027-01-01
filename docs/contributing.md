@@ -7,8 +7,8 @@
 | 模块 | 环境 | 启动方式 |
 | --- | --- | --- |
 | 后端 | JDK 17、Maven | 在 `data-agent-backend` 按[启动命令](getting-started.md#34-启动)加载仓库 Skill |
-| 前端 | Node 22（至少 22.13） | 在 `data-agent-frontend` 执行 `npm ci`、`npm run dev` |
-| CLI | Node 20+ | 在 `data-agent-cli` 执行 `npm ci`、`npm run build` |
+| 前端 | Node 22（至少 22.13）、pnpm 11.24.0 | 在 `data-agent-frontend` 执行 `pnpm install --frozen-lockfile`、`pnpm run dev` |
+| CLI | Node 24+ | 在 `data-agent-cli` 执行 `npm ci`、`npm run build` |
 | DSH 插件 | Node 24+ | 在 `data-agent-dsh` 执行 `npm ci`、`npm run build` |
 
 首次启动需要初始化元数据库，随后在前端引导下创建第一个超级管理员；启动后在前端「模型配置」页面维护模型接入点与模型配置，见[快速开始](getting-started.md)。后端从模块目录启动时，仓库 Skill 路径需设为 `../skills`；Python 工具需要 `python3`、pandas、numpy、scipy。
@@ -28,13 +28,13 @@ mvn -f data-agent-backend/pom.xml -DskipTests compile spotless:check checkstyle:
 前端按现有 CI 执行（前端目录）：
 
 ```bash
-npm ci
-npm run lint:check
-npm run format:check
-npm run build
+pnpm install --frozen-lockfile
+pnpm run lint:check
+pnpm run format:check
+pnpm run build
 ```
 
-`build` 包含 TypeScript 检查和 Vite 构建。`lint:check`、`format:check` 不改文件；需要修复时，仅对相关文件运行 ESLint 或 Prettier。当前前端 CI 不执行 `npm test`。
+`build` 包含 TypeScript 检查和 Vite 构建。`lint:check`、`format:check` 不改文件；需要修复时，仅对相关文件运行 ESLint 或 Prettier。当前前端 CI 不执行 `pnpm test`。
 
 CLI 只在修改该模块时检查。它有独立的锁文件与发布流程，命令以 `package.json` 和 `.github/workflows/cli.yml` 为准。
 
@@ -54,8 +54,8 @@ npm run build
 | 工作流 | 环境 | 检查 |
 | --- | --- | --- |
 | `backend.yml` | JDK 17 | `mvn verify`：编译、测试、Checkstyle、Spotless |
-| `frontend.yml` | Node 22 | 安装锁定依赖、ESLint、Prettier、类型检查与构建 |
-| `cli.yml` | Node 20 | 安装锁定依赖、ESLint、Prettier、构建与测试 |
+| `frontend.yml` | Node 22、pnpm 11.24.0 | `pnpm install --frozen-lockfile`、ESLint、Prettier、类型检查与构建 |
+| `cli.yml` | Node 24 | 安装锁定依赖、ESLint、Prettier、构建与测试 |
 | `dsh.yml` | Node 24 | 安装锁定依赖、ESLint、Prettier、构建与类型检查 |
 
 这些工作流在面向 `main` 的 PR 和推送时触发。本地运行同一组命令，不等于已触发 GitHub Actions。

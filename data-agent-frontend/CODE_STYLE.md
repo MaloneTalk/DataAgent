@@ -22,13 +22,13 @@
 
 ## 前端 CI
 
-使用 Node.js 22（至少 22.13），在前端目录执行：
+使用 Node.js 22（至少 22.13）和 pnpm 11.24.0，在前端目录执行：
 
 ```bash
-npm ci
-npm run lint:check
-npm run format:check
-npm run build
+pnpm install --frozen-lockfile
+pnpm run lint:check
+pnpm run format:check
+pnpm run build
 ```
 
 `lint:check`、`format:check` 只检查，不修改文件；`build` 执行 `vue-tsc -b` 和 Vite 构建。前端 CI 不执行测试，测试按任务要求单独处理。
