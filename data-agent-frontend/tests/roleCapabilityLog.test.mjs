@@ -49,6 +49,10 @@ function drawer(t) {
   t.after(() => scope.stop());
   const modules = {
     vue: require('vue'),
+    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    '@/composables/usePermissionLabels': {
+      usePermissionLabels: () => ({ permissionName: (code, fallback) => fallback ?? code }),
+    },
     '@/api/sysRole': {
       getCapabilityLogs: () => new Promise((resolve, reject) => requests.push({ resolve, reject })),
       getPermissionCatalog: async () => [{ code: 'sys:role:read', name: 'Read' }],
