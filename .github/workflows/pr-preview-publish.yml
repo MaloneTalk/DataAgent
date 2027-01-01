@@ -4,8 +4,9 @@
 #   for fork PRs too.
 # - `approve` gates every build behind the `preview` environment approval.
 # - All four parts are built together so a preview matches one commit:
-#   backend/mysql and frontend images are pushed under the fixed `pr` tag
-#   (concurrent previews overwrite each other on purpose), while the CLI and
+#   backend/mysql and frontend images are pushed under the fixed `pr` tag plus
+#   a per-build version tag (concurrent previews overwrite `pr` on purpose),
+#   while the CLI and
 #   DSH packages are packed into workflow artifacts instead of npm.
 # - Preview versions extend each package's current version with
 #   `<pr-opener>.<short-sha>.t<attempt-time>`, e.g.
@@ -109,7 +110,9 @@ jobs:
             *-*) VERSION="${BASE}.${SUFFIX}" ;;
             *)   VERSION="${BASE}-dev.${SUFFIX}" ;;
           esac
+          TAG=$(printf '%s' "$VERSION" | tr '[:upper:]' '[:lower:]')
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Build and push backend preview image
         uses: docker/build-push-action@v6
@@ -120,7 +123,9 @@ jobs:
           push: true
           build-args: |
             APP_VERSION=${{ steps.meta.outputs.version }}
-          tags: ghcr.io/malonetalk/data-agent-backend:pr
+          tags: |
+            ghcr.io/malonetalk/data-agent-backend:pr
+            ghcr.io/malonetalk/data-agent-backend:${{ steps.meta.outputs.tag }}
           labels: |
             org.opencontainers.image.source=https://github.com/MaloneTalk/DataAgent
             org.opencontainers.image.version=${{ steps.meta.outputs.version }}
@@ -135,7 +140,9 @@ jobs:
           file: docker/mysql/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ghcr.io/malonetalk/data-agent-mysql:pr
+          tags: |
+            ghcr.io/malonetalk/data-agent-mysql:pr
+            ghcr.io/malonetalk/data-agent-mysql:${{ steps.meta.outputs.tag }}
           labels: |
             org.opencontainers.image.source=https://github.com/MaloneTalk/DataAgent
             org.opencontainers.image.version=${{ steps.meta.outputs.version }}
@@ -171,7 +178,9 @@ jobs:
             *-*) VERSION="${BASE}.${SUFFIX}" ;;
             *)   VERSION="${BASE}-dev.${SUFFIX}" ;;
           esac
+          TAG=$(printf '%s' "$VERSION" | tr '[:upper:]' '[:lower:]')
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Build and push frontend preview image
         uses: docker/build-push-action@v6
@@ -182,7 +191,9 @@ jobs:
           push: true
           build-args: |
             APP_VERSION=${{ steps.meta.outputs.version }}
-          tags: ghcr.io/malonetalk/data-agent-frontend:pr
+          tags: |
+            ghcr.io/malonetalk/data-agent-frontend:pr
+            ghcr.io/malonetalk/data-agent-frontend:${{ steps.meta.outputs.tag }}
           labels: |
             org.opencontainers.image.source=https://github.com/MaloneTalk/DataAgent
             org.opencontainers.image.version=${{ steps.meta.outputs.version }}
