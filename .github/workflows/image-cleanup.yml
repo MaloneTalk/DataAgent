@@ -1,8 +1,10 @@
 # Manual cleanup for old ghcr.io image versions.
-# - Keeps `latest`, `dev`, `pr` and clean release (X.Y.Z) tags regardless of age.
-# - Deletes other tagged and untagged versions older than `retention_days`
-#   (platform child manifests and attestations created with an old build are
-#   deleted together with their parent index).
+# - Keeps `latest`, `dev`, `pr` and standard release tags (X.Y.Z / vX.Y.Z)
+#   regardless of age; other unrecognized tags are also kept to stay safe.
+# - Only deletes older versions whose tags are all disposable dev/preview
+#   markers (containing dev/snapshot/preview) plus untagged versions older than
+#   `retention_days`. Untagged manifests referenced by a kept tagged version
+#   (platform children and attestations) are protected using the manifest index.
 # - `dry_run` defaults to true so maintainers can review the list first.
 
 name: image cleanup
@@ -11,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       retention_days:
-        description: "Delete non-current image versions older than this many days"
+        description: "Delete disposable image versions older than this many days"
         type: string
         default: "30"
       dry_run:
@@ -34,6 +36,13 @@ jobs:
     if: github.repository == 'MaloneTalk/DataAgent'
     environment: image-release
     steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Prune old image versions
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -49,13 +58,18 @@ jobs:
           from datetime import datetime, timedelta, timezone
 
           OWNER = "MaloneTalk"
+          REGISTRY = "ghcr.io"
           PACKAGES = [
               "data-agent-backend",
               "data-agent-mysql",
               "data-agent-frontend",
           ]
+          # Current channel pointers and standard release versions are never deleted.
           KEEP_TAGS = {"latest", "dev", "pr"}
-          RELEASE_TAG = re.compile(r"^\d+\.\d+\.\d+$")
+          RELEASE_TAG = re.compile(r"^v?\d+\.\d+\.\d+$")
+          # Tags that identify disposable builds (e.g. 0.9.1-SNAPSHOT.abc.1,
+          # 1.0.5-dev.alice.abc1234.t20270101123000).
+          DISPOSABLE_TAG = re.compile(r"(^|[.-])(dev|snapshot|preview)([.-]|$)", re.I)
 
           raw_days = os.environ.get("RETENTION_DAYS", "30").strip()
           if not raw_days.isdigit():
@@ -65,10 +79,11 @@ jobs:
           dry_run = os.environ.get("DRY_RUN", "true") == "true"
           cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
 
+          def run(cmd):
+              return subprocess.run(cmd, check=True, capture_output=True, text=True)
+
           def gh(*args):
-              return subprocess.run(
-                  ["gh", *args], check=True, capture_output=True, text=True
-              ).stdout
+              return run(["gh", *args]).stdout
 
           def list_versions(package):
               raw = gh(
@@ -90,15 +105,27 @@ jobs:
                   .get("tags", [])
               ]
 
-          def is_kept(version):
-              return any(
-                  t in KEEP_TAGS or RELEASE_TAG.match(t) for t in tags_of(version)
-              )
+          def is_kept_tag(tag):
+              return tag in KEEP_TAGS or RELEASE_TAG.match(tag)
 
           def created_at(version):
               return datetime.fromisoformat(
                   version["created_at"].replace("Z", "+00:00")
               )
+
+          def referenced_digests(package, digest):
+              raw = run(
+                  [
+                      "docker",
+                      "buildx",
+                      "imagetools",
+                      "inspect",
+                      "--raw",
+                      f"{REGISTRY}/{OWNER.lower()}/{package}@{digest}",
+                  ]
+              ).stdout
+              document = json.loads(raw)
+              return {m["digest"] for m in document.get("manifests", [])}
 
           summary = [
               f"### Image cleanup ({'dry run' if dry_run else 'delete'})",
@@ -110,19 +137,58 @@ jobs:
 
           for package in PACKAGES:
               versions = list_versions(package)
-              to_delete = [
-                  v
-                  for v in versions
-                  if not is_kept(v) and created_at(v) < cutoff
-              ]
-              kept = len(versions) - len(to_delete)
+              tagged_delete = []
+              untagged_old = []
+              kept_tagged_old = []
+
+              for v in versions:
+                  tags = tags_of(v)
+                  old = created_at(v) < cutoff
+                  if not old:
+                      continue
+                  if not tags:
+                      untagged_old.append(v)
+                  elif any(is_kept_tag(t) for t in tags):
+                      kept_tagged_old.append(v)
+                  elif all(DISPOSABLE_TAG.search(t) for t in tags):
+                      tagged_delete.append(v)
+                  else:
+                      # Unrecognized tags are kept conservatively.
+                      kept_tagged_old.append(v)
+
+              protected = set()
+              resolve_ok = True
+              for v in kept_tagged_old:
+                  try:
+                      protected |= referenced_digests(package, v["name"])
+                  except (subprocess.CalledProcessError, ValueError, KeyError) as exc:
+                      resolve_ok = False
+                      print(
+                          f"::warning::cannot resolve child manifests of kept "
+                          f"{package} version {v['id']} ({v['name']}): {exc}"
+                      )
+
+              untagged_delete = []
+              skipped_untagged = []
+              for v in untagged_old:
+                  if resolve_ok and v["name"] not in protected:
+                      untagged_delete.append(v)
+                  else:
+                      skipped_untagged.append(v)
+
               line = (
-                  f"**{package}**: total {len(versions)}, keep {kept}, "
-                  f"{'would delete' if dry_run else 'deleting'} {len(to_delete)}"
+                  f"**{package}**: total {len(versions)}, keep {len(versions) - len(tagged_delete) - len(untagged_delete)}, "
+                  f"{'would delete' if dry_run else 'deleting'} "
+                  f"{len(tagged_delete)} tagged + {len(untagged_delete)} untagged"
               )
               print(line)
+              if skipped_untagged:
+                  print(
+                      f"  skip {len(skipped_untagged)} untagged version(s) "
+                      f"referenced by kept tags"
+                  )
               summary.append(f"- {line}")
-              for v in sorted(to_delete, key=created_at):
+              for v in sorted(tagged_delete + untagged_delete, key=created_at):
                   tags = tags_of(v)
                   label = ", ".join(tags) if tags else "(untagged)"
                   detail = (
