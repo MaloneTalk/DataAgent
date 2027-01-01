@@ -20,6 +20,7 @@ package io.github.malonetalk.aop;
 import io.github.malonetalk.annotation.RequirePermission;
 import io.github.malonetalk.exception.BusinessErrorBuilder;
 import io.github.malonetalk.exception.ErrorType;
+import io.github.malonetalk.model.bo.StepUpBo;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.holder.UserContextHolder;
 import io.github.malonetalk.service.permission.PermissionService;
@@ -28,6 +29,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.lang.reflect.Method;
 import java.util.Optional;
 import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.expression.MethodBasedEvaluationContext;
 import org.springframework.core.DefaultParameterNameDiscoverer;
@@ -54,6 +56,13 @@ public class PermissionMethodAuthorizer {
     public PermissionMethodAuthorizer(
             PermissionService permissions,
             UserContextHolder users,
+            ObjectProvider<SecondFactorService> secondFactors) {
+        this(permissions, users, secondFactors.getIfAvailable());
+    }
+
+    public PermissionMethodAuthorizer(
+            PermissionService permissions,
+            UserContextHolder users,
             SecondFactorService secondFactors) {
         this.permissions = permissions;
         this.users = users;
@@ -62,8 +71,45 @@ public class PermissionMethodAuthorizer {
 
     /** 仅兼容不涉及二次验证的授权测试；实际容器装配使用完整构造器。 */
     public PermissionMethodAuthorizer(PermissionService permissions, UserContextHolder users) {
-        this(permissions, users, null);
+        this(permissions, users, TEST_SECOND_FACTOR_SERVICE);
     }
+
+    private static final SecondFactorService TEST_SECOND_FACTOR_SERVICE =
+            new SecondFactorService() {
+                @Override
+                public io.github.malonetalk.model.bo.SecondFactorStatusBo status(Integer userId) {
+                    throw new IllegalStateException(
+                            "Second-factor status is unavailable in tests.");
+                }
+
+                @Override
+                public void requireSatisfied(UserContextBo user, String rawStepUpToken) {
+                    // 兼容旧测试辅助构造：测试上下文未装配 SecondFactorService 时不做策略判断。
+                }
+
+                @Override
+                public void requireValidStepUp(Integer userId, String rawStepUpToken) {}
+
+                @Override
+                public void requireManagementProof(
+                        Integer userId, String password, String rawStepUpToken) {}
+
+                @Override
+                public StepUpBo issueStepUp(Integer userId, String method) {
+                    throw new IllegalStateException("Step-up is unavailable in tests.");
+                }
+
+                @Override
+                public io.github.malonetalk.model.bo.SecondFactorStatusBo updatePreference(
+                        Integer userId, boolean enabled, String password, String rawStepUpToken) {
+                    throw new IllegalStateException("Preference update is unavailable in tests.");
+                }
+
+                @Override
+                public boolean hasBoundFactor(Integer userId) {
+                    return false;
+                }
+            };
 
     /**
      * 按实际实现方法的权限声明授权；方法声明必须显式存在，显式用户 ID 每次重新加载身份和权限。
