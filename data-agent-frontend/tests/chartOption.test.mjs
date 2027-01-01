@@ -16,16 +16,40 @@
  */
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import process from 'node:process';
 import { test } from 'node:test';
-import { URL } from 'node:url';
+import { fileURLToPath, pathToFileURL, URL } from 'node:url';
 import ts from 'typescript';
 
-const source = readFileSync(new URL('../src/utils/chartOption.ts', import.meta.url), 'utf8');
-const { outputText } = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2020 },
-});
-const { buildChartOption } = await import(`data:text/javascript,${encodeURIComponent(outputText)}`);
+const utilsDir = fileURLToPath(new URL('../src/utils/', import.meta.url));
+const outDir = mkdtempSync(join(tmpdir(), 'chart-option-test-'));
+process.on('exit', () => rmSync(outDir, { recursive: true, force: true }));
+
+const modules = [
+  'chartOption.ts',
+  'chart/cartesian.ts',
+  'chart/heatmap.ts',
+  'chart/pie.ts',
+  'chart/shared.ts',
+  'chart/waterfall.ts',
+];
+for (const file of modules) {
+  const source = readFileSync(join(utilsDir, file), 'utf8');
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2020 },
+  });
+  const code = outputText.replace(/(from\s+['"])(\.[^'"]+)(['"])/g, (_, pre, spec, post) =>
+    /\.m?js$/.test(spec) ? `${pre}${spec}${post}` : `${pre}${spec}.mjs${post}`,
+  );
+  const target = join(outDir, file.replace(/\.ts$/, '.mjs'));
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, code);
+}
+
+const { buildChartOption } = await import(pathToFileURL(join(outDir, 'chartOption.mjs')).href);
 const spec = {
   chartType: 'bar',
   title: 'Amounts',

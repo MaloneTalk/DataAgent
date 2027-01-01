@@ -70,10 +70,15 @@ jobs:
           echo "release=$release" >> "$GITHUB_OUTPUT"
           echo "version=$CUR" >> "$GITHUB_OUTPUT"
 
+  verify:
+    name: Verify frontend
+    uses: ./.github/workflows/frontend.yml
+    if: github.repository == 'MaloneTalk/DataAgent'
+
   publish-dev:
     name: Publish dev image
     runs-on: ubuntu-latest
-    needs: detect
+    needs: [detect, verify]
     if: github.repository == 'MaloneTalk/DataAgent' && needs.detect.outputs.release != 'true'
     steps:
       - uses: actions/checkout@v4
@@ -118,7 +123,7 @@ jobs:
   approve-release:
     name: Await release approval
     runs-on: ubuntu-latest
-    needs: detect
+    needs: [detect, verify]
     if: github.repository == 'MaloneTalk/DataAgent' && needs.detect.outputs.release == 'true'
     environment: image-release
     steps:
@@ -128,7 +133,7 @@ jobs:
   publish-release:
     name: Publish release image
     runs-on: ubuntu-latest
-    needs: [detect, approve-release]
+    needs: [detect, verify, approve-release]
     if: github.repository == 'MaloneTalk/DataAgent' && needs.detect.outputs.release == 'true'
     steps:
       - uses: actions/checkout@v4

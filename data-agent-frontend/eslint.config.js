@@ -158,6 +158,15 @@ const licenseHeaderPlugin = {
   },
 };
 
+const sharedStyleRules = {
+  'prefer-const': 'error',
+  'no-var': 'error',
+  'object-shorthand': 'error',
+  'quote-props': ['error', 'as-needed'],
+  'no-console': process.env.NODE_ENV === 'production' ? 'warn' : 'off',
+  'no-debugger': process.env.NODE_ENV === 'production' ? 'error' : 'off',
+};
+
 export default tseslint.config(
   {
     ignores: ['node_modules/**', 'dist/**', 'vite.config.d.ts', '*.tsbuildinfo'],
@@ -230,6 +239,7 @@ export default tseslint.config(
       },
     },
     rules: {
+      ...sharedStyleRules,
       'vue/multi-word-component-names': 'off',
       'vue/no-unused-components': 'error',
       'vue/require-default-prop': 'error',
@@ -291,31 +301,21 @@ export default tseslint.config(
       },
     },
     rules: {
+      ...sharedStyleRules,
       '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
-      'prefer-const': 'error',
-      'no-var': 'error',
-      'object-shorthand': 'error',
-      'quote-props': ['error', 'as-needed'],
-      'no-console': process.env.NODE_ENV === 'production' ? 'warn' : 'off',
-      'no-debugger': process.env.NODE_ENV === 'production' ? 'error' : 'off',
     },
   },
   {
-    files: ['**/*.js', '**/*.jsx'],
+    files: ['**/*.js', '**/*.mjs', '**/*.jsx'],
     languageOptions: {
       globals: {
         process: 'readonly',
       },
     },
     rules: {
+      ...sharedStyleRules,
       'no-unused-vars': 'warn',
-      'prefer-const': 'error',
-      'no-var': 'error',
-      'object-shorthand': 'error',
-      'quote-props': ['error', 'as-needed'],
-      'no-console': process.env.NODE_ENV === 'production' ? 'warn' : 'off',
-      'no-debugger': process.env.NODE_ENV === 'production' ? 'error' : 'off',
     },
   },
 

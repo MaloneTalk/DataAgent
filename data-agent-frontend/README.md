@@ -4,12 +4,12 @@
 
 ## 启动与检查
 
-使用 Node.js 22（至少 22.13）和 npm，与前端 CI 保持一致。
+使用 Node.js 22（至少 22.13）和 pnpm 11.24.0，与前端 CI 保持一致。
 
 ```bash
 cd data-agent-frontend
-npm ci
-npm run dev
+pnpm install --frozen-lockfile
+pnpm run dev
 ```
 
 开发地址为 `http://localhost:3000`，`/api` 由 Vite 转发到 `http://localhost:8080`。后端配置见[快速开始](../docs/getting-started.md)。
@@ -17,12 +17,13 @@ npm run dev
 前端 CI 执行以下检查，`build` 包含 TypeScript 类型检查和 Vite 构建：
 
 ```bash
-npm run lint:check
-npm run format:check
-npm run build
+pnpm run lint:check
+pnpm run format:check
+pnpm run build
+pnpm test
 ```
 
-CI 不执行 `npm test`；是否运行现有测试按任务要求决定。格式修复和开发约定见 [CODE_STYLE.md](CODE_STYLE.md)。
+`pnpm test` 使用 Node.js 内置测试运行器执行 `tests/` 下的测试。格式修复和开发约定见 [CODE_STYLE.md](CODE_STYLE.md)。
 
 ## 代码分工
 

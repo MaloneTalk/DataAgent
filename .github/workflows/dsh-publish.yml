@@ -82,10 +82,15 @@ jobs:
           fi
           echo "release=$release" >> "$GITHUB_OUTPUT"
 
+  verify:
+    name: Verify DSH
+    uses: ./.github/workflows/dsh.yml
+    if: github.repository == 'MaloneTalk/DataAgent'
+
   publish-dev:
     name: Publish dev package
     runs-on: ubuntu-latest
-    needs: detect
+    needs: [detect, verify]
     if: github.repository == 'MaloneTalk/DataAgent' && needs.detect.outputs.release != 'true'
     steps:
       - uses: actions/checkout@v4
@@ -95,8 +100,6 @@ jobs:
           registry-url: https://registry.npmjs.org
 
       - run: npm ci
-      - run: npm run lint:check
-      - run: npm run format:check
       - run: npm run build
 
       - name: Set dev version from commit hash
@@ -115,7 +118,7 @@ jobs:
   approve-release:
     name: Await release approval
     runs-on: ubuntu-latest
-    needs: detect
+    needs: [detect, verify]
     if: github.repository == 'MaloneTalk/DataAgent' && needs.detect.outputs.release == 'true'
     environment: cli-release
     # No checkout happens here, so override the workflow-level working directory
@@ -130,7 +133,7 @@ jobs:
   publish-release:
     name: Publish release package
     runs-on: ubuntu-latest
-    needs: [detect, approve-release]
+    needs: [detect, verify, approve-release]
     if: github.repository == 'MaloneTalk/DataAgent' && needs.detect.outputs.release == 'true'
     # No `environment` on purpose: the OIDC token must stay environment-free to
     # match the existing trusted publisher. The approval gate is `approve-release`.
@@ -142,8 +145,6 @@ jobs:
           registry-url: https://registry.npmjs.org
 
       - run: npm ci
-      - run: npm run lint:check
-      - run: npm run format:check
       - run: npm run build
 
       - name: Guard against republishing an existing version
