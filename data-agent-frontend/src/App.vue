@@ -43,6 +43,21 @@
       route.path === '/change-password',
   );
   const elementLocale = computed(() => getElementLocale(localeStore.locale));
+  const setupReason = computed(() => {
+    const status = secondFactorStore.status;
+    if (status?.forcedBy === 'SUPER_ADMIN') {
+      return t('system.secondFactor.setupReasonSuperAdmin');
+    }
+    if (status?.forcedBy === 'ROLE') {
+      return status.roleName
+        ? t('system.secondFactor.setupReasonRole', { role: status.roleName })
+        : t('system.secondFactor.setupReasonRoleNoName');
+    }
+    if (status?.forcedBy === 'USER') {
+      return t('system.secondFactor.setupReasonUser');
+    }
+    return t('system.secondFactor.setupBanner');
+  });
 
   watch(
     () => userStore.userInfo?.userId,
@@ -59,7 +74,7 @@
 
   function goBindSecondFactor() {
     secondFactorStore.dismissSetupPrompt();
-    void router.push({ path: '/profile', query: { tab: 'secondFactor' } });
+    void router.push({ path: '/profile', query: { tab: 'security' } });
   }
 
   watch(
@@ -80,20 +95,6 @@
       </div>
     </div>
     <div v-else class="app-container">
-      <el-alert
-        v-if="secondFactorStore.setupPromptVisible"
-        class="second-factor-banner"
-        type="warning"
-        show-icon
-        :closable="false"
-        :title="t('system.secondFactor.setupBanner')"
-      >
-        <template #default>
-          <el-button type="warning" size="small" @click="goBindSecondFactor">
-            {{ t('system.secondFactor.goBind') }}
-          </el-button>
-        </template>
-      </el-alert>
       <AppHeader show-account />
       <div class="app-main">
         <AppSidebar />
@@ -103,6 +104,25 @@
       </div>
     </div>
     <SecondFactorDialog />
+    <el-dialog
+      :model-value="secondFactorStore.setupPromptVisible"
+      :title="t('system.secondFactor.setupDialogTitle')"
+      width="440px"
+      :close-on-click-modal="false"
+      @close="secondFactorStore.dismissSetupPrompt()"
+    >
+      <p class="setup-dialog-text">{{ setupReason }}</p>
+      <template #footer>
+        <div class="setup-dialog-actions">
+          <el-button @click="secondFactorStore.dismissSetupPrompt()">
+            {{ t('system.secondFactor.remindLater') }}
+          </el-button>
+          <el-button type="primary" @click="goBindSecondFactor">
+            {{ t('system.secondFactor.goBind') }}
+          </el-button>
+        </div>
+      </template>
+    </el-dialog>
   </el-config-provider>
 </template>
 
@@ -135,8 +155,15 @@
     overflow: hidden;
   }
 
-  .second-factor-banner {
-    margin: 8px 16px 0;
+  .setup-dialog-text {
+    margin: 0;
+    line-height: 1.7;
+  }
+
+  .setup-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
   }
 
   .app-content {

@@ -23,6 +23,9 @@ import lombok.Builder;
 @Builder
 public record SecondFactorStatusBo(
         boolean roleForced,
+        boolean superAdminForced,
+        String forcedBy,
+        String roleName,
         boolean userEnabled,
         boolean effectiveRequired,
         boolean setupRequired,

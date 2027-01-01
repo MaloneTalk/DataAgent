@@ -44,6 +44,12 @@
   );
   const hasRecovery = computed(() => (status.value?.recoveryCodeCount ?? 0) > 0);
   const canPasskey = computed(() => hasPasskey.value && passkeySupported());
+  const activeMode = computed<VerifyMode | null>(() => {
+    if (mode.value === 'totp' && hasTotp.value) return 'totp';
+    if (mode.value === 'passkey' && canPasskey.value) return 'passkey';
+    if (mode.value === 'recovery' && hasRecovery.value) return 'recovery';
+    return null;
+  });
 
   watch(
     () => store.dialogVisible,
@@ -111,6 +117,12 @@
     }
   }
 
+  function submitActive() {
+    if (activeMode.value === 'totp') void submitTotp();
+    else if (activeMode.value === 'passkey') void submitPasskey();
+    else if (activeMode.value === 'recovery') void submitRecovery();
+  }
+
   function cancel() {
     store.completeStepUp(false);
   }
@@ -153,9 +165,6 @@
           :placeholder="t('system.secondFactor.totpPlaceholder')"
           @keyup.enter="submitTotp"
         />
-        <el-button type="primary" :loading="loading" class="verify-submit" @click="submitTotp">
-          {{ t('system.secondFactor.verify') }}
-        </el-button>
       </template>
       <template v-else-if="mode === 'recovery' && hasRecovery">
         <el-input
@@ -164,20 +173,23 @@
           :placeholder="t('system.secondFactor.recoveryPlaceholder')"
           @keyup.enter="submitRecovery"
         />
-        <el-button type="primary" :loading="loading" class="verify-submit" @click="submitRecovery">
-          {{ t('system.secondFactor.verify') }}
-        </el-button>
       </template>
       <template v-else-if="mode === 'passkey' && canPasskey">
         <p class="verify-hint">{{ t('system.secondFactor.passkeyHint') }}</p>
-        <el-button type="primary" :loading="loading" class="verify-submit" @click="submitPasskey">
-          {{ t('system.secondFactor.verifyPasskey') }}
-        </el-button>
       </template>
       <p v-else class="verify-hint">{{ t('system.secondFactor.noMethod') }}</p>
     </div>
     <template #footer>
-      <el-button @click="cancel">{{ t('common.cancel') }}</el-button>
+      <div class="verify-actions">
+        <el-button @click="cancel">{{ t('common.cancel') }}</el-button>
+        <el-button v-if="activeMode" type="primary" :loading="loading" @click="submitActive">
+          {{
+            activeMode === 'passkey'
+              ? t('system.secondFactor.verifyPasskey')
+              : t('system.secondFactor.verify')
+          }}
+        </el-button>
+      </div>
     </template>
   </el-dialog>
 </template>
@@ -194,8 +206,10 @@
     justify-content: center;
   }
 
-  .verify-submit {
-    width: 100%;
+  .verify-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
   }
 
   .verify-hint {

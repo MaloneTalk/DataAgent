@@ -27,7 +27,7 @@
   import ChangePasswordForm from '@/components/common/ChangePasswordForm.vue';
   import { useUserStore } from '@/stores/user';
 
-  type ProfileTab = 'profile' | 'security' | 'secondFactor' | 'bindings' | 'tokens';
+  type ProfileTab = 'profile' | 'security' | 'bindings' | 'tokens';
 
   const { t } = useI18n();
   const route = useRoute();
@@ -35,7 +35,7 @@
   const userStore = useUserStore();
 
   const availableTabs = computed<ProfileTab[]>(() => {
-    const tabs: ProfileTab[] = ['profile', 'security', 'secondFactor', 'bindings'];
+    const tabs: ProfileTab[] = ['profile', 'security', 'bindings'];
     if (userStore.hasPermission('access:pat:manage')) {
       tabs.push('tokens');
     }
@@ -44,8 +44,9 @@
 
   function resolveTab(value: unknown): ProfileTab {
     const candidate = typeof value === 'string' ? value : '';
-    return availableTabs.value.includes(candidate as ProfileTab)
-      ? (candidate as ProfileTab)
+    const normalized = candidate === 'secondFactor' ? 'security' : candidate;
+    return availableTabs.value.includes(normalized as ProfileTab)
+      ? (normalized as ProfileTab)
       : 'profile';
   }
 
@@ -97,25 +98,27 @@
         <BasicInfoPanel v-if="activeTab === 'profile'" />
       </el-tab-pane>
       <el-tab-pane :label="t('layout.profile.tabs.security')" name="security">
-        <div v-if="activeTab === 'security'" class="security-panel">
-          <el-alert
-            v-if="userStore.userInfo && !userStore.userInfo.localLoginEnabled"
-            type="info"
-            :closable="false"
-            show-icon
-            :title="t('layout.profile.security.localLoginDisabledTitle')"
-            :description="t('layout.profile.security.localLoginDisabledDescription')"
-          />
-          <div v-else class="password-form-wrap">
-            <div class="password-form-subtitle">
-              {{ t('layout.changePassword.subtitle') }}
+        <div v-if="activeTab === 'security'" class="security-layout">
+          <div class="security-column">
+            <el-alert
+              v-if="userStore.userInfo && !userStore.userInfo.localLoginEnabled"
+              type="info"
+              :closable="false"
+              show-icon
+              :title="t('layout.profile.security.localLoginDisabledTitle')"
+              :description="t('layout.profile.security.localLoginDisabledDescription')"
+            />
+            <div v-else class="password-form-wrap">
+              <div class="password-form-subtitle">
+                {{ t('layout.changePassword.subtitle') }}
+              </div>
+              <ChangePasswordForm />
             </div>
-            <ChangePasswordForm />
+          </div>
+          <div class="security-column">
+            <SecondFactorPanel />
           </div>
         </div>
-      </el-tab-pane>
-      <el-tab-pane :label="t('layout.profile.tabs.secondFactor')" name="secondFactor">
-        <SecondFactorPanel v-if="activeTab === 'secondFactor'" />
       </el-tab-pane>
       <el-tab-pane :label="t('layout.profile.tabs.bindings')" name="bindings">
         <LoginMethodsPanel v-if="activeTab === 'bindings'" />
@@ -132,8 +135,21 @@
 </template>
 
 <style scoped>
-  .security-panel {
-    max-width: 520px;
+  .security-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    gap: 20px;
+    align-items: start;
+  }
+
+  .security-column {
+    min-width: 0;
+  }
+
+  @media (max-width: 1100px) {
+    .security-layout {
+      grid-template-columns: 1fr;
+    }
   }
 
   .password-form-subtitle {

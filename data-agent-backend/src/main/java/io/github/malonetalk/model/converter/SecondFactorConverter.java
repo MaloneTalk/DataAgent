@@ -59,6 +59,9 @@ public class SecondFactorConverter {
         List<PasskeyCredentialVo> passkeys = value.passkeys().stream().map(this::toVo).toList();
         return new SecondFactorStatusVo(
                 value.roleForced(),
+                value.superAdminForced(),
+                value.forcedBy(),
+                value.roleName(),
                 value.userEnabled(),
                 value.effectiveRequired(),
                 value.setupRequired(),

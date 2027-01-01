@@ -504,13 +504,14 @@ const messages = {
     totpPlaceholder: 'Enter the 6-digit code',
     totpEnabledDesc: 'TOTP is enabled and will be requested before sensitive operations.',
     totpDisabledDesc: 'TOTP is not enabled. Bind TOTP or Passkey as a second factor.',
+    totpDisabledDescNoPasskey: 'TOTP is not enabled. Bind TOTP as a second factor.',
     setupTotp: 'Bind TOTP',
     disableTotp: 'Disable TOTP',
     disableTotpConfirm: 'Are you sure you want to disable TOTP?',
     totpEnabled: 'TOTP enabled',
     totpDisabled: 'TOTP disabled',
     passkey: 'Passkey',
-    passkeyDesc: 'Use device biometrics or a security key; requires a secure HTTPS context.',
+    passkeyDesc: 'Use device biometrics or a security key.',
     passkeyDisabled: 'Passkey is disabled for this deployment.',
     passkeyUnsupported: 'This browser or connection does not support Passkey.',
     passkeyHint: 'Click below and complete Passkey verification in the system prompt.',
@@ -525,6 +526,7 @@ const messages = {
     removePasskey: 'Remove',
     removePasskeyConfirm: 'Remove this Passkey?',
     recoveryCode: 'Recovery code',
+    recoveryCodes: 'Recovery codes',
     recoveryPlaceholder: 'Enter a recovery code',
     recoveryRemaining: 'Remaining recovery codes: {count}',
     regenerateRecoveryCodes: 'Regenerate recovery codes',
@@ -547,11 +549,23 @@ const messages = {
     personalPreference: 'Personal two-factor enforcement',
     personalPreferenceDesc:
       'When enabled, sensitive operations require TOTP, Passkey, or a recovery code. Cannot be disabled when the role forces it.',
+    personalPreferenceDescNoPasskey:
+      'When enabled, sensitive operations require TOTP or a recovery code. Cannot be disabled when the role forces it.',
     roleForcedHint:
       'Your role requires two-factor authentication; this preference cannot be disabled.',
     preferenceSaved: 'Two-factor settings saved',
     setupBanner:
       'Your account policy recommends binding two-factor authentication before sensitive operations.',
+    setupDialogTitle: 'Two-Factor Setup Required',
+    setupReasonSuperAdmin:
+      'Project policy requires administrators to bind two-factor authentication before sensitive operations.',
+    setupReasonRole:
+      'The current role "{role}" requires two-factor authentication before sensitive operations.',
+    setupReasonRoleNoName:
+      'The current role requires two-factor authentication before sensitive operations.',
+    setupReasonUser:
+      'Two-factor authentication is enabled for this account. Bind a factor before sensitive operations.',
+    remindLater: 'Remind me later',
     goBind: 'Bind now',
   },
 };

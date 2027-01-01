@@ -51,6 +51,27 @@
   const passkeyAvailable = computed(
     () => Boolean(status.value?.passkeyEnabled) && passkeySupported(),
   );
+  const personalPreferenceDesc = computed(() =>
+    status.value?.passkeyEnabled
+      ? t('system.secondFactor.personalPreferenceDesc')
+      : t('system.secondFactor.personalPreferenceDescNoPasskey'),
+  );
+  const totpDisabledDesc = computed(() =>
+    status.value?.passkeyEnabled
+      ? t('system.secondFactor.totpDisabledDesc')
+      : t('system.secondFactor.totpDisabledDescNoPasskey'),
+  );
+  const forcedHint = computed(() => {
+    if (status.value?.forcedBy === 'SUPER_ADMIN') {
+      return t('system.secondFactor.setupReasonSuperAdmin');
+    }
+    if (status.value?.forcedBy === 'ROLE') {
+      return status.value.roleName
+        ? t('system.secondFactor.setupReasonRole', { role: status.value.roleName })
+        : t('system.secondFactor.setupReasonRoleNoName');
+    }
+    return t('system.secondFactor.roleForcedHint');
+  });
 
   onMounted(() => {
     void store.refreshStatus();
@@ -253,19 +274,14 @@
 <template>
   <div v-if="status" class="second-factor-panel">
     <div v-if="status.roleForced" class="factor-card">
-      <el-alert
-        type="info"
-        :closable="false"
-        show-icon
-        :title="t('system.secondFactor.roleForcedHint')"
-      />
+      <el-alert type="info" :closable="false" show-icon :title="forcedHint" />
     </div>
 
     <div class="factor-card">
       <div class="factor-header">
         <div>
           <div class="factor-title">{{ t('system.secondFactor.personalPreference') }}</div>
-          <div class="factor-desc">{{ t('system.secondFactor.personalPreferenceDesc') }}</div>
+          <div class="factor-desc">{{ personalPreferenceDesc }}</div>
         </div>
         <el-switch
           :model-value="status.userEnabled"
@@ -280,11 +296,7 @@
         <div>
           <div class="factor-title">{{ t('system.secondFactor.totp') }}</div>
           <div class="factor-desc">
-            {{
-              status.totpEnabled
-                ? t('system.secondFactor.totpEnabledDesc')
-                : t('system.secondFactor.totpDisabledDesc')
-            }}
+            {{ status.totpEnabled ? t('system.secondFactor.totpEnabledDesc') : totpDisabledDesc }}
           </div>
         </div>
         <el-button
@@ -301,17 +313,15 @@
       </div>
     </div>
 
-    <div class="factor-card">
+    <div v-if="status.passkeyEnabled" class="factor-card">
       <div class="factor-header">
         <div>
           <div class="factor-title">{{ t('system.secondFactor.passkey') }}</div>
           <div class="factor-desc">
             {{
-              status.passkeyEnabled
-                ? passkeySupported()
-                  ? t('system.secondFactor.passkeyDesc')
-                  : t('system.secondFactor.passkeyUnsupported')
-                : t('system.secondFactor.passkeyDisabled')
+              passkeySupported()
+                ? t('system.secondFactor.passkeyDesc')
+                : t('system.secondFactor.passkeyUnsupported')
             }}
           </div>
         </div>
@@ -395,7 +405,7 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
-    max-width: 720px;
+    width: 100%;
   }
 
   .factor-card {

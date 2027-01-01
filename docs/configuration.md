@@ -343,6 +343,7 @@ export JWT_EXPIRATION_HOURS="24"
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
 | `auth.second-factor.step-up-ttl` | `30m` | 敏感操作 step-up JWT 有效期（环境变量 `AUTH_2FA_STEP_UP_TTL`） |
+| `auth.second-factor.force-super-admin` | `true` | 是否强制超级管理员绑定 2FA（`AUTH_2FA_FORCE_SUPER_ADMIN`） |
 | `auth.second-factor.totp-issuer` | `DataAgent` | TOTP otpauth URI 中的签发者名称（`AUTH_2FA_TOTP_ISSUER`） |
 | `auth.second-factor.public-base-url` | 回退到 `third-party-auth.public-base-url` | CLI 浏览器验证页面外部地址（`AUTH_2FA_PUBLIC_BASE_URL`） |
 | `auth.second-factor.verification-session-ttl` | `5m` | CLI/外部 Agent 浏览器验证会话有效期（`AUTH_2FA_VERIFICATION_SESSION_TTL`） |

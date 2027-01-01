@@ -21,6 +21,9 @@ import java.util.List;
 
 public record SecondFactorStatusVo(
         boolean roleForced,
+        boolean superAdminForced,
+        String forcedBy,
+        String roleName,
         boolean userEnabled,
         boolean effectiveRequired,
         boolean setupRequired,

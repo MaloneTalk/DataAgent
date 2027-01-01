@@ -70,11 +70,21 @@ public class SecondFactorServiceImpl implements SecondFactorService {
                                         .isNull(SysUserRecoveryCodePo::getUsedAt)));
         boolean totpEnabled = Boolean.TRUE.equals(user.getTotpEnabled());
         boolean hasFactor = totpEnabled || !passkeys.isEmpty();
-        boolean roleForced = roleForced(user);
+        boolean superAdminForced = isSuperAdminForced(user);
+        boolean roleOnlyForced = isRoleForced(user);
+        boolean roleForced = superAdminForced || roleOnlyForced;
+        String roleName = roleOnlyForced ? roleName(user) : null;
         boolean userEnabled = Boolean.TRUE.equals(user.getRequireSecondFactor());
         boolean effectiveRequired = roleForced || userEnabled;
+        String forcedBy =
+                superAdminForced
+                        ? "SUPER_ADMIN"
+                        : roleOnlyForced ? "ROLE" : userEnabled ? "USER" : "NONE";
         return SecondFactorStatusBo.builder()
                 .roleForced(roleForced)
+                .superAdminForced(superAdminForced)
+                .forcedBy(forcedBy)
+                .roleName(roleName)
                 .userEnabled(userEnabled)
                 .effectiveRequired(effectiveRequired)
                 .setupRequired(effectiveRequired && !hasFactor)
@@ -176,14 +186,30 @@ public class SecondFactorServiceImpl implements SecondFactorService {
     }
 
     private boolean roleForced(SysUserPo user) {
+        return isSuperAdminForced(user) || isRoleForced(user);
+    }
+
+    private boolean isSuperAdminForced(SysUserPo user) {
+        return Boolean.TRUE.equals(user.getSuperAdmin()) && properties.isForceSuperAdmin();
+    }
+
+    private boolean isRoleForced(SysUserPo user) {
         if (Boolean.TRUE.equals(user.getSuperAdmin())) {
-            return true;
+            return false;
         }
         if (user.getRoleId() == null || user.getRoleId() <= 0) {
             return false;
         }
         SysRolePo role = sysRoleMapper.selectById(user.getRoleId());
         return role != null && Boolean.TRUE.equals(role.getForceSecondFactor());
+    }
+
+    private String roleName(SysUserPo user) {
+        if (user.getRoleId() == null || user.getRoleId() <= 0) {
+            return null;
+        }
+        SysRolePo role = sysRoleMapper.selectById(user.getRoleId());
+        return role == null ? null : role.getName();
     }
 
     private void requireTokenMatches(SysUserPo state, String rawStepUpToken) {

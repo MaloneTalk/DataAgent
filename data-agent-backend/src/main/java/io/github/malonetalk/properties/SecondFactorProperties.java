@@ -36,6 +36,9 @@ public class SecondFactorProperties {
     /** TOTP otpauth URI 中展示的签发者名称。 */
     private String totpIssuer = "DataAgent";
 
+    /** 是否强制超级管理员启用二次验证；默认开启。 */
+    private boolean forceSuperAdmin = true;
+
     /** 浏览器验证页面的外部基地址；留空时回退到 third-party-auth.public-base-url。 */
     private String publicBaseUrl = "";
 

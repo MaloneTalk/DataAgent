@@ -29,6 +29,9 @@ export interface PasskeyCredential {
 
 export interface SecondFactorStatus {
   roleForced: boolean;
+  superAdminForced?: boolean;
+  forcedBy?: 'SUPER_ADMIN' | 'ROLE' | 'USER' | 'NONE';
+  roleName?: string | null;
   userEnabled: boolean;
   effectiveRequired: boolean;
   setupRequired: boolean;
