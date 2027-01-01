@@ -27,16 +27,18 @@ def gh(*args):
 
 
 def list_versions(package):
-    raw = gh(
-        "api",
-        "--paginate",
-        "--slurp",
-        f"orgs/{OWNER}/packages/container/{package}/versions?per_page=100",
-    )
     versions = []
-    for page in json.loads(raw):
-        versions.extend(page)
-    return versions
+    page = 1
+    while True:
+        raw = gh(
+            "api",
+            f"orgs/{OWNER}/packages/container/{package}/versions?per_page=100&page={page}",
+        )
+        batch = json.loads(raw)
+        versions.extend(batch)
+        if len(batch) < 100:
+            return versions
+        page += 1
 
 
 def tags_of(version):
@@ -260,8 +262,10 @@ def main():
                 print(f"::error::failed to delete {detail}: {exc.stderr.strip()}")
                 failures.append(f"{package}:{v['id']}")
 
-    with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
-        fh.write("\n".join(summary) + "\n")
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        with open(summary_path, "a", encoding="utf-8") as fh:
+            fh.write("\n".join(summary) + "\n")
 
     if failures:
         print(f"::error::{len(failures)} version(s) failed to delete: {failures}")
