@@ -144,41 +144,52 @@ def main():
                 f"referenced by kept tags"
             )
         summary.append(f"- {line}")
-        print(f"  keep {len(kept_tagged)} tagged version(s):")
+        print(f"  kept tagged ({len(kept_tagged)}):")
         summary.append(f"  kept tagged ({len(kept_tagged)}):")
         for v in sorted(kept_tagged, key=created_at):
             tags = tags_of(v)
             label = ", ".join(tags) if tags else "(untagged)"
             summary.append(f"    - `{v['id']}` {label} {v['created_at']}")
             print(
-                f"  keep: {package} version {v['id']} {label} "
+                f"    keep: {package} version {v['id']} {label} "
                 f"{v['created_at']}"
             )
         kept_untagged = len(recent_untagged) + len(skipped_untagged)
-        print(f"  keep {kept_untagged} untagged version(s)")
+        print(f"  kept untagged ({kept_untagged})")
         summary.append(f"  kept untagged ({kept_untagged})")
-        for v in sorted(tagged_delete + untagged_delete, key=created_at):
-            tags = tags_of(v)
-            label = ", ".join(tags) if tags else "(untagged)"
-            detail = (
-                f"{package} version {v['id']} {label} "
-                f"{v['created_at']} {v['name'][:19]}"
-            )
-            summary.append(f"  - `{v['id']}` {label} {v['created_at']}")
-            if dry_run:
-                print(f"  would delete: {detail}")
-                continue
-            try:
-                gh(
-                    "api",
-                    "-X",
-                    "DELETE",
-                    f"orgs/{OWNER}/packages/container/{package}/versions/{v['id']}",
+
+        def process_delete(label, items):
+            if not items:
+                return
+            print(f"  delete {label} ({len(items)}):")
+            summary.append(f"  delete {label} ({len(items)}):")
+            for v in sorted(items, key=created_at):
+                tags = tags_of(v)
+                tag_label = ", ".join(tags) if tags else "(untagged)"
+                detail = (
+                    f"{package} version {v['id']} {tag_label} "
+                    f"{v['created_at']} {v['name'][:19]}"
                 )
-                print(f"  deleted: {detail}")
-            except subprocess.CalledProcessError as exc:
-                print(f"::error::failed to delete {detail}: {exc.stderr.strip()}")
-                failures.append(f"{package}:{v['id']}")
+                summary.append(
+                    f"    - `{v['id']}` {tag_label} {v['created_at']}"
+                )
+                if dry_run:
+                    print(f"    would delete: {detail}")
+                    continue
+                try:
+                    gh(
+                        "api",
+                        "-X",
+                        "DELETE",
+                        f"orgs/{OWNER}/packages/container/{package}/versions/{v['id']}",
+                    )
+                    print(f"    deleted: {detail}")
+                except subprocess.CalledProcessError as exc:
+                    print(f"::error::failed to delete {detail}: {exc.stderr.strip()}")
+                    failures.append(f"{package}:{v['id']}")
+
+        process_delete("tagged", tagged_delete)
+        process_delete("untagged", untagged_delete)
 
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
         fh.write("\n".join(summary) + "\n")
