@@ -18,7 +18,6 @@
 package io.github.malonetalk.service.semantic;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import io.github.malonetalk.model.bo.TablePromptResponse;
 import io.github.malonetalk.model.bo.TableSemanticResponse;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.dto.TableSemanticPageQuery;
@@ -36,9 +35,6 @@ public interface TableSemanticService {
 
     /** 读取当前用户可见表对应的领域名称。 */
     List<String> listAvailableDomains(Integer datasourceId, UserContextBo user);
-
-    /** 读取指定领域内合并后的表语义提示。 */
-    List<TablePromptResponse> listMergedTablesByDomains(Integer datasourceId, List<String> domains);
 
     /** 在数据源写锁保护下更新表描述、领域及业务键等语义。 */
     void updateTableSemantic(TableSemanticUpdateRequest request, UserContextBo user);

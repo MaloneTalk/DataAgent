@@ -41,17 +41,6 @@ public final class ToolCallConstants {
 
     public static final String SUCCESS = "SUCCESS";
 
-    /**
-     * 追加在 get_tables / get_table_schema 的返回结果末尾。模型写 SQL 前基本必看表结构,
-     * 在那个时机提醒「先确认指标口径」比在 system prompt 里说更准——此时它正准备动笔。
-     */
-    public static final String METRIC_CALIBER_REMINDER =
-            """
-
-            If the question involves a business metric, call get_metric_caliber to find its \
-            key and dimensions. Use query_metrics to execute configured metrics.\
-            """;
-
     public static final String SEPARATOR = ": ";
 
     public static final String SUCCESS_PREFIX = SUCCESS + SEPARATOR;

@@ -18,6 +18,7 @@
 package io.github.malonetalk.service.metric;
 
 import io.github.malonetalk.model.bo.MetricChoiceBo;
+import io.github.malonetalk.model.bo.MetricSearchBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import java.util.List;
@@ -34,14 +35,14 @@ public interface MetricClarificationService {
      * @param context 当前调用者与会话
      * @param datasourceId 当前会话选定的数据源
      * @param metricKey 精确检索的标识，重读时须与用户确认的标识一致
-     * @param hint 检索词或原问题，逐组重读时沿用首次检索的值
+     * @param search 检索词或逐项目标，逐组重读时沿用首次检索的值及顺序
      * @return 口径与维度、待选候选、重查或取消提示
      */
     ToolResultBo lookup(
             ToolCallContext context,
             Integer datasourceId,
             Optional<String> metricKey,
-            Optional<String> hint);
+            MetricSearchBo search);
 
     /**
      * 复核当前组选项，绑定选择指标或取消本轮的提问。

@@ -90,6 +90,14 @@ public class ToolExceptionMapper {
                                     + " lookupStatus="
                                     + LogValueUtils.identifier(
                                             result.metadata().get("lookupStatus"));
+                } else if (result.metadata().containsKey("matchedCount")) {
+                    resource =
+                            " datasourceId="
+                                    + LogValueUtils.identifier(
+                                            result.metadata().get("datasourceId"))
+                                    + " matchedCount="
+                                    + LogValueUtils.identifier(
+                                            result.metadata().get("matchedCount"));
                 }
                 log.info(
                         "{}{} outcome=completed durationMs={}",

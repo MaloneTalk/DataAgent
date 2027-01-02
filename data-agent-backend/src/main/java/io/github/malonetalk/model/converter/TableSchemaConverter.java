@@ -24,7 +24,7 @@ import java.util.List;
 public final class TableSchemaConverter {
     private TableSchemaConverter() {}
 
-    /** 按传入顺序输出字段类型、语义、主键、索引及描述，缺失类型使用 UNKNOWN。 */
+    /** 按传入顺序输出字段类型、语义、主键及描述，缺失类型使用 UNKNOWN。 */
     public static String formatTableSchema(String tableName, List<ColumnPromptResponse> columns) {
         StringBuilder sb = new StringBuilder();
         sb.append(String.format("Schema of table %s:%n", tableName));
@@ -37,9 +37,6 @@ public final class TableSchemaConverter {
             }
             if (Boolean.TRUE.equals(col.primaryKey())) {
                 sb.append(" [PRIMARY KEY]");
-            }
-            if (col.indexInfo() != null) {
-                sb.append(String.format(" [INDEX_PART: %s]", col.indexInfo()));
             }
             if (col.description() != null) {
                 sb.append(String.format(" - %s", col.description()));

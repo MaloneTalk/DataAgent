@@ -25,8 +25,7 @@ import io.github.malonetalk.exception.BusinessException;
 import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.model.bo.MetricChoiceBo;
 import io.github.malonetalk.model.bo.MetricChoiceBo.Pending;
-import io.github.malonetalk.model.bo.MetricLookupBo.Group;
-import io.github.malonetalk.model.bo.MetricLookupBo.Matches;
+import io.github.malonetalk.model.bo.MetricSearchBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.po.MetricClarificationPo;
 import io.github.malonetalk.utils.MetricAliasUtils;
@@ -34,8 +33,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /** 会话内指标选择规则。调用方持有行锁并负责保存变更。 */
 public final class MetricClarificationHelper {
@@ -49,7 +46,7 @@ public final class MetricClarificationHelper {
     public static BusinessException required() {
         return BusinessErrorBuilder.forType(ErrorType.METRIC_CLARIFICATION_REQUIRED)
                 .message("请先完成当前会话的指标澄清，确认前不能执行数据操作")
-                .hint("在原数据源仅用原始 hint 重新检索，按返回状态完成确认和重读。")
+                .hint("在原数据源用原始检索参数重新检索，按返回状态完成确认和重读。")
                 .toException();
     }
 
@@ -66,7 +63,7 @@ public final class MetricClarificationHelper {
     }
 
     public static void requireLookupInput(
-            ToolCallContext context, Optional<String> metricKey, Optional<String> hint) {
+            ToolCallContext context, Optional<String> metricKey, MetricSearchBo search) {
         if (context.userId() == null
                 || context.sessionId() == null
                 || context.sessionId().isBlank()
@@ -75,10 +72,12 @@ public final class MetricClarificationHelper {
                     .message("指标查询需要有效的用户和会话")
                     .toException();
         }
-        if (metricKey.filter(value -> !value.isBlank()).isEmpty()
+        var hint = search.hint();
+        if (search.targets().isEmpty()
+                && metricKey.filter(value -> !value.isBlank()).isEmpty()
                 && hint.filter(value -> !value.isBlank()).isEmpty()) {
             throw BusinessErrorBuilder.forType(ErrorType.BAD_REQUEST)
-                    .message("metric_key 和 hint 至少填写一项")
+                    .message("请提供 targets 或 metric_key")
                     .toException();
         }
         if (hint.filter(h -> h.length() > METRIC_HINT_LIMIT).isPresent())
@@ -125,41 +124,17 @@ public final class MetricClarificationHelper {
         return datasourceId + ":" + version.metricKey();
     }
 
-    /** 只消费已确认并按同一 key 重读的当前组。链式交叉中不相交的词仍须参与后续选择。 */
+    /** 完整目标各自独立，确认后只消费当前组，其余按输入顺序继续。 */
     public static Pending advance(Pending pending, String confirmed) {
-        var current = pending.groups().get(0);
-        var chosen = byKey(current.candidates(), confirmed).orElseThrow();
-        // 同一 key 匹配多个交叉短语时，先合并已选项去重。若仍有不同的指标组合，请用户拆分问题。
-        var options =
-                MetricMatcher.remaining(current.overlaps(), chosen.metricKey())
-                        .map(remaining -> mergeSelection(pending, chosen, remaining))
-                        .distinct()
-                        .limit(2)
-                        .toList();
-        return options.size() == 1 ? options.get(0) : Pending.cancelRequest();
-    }
-
-    private static Pending mergeSelection(
-            Pending pending, MetricChoiceBo chosen, Matches remaining) {
+        var chosen = byKey(pending.current(), confirmed).orElseThrow();
         var selected = new LinkedHashSet<>(pending.selected());
         selected.add(chosen);
-        var groups = new LinkedHashSet<Group<MetricChoiceBo>>();
-        if (!remaining.candidates().isEmpty() || !remaining.conflicts().isEmpty()) {
-            var byKey =
-                    pending.current().stream()
-                            .collect(
-                                    Collectors.toMap(
-                                            MetricChoiceBo::metricKey, Function.identity()));
-            remaining.candidates().forEach(key -> selected.add(byKey.get(key)));
-            remaining.conflicts().forEach(group -> groups.add(group.map(byKey::get)));
-        }
-        groups.addAll(pending.groups().subList(1, pending.groups().size()));
         return new Pending(
                 pending.hintHash(),
                 pending.matchHash(),
                 "",
                 List.copyOf(selected),
-                List.copyOf(groups));
+                List.copyOf(pending.groups().subList(1, pending.groups().size())));
     }
 
     public static Optional<MetricChoiceBo> selectChoice(

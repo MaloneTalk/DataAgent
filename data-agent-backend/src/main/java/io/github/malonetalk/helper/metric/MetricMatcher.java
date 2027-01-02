@@ -32,54 +32,59 @@ import io.github.malonetalk.model.po.MetricInfoPo;
 import io.github.malonetalk.utils.MetricAliasUtils;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Stream;
 
 /** Deterministic matching; ranking never resolves two definitions of the same term. */
 public final class MetricMatcher {
     // 分组前的命中位置也要有界，避免重复短语在排序前占满内存。
     private static final int MAX_PHRASE_HITS = 4096;
-    private static final Comparator<Hit> LONGEST_FIRST =
-            Comparator.comparingInt((Hit hit) -> hit.term().length()).reversed();
 
     private MetricMatcher() {}
 
     /** 按规范词合并各批次。只收录能命中或补全本次输入的词，不为每个指标另建词表。 */
     public static void collectTerms(
             Map<String, List<TermKey>> terms, List<MetricInfoPo> rows, String query) {
+        collectTerms(Map.of(query, terms), rows);
+    }
+
+    /** 同一批名称和别名只归一化一次。各目标独立建索引，避免把其他目标的 key 当作句中短语。 */
+    public static void collectTerms(
+            Map<String, Map<String, List<TermKey>>> indexes, List<MetricInfoPo> rows) {
         for (var row : rows) {
             String key = row.getMetricKey();
             if (key == null || key.isBlank()) continue;
-            collect(terms, query, MetricAliasUtils.normalize(key), key, MatchField.KEY);
+            collect(indexes, MetricAliasUtils.normalize(key), key, MatchField.KEY);
             String name = MetricAliasUtils.normalize(row.getName());
-            collect(terms, query, name, key, MatchField.NAME);
+            collect(indexes, name, key, MatchField.NAME);
             MetricAliasUtils.shortName(name)
-                    .ifPresent(term -> collect(terms, query, term, key, MatchField.SHORT_NAME));
+                    .ifPresent(term -> collect(indexes, term, key, MatchField.SHORT_NAME));
             MetricAliasUtils.forEachSearchAlias(
-                    row.getAliases(), term -> collect(terms, query, term, key, MatchField.ALIAS));
+                    row.getAliases(), term -> collect(indexes, term, key, MatchField.ALIAS));
         }
     }
 
     private static void collect(
-            Map<String, List<TermKey>> terms,
-            String query,
+            Map<String, Map<String, List<TermKey>>> indexes,
             String term,
             String key,
             MatchField field) {
         if (term.isEmpty()) return;
-        // 标识只允许整体匹配或补全，不能从一句话中截取 key 自动确认。
-        if (term.equals(query)
-                || field != MatchField.KEY
-                        && MetricAliasUtils.isPhrase(term)
-                        && query.contains(term)
-                || MetricSuggestions.mayComplete(term, field, query)) {
-            terms.computeIfAbsent(term, ignored -> new ArrayList<>()).add(new TermKey(key, field));
-        }
+        indexes.forEach(
+                (query, terms) -> {
+                    // 标识只允许整体匹配或补全，不能从一句话中截取 key 自动确认。
+                    if (term.equals(query)
+                            || field != MatchField.KEY
+                                    && MetricAliasUtils.isPhrase(term)
+                                    && query.contains(term)
+                            || MetricSuggestions.mayComplete(term, field, query)) {
+                        terms.computeIfAbsent(term, ignored -> new ArrayList<>())
+                                .add(new TermKey(key, field));
+                    }
+                });
     }
 
     public static List<Hit> exact(Map<String, List<TermKey>> terms, String query) {
@@ -125,50 +130,33 @@ public final class MetricMatcher {
         return hits;
     }
 
-    /** 同一词的所有位置共用一份已授权、按字段排序的 key，重复出现时不重复展开候选。 */
-    public static Matches groupVisible(List<Hit> hits, Map<String, List<TermKey>> visibleTerms) {
-        var keys = new HashMap<String, List<String>>();
-        visibleTerms.forEach(
-                (term, values) -> keys.put(term, values.stream().map(TermKey::key).toList()));
+    /** 只对授权后的完整目标分组；目标之间互不覆盖，同一个 key 只输出一次。 */
+    public static Matches groupExact(Map<String, List<TermKey>> visible) {
         return groupOutermost(
-                hits.stream().map(h -> new Hit(h.start(), h.term(), keys.get(h.term()))).toList());
+                visible.keySet().stream()
+                        .flatMap(query -> exact(visible, query).stream())
+                        .toList());
     }
 
-    /** 按位置对可读命中分组，链式交叉中的首尾词可能同时成立。 */
+    /** 每个保留词独立判断歧义，不能用选择一个目标的方式消除另一个目标。 */
     public static Matches groupOutermost(List<Hit> retained) {
-        var independent = new LinkedHashSet<String>();
-        var conflicts = new LinkedHashSet<Group<String>>();
-        for (int start = 0; start < retained.size(); ) {
-            int end = start + 1;
-            // 去掉包含关系后终点单调，和前一项相交即属于同一组。
-            while (end < retained.size() && retained.get(end).start() < retained.get(end - 1).end())
-                end++;
-            var hits = retained.subList(start, end);
-            var group =
-                    hits.stream()
-                            .sorted(LONGEST_FIRST)
-                            .flatMap(hit -> hit.keys().stream())
-                            .distinct()
-                            .toList();
-            if (group.size() == 1) independent.add(group.get(0));
-            else {
-                var terms = hits.stream().map(Hit::term).distinct().toList();
-                conflicts.add(new Group<>(String.join(" / ", terms), group, overlaps(hits)));
+        var selected = new LinkedHashSet<String>();
+        var groups = new LinkedHashSet<Group<String>>();
+        int candidates = 0;
+        for (var hit : retained) {
+            var keys = hit.keys();
+            if (keys.size() == 1) selected.add(keys.get(0));
+            else if (!keys.isEmpty() && groups.add(new Group<>(hit.term(), keys, List.of()))) {
+                candidates += keys.size();
+                if (keys.size() > METRIC_GROUP_LIMIT || candidates > METRIC_CANDIDATE_LIMIT)
+                    throw BusinessErrorBuilder.forType(ErrorType.METRIC_CANDIDATE_LIMIT_EXCEEDED)
+                            .toException();
             }
-            start = end;
         }
-        var matches = new Matches(List.copyOf(independent), List.copyOf(conflicts));
-        checkLimits(matches);
-        return matches;
-    }
-
-    /** 首尾相交时整组互斥。其余只保留相对位置，同一组词重复出现也只需确认一次。 */
-    private static List<Hit> overlaps(List<Hit> hits) {
-        var first = hits.get(0);
-        if (hits.get(hits.size() - 1).start() < first.end()) return List.of();
-        return hits.stream()
-                .map(hit -> new Hit(hit.start() - first.start(), hit.term(), hit.keys()))
-                .toList();
+        if (selected.size() + groups.size() > METRIC_QUERY_LIMIT)
+            throw BusinessErrorBuilder.forType(ErrorType.METRIC_SEARCH_LIMIT_EXCEEDED)
+                    .toException();
+        return new Matches(List.copyOf(selected), List.copyOf(groups));
     }
 
     /** 同一区间的 key 已合并。按起点升序、终点降序扫描，只保留终点超出已选区间的命中。 */
@@ -178,40 +166,5 @@ public final class MetricMatcher {
             if (kept.isEmpty() || hit.end() > kept.get(kept.size() - 1).end()) kept.add(hit);
         }
         return kept;
-    }
-
-    /** 去掉包含关系后终点递增。贪心选最早结束的区间，预留链式交叉最多能产生的指标数。 */
-    private static void checkLimits(Matches matches) {
-        int outputs = matches.candidates().size();
-        int count = 0;
-        for (var group : matches.conflicts()) {
-            if (group.overlaps().isEmpty()) {
-                outputs++;
-                count += group.candidates().size();
-            } else {
-                int end = 0;
-                for (var hit : group.overlaps()) {
-                    count += hit.keys().size();
-                    if (hit.start() >= end) {
-                        outputs++;
-                        end = hit.end();
-                    }
-                }
-            }
-            if (group.candidates().size() > METRIC_GROUP_LIMIT || count > METRIC_CANDIDATE_LIMIT)
-                throw BusinessErrorBuilder.forType(ErrorType.METRIC_CANDIDATE_LIMIT_EXCEEDED)
-                        .toException();
-        }
-        if (outputs > METRIC_QUERY_LIMIT)
-            throw BusinessErrorBuilder.forType(ErrorType.METRIC_SEARCH_LIMIT_EXCEEDED)
-                    .toException();
-    }
-
-    /** 选定的 key 可能对应多个位置。逐一排除与该位置相交的短语，交给调用方比较最终选择。 */
-    public static Stream<Matches> remaining(List<Hit> hits, String key) {
-        if (hits.isEmpty()) return Stream.of(new Matches(List.of(), List.of()));
-        return hits.stream()
-                .filter(hit -> hit.keys().contains(key))
-                .map(chosen -> groupOutermost(hits.stream().filter(chosen::disjoint).toList()));
     }
 }

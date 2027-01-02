@@ -28,7 +28,6 @@ import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
 import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
 import io.github.malonetalk.model.bo.DataPermissionScopeBo;
-import io.github.malonetalk.model.bo.TablePromptResponse;
 import io.github.malonetalk.model.bo.TableSemanticResponse;
 import io.github.malonetalk.model.bo.UserContextBo;
 import io.github.malonetalk.model.converter.SemanticConverter;
@@ -39,7 +38,6 @@ import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.datasource.DatasourceWriteLockService;
 import io.github.malonetalk.service.permission.DataPermissionService;
-import io.github.malonetalk.service.semantic.SemanticMergeService;
 import io.github.malonetalk.service.semantic.TableSemanticService;
 import io.github.malonetalk.utils.PageQueryUtils;
 import io.github.malonetalk.utils.SemanticUtils;
@@ -65,7 +63,6 @@ public class TableSemanticServiceImpl implements TableSemanticService {
     private final TableInfoMapper tableInfoMapper;
     private final ColumnSemanticInfoMapper columnSemanticInfoMapper;
     private final DatasourceWriteLockService datasourceLocks;
-    private final SemanticMergeService semanticMergeService;
     private final SemanticConverter semanticConverter;
 
     @Transactional(readOnly = true)
@@ -179,19 +176,6 @@ public class TableSemanticServiceImpl implements TableSemanticService {
                 .distinct()
                 .sorted(String::compareToIgnoreCase)
                 .toList();
-    }
-
-    @Override
-    public List<TablePromptResponse> listMergedTablesByDomains(
-            Integer datasourceId, List<String> domains) {
-        SemanticUtils.requireDatasourceId(datasourceId);
-        return datasourceService
-                .findById(datasourceId)
-                .map(
-                        datasource ->
-                                semanticMergeService.listVisibleTablesByDomains(
-                                        datasource, domains))
-                .orElseGet(List::of);
     }
 
     @Transactional

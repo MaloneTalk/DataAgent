@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.model.bo;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import lombok.Builder;
 
@@ -24,9 +25,7 @@ import lombok.Builder;
 @Builder(toBuilder = true)
 public record TablePromptResponse(
         String name,
-        String objectType,
         String domain,
         String description,
         String dataGranularity,
-        List<String> businessKeyColumns,
-        List<TableRelationPromptResponse> relations) {}
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> matchedColumns) {}

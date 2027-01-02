@@ -17,16 +17,16 @@
  */
 package io.github.malonetalk.model.bo;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import java.util.function.Function;
-import lombok.With;
 
-/** 只有精确或完整短语命中才能确认，建议不能写入会话的已读版本。 */
+/** 只有完整匹配才能确认，建议不能写入会话的已读版本。 */
 public record MetricLookupBo(
         Status status,
         List<MetricResolutionBo> resolutions,
         List<Group<MetricResolutionBo>> conflicts,
-        @With List<MetricInfoBo> suggestions) {
+        List<Target> targets) {
     public static MetricLookupBo resolved(List<MetricResolutionBo> resolutions) {
         return new MetricLookupBo(Status.RESOLVED, resolutions, List.of(), List.of());
     }
@@ -39,6 +39,10 @@ public record MetricLookupBo(
     public static MetricLookupBo notFound() {
         return new MetricLookupBo(Status.NOT_FOUND, List.of(), List.of(), List.of());
     }
+
+    /** 缺项时逐项解释匹配情况，建议只用于展示，不能进入候选或已读记录。 */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record Target(String target, Status status, List<MetricCandidateBo> suggestions) {}
 
     /** 按 key 保存可读的独立命中和歧义分组。 */
     public record Matches(List<String> candidates, List<Group<String>> conflicts) {}
@@ -60,13 +64,9 @@ public record MetricLookupBo(
         public int end() {
             return start + term.length();
         }
-
-        public boolean disjoint(Hit other) {
-            return end() <= other.start() || start >= other.end();
-        }
     }
 
-    /** 仅链式交叉命中需要保留原区间，选择后可继续处理没有重叠的词。 */
+    /** 保留原有会话序列化格式。带有交叉区间的历史候选须按完整目标重新检索。 */
     public record Group<T>(String term, List<T> candidates, List<Hit> overlaps) {
         public <R> Group<R> map(Function<T, R> mapper) {
             return new Group<>(term, candidates.stream().map(mapper).toList(), overlaps);
@@ -75,6 +75,7 @@ public record MetricLookupBo(
 
     public enum Status {
         RESOLVED,
+        PARTIAL,
         AMBIGUOUS,
         REREAD_REQUIRED,
         CANCEL_REQUIRED,

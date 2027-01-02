@@ -17,6 +17,7 @@
  */
 package io.github.malonetalk.model.bo;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.github.malonetalk.enums.LogicalTableRelationType;
 import io.github.malonetalk.model.po.ColumnInfo;
 import java.util.List;
@@ -29,7 +30,7 @@ public record JoinPathResultBo(
         String baseTable,
         List<String> targetTables,
         List<Candidate> candidates,
-        int maxHops,
+        @JsonIgnore int maxHops,
         boolean truncated) {
 
     public enum LookupStatus {
@@ -52,7 +53,7 @@ public record JoinPathResultBo(
 
     @Builder
     public record TableContext(
-            Integer id,
+            @JsonIgnore Integer id,
             String name,
             String objectType,
             String description,
@@ -60,9 +61,9 @@ public record JoinPathResultBo(
 
     @Builder
     public record JoinStep(
-            Integer relationId,
-            Integer fromTableId,
-            Integer toTableId,
+            @JsonIgnore Integer relationId,
+            @JsonIgnore Integer fromTableId,
+            @JsonIgnore Integer toTableId,
             String fromTable,
             String toTable,
             List<ColumnPair> columnPairs,

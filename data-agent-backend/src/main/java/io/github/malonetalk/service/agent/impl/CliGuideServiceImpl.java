@@ -31,13 +31,13 @@ import org.springframework.stereotype.Service;
 public class CliGuideServiceImpl implements CliGuideService {
     private static final String METRIC_RULES =
 """
-- 先结合上下文确定用户最终要查的指标，区分分组、筛选和排除项。已知 metric_key 时精确检索，否则用 hint 传名称或别名。工具按词匹配，不判断否定或纠正。仅当原句提及的指标都要查时才传原句，其他情况只传最终目标并保留口径限定。重读和重查时从调用历史取回实际传入的 hint。
-- RESOLVED 后按原问题逐项核对 items，剔除明确排除的指标。核对名称（包括括号内的限定）、命中词 matchedTerm、命中来源 matchedBy、说明、valueType、unit 和 currencyCode（如有）。只对遗漏或不符的目标按完整名称或别名补查。若 matchedTerm 只匹配部分名称，须核实未命中的业务限定，仍不确定先问用户。仅查询核对过的 key。同表分组按 sourceTable 取 dimensionsByTable 中的 field。
-- AMBIGUOUS 时展示当前组的命中词和候选差异。若只命中部分名称，提醒用户核对原问题的口径限定。等待用户明确选择，每组使用新返回的 choiceId，不得默认取第一项。
+- 已知单个 key 时可用 metric_key 精确检索。其他情况用 targets 逐项传完整名称、别名或 key，保留口径限定，排除日期、分组、筛选和否定项。需要同表维度时传 dimension_hints。重读和重查时保留原始输入及顺序。
+- 仅在整批 RESOLVED 后查询。核对 items 的名称、说明、valueType、unit 和 currencyCode。如有维度提示，按 sourceTable 取 dimensionsByTable 中的 field。建议项须经用户确认后重新检索。
+- PARTIAL 或 NOT_FOUND 时检查 targets 每项的 status 和 suggestions。保留“7日留存率”的“7日”等限定，核对缺项后整批重查。不能只执行已命中部分。仅 AMBIGUOUS 时展示当前组命中词和候选差异，请用户明确选择。
 - 在同一会话调用 `%s`，传入当前组的 choiceId 作为 choice_id 和用户选定的 metric_key。
-- 当前组没有合适的指标、遇到 CANCEL_REQUIRED 或找不回原始 hint 时，请用户决定是否取消本轮。用户明确同意后用同一确认工具传当前 choice_id 和 cancel=true，省略 metric_key。cancelled=true 后可重新检索。
-- 确认成功后用选定的 metric_key 和原始 hint 重读。REREAD_REQUIRED 时使用 confirmedMetricKey 和原始 hint 重读，无需再次询问。
-- confirmed=false 或 restartRequired=true 时在同一数据源仅传原始 hint 重新检索。仅在 AMBIGUOUS 时再次选择指标。RESOLVED 和 NOT_FOUND 中的 suggestions 仅供参考，用户确认后须按 metric_key 重新检索。
+- 当前组没有合适的指标、遇到 CANCEL_REQUIRED 或找不回原始输入时，请用户决定是否取消本轮。用户明确同意后用同一确认工具传当前 choice_id 和 cancel=true，省略 metric_key。cancelled=true 后可重新检索。
+- 确认成功后用选定的 metric_key 和原始输入重读。REREAD_REQUIRED 时使用 confirmedMetricKey 和原始输入重读，无需再次询问。
+- confirmed=false 或 restartRequired=true 时在同一数据源用原始输入重查，省略 metric_key。NOT_FOUND 时核对名称和数据源。
 """;
 
     private static final String CLI_SKILL_CONTENT =
@@ -56,20 +56,20 @@ public class CliGuideServiceImpl implements CliGuideService {
    data-agent-cli tools call get_domains --input '{"datasource_id":1}'
    ~~~
 
-3. 按领域获取表：
+3. 在指定领域按业务词查表，省略检索参数浏览目录。
 
    ~~~bash
-   data-agent-cli tools call get_tables --input '{"datasource_id":1,"domains":["sales"]}'
+   data-agent-cli tools call get_tables --input '{"datasource_id":1,"domains":["sales"],"hint":"订单 实付","top_k":5}'
    ~~~
 
-4. 指标场景先检索 key 和维度。省略 hint 和 metric_key 可查看目录。续查时将 nextCursor 传给 cursor，省略 page。在相同会话（会话 ID 区分大小写）和数据源下，一次可检索多个独立指标，每个要输出的 key 都须先取得 RESOLVED。口径变化后重新读取。完整自然月区间同比可传 comparison=YOY，单个自然月环比传 MOM，不能同时指定 time_grain。
+4. 指标场景先检索 key 和维度。省略检索参数可查看目录。续查时将 nextCursor 传给 cursor。在相同会话（会话 ID 区分大小写）和数据源下，一次可检索多个独立指标，每个要输出的 key 都须先取得 RESOLVED。口径变化后重新读取。完整自然月区间同比可传 comparison=YOY，单个自然月环比传 MOM，不能同时指定 time_grain。
 
    ~~~bash
    data-agent-cli tools call get_metric_caliber --input '{"datasource_id":1,"metric_key":"sales_amount"}'
    data-agent-cli tools call query_metrics --input '{"datasource_id":1,"metric_keys":["sales_amount"],"time_range":{"start":"2026-01-01","end":"2026-02-01"}}'
    ~~~
 
-5. 获取主表字段；多表场景传 target_tables，同时查询关联路径，单表场景省略该参数：
+5. 获取主表字段。可用 hint 和 top_k 聚焦相关字段，省略两项查看完整结构。多表场景传 target_tables 查询关联路径：
 
    ~~~bash
    data-agent-cli tools call get_table_schema --input '{"datasource_id":1,"table_name":"orders","target_tables":["regions"]}'
@@ -137,9 +137,9 @@ data-agent-cli tools call preview_data \\
 
 1. 获取数据源：调用 `dataagent_get_datasources`。
 2. 获取领域：调用 `dataagent_get_domains`，参数示例 `{"datasource_id":1}`。
-3. 按领域获取表：调用 `dataagent_get_tables`，参数示例 `{"datasource_id":1,"domains":["sales"]}`。
-4. 指标场景先检索指标 key、来源表和维度：调用 `dataagent_get_metric_caliber`，参数示例 `{"datasource_id":1,"hint":"上个月GMV"}`。
-5. 获取主表字段；多表场景传 target_tables，同时查询关联路径，单表场景省略该参数：
+3. 按业务词查表：调用 `dataagent_get_tables`，参数示例 `{"datasource_id":1,"domains":["sales"],"hint":"订单 实付","top_k":5}`。
+4. 指标场景先检索指标 key、来源表和维度：调用 `dataagent_get_metric_caliber`，参数示例 `{"datasource_id":1,"targets":["GMV"],"dimension_hints":["城市"]}`。
+5. 获取主表字段。可用 hint 和 top_k 聚焦相关字段，省略两项查看完整结构。多表场景传 target_tables 查询关联路径：
    调用 `dataagent_get_table_schema`，参数示例 `{"datasource_id":1,"table_name":"orders","target_tables":["regions"]}`。
    仅使用 joinPolicyStatus=ALLOWED 的方案，结合关系备注和指标口径选择；有歧义时先询问用户。
    truncated=true 表示可能省略其他路径，NOT_FOUND_WITHIN_LIMITS 不代表全局不存在关联。

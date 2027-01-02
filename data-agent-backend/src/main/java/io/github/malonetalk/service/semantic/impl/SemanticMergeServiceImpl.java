@@ -24,7 +24,8 @@ import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.semantic.JoinRelationHelper;
 import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
 import io.github.malonetalk.mapper.LogicalTableRelationMapper;
-import io.github.malonetalk.model.bo.ColumnPromptResponse;
+import io.github.malonetalk.model.bo.DataPermissionScopeBo;
+import io.github.malonetalk.model.bo.SemanticSearchBo.Schema;
 import io.github.malonetalk.model.bo.TablePromptResponse;
 import io.github.malonetalk.model.bo.TableRelationPromptResponse;
 import io.github.malonetalk.model.converter.PromptConverter;
@@ -44,7 +45,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -62,60 +62,28 @@ public class SemanticMergeServiceImpl implements SemanticMergeService {
 
     @Override
     public List<TablePromptResponse> listVisibleTablesByDomains(
-            DatasourcePo datasource, List<String> domains) {
+            DatasourcePo datasource, List<String> domains, DataPermissionScopeBo scope) {
         List<String> normalizedDomains = normalizeDomains(domains);
-        // 关系和列按 table_id 对齐；表名只用于最终提示词。
         var ready = csvAccess.readyFilter(datasource);
-        List<TableInfo> tables =
-                semanticMetadata.tables(datasource.getId()).stream()
-                        .filter(table -> ready.test(table.getTableName()))
-                        .toList();
-        Map<Integer, TableInfo> tablesById = new HashMap<>();
-        for (TableInfo table : tables) {
-            tablesById.put(table.getId(), table);
-        }
-        Map<Integer, Set<String>> availableColumnsByTableId = new HashMap<>();
-        for (ColumnInfo column : semanticMetadata.columns(datasource.getId())) {
-            if (SemanticAvailabilityHelper.isColumnAvailable(column)) {
-                availableColumnsByTableId
-                        .computeIfAbsent(column.getTableId(), id -> new HashSet<>())
-                        .add(
-                                SemanticUtils.normalizeObjectName(
-                                        column.getColumnName(), "Missing columnName."));
-            }
-        }
-        Map<Integer, List<LogicalTableRelation>> relationsBySourceId =
-                logicalTableRelationMapper.selectByDatasourceId(datasource.getId()).stream()
-                        .collect(Collectors.groupingBy(LogicalTableRelation::getSourceTableId));
-
-        return tables.stream()
+        // 找表只读取表摘要，不加载整库字段与关系。
+        return semanticMetadata.tables(datasource.getId()).stream()
                 .filter(SemanticAvailabilityHelper::isTableAvailable)
+                .filter(t -> scope.canTable(t.getTableName()) && ready.test(t.getTableName()))
                 .filter(
-                        table ->
+                        t ->
                                 domainMatches(
-                                        SemanticUtils.normalizeDomain(table.getDomain()),
+                                        SemanticUtils.normalizeDomain(t.getDomain()),
                                         normalizedDomains))
-                .map(
-                        table ->
-                                PromptConverter.mapTablePrompt(
-                                        table,
-                                        filterVisibleLogicalRelations(
-                                                relationsBySourceId.getOrDefault(
-                                                        table.getId(), List.of()),
-                                                tablesById,
-                                                availableColumnsByTableId),
-                                        hasUnavailableColumn(
-                                                        availableColumnsByTableId,
-                                                        table.getId(),
-                                                        table.getBusinessKeyColumns())
-                                                ? List.of()
-                                                : table.getBusinessKeyColumns()))
-                .filter(Objects::nonNull)
+                .map(t -> PromptConverter.mapTablePrompt(t, List.of()))
                 .toList();
     }
 
     @Override
-    public List<ColumnPromptResponse> getTableSchema(DatasourcePo datasource, String tableName) {
+    public Schema getTableSchema(
+            DatasourcePo datasource,
+            String tableName,
+            DataPermissionScopeBo scope,
+            boolean includeRelations) {
         csvAccess.requireReady(datasource, tableName);
         String normalizedTableName =
                 SemanticUtils.normalizeObjectName(
@@ -129,7 +97,7 @@ public class SemanticMergeServiceImpl implements SemanticMergeService {
                                         BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
                                                 .message("Table is not synchronized.")
                                                 .toException());
-        if (semanticTable == null || !SemanticAvailabilityHelper.hasPhysicalTable(semanticTable)) {
+        if (!SemanticAvailabilityHelper.hasPhysicalTable(semanticTable)) {
             throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
                     .message(
                             "The physical table does not exist or is unavailable. Synchronize the"
@@ -140,9 +108,20 @@ public class SemanticMergeServiceImpl implements SemanticMergeService {
             throw BusinessErrorBuilder.forType(ErrorType.TABLE_HIDDEN).toException();
         }
 
-        List<ColumnInfo> columns =
-                semanticMetadata.columns(datasource.getId(), normalizedTableName);
-        if (columns.isEmpty()) {
+        var outgoing =
+                includeRelations
+                        ? logicalTableRelationMapper
+                                .selectByDatasourceIdAndSourceTableIds(
+                                        datasource.getId(), Set.of(semanticTable.getId()))
+                                .stream()
+                                .filter(r -> Boolean.TRUE.equals(r.getIsEnabled()))
+                                .filter(r -> scope.canTable(r.getTargetTableName()))
+                                .toList()
+                        : List.<LogicalTableRelation>of();
+        var tables = relatedTables(datasource, semanticTable, outgoing, scope);
+        // 主表和可读出向表一次批取，目标表字段只用于验证关系，不进入主表结构。
+        var columns = semanticMetadata.columnsByTableIds(datasource.getId(), tables.keySet());
+        if (columns.stream().noneMatch(c -> semanticTable.getId().equals(c.getTableId()))) {
             throw BusinessErrorBuilder.forType(ErrorType.RESOURCE_NOT_FOUND)
                     .message(
                             "No synced columns found for table "
@@ -150,12 +129,43 @@ public class SemanticMergeServiceImpl implements SemanticMergeService {
                                     + ". Synchronize the table schema and try again.")
                     .toException();
         }
+        var names = new HashMap<Integer, Set<String>>();
+        var visible = new ArrayList<ColumnInfo>();
+        for (var column : columns) {
+            var table = tables.get(column.getTableId());
+            if (table == null
+                    || !SemanticAvailabilityHelper.isColumnAvailable(column)
+                    || !scope.canColumn(table.getTableName(), column.getColumnName())) continue;
+            names.computeIfAbsent(table.getId(), ignored -> new HashSet<>())
+                    .add(
+                            SemanticUtils.normalizeObjectName(
+                                    column.getColumnName(), "Missing columnName."));
+            if (semanticTable.getId().equals(table.getId())) visible.add(column);
+        }
+        // 组合键必须整组可用，不能让隐藏列导致剩余字段被误作唯一键。
+        var keys = semanticTable.getBusinessKeyColumns();
+        if (hasUnavailableColumn(names, semanticTable.getId(), keys)) keys = List.of();
+        return PromptConverter.schema(
+                visible, keys, filterVisibleLogicalRelations(outgoing, tables, names));
+    }
 
-        return columns.stream()
-                .filter(SemanticAvailabilityHelper::isColumnAvailable)
-                .map(PromptConverter::mapColumnPrompt)
-                .filter(Objects::nonNull)
-                .toList();
+    private Map<Integer, TableInfo> relatedTables(
+            DatasourcePo datasource,
+            TableInfo source,
+            List<LogicalTableRelation> outgoing,
+            DataPermissionScopeBo scope) {
+        if (outgoing.isEmpty()) return Map.of(source.getId(), source);
+        var targets =
+                outgoing.stream().map(LogicalTableRelation::getTargetTableName).distinct().toList();
+        var ready = csvAccess.readyFilter(datasource);
+        var tables = new HashMap<Integer, TableInfo>();
+        tables.put(source.getId(), source);
+        for (var table : semanticMetadata.tables(datasource.getId(), targets)) {
+            if (SemanticAvailabilityHelper.isTableAvailable(table)
+                    && scope.canTable(table.getTableName())
+                    && ready.test(table.getTableName())) tables.put(table.getId(), table);
+        }
+        return tables;
     }
 
     private List<TableRelationPromptResponse> filterVisibleLogicalRelations(
@@ -164,14 +174,9 @@ public class SemanticMergeServiceImpl implements SemanticMergeService {
             Map<Integer, Set<String>> availableColumnsByTableId) {
         List<TableRelationPromptResponse> visibleRelations = new ArrayList<>();
         for (LogicalTableRelation relation : logicalRelations) {
-            if (!Boolean.TRUE.equals(relation.getIsEnabled())
-                    || joinPolicy.definitionProblem(relation).isPresent()) {
-                continue;
-            }
-            if (isUnavailableTable(tablesById.get(relation.getSourceTableId()))
-                    || isUnavailableTable(tablesById.get(relation.getTargetTableId()))) {
-                continue;
-            }
+            if (!tablesById.containsKey(relation.getSourceTableId())
+                    || !tablesById.containsKey(relation.getTargetTableId())
+                    || joinPolicy.definitionProblem(relation).isPresent()) continue;
             List<String> sourceColumns = parseRelationColumns(relation, true);
             List<String> targetColumns = parseRelationColumns(relation, false);
             if (sourceColumns == null || targetColumns == null) {
@@ -203,10 +208,6 @@ public class SemanticMergeServiceImpl implements SemanticMergeService {
         return columnNames.stream()
                 .map(name -> SemanticUtils.normalizeObjectName(name, "Missing columnName."))
                 .anyMatch(name -> !availableColumns.contains(name));
-    }
-
-    private boolean isUnavailableTable(TableInfo table) {
-        return table == null || !SemanticAvailabilityHelper.isTableAvailable(table);
     }
 
     private List<String> parseRelationColumns(LogicalTableRelation relation, boolean source) {

@@ -32,6 +32,8 @@ import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.MetricLookupBo.Match;
 import io.github.malonetalk.model.bo.MetricLookupBo.MatchField;
+import io.github.malonetalk.model.bo.MetricLookupBo.Status;
+import io.github.malonetalk.model.bo.MetricLookupBo.Target;
 import io.github.malonetalk.model.bo.MetricLookupBo.TermKey;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.model.bo.MetricSummaryBo;
@@ -41,6 +43,7 @@ import io.github.malonetalk.model.po.ColumnInfo;
 import io.github.malonetalk.model.po.MetricInfoPo;
 import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.model.vo.MetricInfoVo;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -143,6 +146,26 @@ public interface MetricConverter {
     default MetricLookupBo toKeyLookup(MetricResolutionBo resolution, String key) {
         var match = new Match(key, MatchField.KEY);
         return MetricLookupBo.resolved(List.of(resolution.withMatch(Optional.of(match))));
+    }
+
+    /** 缺项时只发布逐项目标诊断，不返回可用于确认、执行的候选组或已读版本。 */
+    default MetricLookupBo incomplete(
+            Map<String, List<TermKey>> visible, Map<String, List<MetricInfoBo>> suggestions) {
+        var targets = new ArrayList<Target>();
+        visible.forEach(
+                (query, exact) -> {
+                    var related = toSuggestions(suggestions.getOrDefault(query, List.of()));
+                    Status status;
+                    if (exact.isEmpty())
+                        status = related.isEmpty() ? Status.NOT_FOUND : Status.PARTIAL;
+                    else status = exact.size() == 1 ? Status.RESOLVED : Status.AMBIGUOUS;
+                    targets.add(new Target(query, status, related));
+                });
+        var status =
+                targets.stream().allMatch(t -> t.status() == Status.NOT_FOUND)
+                        ? Status.NOT_FOUND
+                        : Status.PARTIAL;
+        return new MetricLookupBo(status, List.of(), List.of(), targets);
     }
 
     /** 复用本次检索已授权的定义，按命中顺序组装结果。 */

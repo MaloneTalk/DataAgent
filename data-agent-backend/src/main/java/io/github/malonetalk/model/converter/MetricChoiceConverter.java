@@ -26,6 +26,7 @@ import io.github.malonetalk.model.bo.MetricChoiceBo.Snapshot;
 import io.github.malonetalk.model.bo.MetricLookupBo;
 import io.github.malonetalk.model.bo.MetricLookupBo.Group;
 import io.github.malonetalk.model.bo.MetricResolutionBo;
+import io.github.malonetalk.model.bo.MetricSearchBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.po.MetricClarificationPo;
 import io.github.malonetalk.utils.JsonUtils;
@@ -37,6 +38,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -75,13 +77,21 @@ public class MetricChoiceConverter {
     }
 
     /** 只保存归一化摘要，不将用户原问题再复制到澄清记录中。 */
-    public String hintHash(String hint) {
-        return Sha256Utils.sha256Hex(
-                MetricAliasUtils.normalize(hint).getBytes(StandardCharsets.UTF_8));
+    public Optional<String> searchHash(MetricSearchBo search) {
+        // 保留原句的历史摘要。目标数组按边界和顺序绑定，维度提示不能改变确认结果。
+        if (!search.targets().isEmpty()) {
+            return Optional.of(
+                    Sha256Utils.sha256Hex(
+                            ("TARGETS:" + write(search.targets()))
+                                    .getBytes(StandardCharsets.UTF_8)));
+        }
+        return search.hint()
+                .map(MetricAliasUtils::normalize)
+                .map(hint -> Sha256Utils.sha256Hex(hint.getBytes(StandardCharsets.UTF_8)));
     }
 
     /** 同一指标可出现在多组中，本次快照内只计算一次版本。 */
-    public Snapshot snapshot(MetricLookupBo lookup, String hint) {
+    public Snapshot snapshot(MetricLookupBo lookup, MetricSearchBo search) {
         var versions = new HashMap<Integer, MetricChoiceBo>();
         var available = new HashMap<MetricChoiceBo, MetricResolutionBo>();
         Function<MetricResolutionBo, MetricChoiceBo> choice =
@@ -99,7 +109,8 @@ public class MetricChoiceConverter {
         var matchHash =
                 Sha256Utils.sha256Hex(
                         write(List.of(selected, groups)).getBytes(StandardCharsets.UTF_8));
-        var pending = new Pending(hintHash(hint), matchHash, "", selected, groups);
+        var pending =
+                new Pending(searchHash(search).orElseThrow(), matchHash, "", selected, groups);
         return new Snapshot(pending, available);
     }
 
@@ -170,6 +181,7 @@ public class MetricChoiceConverter {
         return group != null
                 && group.term() != null
                 && group.overlaps() != null
+                && group.overlaps().isEmpty()
                 && group.candidates() != null
                 && !group.candidates().isEmpty();
     }

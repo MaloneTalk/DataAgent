@@ -18,7 +18,6 @@
 package io.github.malonetalk.service.semantic;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import io.github.malonetalk.model.bo.ColumnPromptResponse;
 import io.github.malonetalk.model.bo.ColumnSemanticPageBo;
 import io.github.malonetalk.model.bo.ColumnSemanticResponse;
 import io.github.malonetalk.model.bo.UserContextBo;
@@ -34,9 +33,6 @@ public interface ColumnSemanticService {
     /** 校验字段归属和权限后更新列语义，不覆盖物理元数据。 */
     void updateColumnSemantic(
             String tableName, ColumnSemanticUpdateRequest request, UserContextBo user);
-
-    /** 组合已同步且语义可见的物理字段与业务描述，供表结构提示使用；用户数据权限由调用方检查。 */
-    List<ColumnPromptResponse> getMergedTableSchema(Integer datasourceId, String tableName);
 
     /** 恢复物理描述和默认可见性，清除语义类型；物理已缺失的字段删除记录。 */
     void resetColumnSemantic(

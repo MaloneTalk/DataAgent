@@ -20,6 +20,7 @@ package io.github.malonetalk.model.converter;
 import io.github.malonetalk.common.SemanticConstants;
 import io.github.malonetalk.enums.LogicalTableRelationType;
 import io.github.malonetalk.model.bo.ColumnPromptResponse;
+import io.github.malonetalk.model.bo.SemanticSearchBo.Schema;
 import io.github.malonetalk.model.bo.TablePromptResponse;
 import io.github.malonetalk.model.bo.TableRelationPromptResponse;
 import io.github.malonetalk.model.po.ColumnInfo;
@@ -41,24 +42,26 @@ public final class PromptConverter {
                 .semanticType(column.getSemanticType())
                 .primaryKey(column.getPrimaryKey())
                 .description(SemanticUtils.trimToNull(column.getColumnDescription()))
-                .indexInfo(SemanticUtils.trimToNull(column.getIndexInfo()))
                 .build();
     }
 
-    /** 组装表提示，业务键与关系均使用调用方已完成校验的结果。 */
-    public static TablePromptResponse mapTablePrompt(
-            TableInfo table,
-            List<TableRelationPromptResponse> resolvedRelations,
-            List<String> businessKeyColumns) {
+    /** 目录与业务词检索共享同一份表摘要。 */
+    public static TablePromptResponse mapTablePrompt(TableInfo table, List<String> matchedColumns) {
         return TablePromptResponse.builder()
                 .name(table.getTableName())
-                .objectType(table.getObjectType())
                 .domain(SemanticUtils.normalizeDomain(table.getDomain()))
                 .description(SemanticUtils.trimToNull(table.getTableDescription()))
                 .dataGranularity(SemanticUtils.trimToNull(table.getDataGranularity()))
-                .businessKeyColumns(businessKeyColumns)
-                .relations(resolvedRelations)
+                .matchedColumns(matchedColumns)
                 .build();
+    }
+
+    public static Schema schema(
+            List<ColumnInfo> columns,
+            List<String> keys,
+            List<TableRelationPromptResponse> relations) {
+        return new Schema(
+                columns.stream().map(PromptConverter::mapColumnPrompt).toList(), keys, relations);
     }
 
     /** 组装已确认可用的逻辑关系，保持两端字段的原有配对顺序。 */

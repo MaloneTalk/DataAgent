@@ -23,20 +23,13 @@ import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.annotation.CliTool;
 import io.github.malonetalk.annotation.RequirePermission;
-import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.model.bo.ColumnPromptResponse;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
-import io.github.malonetalk.model.converter.TableSchemaConverter;
-import io.github.malonetalk.model.po.DatasourcePo;
-import io.github.malonetalk.service.permission.DataPermissionService;
-import io.github.malonetalk.service.permission.PermissionService;
-import io.github.malonetalk.service.semantic.ColumnSemanticService;
-import io.github.malonetalk.service.semantic.JoinPathService;
+import io.github.malonetalk.service.tool.SemanticSearchService;
 import io.github.malonetalk.spi.DataAgentTool;
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -44,12 +37,8 @@ import org.springframework.stereotype.Component;
 @AllArgsConstructor
 public class GetTableSchemaTool implements DataAgentTool {
 
-    private final PermissionService permissions;
-
     private final ToolDatasourceResolver datasourceResolver;
-    private final DataPermissionService dataPermissions;
-    private final ColumnSemanticService columnSemanticService;
-    private final JoinPathService joinPaths;
+    private final SemanticSearchService search;
 
     @CliTool
     @RequirePermission(value = PermissionEnum.DATA_SCHEMA_READ, userId = "#ctx.userId()")
@@ -58,13 +47,9 @@ public class GetTableSchemaTool implements DataAgentTool {
             converter = ToolResultBoConverter.class,
             description =
                     """
-                    读取指定表已同步的语义字段定义，包括列名、物理类型、语义类型、主键标记、索引提示和列说明；生成 SQL 前先读取。
-                    此工具不读取真实数据行、不执行统计。真实数据通过 preview_data 查询，文本最多展示前100行，Result ID 引用保存的有界快照。
-                    多表 SQL 以指标来源主表作为 table_name，提供 target_tables 获取候选 JOIN 方案，包括中间表、完整配对键、基数和警告。
-                    ALLOWED 只表示声明键满足当前 JOIN 规则，执行时仍重新鉴权；BLOCKED 的方案不能执行。
-                    每个目标最多搜索3跳、返回3个候选；truncated=true 表示可能遗漏其他路径，不等于没有关联。
-                    按业务口径和粒度选方案，不能凭路径长度或缺少候选猜测关联。核对所有参与表（含中间表）的字段，按顺序使用完整配对键。
-                    按是否保留未匹配记录选择 LEFT 或 INNER JOIN。基数可能导致重复计数时，不能用 SUM(DISTINCT 金额) 掩盖重复。
+                    读取可见字段的类型、语义、主键和说明。hint 搜索字段时另保留可见主键、业务键和方案中的主表连接键。业务唯一键是管理员声明，不能当作已验证的唯一性保证。
+                    不传 hint、top_k 和 target_tables 时还会列出可见的出向关系。传 target_tables 查询 JOIN 方案，每目标最多 3 跳，最多返回 3 个方案。truncated=true 表示可能还有其他路径。
+                    只使用 ALLOWED 方案，核对参与表和中间表的粒度与基数，按顺序使用全部配对键。执行时会重新授权。
                     """)
     public ToolResultBo getTableSchema(
             @ToolParam(
@@ -80,29 +65,23 @@ public class GetTableSchemaTool implements DataAgentTool {
                                     "可选的同数据源目标表列表，1至5个；非空时返回从 table_name 出发的候选连接方案。省略或空列表只读取字段定义。",
                             required = false)
                     List<String> targetTables,
+            @ToolParam(
+                            name = "hint",
+                            description = "按字段名或说明检索，多个业务词用空格分隔，最多 256 字符和 32 个词。",
+                            required = false)
+                    String hint,
+            @ToolParam(
+                            name = "top_k",
+                            description = "仅检索时指定，返回 1 至 50 个匹配字段，默认 12。",
+                            required = false)
+                    Integer topK,
             ToolCallContext ctx) {
-        var user = permissions.user(ctx.userId());
-        DatasourcePo datasource = datasourceResolver.resolve(ctx, datasourceId);
-
-        var scope = dataPermissions.loadScope(user, datasource.getId());
-        String authorizedTable = scope.requireTable(tableName);
-        List<ColumnPromptResponse> columns =
-                columnSemanticService
-                        .getMergedTableSchema(datasource.getId(), authorizedTable)
-                        .stream()
-                        .filter(c -> scope.canColumn(authorizedTable, c.name()))
-                        .toList();
-        String schema = TableSchemaConverter.formatTableSchema(authorizedTable, columns);
-        if (targetTables != null && !targetTables.isEmpty()) {
-            var plans = joinPaths.findPaths(datasource, authorizedTable, targetTables, scope);
-            schema +=
-                    "\nJOIN plans:\n"
-                            + io.agentscope.core.util.JsonUtils.getJsonCodec().toJson(plans);
-        }
-        return new ToolResultBo(
-                schema + ToolCallConstants.METRIC_CALIBER_REMINDER,
-                Map.of(
-                        "datasourceId", datasource.getId(),
-                        "datasourceName", datasource.getName()));
+        return search.schema(
+                datasourceResolver.resolveId(ctx, datasourceId),
+                tableName,
+                targetTables == null ? List.of() : targetTables,
+                Optional.ofNullable(hint),
+                Optional.ofNullable(topK),
+                ctx);
     }
 }

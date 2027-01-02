@@ -23,19 +23,13 @@ import io.github.malonetalk.agent.tools.ToolDatasourceResolver;
 import io.github.malonetalk.agent.tools.ToolResultBoConverter;
 import io.github.malonetalk.annotation.CliTool;
 import io.github.malonetalk.annotation.RequirePermission;
-import io.github.malonetalk.common.ToolCallConstants;
 import io.github.malonetalk.enums.PermissionEnum;
-import io.github.malonetalk.model.bo.DataPermissionScopeBo;
-import io.github.malonetalk.model.bo.TablePromptResponse;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
-import io.github.malonetalk.model.po.DatasourcePo;
-import io.github.malonetalk.service.permission.DataPermissionService;
-import io.github.malonetalk.service.permission.PermissionService;
-import io.github.malonetalk.service.semantic.TableSemanticService;
+import io.github.malonetalk.service.tool.SemanticSearchService;
 import io.github.malonetalk.spi.DataAgentTool;
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -43,11 +37,8 @@ import org.springframework.stereotype.Component;
 @AllArgsConstructor
 public class GetTablesTool implements DataAgentTool {
 
-    private final PermissionService permissions;
-
     private final ToolDatasourceResolver datasourceResolver;
-    private final DataPermissionService dataPermissions;
-    private final TableSemanticService tableSemanticService;
+    private final SemanticSearchService search;
 
     @CliTool
     @RequirePermission(value = PermissionEnum.DATA_SCHEMA_READ, userId = "#ctx.userId()")
@@ -56,9 +47,8 @@ public class GetTablesTool implements DataAgentTool {
             converter = ToolResultBoConverter.class,
             description =
                     """
-                    读取已同步且当前有权访问的表和普通视图的语义定义，包括名称、对象类型、领域、说明、数据粒度、业务键和已启用关系。
-                    数据粒度说明一行代表什么；业务键是管理员声明，不等于数据库约束或经数据验证的唯一性保证。
-                    只返回定义，不读取真实数据行或计算指标。需要查看字段和连接方案时调用 get_table_schema，需要真实预览时调用 preview_data。
+                    按业务词检索可见表和视图，依据表名、说明、粒度、领域和字段。items 返回相关表及 matchedColumns，truncated=true 时可细化关键词。
+                    省略 hint 和 top_k 浏览表目录。核对每行代表什么，字段、业务键和关联用 get_table_schema 查询。
                     """)
     public ToolResultBo getTables(
             @ToolParam(
@@ -71,43 +61,22 @@ public class GetTablesTool implements DataAgentTool {
                             description = "可选的领域名称列表；仅返回这些领域内有权访问的表。省略或空列表表示不按领域筛选。",
                             required = false)
                     List<String> domains,
+            @ToolParam(
+                            name = "hint",
+                            description = "业务词用空格分隔，例如 新用户 首单 地区。最多 256 字符和 32 个词。",
+                            required = false)
+                    String hint,
+            @ToolParam(
+                            name = "top_k",
+                            description = "仅检索时指定，返回 1 至 20 张候选表，默认 5。",
+                            required = false)
+                    Integer topK,
             ToolCallContext ctx) {
-        var user = permissions.user(ctx.userId());
-        DatasourcePo dataSource = datasourceResolver.resolve(ctx, datasourceId);
-        var scope = dataPermissions.loadScope(user, dataSource.getId());
-
-        var visible =
-                tableSemanticService.listMergedTablesByDomains(dataSource.getId(), domains).stream()
-                        .filter(t -> scope.canTable(t.name()))
-                        .map(t -> filterTable(t, scope))
-                        .toList();
-        return new ToolResultBo(
-                io.agentscope.core.util.JsonUtils.getJsonCodec().toJson(visible)
-                        + ToolCallConstants.METRIC_CALIBER_REMINDER,
-                Map.of(
-                        "datasourceId", dataSource.getId(),
-                        "datasourceName", dataSource.getName()));
-    }
-
-    private TablePromptResponse filterTable(
-            TablePromptResponse table, DataPermissionScopeBo scope) {
-        var relations =
-                table.relations().stream()
-                        .filter(
-                                rel ->
-                                        scope.canColumns(
-                                                        rel.sourceTableName(),
-                                                        rel.sourceColumnNames())
-                                                && scope.canColumns(
-                                                        rel.targetTableName(),
-                                                        rel.targetColumnNames()))
-                        .toList();
-        return table.toBuilder()
-                .relations(relations)
-                .businessKeyColumns(
-                        scope.canColumns(table.name(), table.businessKeyColumns())
-                                ? table.businessKeyColumns()
-                                : List.of())
-                .build();
+        return search.tables(
+                datasourceResolver.resolveId(ctx, datasourceId),
+                domains == null ? List.of() : domains,
+                Optional.ofNullable(hint),
+                Optional.ofNullable(topK),
+                ctx);
     }
 }

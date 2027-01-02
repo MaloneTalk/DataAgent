@@ -17,16 +17,15 @@
  */
 package io.github.malonetalk.helper.metric;
 
-import io.github.malonetalk.model.bo.MetricLookupBo.Match;
+import io.github.malonetalk.model.bo.MetricLookupBo.Hit;
 import io.github.malonetalk.model.bo.MetricLookupBo.MatchField;
 import io.github.malonetalk.model.bo.MetricLookupBo.TermKey;
-import io.github.malonetalk.model.bo.MetricResolutionBo;
 import io.github.malonetalk.utils.MetricAliasUtils;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 /** 补全只返回待核对的 key，不生成命中位置，不能参与消歧、写入已读版本或执行。 */
 public final class MetricSuggestions {
@@ -46,37 +45,37 @@ public final class MetricSuggestions {
     private record Completion(
             String key, int coverage, int position, int length, boolean officialName) {}
 
-    /** 优先覆盖更多字符，再按片段位置、补全长度和字段排序。授权之后才能限制数量。 */
-    public static List<String> suggest(
-            Map<String, List<TermKey>> terms, String query, List<MetricResolutionBo> resolved) {
+    /** 缺项只推荐简称、可读短语和补全项。短语匹配绝不产生可执行命中。 */
+    public static List<String> suggest(Map<String, List<TermKey>> terms, String query) {
         if (!MetricAliasUtils.isPhrase(query)) return List.of();
-        var selected =
-                resolved.stream().map(r -> r.root().getMetricKey()).collect(Collectors.toSet());
-        var matched = resolved.stream().flatMap(r -> r.match().stream()).map(Match::term).toList();
+        var keys = new LinkedHashSet<String>();
+        terms.getOrDefault(query, List.of()).stream()
+                .filter(k -> k.field() == MatchField.SHORT_NAME)
+                .forEach(k -> keys.add(k.key()));
+        MetricMatcher.phrases(terms, query).stream()
+                .sorted(Comparator.comparingInt((Hit hit) -> hit.term().length()).reversed())
+                .forEach(hit -> keys.addAll(hit.keys()));
         var completions = new ArrayList<Completion>();
         for (var entry : terms.entrySet()) {
             String term = entry.getKey();
             int position = term.indexOf(query);
             boolean whole = position >= 0 && term.length() > query.length();
             String fragment = whole ? query : prefixInQuestion(term, query);
-            // 多指标问题可以同时补全遗漏目标和更具体的限定，但不推荐已被命中词完整覆盖的片段。
-            if (fragment.isEmpty() || matched.stream().anyMatch(m -> m.contains(fragment)))
-                continue;
+            if (fragment.isEmpty()) continue;
             int coverage = fragment.codePointCount(0, fragment.length());
             for (var candidate : entry.getValue()) {
                 boolean official = candidate.field() == MatchField.NAME;
-                if (!official && (!whole || !selected.isEmpty())) continue;
-                if (selected.contains(candidate.key())) continue;
-                completions.add(
-                        new Completion(
-                                candidate.key(),
-                                coverage,
-                                Math.max(0, position),
-                                term.length(),
-                                official));
+                if (whole || official)
+                    completions.add(
+                            new Completion(
+                                    candidate.key(),
+                                    coverage,
+                                    Math.max(0, position),
+                                    term.length(),
+                                    official));
             }
         }
-        return completions.stream()
+        completions.stream()
                 .sorted(
                         Comparator.comparingInt(Completion::coverage)
                                 .reversed()
@@ -84,8 +83,8 @@ public final class MetricSuggestions {
                                 .thenComparingInt(Completion::length)
                                 .thenComparing(Completion::officialName, Comparator.reverseOrder()))
                 .map(Completion::key)
-                .distinct()
-                .toList();
+                .forEach(keys::add);
+        return List.copyOf(keys);
     }
 
     /** 只推荐至少连续出现三个字符的正式名称前缀，不从英文标识符内部截词。 */

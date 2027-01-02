@@ -46,9 +46,9 @@ public class ConfirmMetricChoiceTool implements DataAgentTool {
             description =
                     """
                     使用当前 choiceId 确认用户选择的指标或取消本轮澄清。
-                    确认时只提交用户从当前候选中明确选定的 metric_key。确认成功后，在同一会话用该 key 和原始 hint 重新调用 get_metric_caliber。若仍为 AMBIGUOUS，请用户选择当前组并重复确认，取得 RESOLVED 后才能执行数据查询。
-                    任一组候选不合适、收到 CANCEL_REQUIRED 或找不回原始 hint 时，请用户决定是否放弃本轮。仅在用户明确同意后传当前 choice_id 和 cancel=true，省略 metric_key。metadata.cancelled=true 后可重新检索。
-                    返回 metadata.confirmed=false 表示本次选择未生效，请用原始 hint 重新检索，省略 metric_key。仅在 AMBIGUOUS 时再次选择指标。
+                    确认时只提交用户从当前候选中明确选定的 metric_key。确认成功后，在同一会话用该 key 和原始检索参数重新调用 get_metric_caliber。若仍需澄清且有候选，请用户选择当前组并重复确认，取得 RESOLVED 后才能执行数据查询。
+                    任一组候选不合适、收到 CANCEL_REQUIRED 或找不回原始检索参数时，请用户决定是否放弃本轮。仅在用户明确同意后传当前 choice_id 和 cancel=true，省略 metric_key。metadata.cancelled=true 后可重新检索。
+                    返回 metadata.confirmed=false 表示本次选择未生效，请用原始检索参数重新检索，省略 metric_key。仅在 AMBIGUOUS 时再次选择指标。
                     """)
     public ToolResultBo confirmMetricChoice(
             @ToolParam(name = "choice_id", required = true, description = "本次选择或取消提示中的 choiceId。")
@@ -82,9 +82,9 @@ public class ConfirmMetricChoiceTool implements DataAgentTool {
                     Map.of("cancelled", confirmed));
         String text =
                 confirmed
-                        ? "指标选择已确认。请使用同一会话，传选定的 metric_key 和原始 hint 重新调用 get_metric_caliber。"
-                                + "若仍为 AMBIGUOUS，请用户选择当前组。仅在 RESOLVED 后继续查询。"
-                        : "本次选择未生效。请用原始 hint 重新检索，省略 metric_key。仅在 AMBIGUOUS 时再次选择指标。";
+                        ? "指标选择已确认。请使用同一会话，传选定的 metric_key 和原始检索参数重新调用"
+                                + " get_metric_caliber。若仍需澄清且有候选，请用户选择当前组。仅在 RESOLVED 后继续查询。"
+                        : "本次选择未生效。请用原始检索参数重新检索，省略 metric_key。仅在 AMBIGUOUS 时再次选择指标。";
         return new ToolResultBo(text, Map.of("confirmed", confirmed));
     }
 }

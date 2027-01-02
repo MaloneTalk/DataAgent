@@ -17,7 +17,8 @@
  */
 package io.github.malonetalk.service.semantic;
 
-import io.github.malonetalk.model.bo.ColumnPromptResponse;
+import io.github.malonetalk.model.bo.DataPermissionScopeBo;
+import io.github.malonetalk.model.bo.SemanticSearchBo.Schema;
 import io.github.malonetalk.model.bo.TablePromptResponse;
 import io.github.malonetalk.model.po.DatasourcePo;
 import java.util.List;
@@ -25,10 +26,21 @@ import java.util.List;
 /** 语义提示合并业务契约；实现与事务边界位于 impl 包。 */
 public interface SemanticMergeService {
 
-    /** 合并指定领域中已发布且语义可用的表、业务键和有效关系提示；调用方负责用户数据权限裁剪。 */
+    /** 按授权范围合并指定领域中已发布且语义可用的表摘要。 */
     List<TablePromptResponse> listVisibleTablesByDomains(
-            DatasourcePo datasource, List<String> domains);
+            DatasourcePo datasource, List<String> domains, DataPermissionScopeBo scope);
 
-    /** 校验表已同步、物理存在且语义可见后，合并可用字段的物理和业务描述；不代替用户授权检查。 */
-    List<ColumnPromptResponse> getTableSchema(DatasourcePo datasource, String tableName);
+    /**
+     * 读取授权主表结构和完整可见的业务键。
+     * @param datasource 当前会话内可用数据源
+     * @param tableName 已授权主表
+     * @param scope 当前用户的表列权限
+     * @param includeRelations 仅在完整单表结构中加载出向关系，指定关联目标时另查路径
+     * @return 过滤后的可见列、业务键及关系
+     */
+    Schema getTableSchema(
+            DatasourcePo datasource,
+            String tableName,
+            DataPermissionScopeBo scope,
+            boolean includeRelations);
 }

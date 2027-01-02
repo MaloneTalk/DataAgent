@@ -56,7 +56,7 @@ public class ToolInvocationHelper {
             Parameter parameter = parameters[index];
             if (parameter.getType() == ToolCallContext.class
                     || parameter.getType() == Memory.class) {
-                bound.add(new BoundParameter(null, false, parameter.getType(), index, null));
+                bound.add(new BoundParameter(null, false, parameter.getType(), index, null, false));
                 continue;
             }
             ToolParam toolParam = parameter.getAnnotation(ToolParam.class);
@@ -70,7 +70,8 @@ public class ToolInvocationHelper {
                             toolParam.required(),
                             parameter.getParameterizedType(),
                             index,
-                            toolParam.description()));
+                            toolParam.description(),
+                            parameter.isAnnotationPresent(Deprecated.class)));
         }
         return bound;
     }
@@ -143,7 +144,8 @@ public class ToolInvocationHelper {
         List<String> required = new ArrayList<>();
         Map<String, Object> definitions = new LinkedHashMap<>();
         for (BoundParameter parameter : parameters) {
-            if (parameter.name() == null) {
+            // 已废弃的可选参数仍可绑定旧请求，但不再向模型和工具目录推荐。
+            if (parameter.name() == null || parameter.deprecated() && !parameter.required()) {
                 continue;
             }
             Map<String, Object> schema = JsonSchemaUtils.generateSchemaFromType(parameter.type());
@@ -192,5 +194,10 @@ public class ToolInvocationHelper {
 
     /** 工具方法中模型可填写参数的绑定定义。 */
     public record BoundParameter(
-            String name, boolean required, Type type, int index, String description) {}
+            String name,
+            boolean required,
+            Type type,
+            int index,
+            String description,
+            boolean deprecated) {}
 }

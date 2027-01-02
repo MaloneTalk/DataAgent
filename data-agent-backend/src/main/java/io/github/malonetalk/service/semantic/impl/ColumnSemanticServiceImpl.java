@@ -25,7 +25,6 @@ import io.github.malonetalk.exception.ErrorType;
 import io.github.malonetalk.helper.semantic.SemanticAvailabilityHelper;
 import io.github.malonetalk.mapper.ColumnSemanticInfoMapper;
 import io.github.malonetalk.mapper.TableInfoMapper;
-import io.github.malonetalk.model.bo.ColumnPromptResponse;
 import io.github.malonetalk.model.bo.ColumnSemanticPageBo;
 import io.github.malonetalk.model.bo.ColumnSemanticResponse;
 import io.github.malonetalk.model.bo.UserContextBo;
@@ -37,7 +36,6 @@ import io.github.malonetalk.model.po.TableInfo;
 import io.github.malonetalk.service.datasource.DatasourceQueryService;
 import io.github.malonetalk.service.permission.DataPermissionService;
 import io.github.malonetalk.service.semantic.ColumnSemanticService;
-import io.github.malonetalk.service.semantic.SemanticMergeService;
 import io.github.malonetalk.utils.PageQueryUtils;
 import io.github.malonetalk.utils.SemanticUtils;
 import java.time.LocalDateTime;
@@ -60,7 +58,6 @@ public class ColumnSemanticServiceImpl implements ColumnSemanticService {
     private final DataPermissionService dataPermissions;
     private final TableInfoMapper tableInfoMapper;
     private final ColumnSemanticInfoMapper columnSemanticInfoMapper;
-    private final SemanticMergeService semanticMergeService;
     private final SemanticConverter semanticConverter;
 
     @Override
@@ -134,11 +131,6 @@ public class ColumnSemanticServiceImpl implements ColumnSemanticService {
         semanticConverter.updateColumnSemantic(request, existing);
         existing.setUpdateTime(LocalDateTime.now());
         columnSemanticInfoMapper.updateSemanticFields(existing);
-    }
-
-    @Override
-    public List<ColumnPromptResponse> getMergedTableSchema(Integer datasourceId, String tableName) {
-        return semanticMergeService.getTableSchema(requireDatasource(datasourceId), tableName);
     }
 
     @Transactional

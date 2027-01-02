@@ -20,6 +20,7 @@ package io.github.malonetalk.service.metric;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.github.malonetalk.model.bo.MetricInfoBo;
 import io.github.malonetalk.model.bo.MetricLookupBo;
+import io.github.malonetalk.model.bo.MetricSearchBo;
 import io.github.malonetalk.model.bo.ToolCallContext;
 import io.github.malonetalk.model.bo.ToolResultBo;
 import io.github.malonetalk.model.bo.UserContextBo;
@@ -46,16 +47,16 @@ public interface MetricQueryService {
     /**
      * 仅在可读指标中决定命中、歧义和建议，独立指标可一次命中多个。
      * @param datasourceId 当前会话可用的数据源
-     * @param metricKey 数据源内精确匹配的 key，优先于提示且不回退到模糊匹配
-     * @param hint 名称、别名、key 或问题，最多 4096 个字符
+     * @param metricKey 数据源内精确匹配的 key，不回退到模糊匹配
+     * @param search 逐项核对的目标或单个指标词，以及用于筛选同表维度的提示词
      * @param user 当前调用者
      * @param includeDimensions 当前调用者是否可读取来源表的维度提示
-     * @return 命中定义、待澄清候选，以及单指标短语命中或未命中时的相关建议
+     * @return 完整命中、同名候选或整批未确认时的逐项诊断
      */
     MetricLookupBo lookupCaliber(
             Integer datasourceId,
             Optional<String> metricKey,
-            Optional<String> hint,
+            MetricSearchBo search,
             UserContextBo user,
             boolean includeDimensions);
 

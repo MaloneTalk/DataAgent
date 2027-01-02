@@ -15,13 +15,14 @@ description: 一句话描述这个 Skill 做什么。
 你是一个 XXX 助手。当用户提出 XXX 相关问题时，按以下步骤操作：
 
 1. 使用 `get_datasources` 确认目标数据源
-2. 使用 `get_domains`、`get_tables` 选择数据域和表或普通视图
-3. 先区分目标指标、分组和筛选条件，保留口径限定，排除用户明确不要的指标。用 `get_metric_caliber` 检索，已知标识传 `metric_key`，否则用 `hint` 传名称或别名，简单问题可传原句。遇到否定、排除或纠正时，只传最终目标及其口径限定。重读或重查时，从调用历史取回触发本轮澄清时实际传入的 `hint`。
-   - 对 `RESOLVED` 按目标逐项核对名称、`matchedTerm`、说明、`valueType`、`unit` 和 `currencyCode`（如有）。只补查遗漏或不符的目标。`RESOLVED` 和 `NOT_FOUND` 中的 `suggestions` 均须经用户确认后按 `metric_key` 重新检索。命中词仅覆盖部分名称时，核实未命中的业务限定，仍不明确时用 `ask_user` 澄清。
-   - `AMBIGUOUS` 时用 `ask_user` 展示当前组候选的来源表和可见时间列，请用户选择，再按选定 key 和原始 `hint` 重读。
-   - `REREAD_REQUIRED` 时用 `confirmedMetricKey` 和原始 `hint` 直接重读。
-   - `restartRequired=true` 时用原始 `hint` 重查，省略 `metric_key`。
-   - 任一组均可回复“取消本轮”放弃整轮澄清。当前组无合适候选、遇到 `CANCEL_REQUIRED` 或找不回原始 `hint` 时用 `ask_user` 征求用户意见。取消生效后再重新检索。
+2. 用 `get_domains` 选择数据域。`get_tables` 可用 `hint` 和 `top_k` 按业务词检索，结合 `matchedColumns` 和数据粒度核对表。`get_table_schema` 可用 `hint` 和 `top_k` 筛选字段，不传检索词和目标表时读取完整字段、业务键和可见出向关系。
+3. 用 `get_metric_caliber` 检索。已知标识时用 `metric_key` 精确查询。否则优先用 `targets` 逐项传完整名称或别名，保留业务限定，只传最终目标。例如“不看退款额，只看净销售额和订单数，按城市分组”传 `{"targets":["净销售额","订单数"],"dimension_hints":["城市"]}`。单个目标也放入 `targets`，不要传问题原句。区分查询日期和指标限定，例如“上月的7日留存率”提取“7日留存率”。重读保留原始输入（原顺序的 `targets`）。
+   - `PARTIAL` 表示有目标未完整匹配。查看 `targets` 各项的 `status` 和 `suggestions`。即使其他目标已匹配或有歧义，本批也不会进入确认流程或取得执行口径。保留全部目标，核对缺项后整批重查。用户明确接受替代口径后才能替换对应目标。
+   - 仅在整批 `RESOLVED` 后核对名称、说明、`valueType`、`unit` 和 `currencyCode`（如有）。
+   - `AMBIGUOUS` 表示完整匹配到多个可读口径，须请用户明确选择。用 `ask_user` 展示当前组候选的来源表和可见时间列，请用户选择，再按选定 key 和原始输入重读。
+   - `REREAD_REQUIRED` 时用 `confirmedMetricKey` 和原始输入直接重读。
+   - `restartRequired=true` 时用原始输入重查，省略 `metric_key`。
+   - 任一组均可回复“取消本轮”放弃整轮澄清。当前组无合适候选、遇到 `CANCEL_REQUIRED` 或找不回原始输入时用 `ask_user` 征求用户意见。取消生效后再重新检索。
 4. 在同一会话、同一数据源下确认 `RESOLVED` 已覆盖要查询的所有指标，再用 `query_metrics` 传入 `metric_keys` 查询。分组或筛选前用 `get_table_schema` 核对字段。口径变化时重新读取，无法执行时说明原因，不用手写 SQL 替代
 5. 普通查询先用 `get_table_schema` 获取字段，多表场景传 `target_tables` 查询候选路径，只采用 `ALLOWED` 方案，再读取其他参与表和中间表的字段。使用 `preview_data` 执行只读 SELECT
 6. 多数据源时在上述工具中显式传入 `datasource_id`。两种查询均返回有界预览与 `result_id`，完整结果保存在快照中

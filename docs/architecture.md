@@ -208,8 +208,8 @@ Python 结果可完整放入 100 行、16000 字符时直接展示；超出时�
 | 工具 | 用途 |
 | --- | --- |
 | `get_datasources` | 列出会话可用数据源 |
-| `get_domains` / `get_tables` / `get_table_schema` | 读取授权语义、表列及关系路径 |
-| `get_metric_caliber` | 分页浏览指标、检索 key 和同表维度，有歧义时要求用户澄清 |
+| `get_domains` / `get_tables` / `get_table_schema` | 按业务词检索授权表列，读取语义与关联路径 |
+| `get_metric_caliber` | 分页浏览指标、逐项检索口径和同表维度，缺项时整批重查，仅同名歧义进入确认流程 |
 | `query_metrics` | 核对已读版本，使用 JSqlParser AST 编译聚合查询，支持维度、过滤、分桶、同比和月环比，保存执行口径与查询快照 |
 | `preview_data` | 执行已授权 SELECT，保存快照并返回有界预览 |
 | `execute_python` | 基于一个完整快照计算，保存派生结果，按需生成附件 |

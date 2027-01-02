@@ -27,5 +27,4 @@ public record ColumnPromptResponse(
         String type,
         ColumnSemanticType semanticType,
         Boolean primaryKey,
-        String description,
-        String indexInfo) {}
+        String description) {}
